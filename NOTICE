@@ -1,0 +1,15 @@
+control4-studio
+Copyright 2026 the control4-studio contributors
+
+blueprints/c4_device.yaml is a copy of the c4_device blueprint from
+control4-z2m (https://github.com/home-controls/control4-z2m, Apache License
+2.0), at the version blueprints/c4_device.source.json names. The editor fills
+in that blueprint's inputs; it does not change the blueprint.
+
+The idea of a drawn keypad, a Day / Night preview and finding a key by
+pressing it came from Control4 Keypad Studio
+(https://github.com/mikaeltyrsen/control4-keypad-studio). No code was copied
+from it.
+
+Control4 is a trademark of its respective owner. This project is not
+affiliated with or endorsed by Control4.

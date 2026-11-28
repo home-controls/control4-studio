@@ -1,0 +1,1702 @@
+[
+  {
+    "c4_device": "00000000000000000000000000000001",
+    "b1_targets": [
+      "light.light_1"
+    ],
+    "b1_hold": false,
+    "b1_led": [
+      "select.select_1",
+      "select.select_2"
+    ],
+    "b1_watch": [],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_action": [],
+    "b2_targets": [
+      "light.light_2",
+      "light.light_3",
+      "light.light_4",
+      "light.light_5"
+    ],
+    "b2_hold": false,
+    "b2_led": [
+      "select.select_3",
+      "select.select_4"
+    ],
+    "b2_watch": [],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b2_action": [],
+    "b3_targets": [
+      "light.light_6"
+    ],
+    "b3_mode": "toggle",
+    "b3_hold": true,
+    "b3_led": [
+      "select.select_5",
+      "select.select_6"
+    ],
+    "b3_watch": [],
+    "b3_on": "Cyan",
+    "b3_off": "Magenta",
+    "b3_night_on": "Off",
+    "b3_night_off": "Off",
+    "b3_action": [],
+    "b4_targets": [
+      "light.light_7",
+      "light.light_8"
+    ],
+    "b4_mode": "toggle",
+    "b4_hold": false,
+    "b4_led": [
+      "select.select_7",
+      "select.select_8"
+    ],
+    "b4_watch": [],
+    "b4_on": "Cyan",
+    "b4_off": "Magenta",
+    "b4_night_on": "Off",
+    "b4_night_off": "Off",
+    "b4_action": [],
+    "b5_targets": [],
+    "b5_mode": "room_master",
+    "b5_hold": false,
+    "b5_led": [
+      "select.select_9",
+      "select.select_10",
+      "select.select_11",
+      "select.select_12"
+    ],
+    "b5_watch": [],
+    "b5_on": "Cyan",
+    "b5_off": "Magenta",
+    "b5_night_on": "Off",
+    "b5_night_off": "Off",
+    "b5_action": [],
+    "b5_double": [
+      {
+        "action": "script.script_1",
+        "target": {
+          "entity_id": "script.script_2"
+        }
+      }
+    ],
+    "led_follow": true,
+    "pressed_colour": "Red",
+    "led_on_brightness": 100,
+    "led_off_brightness": 40,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 3,
+    "night_backlight": true,
+    "night_backlight_level": 5,
+    "day_backlight_level": 100,
+    "led_delay": 0.2,
+    "fault_colour": "Pink",
+    "tap_response": "instant",
+    "b5_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ]
+  },
+  {
+    "c4_device": "00000000000000000000000000000002",
+    "b1_watch": [
+      "light.light_9"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_9"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000003",
+    "b1_watch": [
+      "light.light_10"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_10"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000004",
+    "b1_watch": [
+      "light.light_11"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_11"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000005",
+    "b1_targets": [
+      "light.light_12"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_7",
+      "light.light_8"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_12"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_7",
+      "light.light_8"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 4,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000006",
+    "b1_targets": [
+      "light.light_12"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_7",
+      "light.light_8"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_double": [
+      {
+        "alias": "Action 2",
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": "light.light_13"
+        },
+        "data": {
+          "brightness_pct": "{% if is_state('input_boolean.input_boolean_1', 'on') %}\n  {% set p = states('input_number.input_number_1') | float(0) %}\n  {{ [(p if p > 0 else states('input_number.input_number_2') | float(10)), 1] | max }}\n{% else %}50{% endif %}",
+          "color_temp_kelvin": "{{ states('input_number.input_number_3') | int(2700) }}"
+        }
+      }
+    ],
+    "b2_targets": [
+      "light.light_12"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_7",
+      "light.light_8"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b2_double": [
+      {
+        "alias": "Action 3",
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": "{{ label_entities('night_dim') | select('match', 'light\\\\.') | select('in', floor_entities('floor_1'))\n   | reject('is_hidden_entity') | list }}"
+        }
+      }
+    ],
+    "led_match": "all",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 4,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ]
+  },
+  {
+    "c4_device": "00000000000000000000000000000007",
+    "b1_watch": [
+      "light.light_6"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_6"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 4,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000008",
+    "b1_watch": [
+      "light.light_14"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_double": [
+      {
+        "event": "custom_event_1",
+        "event_data": {
+          "action": "on"
+        }
+      }
+    ],
+    "b2_watch": [
+      "light.light_14"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b2_double": [
+      {
+        "event": "custom_event_1",
+        "event_data": {
+          "action": "off"
+        }
+      }
+    ],
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ]
+  },
+  {
+    "c4_device": "00000000000000000000000000000009",
+    "b1_targets": [
+      "light.light_15"
+    ],
+    "b1_led": [
+      "select.select_13",
+      "select.select_14"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_double": [
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": [
+            "light.light_15",
+            "light.light_16"
+          ]
+        },
+        "data": {
+          "brightness_pct": 100,
+          "transition": 2
+        }
+      }
+    ],
+    "b2_targets": [
+      "light.light_16"
+    ],
+    "b2_led": [
+      "select.select_15",
+      "select.select_16"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b3_mode": "room_off",
+    "b3_led": [
+      "select.select_17",
+      "select.select_18"
+    ],
+    "b3_on": "Cyan",
+    "b3_off": "Magenta",
+    "b3_night_on": "Off",
+    "b3_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "night_backlight": true,
+    "night_backlight_level": 5,
+    "day_backlight_level": 100,
+    "b3_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ]
+  },
+  {
+    "c4_device": "0000000000000000000000000000000a",
+    "b1_watch": [
+      "light.light_15"
+    ],
+    "b1_double": [
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": "light.light_17"
+        },
+        "data": {
+          "effect": "stop_hue_effect"
+        }
+      },
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": "light.light_17"
+        },
+        "data": {
+          "color_temp_kelvin": 2700,
+          "brightness_pct": 100
+        }
+      }
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_15"
+    ],
+    "b2_double": [
+      {
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": "light.light_17"
+        }
+      }
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ]
+  },
+  {
+    "c4_device": "0000000000000000000000000000000b",
+    "b1_watch": [
+      "light.light_18"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_18"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "0000000000000000000000000000000c",
+    "b1_targets": [
+      "light.light_19"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_20",
+      "light.light_21",
+      "light.light_22",
+      "light.light_23",
+      "light.light_24",
+      "light.light_25"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_19"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_20",
+      "light.light_21",
+      "light.light_22",
+      "light.light_23",
+      "light.light_24",
+      "light.light_25"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000000d",
+    "b1_targets": [
+      "light.light_26"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_27",
+      "light.light_28"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_26"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_27",
+      "light.light_28"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000000e",
+    "b1_targets": [
+      "light.light_29"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_30",
+      "light.light_31"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_29"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_30",
+      "light.light_31"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000000f",
+    "b1_watch": [
+      "light.light_32"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_32"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000010",
+    "b1_watch": [
+      "light.light_33"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_33"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "00000000000000000000000000000011",
+    "b1_watch": [
+      "light.light_34"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_double": [
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": "light.light_33"
+        }
+      }
+    ],
+    "b2_watch": [
+      "light.light_34"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b2_double": [
+      {
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": "light.light_33"
+        }
+      }
+    ],
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "00000000000000000000000000000012",
+    "b1_watch": [
+      "light.light_35"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_35"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000013",
+    "b1_targets": [
+      "light.light_36"
+    ],
+    "b1_mode": "on",
+    "b1_double": [
+      {
+        "action": "fan.turn_on",
+        "target": {
+          "entity_id": "fan.fan_1"
+        },
+        "data": {
+          "percentage": "{{ states('input_number.input_number_4') | int(17) }}"
+        }
+      }
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_36"
+    ],
+    "b2_mode": "off",
+    "b2_double": [
+      {
+        "action": "fan.turn_off",
+        "target": {
+          "entity_id": "fan.fan_1"
+        }
+      }
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ]
+  },
+  {
+    "c4_device": "00000000000000000000000000000014",
+    "b1_action": [
+      {
+        "if": [
+          {
+            "condition": "state",
+            "entity_id": "fan.fan_1",
+            "state": "on"
+          }
+        ],
+        "then": [
+          {
+            "action": "fan.increase_speed",
+            "target": {
+              "entity_id": "fan.fan_1"
+            }
+          }
+        ],
+        "else": [
+          {
+            "action": "fan.turn_on",
+            "target": {
+              "entity_id": "fan.fan_1"
+            },
+            "data": {
+              "percentage": "{{ states('input_number.input_number_4') | int(17) }}"
+            }
+          }
+        ]
+      }
+    ],
+    "b1_hold": false,
+    "b1_watch": [
+      "fan.fan_1"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_action": [
+      {
+        "action": "fan.turn_off",
+        "target": {
+          "entity_id": "fan.fan_1"
+        }
+      }
+    ],
+    "b2_hold": false,
+    "b2_watch": [
+      "fan.fan_1"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000015",
+    "b1_targets": [
+      "light.light_36"
+    ],
+    "b1_mode": "on",
+    "b1_double": [
+      {
+        "action": "input_boolean.turn_off",
+        "target": {
+          "entity_id": "input_boolean.input_boolean_2"
+        }
+      },
+      {
+        "action": "timer.cancel",
+        "target": {
+          "entity_id": "timer.timer_1"
+        }
+      },
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": [
+            "light.light_37",
+            "light.light_38",
+            "light.light_39"
+          ]
+        }
+      }
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_36"
+    ],
+    "b2_mode": "off",
+    "b2_double": [
+      {
+        "action": "script.script_4",
+        "target": {
+          "entity_id": "script.script_5"
+        }
+      },
+      {
+        "action": "timer.cancel",
+        "target": {
+          "entity_id": "timer.timer_1"
+        }
+      },
+      {
+        "action": "script.script_1",
+        "target": {
+          "entity_id": "script.script_6"
+        },
+        "data": {
+          "variables": {
+            "effect": "Off",
+            "fade": 2
+          }
+        }
+      },
+      {
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": [
+            "light.light_37",
+            "light.light_38"
+          ]
+        }
+      }
+    ],
+    "b2_triple": [
+      {
+        "action": "input_boolean.turn_on",
+        "target": {
+          "entity_id": "input_boolean.input_boolean_2"
+        }
+      },
+      {
+        "action": "script.script_4",
+        "target": {
+          "entity_id": "script.script_5"
+        }
+      },
+      {
+        "action": "timer.cancel",
+        "target": {
+          "entity_id": "timer.timer_1"
+        }
+      },
+      {
+        "action": "script.script_1",
+        "target": {
+          "entity_id": "script.script_6"
+        },
+        "data": {
+          "variables": {
+            "effect": "Off",
+            "fade": 2
+          }
+        }
+      },
+      {
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": [
+            "light.light_37",
+            "light.light_38"
+          ]
+        }
+      }
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "00000000000000000000000000000016",
+    "b1_targets": [
+      "light.light_40"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_40"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_40"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_40"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000017",
+    "b1_targets": [
+      "light.light_40"
+    ],
+    "b1_mode": "on",
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_40"
+    ],
+    "b2_mode": "off",
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000018",
+    "b1_targets": [
+      "light.light_19"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_20",
+      "light.light_21",
+      "light.light_22",
+      "light.light_23",
+      "light.light_24",
+      "light.light_25"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_19"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_20",
+      "light.light_21",
+      "light.light_22",
+      "light.light_23",
+      "light.light_24",
+      "light.light_25"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000019",
+    "b1_targets": [
+      "light.light_19"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_20",
+      "light.light_21",
+      "light.light_22",
+      "light.light_23",
+      "light.light_24",
+      "light.light_25"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_19"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_20",
+      "light.light_21",
+      "light.light_22",
+      "light.light_23",
+      "light.light_24",
+      "light.light_25"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000001a",
+    "b1_targets": [
+      "light.light_41"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_42",
+      "light.light_43"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_41"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_42",
+      "light.light_43"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000001b",
+    "b1_watch": [
+      "light.light_44"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_double": [
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": "light.light_45"
+        }
+      }
+    ],
+    "b2_watch": [
+      "light.light_44"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b2_double": [
+      {
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": "light.light_45"
+        }
+      }
+    ],
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "0000000000000000000000000000001c",
+    "b1_watch": [
+      "light.light_45"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_45"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "0000000000000000000000000000001d",
+    "b1_targets": [
+      "light.light_46"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_47",
+      "light.light_48"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_46"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_47",
+      "light.light_48"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000001e",
+    "b1_targets": [
+      "light.light_46"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_47",
+      "light.light_48"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_46"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_47",
+      "light.light_48"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "0000000000000000000000000000001f",
+    "b1_watch": [
+      "light.light_49"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_49"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000020",
+    "b1_targets": [
+      "light.light_49"
+    ],
+    "b1_mode": "on",
+    "b1_watch": [
+      "light.light_49"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_targets": [
+      "light.light_49"
+    ],
+    "b2_mode": "off",
+    "b2_watch": [
+      "light.light_49"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000021",
+    "b1_watch": [
+      "light.light_50"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_50"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7,
+    "b2_triple": [
+      {
+        "alias": "Action 1",
+        "action": "script.script_3",
+        "data": {
+          "keypad": "{{ dev }}",
+          "lights": "{{ tgt_lights | default([]) }}"
+        }
+      }
+    ],
+    "tap_response": "instant"
+  },
+  {
+    "c4_device": "00000000000000000000000000000022",
+    "b1_watch": [
+      "light.light_51"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b1_double": [
+      {
+        "action": "light.turn_on",
+        "target": {
+          "entity_id": "light.light_52"
+        }
+      }
+    ],
+    "b2_watch": [
+      "light.light_51"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "b2_double": [
+      {
+        "action": "light.turn_off",
+        "target": {
+          "entity_id": "light.light_52"
+        }
+      }
+    ],
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  },
+  {
+    "c4_device": "00000000000000000000000000000023",
+    "b1_watch": [
+      "light.light_52"
+    ],
+    "b1_on": "Cyan",
+    "b1_off": "Magenta",
+    "b1_night_on": "Red",
+    "b1_night_off": "Red",
+    "b2_watch": [
+      "light.light_52"
+    ],
+    "b2_on": "Cyan",
+    "b2_off": "Magenta",
+    "b2_night_on": "Off",
+    "b2_night_off": "Off",
+    "led_follow": false,
+    "led_on_brightness": 75,
+    "led_off_brightness": 15,
+    "night_enabled": true,
+    "night_start": "21:00:00",
+    "night_end": "07:00:00",
+    "night_needs_dark": false,
+    "night_brightness": 7
+  }
+]
