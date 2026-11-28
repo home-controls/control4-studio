@@ -1,0 +1,349 @@
+/**
+ * Home Assistant, live: one WebSocket connection kept open, with the registries and every entity's state held in
+ * memory and kept current from HA's events, and the configs of the automations that use the c4_device blueprint
+ * (found with HA's search, not by reading every automation in the house). Every read is then served from memory.
+ *
+ * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe).
+ * - `automation_reloaded` (after any automation is saved or reloaded) reads the c4_device automations again.
+ * - A registry's `*_registry_updated` reads that registry again.
+ * - A dropped connection reconnects, with a growing pause, and reads everything again.
+ */
+
+import type {EntityState} from "../model/led-preview";
+import type {HaEndpoint} from "./ha";
+import {type AreaEntry, type C4Automation, type DeviceEntry, type EntityEntry, type HaSnapshot, isC4DevicePath} from "./inventory";
+import type {StoredConfig} from "./save";
+import type {Store} from "./store";
+
+/** What the live store tells open pages. */
+export type LiveEvent =
+    /**
+     * Entities whose state changed: their new state, and a light's brightness. `list` says whether any of them is one a
+     * c4_device automation names, so the device list's drawings change.
+     */
+    | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
+    /** The set of devices or their automations changed: read the list again. */
+    | {kind: "inventory"};
+
+/** The WebSocket the store talks through (the global WebSocket, or a fake in the tests). */
+export interface Socket {
+    send(data: string): void;
+    close(): void;
+    onopen: (() => void) | null;
+    onmessage: ((ev: {data: unknown}) => void) | null;
+    onclose: (() => void) | null;
+    onerror: (() => void) | null;
+}
+
+/** What the store needs from the outside world. */
+export interface LiveDeps {
+    connect(url: string): Socket;
+    fetch: typeof fetch;
+    log(line: string): void;
+}
+
+/** A live store, and its events. */
+export interface LiveStore extends Store {
+    subscribe(fn: (e: LiveEvent) => void): () => void;
+    /** Resolves once everything has been read (again, after a reconnect). */
+    ready(): Promise<void>;
+    close(): void;
+}
+
+/** The entity domains whose changes open pages are told about: what targets, scenes and LED watches name. */
+const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|scene|script)\./;
+/** How long a read waits for Home Assistant before it gives up. */
+const READY_TIMEOUT = 20_000;
+/** State changes are passed on to pages in batches, at most this often. */
+const PUSH_EVERY = 250;
+
+const defaultDeps: LiveDeps = {
+    connect: (url) => new WebSocket(url) as unknown as Socket,
+    fetch: (...a) => fetch(...a),
+    log: (line) => console.log(line),
+};
+
+/** A live store over `ep`. It connects at once. */
+export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveStore {
+    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: []};
+    let blueprintPaths: string[] = [];
+    /** The c4_device automations' stored configs, by id, as HA's config API last gave them. */
+    let held = new Map<string, StoredConfig>();
+    /** Every entity id a c4_device automation names (targets, watches, Scenes, actions). */
+    let referenced = new Set<string>();
+    let ws: Socket | undefined;
+    let nextId = 1;
+    let closed = false;
+    let backoff = 1_000;
+    const pending = new Map<number, {resolve: (v: unknown) => void; reject: (e: Error) => void}>();
+    const subscriptions = new Map<number, (event: {event_type: string; data: Record<string, unknown>}) => void>();
+    const listeners = new Set<(e: LiveEvent) => void>();
+    let readyGate = gate();
+    let reloadWaiters: (() => void)[] = [];
+
+    let queued: Record<string, {state: string; brightness?: number} | null> = {};
+    let pushTimer: ReturnType<typeof setTimeout> | undefined;
+    const emit = (e: LiveEvent) => {
+        for (const fn of listeners) fn(e);
+    };
+    const queueState = (entity: string, s: EntityState | null) => {
+        queued[entity] = s ? {state: s.state, ...(typeof s.attributes?.brightness === "number" ? {brightness: s.attributes.brightness} : {})} : null;
+        pushTimer ??= setTimeout(() => {
+            pushTimer = undefined;
+            const states = queued;
+            queued = {};
+            emit({kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e))});
+        }, PUSH_EVERY);
+    };
+
+    const command = (msg: Record<string, unknown>): Promise<unknown> =>
+        new Promise((resolve, reject) => {
+            if (!ws) return reject(new Error("not connected to Home Assistant"));
+            const id = nextId++;
+            pending.set(id, {resolve, reject});
+            ws.send(JSON.stringify({...msg, id}));
+        });
+    const subscribe = async (eventType: string, fn: (event: {event_type: string; data: Record<string, unknown>}) => void) => {
+        const id = nextId;
+        subscriptions.set(id, fn);
+        await command({type: "subscribe_events", event_type: eventType});
+    };
+    const rest = async (path: string, init?: RequestInit): Promise<Response> =>
+        deps.fetch(`${ep.rest}${path}`, {...init, headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers}});
+
+    /** The c4_device automations and their configs, read again. */
+    async function readAutomations(): Promise<void> {
+        const list = (await command({type: "blueprint/list", domain: "automation"})) as Record<string, unknown>;
+        blueprintPaths = Object.keys(list ?? {}).filter(isC4DevicePath);
+        const entities = new Set<string>();
+        for (const path of blueprintPaths) {
+            const related = (await command({type: "search/related", item_type: "automation_blueprint", item_id: path})) as {automation?: string[]};
+            for (const e of related?.automation ?? []) entities.add(e);
+        }
+        const automations: C4Automation[] = [];
+        const configs = new Map<string, StoredConfig>();
+        await Promise.all(
+            [...entities].map(async (entity) => {
+                const id = snap.states[entity]?.attributes?.id;
+                if (typeof id !== "string") return;
+                const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
+                if (!res.ok) return;
+                const config = (await res.json()) as StoredConfig;
+                const path = config.use_blueprint?.path;
+                if (!path || !isC4DevicePath(path)) return;
+                configs.set(id, config);
+                automations.push({
+                    id,
+                    entity_id: entity,
+                    alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
+                    enabled: snap.states[entity]?.state === "on",
+                    path,
+                    inputs: config.use_blueprint?.input ?? {},
+                });
+            }),
+        );
+        held = configs;
+        referenced = new Set(automations.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+        snap = {...snap, automations: automations.sort((a, b) => a.id.localeCompare(b.id))};
+    }
+
+    const automationIdsOf = (states: Record<string, EntityState>) =>
+        Object.entries(states).flatMap(([e, s]) => (e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []));
+
+    async function readEverything(): Promise<void> {
+        const [devices, areas, entities, states] = (await Promise.all([
+            command({type: "config/device_registry/list"}),
+            command({type: "config/area_registry/list"}),
+            command({type: "config/entity_registry/list"}),
+            command({type: "get_states"}),
+        ])) as [DeviceEntry[], AreaEntry[], EntityEntry[], ({entity_id: string} & EntityState)[]];
+        const byId: Record<string, EntityState> = {};
+        for (const s of states) byId[s.entity_id] = {state: s.state, attributes: s.attributes};
+        snap = {devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId)};
+        await readAutomations();
+    }
+
+    const registryReads: Record<string, {type: string; key: "devices" | "areas" | "entities"; timer?: ReturnType<typeof setTimeout>}> = {
+        device_registry_updated: {type: "config/device_registry/list", key: "devices"},
+        area_registry_updated: {type: "config/area_registry/list", key: "areas"},
+        entity_registry_updated: {type: "config/entity_registry/list", key: "entities"},
+    };
+
+    async function onConnected(): Promise<void> {
+        await subscribe("state_changed", ({data}) => {
+            const entity = String(data.entity_id);
+            const next = (data.new_state as ({entity_id: string} & EntityState) | null) ?? null;
+            // states are kept in place: a busy house sends many changes a second, and reads are synchronous
+            const before = snap.states[entity];
+            if (next) snap.states[entity] = {state: next.state, attributes: next.attributes};
+            else delete snap.states[entity];
+            if (PUSHED.test(entity)) queueState(entity, next);
+            if (!entity.startsWith("automation.")) return;
+            if (!before !== !next) {
+                // an automation appeared or went: its id is taken or freed; a new one may be a c4_device one
+                snap.automationIds = automationIdsOf(snap.states);
+                readAutomations().then(
+                    () => emit({kind: "inventory"}),
+                    () => {},
+                );
+                return;
+            }
+            // every automation's state changes each time it runs (last_triggered); only a c4_device one turned on or off matters
+            const c4 = snap.automations.find((a) => a.entity_id === entity);
+            if (c4 && before?.state !== next?.state) {
+                c4.enabled = next?.state === "on";
+                emit({kind: "inventory"});
+            }
+        });
+        await subscribe("automation_reloaded", () => {
+            readAutomations().then(
+                () => {
+                    const waiters = reloadWaiters;
+                    reloadWaiters = [];
+                    for (const w of waiters) w();
+                    emit({kind: "inventory"});
+                },
+                (e: Error) => deps.log(`Control4 Studio: reading the c4_device automations failed: ${e.message}`),
+            );
+        });
+        for (const [eventType, r] of Object.entries(registryReads))
+            await subscribe(eventType, () => {
+                // a burst of registry changes is read once
+                clearTimeout(r.timer);
+                r.timer = setTimeout(() => {
+                    command({type: r.type}).then(
+                        (list) => {
+                            snap = {...snap, [r.key]: list};
+                            emit({kind: "inventory"});
+                        },
+                        () => {},
+                    );
+                }, 1_000);
+            });
+        await readEverything();
+    }
+
+    function connect(): void {
+        if (closed) return;
+        const socket = deps.connect(ep.ws);
+        ws = socket;
+        socket.onmessage = (ev) => {
+            const msg = JSON.parse(String(ev.data)) as {
+                type: string;
+                id?: number;
+                success?: boolean;
+                result?: unknown;
+                error?: {message?: string};
+                event?: {event_type: string; data: Record<string, unknown>};
+            };
+            if (msg.type === "auth_required") socket.send(JSON.stringify({type: "auth", access_token: ep.token}));
+            else if (msg.type === "auth_invalid") {
+                deps.log("Control4 Studio: Home Assistant refused the token");
+                socket.close();
+            } else if (msg.type === "auth_ok") {
+                onConnected().then(
+                    () => {
+                        backoff = 1_000;
+                        deps.log(`Control4 Studio: live: ${snap.automations.length} c4_device automations, ${Object.keys(snap.states).length} entities`);
+                        readyGate.open();
+                    },
+                    (e: Error) => {
+                        deps.log(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
+                        socket.close();
+                    },
+                );
+            } else if (msg.type === "result" && msg.id !== undefined) {
+                const p = pending.get(msg.id);
+                pending.delete(msg.id);
+                if (msg.success) p?.resolve(msg.result);
+                else p?.reject(new Error(msg.error?.message ?? "Home Assistant refused a command"));
+            } else if (msg.type === "event" && msg.id !== undefined && msg.event) subscriptions.get(msg.id)?.(msg.event);
+        };
+        socket.onerror = () => {};
+        socket.onclose = () => {
+            if (ws !== socket) return;
+            ws = undefined;
+            for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
+            pending.clear();
+            subscriptions.clear();
+            if (readyGate.isOpen) readyGate = gate();
+            if (closed) return;
+            deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1000} s`);
+            setTimeout(connect, backoff);
+            backoff = Math.min(backoff * 2, 30_000);
+        };
+    }
+    connect();
+
+    const ready = () => readyGate.wait(READY_TIMEOUT);
+    return {
+        mode: "live",
+        async snapshot() {
+            await ready();
+            return snap;
+        },
+        heldConfig: (id) => held.get(id),
+        async storedConfig(id) {
+            const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
+            if (res.status === 404) return undefined;
+            if (!res.ok) throw new Error(`reading automation ${id}: HTTP ${res.status}`);
+            return (await res.json()) as StoredConfig;
+        },
+        async save(id, config) {
+            await ready();
+            // the automation_reloaded that follows the save brings the new config into memory
+            const reloaded = new Promise<void>((resolve) => {
+                reloadWaiters.push(resolve);
+                setTimeout(resolve, 5_000);
+            });
+            const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`, {method: "POST", body: JSON.stringify(config)});
+            if (!res.ok) {
+                const body = (await res.json().catch(() => ({}))) as {message?: string};
+                throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
+            }
+            await reloaded;
+        },
+        async blueprintPath(s) {
+            const used = s.automations.map((a) => a.path);
+            if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
+            return blueprintPaths[0];
+        },
+        subscribe(fn) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+        },
+        ready,
+        close() {
+            closed = true;
+            ws?.close();
+        },
+    };
+}
+
+/** A gate readers wait at until it opens. */
+function gate() {
+    let open = false;
+    let release: () => void = () => {};
+    const opened = new Promise<void>((r) => {
+        release = r;
+    });
+    return {
+        get isOpen() {
+            return open;
+        },
+        open() {
+            open = true;
+            release();
+        },
+        wait(ms: number): Promise<void> {
+            if (open) return Promise.resolve();
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error("Home Assistant is not answering yet; try again in a moment.")), ms);
+                opened.then(() => {
+                    clearTimeout(timer);
+                    resolve();
+                });
+            });
+        },
+    };
+}

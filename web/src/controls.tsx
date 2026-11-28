@@ -120,7 +120,7 @@ export function ColourPicker({value, onChange, label}: {value: string; onChange:
                 {value}
             </button>
             {open && (
-                <span class="palette" role="listbox" aria-label={label}>
+                <span class="colour-menu" role="listbox" aria-label={label}>
                     {Object.entries(PALETTE).map(([name, hex]) => (
                         <button
                             type="button"

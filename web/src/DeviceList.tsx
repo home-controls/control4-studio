@@ -1,48 +1,33 @@
-// Every Control4 device c4_device takes, by area: its model, whether it has a c4_device automation, and what is wrong.
+// Every Control4 device c4_device takes, by area: each as a card with a small drawing of it, its LEDs as they are now,
+// whether it is set up, and what is wrong. Hovering or focusing a card reads its page ahead, so opening it is instant.
 import {useState} from "preact/hooks";
-import {type DeviceSummary, devices} from "./api";
-import {Icon} from "./kit/icons";
-import {go} from "./kit/route";
-import {Chip, Empty, Search, Stat} from "./kit/ui";
+import {type DeviceSummary, devices, prefetchDevice, previews} from "./api";
+import {Drawing} from "./Drawing";
+import {Empty, Search, Stat} from "./kit/ui";
 
-const KIND_ICON: Record<string, string> = {"C4-4SF120": "fan", "LOZ-5S1-W": "outlet"};
-const iconOf = (d: DeviceSummary) => KIND_ICON[d.model] ?? (/^C4-K[CP]/.test(d.model) ? "keypad" : "toggle");
-
-function Row({d}: {d: DeviceSummary}) {
+function DeviceCard({d}: {d: DeviceSummary}) {
+    const p = previews.value[d.id];
+    const status = !d.automation ? "unset" : d.automation.enabled ? "ok" : "off";
     return (
-        <tr class="clickable" onClick={() => go("device", d.id)}>
-            <td>
-                <a class="cell-name" href={`#/device/${d.id}`} onClick={(e) => e.stopPropagation()}>
-                    <Icon name={iconOf(d)} size={20} />
-                    <span>
-                        {d.name}
-                        <small>
-                            {d.modelName} · {d.model}
-                        </small>
-                    </span>
-                </a>
-            </td>
-            <td>
-                {d.automation ? (
-                    d.automation.enabled ? (
-                        <Chip tone="ok">Set up</Chip>
-                    ) : (
-                        <Chip tone="warn" title="The automation is turned off in Home Assistant">
-                            Turned off
-                        </Chip>
-                    )
-                ) : (
-                    <Chip tone="muted">Not set up</Chip>
-                )}
-            </td>
-            <td>
-                {d.problems.map((p) => (
-                    <Chip tone="bad" icon="alert" title={p}>
-                        {p.split(":")[0]}
-                    </Chip>
-                ))}
-            </td>
-        </tr>
+        <a
+            class={`device-card${d.problems.length ? " has-problem" : ""}`}
+            href={`#/device/${d.id}`}
+            onMouseEnter={() => prefetchDevice(d.id)}
+            onFocus={() => prefetchDevice(d.id)}
+            onTouchStart={() => prefetchDevice(d.id)}
+        >
+            <span class="device-pic">
+                {p ? <Drawing model={d.model} buttons={p.buttons} night={false} backlight={p.backlight} mini /> : <span class="pic-blank" />}
+            </span>
+            <span class="device-meta">
+                <b class="device-name">{d.name}</b>
+                <small>{d.modelName}</small>
+                <span class={`status status-${status}`} title={d.problems.join(" ") || undefined}>
+                    <span class="dot" />
+                    {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                </span>
+            </span>
+        </a>
     );
 }
 
@@ -53,12 +38,13 @@ export function DeviceList() {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = all.filter((d) => words.every((w) => `${d.name} ${d.area ?? ""} ${d.model} ${d.modelName}`.toLowerCase().includes(w)));
     const areas = [...new Set(shown.map((d) => d.area ?? "No area"))];
+    const problems = all.filter((d) => d.problems.length).length;
     return (
         <div class="page">
             <div class="page-head">
                 <div>
                     <h1>Devices</h1>
-                    <p class="lede">Every Control4 wall device the c4_device blueprint works with. Pick one to see its buttons and LEDs.</p>
+                    <p class="lede">Every Control4 wall device in the house, as it looks right now. Pick one to set it up.</p>
                 </div>
                 <div class="toolbar">
                     <Search value={q} onInput={setQ} placeholder="Search devices" />
@@ -66,25 +52,25 @@ export function DeviceList() {
             </div>
             <div class="stats">
                 <Stat label="Devices" value={all.length} />
-                <Stat label="Set up" value={all.filter((d) => d.automation).length} sub="have a c4_device automation" tone="ok" />
+                <Stat label="Set up" value={all.filter((d) => d.automation).length} tone="ok" />
                 <Stat label="Not set up" value={all.filter((d) => !d.automation).length} />
-                <Stat label="Problems" value={all.filter((d) => d.problems.length).length} tone={all.some((d) => d.problems.length) ? "bad" : undefined} />
+                <Stat label="Need attention" value={problems} tone={problems ? "bad" : undefined} />
             </div>
-            {shown.length === 0 && <Empty>No device matches.</Empty>}
-            {areas.map((area) => (
-                <section class="card table-wrap area">
-                    <h2 class="area-name">{area}</h2>
-                    <table class="devices">
-                        <tbody>
+            {shown.length === 0 && <Empty>No device matches “{q}”.</Empty>}
+            <div class="areas">
+                {areas.map((area) => (
+                    <section class="area" key={area}>
+                        <h2 class="area-name">{area}</h2>
+                        <div class="device-grid-list">
                             {shown
                                 .filter((d) => (d.area ?? "No area") === area)
                                 .map((d) => (
-                                    <Row key={d.id} d={d} />
+                                    <DeviceCard key={d.id} d={d} />
                                 ))}
-                        </tbody>
-                    </table>
-                </section>
-            ))}
+                        </div>
+                    </section>
+                ))}
+            </div>
         </div>
     );
 }

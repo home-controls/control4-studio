@@ -9,9 +9,10 @@ Assistant's own editor, and one made there opens in Studio.
 
 ## Status
 
-0.2.0, phase 3 of [the plan](docs/plan.md): it lists every Control4 device the blueprint works with, draws each one
+0.3.0, phase 3 of [the plan](docs/plan.md) plus a speed and flow pass: it lists every Control4 device the blueprint works with, draws each one
 with its buttons and LEDs (Day / Night), and edits it: what each button does, Scenes, multi-taps, LEDs and the
-device-wide settings. Save writes the device's c4_device automation, or makes one.
+device-wide settings. Save writes the device's c4_device automation, or makes one. The drawings' LEDs follow the house
+live.
 
 ## Install
 

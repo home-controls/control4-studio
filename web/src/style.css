@@ -66,10 +66,10 @@ tr.clickable {
     display: block;
     margin: 0 auto;
 }
-.drawing .plate-top {
+.plate-top {
     stop-color: #fbfaf7;
 }
-.drawing .plate-bottom {
+.plate-bottom {
     stop-color: #ecebe6;
 }
 .drawing .plate {
@@ -79,13 +79,13 @@ tr.clickable {
 .drawing .opening {
     fill: #d9d5cc;
 }
-.drawing .cap-top {
+.cap-top {
     stop-color: #ffffff;
 }
-.drawing .cap-mid {
+.cap-mid {
     stop-color: #f3f2ee;
 }
-.drawing .cap-bottom {
+.cap-bottom {
     stop-color: #dcd9d2;
 }
 .drawing .cap {
@@ -434,7 +434,7 @@ tr.clickable {
     border-radius: 50%;
     border: 1px solid var(--border);
 }
-.palette {
+.colour-menu {
     position: absolute;
     z-index: 20;
     top: calc(100% + 4px);
@@ -563,4 +563,415 @@ tr.clickable {
 }
 .save-bar.failed .save-text {
     color: var(--bad);
+}
+
+/* ---------------------------------------------------------------- the device list: cards with a live drawing */
+
+.area {
+    margin-bottom: 22px;
+}
+.area > .area-name {
+    padding: 0 2px 10px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 500;
+    letter-spacing: 0.02em;
+}
+/* rooms pack side by side, each as wide as its devices, so a house of small rooms needs little scrolling */
+.areas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    align-items: flex-start;
+}
+.areas > .area {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.device-grid-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+.device-grid-list > .device-card {
+    width: 168px;
+}
+@media (max-width: 520px) {
+    .areas > .area {
+        flex-basis: 100%;
+    }
+    .device-grid-list > .device-card {
+        width: calc(50% - 7px);
+    }
+}
+.device-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 14px 12px;
+    border-radius: var(--radius-lg, 12px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+    box-shadow: var(--shadow);
+    transition:
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        border-color 0.18s ease;
+}
+.device-card:hover {
+    text-decoration: none;
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: 0 10px 26px rgb(0 0 0 / 0.18);
+}
+.device-card:active {
+    transform: translateY(0) scale(0.99);
+}
+.device-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.device-pic {
+    display: block;
+    height: 150px;
+}
+.device-pic .drawing {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+}
+.pic-blank {
+    display: block;
+    height: 100%;
+    border-radius: 10px;
+    background: var(--surface-2);
+}
+.device-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.device-name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.device-meta small {
+    color: var(--muted);
+    font-size: 12px;
+}
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    margin-top: 4px;
+    color: var(--muted);
+}
+.status .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--muted);
+}
+.status-ok .dot {
+    background: var(--ok);
+}
+.status-off .dot {
+    background: var(--warn);
+}
+.device-card.has-problem .status {
+    color: var(--bad);
+}
+.device-card.has-problem .status .dot {
+    background: var(--bad);
+}
+.drawing.mini {
+    pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- the device page */
+
+.drawing-card {
+    position: sticky;
+    top: 12px;
+}
+@media (max-width: 760px) {
+    .drawing-card {
+        position: static;
+    }
+    .device-pic {
+        height: 120px;
+    }
+}
+.button-editor .card-head h2 {
+    font-size: 17px;
+}
+.stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.stepper .icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.icon-btn.flip svg {
+    transform: rotate(180deg);
+}
+.edit-group {
+    padding-top: 6px;
+}
+.edit-group + .edit-group {
+    margin-top: 10px;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+}
+.group-title {
+    margin: 0 0 2px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+.edit-group .edit-row:first-of-type {
+    border-top: 0;
+}
+details.more {
+    margin-top: 12px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+}
+details.more > summary,
+.setting-group > summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    user-select: none;
+}
+details.more > summary {
+    font-size: 13px;
+    color: var(--muted);
+    padding: 4px 0;
+}
+details > summary::-webkit-details-marker {
+    display: none;
+}
+details.more > summary::before,
+.setting-group > summary::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+    margin-right: 4px;
+    opacity: 0.7;
+}
+details[open].more > summary::before,
+details[open].setting-group > summary::before {
+    transform: rotate(45deg);
+}
+.settings {
+    columns: 360px auto;
+    column-gap: 16px;
+}
+.setting-group {
+    break-inside: avoid;
+    margin-bottom: 16px;
+    display: block;
+}
+.setting-group > summary {
+    padding: 2px 0;
+    font-size: 15px;
+}
+.setting-group[open] > summary {
+    margin-bottom: 8px;
+}
+.setting-group > summary .chip {
+    font-size: 11.5px;
+}
+.save-bar .save-text {
+    font-variant-numeric: tabular-nums;
+}
+
+/* skeleton while a page is first read */
+.skel {
+    display: block;
+    border-radius: 8px;
+    background: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--surface-2) 60%, var(--text) 8%) 50%, var(--surface-2) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s linear infinite;
+}
+.skel-line {
+    height: 12px;
+    margin: 6px 0;
+}
+.skel-title {
+    height: 26px;
+    width: 260px;
+    margin: 8px 0;
+}
+.skel-drawing {
+    height: 380px;
+    max-width: 300px;
+    margin: 0 auto;
+    border-radius: 14px;
+}
+.skel-row {
+    height: 34px;
+    margin: 10px 0;
+}
+@keyframes shimmer {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+/* ---------------------------------------------------------------- motion */
+
+.route {
+    animation: route-in 0.22s ease-out both;
+}
+@keyframes route-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+.button-editor {
+    animation: panel-in 0.2s ease-out both;
+}
+@keyframes panel-in {
+    from {
+        opacity: 0;
+        transform: translateX(8px);
+    }
+}
+.save-bar {
+    animation: bar-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes bar-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 16px);
+    }
+}
+.setting-group[open] > :not(summary),
+details.more[open] > :not(summary) {
+    animation: fold-in 0.18s ease-out both;
+}
+@keyframes fold-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+.colour-menu,
+.pick-menu {
+    animation: pop-in 0.14s ease-out both;
+    transform-origin: top left;
+}
+@keyframes pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(-2px);
+    }
+}
+
+/* LEDs fade between colours and states; the room fades into night */
+.drawing .led-halo,
+.drawing .led-core {
+    transition:
+        fill 0.45s ease,
+        opacity 0.45s ease;
+}
+.drawing .led-shine {
+    fill: #fff;
+    transition: opacity 0.45s ease;
+}
+.drawing.day
+    :is(
+        .plate,
+        .opening,
+        .cap,
+        .cap-edge,
+        .cap-lip,
+        .strip,
+        .window,
+        .module,
+        .module-top,
+        .module-button,
+        .receptacle,
+        .slot,
+        .led-well,
+        .led-unlit,
+        .paddle-label,
+        .engraving
+    ) {
+    filter: brightness(1);
+}
+.drawing
+    :is(
+        .plate,
+        .opening,
+        .cap,
+        .cap-edge,
+        .cap-lip,
+        .strip,
+        .window,
+        .module,
+        .module-top,
+        .module-button,
+        .receptacle,
+        .slot,
+        .led-well,
+        .led-unlit,
+        .paddle-label,
+        .engraving
+    ) {
+    transition: filter 0.5s ease;
+}
+.drawing .backlight {
+    transition: opacity 0.5s ease;
+}
+/* a key moves under a click, as the real one does */
+.drawing .hit {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.12s ease;
+}
+.drawing .hit:active {
+    transform: scale(0.985) translateY(0.6px);
+}
+.drawing .hit-area {
+    transition:
+        stroke 0.18s ease,
+        fill 0.18s ease,
+        stroke-width 0.18s ease;
+}
+.drawing .hit.selected .hit-area {
+    stroke-width: 2.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+    .device-card:hover {
+        transform: none;
+    }
 }

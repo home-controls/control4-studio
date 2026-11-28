@@ -1,5 +1,5 @@
 /**
- * Where the add-on reads and writes automations: Home Assistant (live), or the demo house in memory, so the editor
+ * Where the add-on reads and writes automations: Home Assistant (live.ts), or the demo house in memory, so the editor
  * can be tried without touching a real one. Saving is `saveDevice`: the stale check, the backup, the write and the
  * read-back, the same for both.
  */
@@ -7,50 +7,21 @@
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
 import {type Backups, noBackups} from "./backups";
-import {c4DeviceBlueprintPaths, type HaEndpoint, readSnapshot, saveConfig, storedConfig} from "./ha";
 import {type HaSnapshot, listDevices} from "./inventory";
 import {configHash, planSave, type StoredConfig, sameInputs} from "./save";
 
 /** Reads and writes automations. */
 export interface Store {
     mode: "live" | "demo";
-    /** A snapshot, reused for a few seconds unless `fresh`. */
-    snapshot(fresh?: boolean): Promise<HaSnapshot>;
+    /** What Home Assistant has now. */
+    snapshot(): Promise<HaSnapshot>;
     /** An automation's stored config, read now. */
     storedConfig(id: string): Promise<StoredConfig | undefined>;
+    /** The stored config held in memory, when the store keeps them (live): what a page shows; a save reads it again. */
+    heldConfig?(id: string): StoredConfig | undefined;
     save(id: string, config: StoredConfig): Promise<void>;
     /** The path of the c4_device blueprint Home Assistant has, for a new automation. */
     blueprintPath(snap: HaSnapshot): Promise<string | undefined>;
-}
-
-/** How long a snapshot is reused before Home Assistant is read again. */
-const SNAPSHOT_TTL = 10_000;
-
-/** Home Assistant, through `ep`. */
-export function haStore(ep: HaEndpoint): Store {
-    let cached: {at: number; snap: Promise<HaSnapshot>} | undefined;
-    return {
-        mode: "live",
-        snapshot(fresh) {
-            if (fresh || !cached || Date.now() - cached.at > SNAPSHOT_TTL) {
-                const snap = readSnapshot(ep);
-                cached = {at: Date.now(), snap};
-                snap.catch(() => (cached = undefined));
-            }
-            return cached.snap;
-        },
-        storedConfig: (id) => storedConfig(ep, id),
-        async save(id, config) {
-            await saveConfig(ep, id, config);
-            cached = undefined;
-        },
-        async blueprintPath(snap) {
-            // the path the house's c4_device automations already use, else the one blueprint HA has
-            const used = snap.automations.map((a) => a.path);
-            if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
-            return (await c4DeviceBlueprintPaths(ep))[0];
-        },
-    };
 }
 
 /** The demo house, in memory: saves change it until the server stops. */
@@ -116,7 +87,7 @@ function validRequest(body: unknown): body is SaveRequest {
  */
 export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: string, body: unknown, backups: Backups = noBackups): Promise<SaveResult> {
     if (!validRequest(body)) return {ok: false, status: 400, error: "The editor sent a set-up this server can't read."};
-    const snap = await store.snapshot(true);
+    const snap = await store.snapshot();
     const device = listDevices(snap).find((d) => d.id === deviceId);
     if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
     const existingId = device.automation?.id;

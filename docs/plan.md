@@ -61,6 +61,19 @@ control4-z2m's (`docs/adr/` there).
     config's hash), not in the add-on. A form chosen with nothing picked yet writes nothing.
   - The demo saves into memory, so the editor can be tried without a Home Assistant.
 
+- **Speed and flow** (0.3.0, between phases 3 and 4). Measured on the house: once warm, requests took 5-80 ms, but
+  the add-on re-read every automation's config in the house when its one-minute cache ran out, so a click after a
+  minute idle took about 10 s. Now (`src/server/live.ts`) one WebSocket stays open, the registries and states are held
+  in memory and kept current from HA's events, and only the automations HA's `search/related` finds for the
+  c4_device blueprint are read (36 configs, not every automation), again on `automation_reloaded`. Measured after
+  74 s idle: the list in 28 ms, a device page in 54 ms; a full panel load to the drawn list in 316 ms.
+  - Server-sent events (`api/events`, through HA's Ingress, which streams them) carry state changes to open pages;
+    the drawings' LEDs follow the house. An automation running (its `last_triggered`) is not a list change.
+  - The list shows each device as a small drawing, rooms packed side by side; a device is read ahead on hover; a
+    page opened before shows at once. The button editor is grouped and steps between buttons; settings fold away;
+    the save bar counts changes; Ctrl+S saves; arrow keys move between buttons.
+  - Motion: LEDs fade, night fades in, keys move under a click, panels slide in; all off with reduced motion.
+
 ## Problem
 
 - **The form is long.** c4_device has 13 inputs for each of six buttons, plus the Device, Response, Dimming, LED,

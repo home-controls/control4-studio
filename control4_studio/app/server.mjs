@@ -2382,9 +2382,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num))
-        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
+      const num2 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num2))
+        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
@@ -2424,8 +2424,8 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str),
       stringify(node) {
-        const num = Number(node.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -2864,8 +2864,8 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str.replace(/_/g, "")),
       stringify(node) {
-        const num = Number(node.value);
-        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
     var float = {
@@ -3067,23 +3067,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str, asBigInt) {
       const sign = str[0];
       const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
-      const num = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
-      return sign === "-" ? num(-1) * res : res;
+      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
+      return sign === "-" ? num2(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num = (n) => n;
+      let num2 = (n) => n;
       if (typeof value === "bigint")
-        num = (n) => BigInt(n);
+        num2 = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num(-1);
+        value *= num2(-1);
       }
-      const _60 = num(60);
+      const _60 = num2(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -7372,6 +7372,7 @@ import fs2 from "node:fs";
 import http from "node:http";
 import path2 from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 // test/fixtures/c4-device-automations.json
 var c4_device_automations_default = [
@@ -9136,8 +9137,8 @@ function fileBackups(dir) {
       fs.mkdirSync(folder, { recursive: true });
       const at = (/* @__PURE__ */ new Date()).toISOString();
       fs.writeFileSync(path.join(folder, `${at.replace(/[:.]/g, "-")}.json`), JSON.stringify({ at, config }, null, 2));
-      const files = fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
-      for (const f of files.slice(0, Math.max(0, files.length - KEEP))) fs.rmSync(path.join(folder, f));
+      const files2 = fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs.rmSync(path.join(folder, f));
     },
     list(id) {
       const folder = path.join(dir, safe(id));
@@ -9181,7 +9182,7 @@ function demoSnapshot(fixtures) {
   const states = {};
   const automations = [];
   let n = 0;
-  const addDevice = (model, name, events = true) => {
+  const addDevice = (model, name, events2 = true) => {
     n++;
     const ieee = `0x000fff00${n.toString(16).padStart(8, "0")}`;
     const id = `${n.toString(16).padStart(32, "0")}`;
@@ -9196,7 +9197,7 @@ function demoSnapshot(fixtures) {
       identifiers: [["mqtt", `zigbee2mqtt_${ieee}`]]
     };
     devices.push(d);
-    if (events) {
+    if (events2) {
       const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
       entities.push({ entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null });
       states[entity_id] = { state: "unknown", attributes: { friendly_name: `${name} Control4 events` } };
@@ -9247,6 +9248,16 @@ function demoSnapshot(fixtures) {
     automations,
     automationIds: automations.map((a) => a.id)
   };
+}
+
+// src/server/ha.ts
+function endpointFromEnv(env) {
+  if (env.SUPERVISOR_TOKEN) return { rest: "http://supervisor/core/api", ws: "ws://supervisor/core/websocket", token: env.SUPERVISOR_TOKEN };
+  if (env.HA_URL && env.HA_TOKEN) {
+    const base = env.HA_URL.replace(/\/+$/, "");
+    return { rest: `${base}/api`, ws: `${base.replace(/^http/, "ws")}/api/websocket`, token: env.HA_TOKEN };
+  }
+  return void 0;
 }
 
 // src/model/device-config.ts
@@ -9362,6 +9373,60 @@ function sceneProblems(b) {
   return problems;
 }
 
+// src/model/led-preview.ts
+var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
+var num = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
+function ledIsOn(b, config, states) {
+  const isOn = (e) => ON_STATES.has(states[e]?.state ?? "");
+  if (b.watch.length === 0 && b.mode === "scene") {
+    if (b.tap.kind !== "scene") return false;
+    return b.tap.lights.every((l) => {
+      const s = states[l.entity];
+      if (s?.state !== l.state) return false;
+      const want = l.brightness ?? (l.brightness_pct !== void 0 ? l.brightness_pct * 2.55 : void 0);
+      if (want === void 0 || l.state !== "on" || !l.entity.startsWith("light.")) return true;
+      return Math.abs(num(s.attributes?.brightness, Number.NaN) - want) <= 5.1;
+    });
+  }
+  let watched = b.watch.length ? b.watch : b.targets;
+  if (b.watch.length === 0 && (b.mode === "room_off" || b.mode === "room_master"))
+    watched = [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
+  if (watched.length === 0) return false;
+  return config.settings.led_match === "all" ? watched.every(isOn) : watched.some(isOn);
+}
+function ledLook(b, config, states, night) {
+  const on = ledIsOn(b, config, states);
+  const s = config.settings;
+  if (night && s.night_enabled === true) return { on, colour: on ? b.nightOn : b.nightOff, brightness: num(s.night_brightness, 10) };
+  return { on, colour: on ? b.on : b.off, brightness: on ? num(s.led_on_brightness, 75) : num(s.led_off_brightness, 15) };
+}
+
+// src/model/preview.ts
+var MODE_WORD = { room_off: "Room off", room_master: "Room", scene: "Scene" };
+function captionOf(profile, b, label, nameOf) {
+  if (profile.kind !== "keypad") return label;
+  if (MODE_WORD[b.mode]) return MODE_WORD[b.mode];
+  if (b.targets.length) return nameOf(b.targets[0]);
+  return b.tap.kind === "none" ? "" : "Action";
+}
+function drawnButtons(o) {
+  return o.labels.map((label, i) => {
+    const b = o.config.buttons[i];
+    return {
+      number: i + 1,
+      label,
+      caption: captionOf(o.profile, b, label, o.nameOf),
+      led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
+      problem: sceneProblems(b).length > 0
+    };
+  });
+}
+function backlightOf(model, config, night) {
+  if (model !== "C4-KC120277") return null;
+  const s = config.settings;
+  return Number(night && s.night_enabled === true && s.night_backlight === true ? s.night_backlight_level : s.day_backlight_level);
+}
+
 // src/model/profiles.ts
 var PADDLE = ["Top", "Bottom"];
 var PROFILES = {
@@ -9408,13 +9473,13 @@ function listDevices(snap) {
     const profile = profileOf(d.model_id);
     if (!profile) continue;
     const ieee = ieeeOf(d);
-    const events = snap.entities.find(
+    const events2 = snap.entities.find(
       (e) => e.device_id === d.id && !e.disabled_by && e.entity_id.startsWith("event.") && ieee && e.unique_id === `${ieee}_control4_event`
     )?.entity_id ?? null;
     const mine = snap.automations.filter((a2) => a2.inputs.c4_device === d.id);
     const a = mine[0];
     const problems = [];
-    if (!events) problems.push("No Control4 events entity: update the control4-z2m extension, with Zigbee2MQTT's Home Assistant integration on.");
+    if (!events2) problems.push("No Control4 events entity: update the control4-z2m extension, with Zigbee2MQTT's Home Assistant integration on.");
     if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
     out.push({
       id: d.id,
@@ -9424,7 +9489,7 @@ function listDevices(snap) {
       modelName: profile.name,
       ieee,
       automation: a ? { id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled } : null,
-      eventsEntity: events,
+      eventsEntity: events2,
       problems
     });
   }
@@ -9441,17 +9506,33 @@ function namedEntities(inputs) {
   walk(inputs);
   return [...found];
 }
-function deviceDetail(snap, id, catalogue2) {
-  const summary = listDevices(snap).find((d) => d.id === id);
-  const profile = profileOf(summary?.model);
-  if (!summary || !profile) return void 0;
-  const inputs = snap.automations.find((a) => a.id === summary.automation?.id)?.inputs ?? { c4_device: id };
+function setupOf(snap, summary, catalogue2) {
+  const profile = profileOf(summary.model);
+  const inputs = snap.automations.find((a) => a.id === summary.automation?.id)?.inputs ?? { c4_device: summary.id };
   const config = readConfig(inputs, catalogue2);
   const used = Object.keys(inputs).flatMap((k) => {
     const m = /^b([1-6])_/.exec(k);
     return m ? [Number(m[1])] : [];
   });
   const labels = profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
+  return { profile, inputs, config, labels };
+}
+function devicePreviews(snap, catalogue2) {
+  const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
+  const out = {};
+  for (const summary of listDevices(snap)) {
+    const { profile, config, labels } = setupOf(snap, summary, catalogue2);
+    out[summary.id] = {
+      buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf }),
+      backlight: backlightOf(summary.model, config, false)
+    };
+  }
+  return out;
+}
+function deviceDetail(snap, id, catalogue2) {
+  const summary = listDevices(snap).find((d) => d.id === id);
+  if (!summary || !profileOf(summary.model)) return void 0;
+  const { profile, inputs, config, labels } = setupOf(snap, summary, catalogue2);
   const buttons = labels.map((label, i) => ({ number: i + 1, label, problems: sceneProblems(config.buttons[i]) }));
   const entities = {};
   for (const e of namedEntities(inputs)) {
@@ -9461,126 +9542,272 @@ function deviceDetail(snap, id, catalogue2) {
   return { ...summary, profile, buttons, config, entities };
 }
 
-// src/server/ha.ts
-function endpointFromEnv(env) {
-  if (env.SUPERVISOR_TOKEN) return { rest: "http://supervisor/core/api", ws: "ws://supervisor/core/websocket", token: env.SUPERVISOR_TOKEN };
-  if (env.HA_URL && env.HA_TOKEN) {
-    const base = env.HA_URL.replace(/\/+$/, "");
-    return { rest: `${base}/api`, ws: `${base.replace(/^http/, "ws")}/api/websocket`, token: env.HA_TOKEN };
-  }
-  return void 0;
-}
-async function wsCommands(ep, commands, timeoutMs = 2e4) {
-  return new Promise((resolve, reject) => {
-    const ws = new WebSocket(ep.ws);
-    const results = new Array(commands.length);
-    let pending = commands.length;
-    const timer = setTimeout(() => fail(new Error("Home Assistant did not answer in time")), timeoutMs);
-    const fail = (e) => {
-      clearTimeout(timer);
-      ws.close();
-      reject(e);
-    };
-    ws.onerror = () => fail(new Error(`cannot reach Home Assistant at ${ep.ws}`));
-    ws.onmessage = (ev) => {
-      const msg = JSON.parse(String(ev.data));
-      if (msg.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: ep.token }));
-      else if (msg.type === "auth_invalid") fail(new Error("Home Assistant refused the token"));
-      else if (msg.type === "auth_ok") {
-        for (const [i, c] of commands.entries()) ws.send(JSON.stringify({ ...c, id: i + 1 }));
-      } else if (msg.type === "result" && msg.id) {
-        if (!msg.success) return fail(new Error(`${String(commands[msg.id - 1].type)}: ${msg.error?.message ?? "failed"}`));
-        results[msg.id - 1] = msg.result;
-        if (--pending === 0) {
-          clearTimeout(timer);
-          ws.close();
-          resolve(results);
-        }
-      }
-    };
+// src/server/live.ts
+var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|scene|script)\./;
+var READY_TIMEOUT = 2e4;
+var PUSH_EVERY = 250;
+var defaultDeps = {
+  connect: (url) => new WebSocket(url),
+  fetch: (...a) => fetch(...a),
+  log: (line) => console.log(line)
+};
+function liveStore(ep, deps = defaultDeps) {
+  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: [] };
+  let blueprintPaths = [];
+  let held = /* @__PURE__ */ new Map();
+  let referenced = /* @__PURE__ */ new Set();
+  let ws;
+  let nextId = 1;
+  let closed = false;
+  let backoff = 1e3;
+  const pending = /* @__PURE__ */ new Map();
+  const subscriptions = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  let readyGate = gate();
+  let reloadWaiters = [];
+  let queued = {};
+  let pushTimer;
+  const emit = (e) => {
+    for (const fn of listeners) fn(e);
+  };
+  const queueState = (entity, s) => {
+    queued[entity] = s ? { state: s.state, ...typeof s.attributes?.brightness === "number" ? { brightness: s.attributes.brightness } : {} } : null;
+    pushTimer ??= setTimeout(() => {
+      pushTimer = void 0;
+      const states = queued;
+      queued = {};
+      emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e)) });
+    }, PUSH_EVERY);
+  };
+  const command = (msg) => new Promise((resolve, reject) => {
+    if (!ws) return reject(new Error("not connected to Home Assistant"));
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ ...msg, id }));
   });
-}
-async function restGet(ep, path3) {
-  const res = await fetch(`${ep.rest}${path3}`, { headers: { Authorization: `Bearer ${ep.token}` } });
-  if (res.status === 404) return void 0;
-  if (!res.ok) throw new Error(`${path3}: HTTP ${res.status}`);
-  return res.json();
-}
-async function mapLimit(items, limit, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]);
-      }
-    })
-  );
-  return out;
-}
-var configCache = /* @__PURE__ */ new Map();
-var CONFIG_TTL = 6e4;
-async function readSnapshot(ep) {
-  const [devices, areas, entities, states] = await wsCommands(ep, [
-    { type: "config/device_registry/list" },
-    { type: "config/area_registry/list" },
-    { type: "config/entity_registry/list" },
-    { type: "get_states" }
-  ]);
-  const byId = {};
-  for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
-  const autos = states.filter((s) => s.entity_id.startsWith("automation.") && typeof s.attributes?.id === "string");
-  const now = Date.now();
-  const configs = await mapLimit(autos, 8, async (s) => {
-    const id = String(s.attributes?.id);
-    let held = configCache.get(id);
-    if (!held || now - held.at > CONFIG_TTL) {
-      held = { at: now, config: await restGet(ep, `/config/automation/config/${encodeURIComponent(id)}`) };
-      configCache.set(id, held);
+  const subscribe = async (eventType, fn) => {
+    const id = nextId;
+    subscriptions.set(id, fn);
+    await command({ type: "subscribe_events", event_type: eventType });
+  };
+  const rest = async (path3, init) => deps.fetch(`${ep.rest}${path3}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  async function readAutomations() {
+    const list = await command({ type: "blueprint/list", domain: "automation" });
+    blueprintPaths = Object.keys(list ?? {}).filter(isC4DevicePath);
+    const entities = /* @__PURE__ */ new Set();
+    for (const path3 of blueprintPaths) {
+      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path3 });
+      for (const e of related?.automation ?? []) entities.add(e);
     }
-    const config = held.config;
-    const path3 = config?.use_blueprint?.path;
-    if (!path3 || !isC4DevicePath(path3)) return void 0;
-    const a = {
-      id: String(s.attributes?.id),
-      entity_id: s.entity_id,
-      alias: config.alias ?? String(s.attributes?.friendly_name ?? s.entity_id),
-      enabled: s.state === "on",
-      path: path3,
-      inputs: config.use_blueprint?.input ?? {}
+    const automations = [];
+    const configs = /* @__PURE__ */ new Map();
+    await Promise.all(
+      [...entities].map(async (entity) => {
+        const id = snap.states[entity]?.attributes?.id;
+        if (typeof id !== "string") return;
+        const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
+        if (!res.ok) return;
+        const config = await res.json();
+        const path3 = config.use_blueprint?.path;
+        if (!path3 || !isC4DevicePath(path3)) return;
+        configs.set(id, config);
+        automations.push({
+          id,
+          entity_id: entity,
+          alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
+          enabled: snap.states[entity]?.state === "on",
+          path: path3,
+          inputs: config.use_blueprint?.input ?? {}
+        });
+      })
+    );
+    held = configs;
+    referenced = new Set(automations.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+    snap = { ...snap, automations: automations.sort((a, b) => a.id.localeCompare(b.id)) };
+  }
+  const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);
+  async function readEverything() {
+    const [devices, areas, entities, states] = await Promise.all([
+      command({ type: "config/device_registry/list" }),
+      command({ type: "config/area_registry/list" }),
+      command({ type: "config/entity_registry/list" }),
+      command({ type: "get_states" })
+    ]);
+    const byId = {};
+    for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
+    snap = { devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId) };
+    await readAutomations();
+  }
+  const registryReads = {
+    device_registry_updated: { type: "config/device_registry/list", key: "devices" },
+    area_registry_updated: { type: "config/area_registry/list", key: "areas" },
+    entity_registry_updated: { type: "config/entity_registry/list", key: "entities" }
+  };
+  async function onConnected() {
+    await subscribe("state_changed", ({ data }) => {
+      const entity = String(data.entity_id);
+      const next = data.new_state ?? null;
+      const before = snap.states[entity];
+      if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
+      else delete snap.states[entity];
+      if (PUSHED.test(entity)) queueState(entity, next);
+      if (!entity.startsWith("automation.")) return;
+      if (!before !== !next) {
+        snap.automationIds = automationIdsOf(snap.states);
+        readAutomations().then(
+          () => emit({ kind: "inventory" }),
+          () => {
+          }
+        );
+        return;
+      }
+      const c4 = snap.automations.find((a) => a.entity_id === entity);
+      if (c4 && before?.state !== next?.state) {
+        c4.enabled = next?.state === "on";
+        emit({ kind: "inventory" });
+      }
+    });
+    await subscribe("automation_reloaded", () => {
+      readAutomations().then(
+        () => {
+          const waiters = reloadWaiters;
+          reloadWaiters = [];
+          for (const w of waiters) w();
+          emit({ kind: "inventory" });
+        },
+        (e) => deps.log(`Control4 Studio: reading the c4_device automations failed: ${e.message}`)
+      );
+    });
+    for (const [eventType, r] of Object.entries(registryReads))
+      await subscribe(eventType, () => {
+        clearTimeout(r.timer);
+        r.timer = setTimeout(() => {
+          command({ type: r.type }).then(
+            (list) => {
+              snap = { ...snap, [r.key]: list };
+              emit({ kind: "inventory" });
+            },
+            () => {
+            }
+          );
+        }, 1e3);
+      });
+    await readEverything();
+  }
+  function connect() {
+    if (closed) return;
+    const socket = deps.connect(ep.ws);
+    ws = socket;
+    socket.onmessage = (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: ep.token }));
+      else if (msg.type === "auth_invalid") {
+        deps.log("Control4 Studio: Home Assistant refused the token");
+        socket.close();
+      } else if (msg.type === "auth_ok") {
+        onConnected().then(
+          () => {
+            backoff = 1e3;
+            deps.log(`Control4 Studio: live: ${snap.automations.length} c4_device automations, ${Object.keys(snap.states).length} entities`);
+            readyGate.open();
+          },
+          (e) => {
+            deps.log(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
+            socket.close();
+          }
+        );
+      } else if (msg.type === "result" && msg.id !== void 0) {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.success) p?.resolve(msg.result);
+        else p?.reject(new Error(msg.error?.message ?? "Home Assistant refused a command"));
+      } else if (msg.type === "event" && msg.id !== void 0 && msg.event) subscriptions.get(msg.id)?.(msg.event);
     };
-    return a;
-  });
+    socket.onerror = () => {
+    };
+    socket.onclose = () => {
+      if (ws !== socket) return;
+      ws = void 0;
+      for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
+      pending.clear();
+      subscriptions.clear();
+      if (readyGate.isOpen) readyGate = gate();
+      if (closed) return;
+      deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1e3} s`);
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 3e4);
+    };
+  }
+  connect();
+  const ready = () => readyGate.wait(READY_TIMEOUT);
   return {
-    devices,
-    areas,
-    entities,
-    states: byId,
-    automations: configs.filter((a) => !!a),
-    automationIds: autos.map((s) => String(s.attributes?.id))
+    mode: "live",
+    async snapshot() {
+      await ready();
+      return snap;
+    },
+    heldConfig: (id) => held.get(id),
+    async storedConfig(id) {
+      const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
+      if (res.status === 404) return void 0;
+      if (!res.ok) throw new Error(`reading automation ${id}: HTTP ${res.status}`);
+      return await res.json();
+    },
+    async save(id, config) {
+      await ready();
+      const reloaded = new Promise((resolve) => {
+        reloadWaiters.push(resolve);
+        setTimeout(resolve, 5e3);
+      });
+      const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(config) });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
+      }
+      await reloaded;
+    },
+    async blueprintPath(s) {
+      const used = s.automations.map((a) => a.path);
+      if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
+      return blueprintPaths[0];
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    ready,
+    close() {
+      closed = true;
+      ws?.close();
+    }
   };
 }
-async function storedConfig(ep, id) {
-  const config = await restGet(ep, `/config/automation/config/${encodeURIComponent(id)}`);
-  configCache.set(id, { at: Date.now(), config });
-  return config;
-}
-async function saveConfig(ep, id, config) {
-  const res = await fetch(`${ep.rest}/config/automation/config/${encodeURIComponent(id)}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(config)
+function gate() {
+  let open = false;
+  let release = () => {
+  };
+  const opened = new Promise((r) => {
+    release = r;
   });
-  configCache.delete(id);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
-  }
-}
-async function c4DeviceBlueprintPaths(ep) {
-  const [list] = await wsCommands(ep, [{ type: "blueprint/list", domain: "automation" }]);
-  return Object.keys(list ?? {}).filter(isC4DevicePath);
+  return {
+    get isOpen() {
+      return open;
+    },
+    open() {
+      open = true;
+      release();
+    },
+    wait(ms) {
+      if (open) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Home Assistant is not answering yet; try again in a moment.")), ms);
+        opened.then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  };
 }
 
 // src/server/save.ts
@@ -9616,31 +9843,6 @@ function sameInputs(written, readBack) {
 }
 
 // src/server/store.ts
-var SNAPSHOT_TTL = 1e4;
-function haStore(ep) {
-  let cached;
-  return {
-    mode: "live",
-    snapshot(fresh) {
-      if (fresh || !cached || Date.now() - cached.at > SNAPSHOT_TTL) {
-        const snap = readSnapshot(ep);
-        cached = { at: Date.now(), snap };
-        snap.catch(() => cached = void 0);
-      }
-      return cached.snap;
-    },
-    storedConfig: (id) => storedConfig(ep, id),
-    async save(id, config) {
-      await saveConfig(ep, id, config);
-      cached = void 0;
-    },
-    async blueprintPath(snap) {
-      const used = snap.automations.map((a) => a.path);
-      if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
-      return (await c4DeviceBlueprintPaths(ep))[0];
-    }
-  };
-}
 function demoStore(make) {
   const snap = make();
   return {
@@ -9679,7 +9881,7 @@ function validRequest(body) {
 }
 async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBackups) {
   if (!validRequest(body)) return { ok: false, status: 400, error: "The editor sent a set-up this server can't read." };
-  const snap = await store2.snapshot(true);
+  const snap = await store2.snapshot();
   const device = listDevices(snap).find((d) => d.id === deviceId);
   if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
   const existingId = device.automation?.id;
@@ -9719,14 +9921,17 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
 var INGRESS_PROXY = "172.30.32.2";
 var PORT = Number(process.env.PORT ?? 8099);
 var MAX_BODY = 1e6;
+var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
 var here = path2.dirname(fileURLToPath(import.meta.url));
 var STATIC = path2.join(here, "static");
 var blueprintSource = JSON.parse(fs2.readFileSync(path2.join(here, "c4_device.source.json"), "utf8"));
 var catalogue = readCatalogue(fs2.readFileSync(path2.join(here, "c4_device.yaml"), "utf8"));
+var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
 var endpoint = demo ? void 0 : endpointFromEnv(process.env);
-var store = endpoint ? haStore(endpoint) : demo ? demoStore(() => demoSnapshot(c4_device_automations_default)) : void 0;
+var live = endpoint ? liveStore(endpoint) : void 0;
+var store = live ?? (demo ? demoStore(() => demoSnapshot(c4_device_automations_default)) : void 0);
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path2.resolve(here, "..", "..", ".data", "backups"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -9737,10 +9942,14 @@ var TYPES = {
   ".woff2": "font/woff2",
   ".json": "application/json"
 };
-function send(res, status, body) {
-  res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(body));
+var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+function sendBody(req, res, status, type, body, cache) {
+  const raw = typeof body === "string" ? Buffer.from(body) : body;
+  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
+  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {} });
+  res.end(gz ? gzipSync(raw) : raw);
 }
+var send = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
 function readBody(req) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -9762,48 +9971,68 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
+function events(req, res) {
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+  res.write(": live\n\n");
+  const off = live?.subscribe((e) => res.write(`data: ${JSON.stringify(e)}
+
+`));
+  const beat = setInterval(() => res.write(": beat\n\n"), 25e3);
+  req.on("close", () => {
+    off?.();
+    clearInterval(beat);
+  });
+}
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(res, 200, { version: "0.2.0", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
-  if (method === "GET" && route === "catalogue") return send(res, 200, { sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
-  if (!store) return send(res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
+    return send(req, res, 200, { version: "0.3.0", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
+  if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
+  if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
+  if (method === "GET" && route === "events") return events(req, res);
   const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
   if (save) {
-    if (method !== "POST") return send(res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(res, 403, { error: "Save from Control4 Studio's page." });
+    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Save from Control4 Studio's page." });
     const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
-    return result.ok ? send(res, 200, result) : send(res, result.status, { error: result.error });
+    return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  if (method !== "GET") return send(res, 405, { error: "GET only." });
+  if (method !== "GET") return send(req, res, 405, { error: "GET only." });
   const snap = await store.snapshot();
-  if (route === "devices") return send(res, 200, { devices: listDevices(snap) });
+  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue) });
   if (route === "entities") {
-    const entities = Object.entries(snap.states).filter(([e]) => !/^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather)\./.test(e)).map(([e, s]) => ({ entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness })).sort((a, b) => a.name.localeCompare(b.name));
-    return send(res, 200, { entities });
+    const entities = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({ entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness })).sort((a, b) => a.name.localeCompare(b.name));
+    return send(req, res, 200, { entities });
   }
   const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
   if (detail) {
     const device = deviceDetail(snap, detail[1], catalogue);
-    if (!device) return send(res, 404, { error: "No such Control4 device." });
+    if (!device) return send(req, res, 404, { error: "No such Control4 device." });
     const id = device.automation?.id;
-    if (detail[2]) return send(res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
-    const stored = id ? await store.storedConfig(id) : void 0;
-    return send(res, 200, { device, baseHash: configHash(stored) });
+    if (detail[2]) return send(req, res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
+    const stored = id ? store.heldConfig?.(id) ?? await store.storedConfig(id) : void 0;
+    return send(req, res, 200, { device, baseHash: configHash(stored) });
   }
-  send(res, 404, { error: "No such API." });
+  send(req, res, 404, { error: "No such API." });
 }
-function serveStatic(urlPath, res) {
+var files = /* @__PURE__ */ new Map();
+function serveStatic(req, urlPath, res) {
   const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
   const file = path2.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path2.sep) || !fs2.existsSync(file) || !fs2.statSync(file).isFile()) {
-    res.writeHead(404, { "Content-Type": "text/plain" });
-    return res.end("Not found");
+  if (!file.startsWith(STATIC + path2.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+  let body = files.get(file);
+  if (!body) {
+    if (!fs2.existsSync(file) || !fs2.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+    body = fs2.readFileSync(file);
+    files.set(file, body);
   }
-  res.writeHead(200, {
-    "Content-Type": TYPES[path2.extname(file)] ?? "application/octet-stream",
-    "Cache-Control": rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
-  });
-  fs2.createReadStream(file).pipe(res);
+  sendBody(
+    req,
+    res,
+    200,
+    TYPES[path2.extname(file)] ?? "application/octet-stream",
+    body,
+    rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
+  );
 }
 var server = http.createServer((req, res) => {
   const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
@@ -9814,15 +10043,15 @@ var server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   const m = /^\/api\/(.+)$/.exec(url.pathname);
   if (m) {
-    api(req.method ?? "GET", m[1], req, res).catch((e) => send(res, 502, { error: e.message }));
+    api(req.method ?? "GET", m[1], req, res).catch((e) => send(req, res, 502, { error: e.message }));
     return;
   }
   if (req.method !== "GET") {
     res.writeHead(405, { "Content-Type": "text/plain" });
     return res.end("GET only");
   }
-  serveStatic(url.pathname, res);
+  serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.2.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.3.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

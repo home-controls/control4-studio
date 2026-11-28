@@ -2,28 +2,59 @@
 // paddle or receptacles in their real shapes, and every LED spot where the hardware has it, lit in the colour and
 // brightness it shows. Each button is clickable. At night the room goes dark (style.css): only the LEDs and a
 // KC120277's backlit engraving stay visible.
+//
+// LEDs fade between colours, the room fades into night, and a key moves under a click (style.css; none of it with
+// prefers-reduced-motion). `mini` draws a small picture for the device list: nothing in it is clickable.
 import type {ComponentChildren} from "preact";
+import {useRef} from "preact/hooks";
+import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
 
-/** One button as drawn. */
-export interface DrawnButton {
-    number: number;
-    label: string;
-    /** Text engraved on the key: what it does, in a word or two. */
-    caption: string;
-    /** What its LED shows, or null when c4_device doesn't drive it (the spot is drawn unlit). */
-    led: {colour: string; brightness: number} | null;
-    problem: boolean;
-}
+export type {DrawnButton};
 
 interface Props {
     model: string;
     buttons: DrawnButton[];
-    selected: number;
-    onSelect: (n: number) => void;
+    selected?: number;
+    onSelect?: (n: number) => void;
     night: boolean;
     /** Backlit engraving (0-100), for a model that has it; null for none. */
     backlight: number | null;
+    /** A small picture (the device list): no clicks, no focus. */
+    mini?: boolean;
+}
+
+/**
+ * The gradients and filters every drawing uses, drawn once in the page: the device list shows dozens of drawings, and
+ * an id may be in a page only once.
+ */
+export function DrawingDefs() {
+    return (
+        <svg width="0" height="0" aria-hidden="true" style={{position: "absolute"}}>
+            <defs>
+                <linearGradient id="c4s-plate" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" class="plate-top" />
+                    <stop offset="1" class="plate-bottom" />
+                </linearGradient>
+                <linearGradient id="c4s-cap" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" class="cap-top" />
+                    <stop offset="0.85" class="cap-mid" />
+                    <stop offset="1" class="cap-bottom" />
+                </linearGradient>
+                <linearGradient id="c4s-paddle" x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" class="cap-mid" />
+                    <stop offset="0.5" class="cap-top" />
+                    <stop offset="1" class="cap-mid" />
+                </linearGradient>
+                <filter id="c4s-halo" x="-50%" y="-50%" width="200%" height="200%">
+                    <feGaussianBlur stdDeviation="2" />
+                </filter>
+                <filter id="c4s-drop" x="-10%" y="-10%" width="120%" height="125%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity="0.18" />
+                </filter>
+            </defs>
+        </svg>
+    );
 }
 
 const W = 240;
@@ -33,25 +64,40 @@ const OPEN = {x: 62, y: 66, w: 116, h: 248};
 
 type Spot = {x: number; y: number; w: number; h: number; led: DrawnButton["led"]; title: string};
 
-/** An LED spot: a recessed slit, and when lit, its colour with a glow that grows with brightness. */
+/**
+ * An LED spot: a recessed slit, and over it its colour with a glow that grows with brightness. The lit layers are
+ * always drawn, at no opacity while it is off, so a change of colour or state fades (style.css) instead of jumping.
+ */
 function LedSpot({x, y, w, h, led, title}: Spot) {
     const lit = !!led && led.colour !== "Off" && led.brightness > 0;
-    const hex = led ? (PALETTE[led.colour] ?? "#000") : "#000";
+    const hex = led && led.colour !== "Off" ? (PALETTE[led.colour] ?? "#000") : undefined;
     const k = led ? Math.min(1, led.brightness / 100) : 0;
     const r = Math.min(w, h) / 2;
     return (
-        <g class="led" pointer-events="none">
+        <g class={`led${lit ? " lit" : ""}`} pointer-events="none">
             <title>{title}</title>
             <rect x={x - 0.6} y={y - 0.6} width={w + 1.2} height={h + 1.2} rx={r + 0.6} class="led-well" />
-            {lit ? (
-                <>
-                    <rect x={x - 2.5} y={y - 2.5} width={w + 5} height={h + 5} rx={r + 2.5} fill={hex} opacity={0.15 + 0.35 * k} filter="url(#halo)" />
-                    <rect x={x} y={y} width={w} height={h} rx={r} fill={hex} opacity={0.55 + 0.45 * k} />
-                    <rect x={x + w * 0.2} y={y + h * 0.2} width={w * 0.6} height={h * 0.6} rx={r * 0.6} fill="#fff" opacity={0.25 + 0.45 * k} />
-                </>
-            ) : (
-                <rect x={x} y={y} width={w} height={h} rx={r} class="led-unlit" />
-            )}
+            <rect x={x} y={y} width={w} height={h} rx={r} class="led-unlit" />
+            <rect
+                x={x - 2.5}
+                y={y - 2.5}
+                width={w + 5}
+                height={h + 5}
+                rx={r + 2.5}
+                class="led-halo"
+                style={{fill: hex, opacity: lit ? 0.15 + 0.35 * k : 0}}
+                filter="url(#c4s-halo)"
+            />
+            <rect x={x} y={y} width={w} height={h} rx={r} class="led-core" style={{fill: hex, opacity: lit ? 0.55 + 0.45 * k : 0}} />
+            <rect
+                x={x + w * 0.2}
+                y={y + h * 0.2}
+                width={w * 0.6}
+                height={h * 0.6}
+                rx={r * 0.6}
+                class="led-shine"
+                style={{opacity: lit ? 0.25 + 0.45 * k : 0}}
+            />
         </g>
     );
 }
@@ -75,15 +121,23 @@ function Hit({
     h: number;
     rx: number;
     selected: boolean;
-    onSelect: (n: number) => void;
+    onSelect?: (n: number) => void;
     children?: ComponentChildren;
 }) {
+    if (!onSelect)
+        return (
+            <g class={`hit${b.problem ? " problem" : ""}`}>
+                {children}
+                <rect x={x} y={y} width={w} height={h} rx={rx} class="hit-area" />
+            </g>
+        );
     return (
         // biome-ignore lint/a11y/useSemanticElements: an SVG shape can't be a <button>; role, tabIndex and keys make it one
         <g
             class={`hit${selected ? " selected" : ""}${b.problem ? " problem" : ""}`}
             role="button"
-            tabIndex={0}
+            tabIndex={selected ? 0 : -1}
+            data-button={b.number}
             aria-label={b.caption ? `${b.label}: ${b.caption}` : b.label}
             aria-pressed={selected}
             onClick={() => onSelect(b.number)}
@@ -105,7 +159,7 @@ function Hit({
 function Keycap({x, y, w, h}: {x: number; y: number; w: number; h: number}) {
     return (
         <g>
-            <rect x={x} y={y} width={w} height={h} rx={3} fill="url(#cap)" class="cap" />
+            <rect x={x} y={y} width={w} height={h} rx={3} fill="url(#c4s-cap)" class="cap" />
             <rect x={x + 1} y={y + 0.8} width={w - 2} height={1.4} rx={0.7} class="cap-edge" />
             <rect x={x + 1} y={y + h - 3.2} width={w - 2} height={2.4} rx={1} class="cap-lip" />
         </g>
@@ -187,7 +241,7 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
     const y = OPEN.y + 4;
     const w = OPEN.w - 8;
     const h = OPEN.h - 8 - strip;
-    body.push(<rect x={x} y={y} width={w} height={h} rx={4} fill="url(#paddle)" class="cap" />);
+    body.push(<rect x={x} y={y} width={w} height={h} rx={4} fill="url(#c4s-paddle)" class="cap" />);
     body.push(<rect x={x + 1.5} y={y + 1} width={w - 3} height={1.6} rx={0.8} class="cap-edge" />);
     body.push(<rect x={x + 1.5} y={y + h - 3.5} width={w - 3} height={2.6} rx={1} class="cap-lip" />);
     if (strip) {
@@ -216,7 +270,7 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
 function outlet(p: Props): Parts {
     const body: ComponentChildren[] = [];
     const spots: Spot[] = [];
-    body.push(<rect x={28} y={52} width={W - 56} height={H - 96} rx={18} fill="url(#plate)" class="module" />);
+    body.push(<rect x={28} y={52} width={W - 56} height={H - 96} rx={18} fill="url(#c4s-plate)" class="module" />);
     body.push(<rect x={28} y={52} width={W - 56} height={58} rx={18} class="module-top" />);
     body.push(<circle cx={W - 62} cy={81} r={7} class="module-button" />);
     p.buttons.slice(0, 2).forEach((b, i) => {
@@ -266,34 +320,31 @@ export function Drawing(p: Props) {
                     ? gridKeys(p, 1)
                     : stackedKeys(p, kind === "C4-4SF120");
     const glowText = p.night && p.backlight !== null && p.backlight > 0;
+    const svg = useRef<SVGSVGElement>(null);
+    // arrow keys move between the buttons; the selected one is the only one in the tab order
+    const onKeyDown = (e: KeyboardEvent) => {
+        if (!p.onSelect || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        const n = p.buttons.length;
+        const cur = p.selected ?? 1;
+        const next = e.key === "Home" ? 1 : e.key === "End" ? n : e.key === "ArrowUp" || e.key === "ArrowLeft" ? Math.max(1, cur - 1) : Math.min(n, cur + 1);
+        p.onSelect(next);
+        requestAnimationFrame(() => svg.current?.querySelector<SVGGElement>(`[data-button="${next}"]`)?.focus());
+    };
+    const summary = p.buttons.map((b) => (b.caption ? `${b.label}: ${b.caption}` : b.label)).join(", ");
     return (
         // biome-ignore lint/a11y/useSemanticElements: the drawing's buttons, grouped; an <svg> can't be a <fieldset>
-        <svg class={`drawing ${p.night ? "night" : "day"}`} viewBox={`0 0 ${W} ${H}`} role="group" aria-label="The device's buttons">
-            <defs>
-                <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" class="plate-top" />
-                    <stop offset="1" class="plate-bottom" />
-                </linearGradient>
-                <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" class="cap-top" />
-                    <stop offset="0.85" class="cap-mid" />
-                    <stop offset="1" class="cap-bottom" />
-                </linearGradient>
-                <linearGradient id="paddle" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" class="cap-mid" />
-                    <stop offset="0.5" class="cap-top" />
-                    <stop offset="1" class="cap-mid" />
-                </linearGradient>
-                <filter id="halo" x="-50%" y="-50%" width="200%" height="200%">
-                    <feGaussianBlur stdDeviation="2" />
-                </filter>
-                <filter id="drop" x="-10%" y="-10%" width="120%" height="125%">
-                    <feDropShadow dx="0" dy="3" stdDeviation="4" flood-opacity="0.18" />
-                </filter>
-            </defs>
+        <svg
+            ref={svg}
+            class={`drawing ${p.night ? "night" : "day"}${p.mini ? " mini" : ""}`}
+            viewBox={`0 0 ${W} ${H}`}
+            role={p.mini ? "img" : "group"}
+            aria-label={p.mini ? summary : "The device's buttons: arrow keys move between them"}
+            onKeyDown={onKeyDown}
+        >
             {kind !== "LOZ-5S1-W" && (
-                <g filter="url(#drop)">
-                    <rect x={16} y={14} width={W - 32} height={H - 28} rx={14} fill="url(#plate)" class="plate" />
+                <g filter={p.mini ? undefined : "url(#c4s-drop)"}>
+                    <rect x={16} y={14} width={W - 32} height={H - 28} rx={14} fill="url(#c4s-plate)" class="plate" />
                     <rect x={OPEN.x - 1.5} y={OPEN.y - 1.5} width={OPEN.w + 3} height={OPEN.h + 3} rx={6} class="opening" />
                 </g>
             )}

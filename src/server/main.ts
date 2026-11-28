@@ -1,11 +1,13 @@
 /**
- * The add-on's server: the web page (static/) and a JSON API over Home Assistant or the demo house (store.ts). Inside
- * the add-on it answers only Home Assistant's Ingress proxy; elsewhere only this machine.
+ * The add-on's server: the web page (static/) and a JSON API over Home Assistant (live.ts: one connection, everything
+ * in memory) or the demo house (store.ts). Inside the add-on it answers only Home Assistant's Ingress proxy; elsewhere
+ * only this machine. Responses are gzipped when the browser takes it.
  *
  *   node server.mjs            live: the Supervisor's API inside the add-on, else HA_URL + HA_TOKEN
  *   node server.mjs --demo     the demo house, in memory: saves change it until the server stops
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
+ * GET api/events: server-sent events, state changes and "the list changed" (live only).
  * POST api/devices/<id>/save, with the X-C4S header (a form on another site cannot send one).
  */
 
@@ -13,6 +15,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
+import {gzipSync} from "node:zlib";
 
 import fixtures from "../../test/fixtures/c4-device-automations.json";
 import {readCatalogue} from "../model/catalogue";
@@ -20,9 +23,10 @@ import type {Inputs} from "../model/device-config";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
 import {demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
-import {deviceDetail, listDevices} from "./inventory";
+import {deviceDetail, devicePreviews, listDevices} from "./inventory";
+import {type LiveStore, liveStore} from "./live";
 import {configHash} from "./save";
-import {demoStore, haStore, type Store, saveDevice} from "./store";
+import {demoStore, type Store, saveDevice} from "./store";
 
 declare const __VERSION__: string;
 
@@ -31,16 +35,21 @@ const INGRESS_PROXY = "172.30.32.2";
 const PORT = Number(process.env.PORT ?? 8099);
 /** The largest request body the server reads: a device's set-up is a few kilobytes. */
 const MAX_BODY = 1_000_000;
+/** Entity domains the pickers never offer. */
+const UNPICKABLE =
+    /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = path.join(here, "static");
 const blueprintSource = JSON.parse(fs.readFileSync(path.join(here, "c4_device.source.json"), "utf8"));
 const catalogue = readCatalogue(fs.readFileSync(path.join(here, "c4_device.yaml"), "utf8"));
+const catalogueJson = JSON.stringify({sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs)});
 
 const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
 const endpoint = demo ? undefined : endpointFromEnv(process.env);
-const store: Store | undefined = endpoint ? haStore(endpoint) : demo ? demoStore(() => demoSnapshot(fixtures as Inputs[])) : undefined;
+const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
+const store: Store | undefined = live ?? (demo ? demoStore(() => demoSnapshot(fixtures as Inputs[])) : undefined);
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
 
 const TYPES: Record<string, string> = {
@@ -53,10 +62,18 @@ const TYPES: Record<string, string> = {
     ".json": "application/json",
 };
 
-function send(res: http.ServerResponse, status: number, body: unknown) {
-    res.writeHead(status, {"Content-Type": "application/json", "Cache-Control": "no-store"});
-    res.end(JSON.stringify(body));
+const takesGzip = (req: http.IncomingMessage) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+
+/** Sends a body, gzipped when it is worth it and the browser takes it. */
+function sendBody(req: http.IncomingMessage, res: http.ServerResponse, status: number, type: string, body: Buffer | string, cache: string) {
+    const raw = typeof body === "string" ? Buffer.from(body) : body;
+    const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
+    res.writeHead(status, {"Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...(gz ? {"Content-Encoding": "gzip"} : {})});
+    res.end(gz ? gzipSync(raw) : raw);
 }
+
+const send = (req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown) =>
+    sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
 
 function readBody(req: http.IncomingMessage): Promise<unknown> {
     return new Promise((resolve, reject) => {
@@ -80,54 +97,76 @@ function readBody(req: http.IncomingMessage): Promise<unknown> {
     });
 }
 
+/** Server-sent events: what the live store says, until the page goes away; a comment every 25 s keeps proxies open. */
+function events(req: http.IncomingMessage, res: http.ServerResponse) {
+    res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no"});
+    res.write(": live\n\n");
+    const off = live?.subscribe((e) => res.write(`data: ${JSON.stringify(e)}\n\n`));
+    const beat = setInterval(() => res.write(": beat\n\n"), 25_000);
+    req.on("close", () => {
+        off?.();
+        clearInterval(beat);
+    });
+}
+
 async function api(method: string, route: string, req: http.IncomingMessage, res: http.ServerResponse) {
     if (method === "GET" && route === "meta")
-        return send(res, 200, {version: __VERSION__, mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store});
-    if (method === "GET" && route === "catalogue") return send(res, 200, {sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs)});
-    if (!store) return send(res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
+        return send(req, res, 200, {version: __VERSION__, mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store});
+    if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
+    if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
+    if (method === "GET" && route === "events") return events(req, res);
 
     const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
     if (save) {
-        if (method !== "POST") return send(res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(res, 403, {error: "Save from Control4 Studio's page."});
+        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Save from Control4 Studio's page."});
         const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
-        return result.ok ? send(res, 200, result) : send(res, result.status, {error: result.error});
+        return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
-    if (method !== "GET") return send(res, 405, {error: "GET only."});
+    if (method !== "GET") return send(req, res, 405, {error: "GET only."});
 
     const snap = await store.snapshot();
-    if (route === "devices") return send(res, 200, {devices: listDevices(snap)});
+    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue)});
     if (route === "entities") {
         const entities = Object.entries(snap.states)
-            .filter(([e]) => !/^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather)\./.test(e))
+            .filter(([e]) => !UNPICKABLE.test(e))
             .map(([e, s]) => ({entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness}))
             .sort((a, b) => a.name.localeCompare(b.name));
-        return send(res, 200, {entities});
+        return send(req, res, 200, {entities});
     }
     const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
     if (detail) {
         const device = deviceDetail(snap, detail[1], catalogue);
-        if (!device) return send(res, 404, {error: "No such Control4 device."});
+        if (!device) return send(req, res, 404, {error: "No such Control4 device."});
         const id = device.automation?.id;
-        if (detail[2]) return send(res, 200, {backups: id ? backups.list(id).map((b) => ({at: b.at, inputs: b.config.use_blueprint?.input ?? {}})) : []});
-        const stored = id ? await store.storedConfig(id) : undefined;
-        return send(res, 200, {device, baseHash: configHash(stored)});
+        if (detail[2]) return send(req, res, 200, {backups: id ? backups.list(id).map((b) => ({at: b.at, inputs: b.config.use_blueprint?.input ?? {}})) : []});
+        // the hash of the config held in memory (kept current from automation_reloaded); a save reads HA's again
+        const stored = id ? (store.heldConfig?.(id) ?? (await store.storedConfig(id))) : undefined;
+        return send(req, res, 200, {device, baseHash: configHash(stored)});
     }
-    send(res, 404, {error: "No such API."});
+    send(req, res, 404, {error: "No such API."});
 }
 
-function serveStatic(urlPath: string, res: http.ServerResponse) {
+/** Static files, read once and kept (they never change while the add-on runs). */
+const files = new Map<string, Buffer>();
+function serveStatic(req: http.IncomingMessage, urlPath: string, res: http.ServerResponse) {
     const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
     const file = path.resolve(STATIC, rel);
-    if (!file.startsWith(STATIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
-        res.writeHead(404, {"Content-Type": "text/plain"});
-        return res.end("Not found");
+    if (!file.startsWith(STATIC + path.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+    let body = files.get(file);
+    if (!body) {
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+        body = fs.readFileSync(file);
+        files.set(file, body);
     }
-    res.writeHead(200, {
-        "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream",
-        "Cache-Control": rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable",
-    });
-    fs.createReadStream(file).pipe(res);
+    sendBody(
+        req,
+        res,
+        200,
+        TYPES[path.extname(file)] ?? "application/octet-stream",
+        body,
+        rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable",
+    );
 }
 
 const server = http.createServer((req, res) => {
@@ -139,14 +178,14 @@ const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const m = /^\/api\/(.+)$/.exec(url.pathname);
     if (m) {
-        api(req.method ?? "GET", m[1], req, res).catch((e: Error) => send(res, 502, {error: e.message}));
+        api(req.method ?? "GET", m[1], req, res).catch((e: Error) => send(req, res, 502, {error: e.message}));
         return;
     }
     if (req.method !== "GET") {
         res.writeHead(405, {"Content-Type": "text/plain"});
         return res.end("GET only");
     }
-    serveStatic(url.pathname, res);
+    serveStatic(req, url.pathname, res);
 });
 
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
