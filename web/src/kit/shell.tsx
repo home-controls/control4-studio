@@ -5,18 +5,22 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon, Logo } from "./icons";
+import { LOGO_PNG } from "./logo";
+import { MARKS } from "./logos";
 import { href } from "./route";
 import { Dialog } from "./dialog";
 import { Toasts } from "./toast";
 import { nextTheme, themeChoice } from "./theme";
 
-export type AppId = "studio" | "sniffer" | "bridge";
+export type AppId = "studio" | "sniffer" | "bridge" | "control4";
 
-/** The family. Same logo, one name each. */
-export const APPS: Record<AppId, { name: string; blurb: string }> = {
-  studio: { name: "Zigbee Studio", blurb: "Devices, groups and settings for Zigbee2MQTT" },
-  sniffer: { name: "Zigbee Sniffer", blurb: "What the radios hear: signal, routes, the mesh" },
-  bridge: { name: "Zigbee Bridge", blurb: "The coordinator on Ethernet" },
+/** The family: a name, a line and a logo each. The Zigbee apps share the Zigbee logo; the others have
+ * their own mark (MARKS in logos.ts). */
+export const APPS: Record<AppId, { name: string; blurb: string; logo: string }> = {
+  studio: { name: "Zigbee Studio", blurb: "Devices, groups and settings for Zigbee2MQTT", logo: LOGO_PNG },
+  sniffer: { name: "Zigbee Sniffer", blurb: "What the radios hear: signal, routes, the mesh", logo: LOGO_PNG },
+  bridge: { name: "Zigbee Bridge", blurb: "The coordinator on Ethernet", logo: LOGO_PNG },
+  control4: { name: "Control4 Studio", blurb: "Control4 wall devices: buttons, LEDs and their automations", logo: MARKS["control4-studio"].mark },
 };
 
 export interface NavItem {
@@ -41,7 +45,7 @@ export function Shell({ app, version, nav, page, right, banner, links = {}, embe
   links?: Partial<Record<AppId, string>>;
   /** Inside Home Assistant: HA's theme rules, so there is no theme button. */
   embedded?: boolean;
-  /** The logo's image (default: the Zigbee mark); see `MARKS` in logos.ts. */
+  /** The logo's image (default: the app's own, from `APPS`); see `MARKS` in logos.ts. */
   logo?: string;
   children: ComponentChildren;
 }) {
@@ -80,6 +84,7 @@ export function Brand({ app, version, links = {}, logo }: { app: AppId; version?
   const box = useRef<HTMLDivElement>(null);
   const others = (Object.keys(APPS) as AppId[]).filter((a) => a !== app && links[a]);
   const name = APPS[app].name;
+  const own = logo ?? APPS[app].logo;
   const tip = version ? `${name} ${version}` : name;
   useEffect(() => {
     if (!open) return;
@@ -90,12 +95,12 @@ export function Brand({ app, version, links = {}, logo }: { app: AppId; version?
     return () => { document.removeEventListener("pointerdown", off); document.removeEventListener("keydown", esc); };
   }, [open]);
   if (!others.length) {
-    return <div class="brand" title={tip}><Logo size={24} src={logo} /><span>{name}</span></div>;
+    return <div class="brand" title={tip}><Logo size={24} src={own} /><span>{name}</span></div>;
   }
   return (
     <div class="brand" ref={box}>
       <button type="button" class="brand-btn" title={tip} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Logo size={24} src={logo} /><span>{name}</span><Icon name="caret" size={16} class="caret" />
+        <Logo size={24} src={own} /><span>{name}</span><Icon name="caret" size={16} class="caret" />
       </button>
       {open && (
         <div class="apps-menu" role="menu">
@@ -105,7 +110,7 @@ export function Brand({ app, version, links = {}, logo }: { app: AppId; version?
               target={a === app ? undefined : /^https?:/.test(links[a] || "") ? "_blank" : "_top"}
               rel={/^https?:/.test(links[a] || "") ? "noopener" : undefined}
               onClick={() => setOpen(false)}>
-              <Logo size={28} src={logo} />
+              <Logo size={28} src={a === app ? own : APPS[a].logo} />
               <b>{APPS[a].name}{a === app && version ? <span class="brand-ver"> {version}</span> : null}</b>
               <small>{APPS[a].blurb}</small>
             </a>
@@ -126,11 +131,11 @@ export function ThemeButton() {
   );
 }
 
-/** The whole page while the app has nothing to show yet. */
-export function Splash({ children, logo }: { children: ComponentChildren; logo?: string }) {
+/** The whole page while the app has nothing to show yet, under the app's logo (or `logo`). */
+export function Splash({ children, app, logo }: { children: ComponentChildren; app?: AppId; logo?: string }) {
   return (
     <div class="splash">
-      <Logo size={44} src={logo} />
+      <Logo size={44} src={logo ?? (app ? APPS[app].logo : undefined)} />
       <p>{children}</p>
     </div>
   );
