@@ -5,10 +5,13 @@ import homeControlsMark from "./assets/logos/home-controls-mark.svg";
 import homeControlsGlyph from "./assets/logos/home-controls-glyph.svg";
 import statusglowMark from "./assets/logos/statusglow-mark.svg";
 import statusglowGlyph from "./assets/logos/statusglow-glyph.svg";
+import control4StudioMark from "./assets/logos/control4-studio-mark.svg";
+import control4StudioGlyph from "./assets/logos/control4-studio-glyph.svg";
 
 export const MARKS = {
   "home-controls": { mark: homeControlsMark, glyph: homeControlsGlyph },
   statusglow: { mark: statusglowMark, glyph: statusglowGlyph },
+  "control4-studio": { mark: control4StudioMark, glyph: control4StudioGlyph },
 } as const;
 
 export type MarkId = keyof typeof MARKS;
