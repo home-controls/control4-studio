@@ -24,7 +24,7 @@ check for updates, install **Control4 Studio** from Local apps, start it and tur
 Node 22 or later.
 
 ```sh
-npm ci
+npm ci --ignore-scripts
 npm run check        # lint, typecheck, tests, build
 npm run demo         # build, then serve the demo house on http://127.0.0.1:8099
 npm run dev          # the page with hot reload (http://localhost:5173), against npm run demo
@@ -46,6 +46,11 @@ if the copy is edited by hand.
 Nothing personal goes in this repo: no names of people, rooms or houses, hostnames, IP addresses or email addresses.
 `node tools/privacy-check.mjs` checks the tracked files against the private pattern list
 (`~/.config/control4-z2m/private-patterns.txt`, or the `PRIVATE_PATTERNS` secret in CI).
+
+## Contributing and releases
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers pull requests and the checks CI runs; [docs/RELEASING.md](docs/RELEASING.md)
+covers releases (a tag on `main`, release candidates first). Security problems: [SECURITY.md](SECURITY.md).
 
 ## Licence
 
