@@ -7,6 +7,7 @@
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
 import type {EntityState} from "../model/led-preview";
+import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
@@ -151,17 +152,37 @@ function namedEntities(inputs: Inputs): string[] {
 }
 
 /** One device in full, or undefined when it is not a Control4 device c4_device takes. */
-export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue): DeviceDetail | undefined {
-    const summary = listDevices(snap).find((d) => d.id === id);
-    const profile = profileOf(summary?.model);
-    if (!summary || !profile) return undefined;
-    const inputs = snap.automations.find((a) => a.id === summary.automation?.id)?.inputs ?? {c4_device: id};
+/** A device's profile, its automation's inputs (or none), the editor's model of them, and its buttons' names. */
+function setupOf(snap: HaSnapshot, summary: DeviceSummary, catalogue: Catalogue) {
+    const profile = profileOf(summary.model) as Profile;
+    const inputs = snap.automations.find((a) => a.id === summary.automation?.id)?.inputs ?? {c4_device: summary.id};
     const config = readConfig(inputs, catalogue);
     const used = Object.keys(inputs).flatMap((k) => {
         const m = /^b([1-6])_/.exec(k);
         return m ? [Number(m[1])] : [];
     });
     const labels = profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
+    return {profile, inputs, config, labels};
+}
+
+/** What each device's drawing shows by day, from its saved automation and the states now: for the device list. */
+export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue): Record<string, {buttons: DrawnButton[]; backlight: number | null}> {
+    const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
+    const out: Record<string, {buttons: DrawnButton[]; backlight: number | null}> = {};
+    for (const summary of listDevices(snap)) {
+        const {profile, config, labels} = setupOf(snap, summary, catalogue);
+        out[summary.id] = {
+            buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf}),
+            backlight: backlightOf(summary.model, config, false),
+        };
+    }
+    return out;
+}
+
+export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue): DeviceDetail | undefined {
+    const summary = listDevices(snap).find((d) => d.id === id);
+    if (!summary || !profileOf(summary.model)) return undefined;
+    const {profile, inputs, config, labels} = setupOf(snap, summary, catalogue);
     const buttons = labels.map((label, i) => ({number: i + 1, label, problems: sceneProblems(config.buttons[i])}));
     const entities: DeviceDetail["entities"] = {};
     for (const e of namedEntities(inputs)) {

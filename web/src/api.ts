@@ -1,7 +1,10 @@
-// The server's read-only API (src/server/main.ts), relative to the page so it works under Home Assistant's Ingress path.
+// The server's API (src/server/main.ts), relative to the page so it works under Home Assistant's Ingress path, and the
+// page's copy of what it said: the device list with each device's preview, the device pages already opened (shown at
+// once when opened again, then refreshed), the entity list, and the live events that keep them current.
 import {signal} from "@preact/signals";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
+import type {DrawnButton} from "../../src/model/preview";
 import type {DeviceDetail, DeviceSummary} from "../../src/server/inventory";
 
 export type {DeviceDetail, DeviceSummary};
@@ -21,6 +24,18 @@ export interface CatalogueJson {
     inputs: Record<string, CatalogueInput>;
 }
 
+/** What a device's drawing shows in the list. */
+export interface Preview {
+    buttons: DrawnButton[];
+    backlight: number | null;
+}
+
+/** One device page as the server gave it. */
+export interface Loaded {
+    device: DeviceDetail;
+    baseHash: string;
+}
+
 async function get<T>(path: string): Promise<T> {
     const res = await fetch(`api/${path}`, {cache: "no-store"});
     const body = await res.json().catch(() => ({}));
@@ -31,23 +46,43 @@ async function get<T>(path: string): Promise<T> {
 export const meta = signal<Meta | null>(null);
 export const catalogue = signal<CatalogueJson | null>(null);
 export const devices = signal<DeviceSummary[] | null>(null);
+export const previews = signal<Record<string, Preview>>({});
 export const loadError = signal<string | null>(null);
+/** The device pages opened so far, by device id. */
+export const details = signal<Record<string, Loaded>>({});
+/** Goes up each time the server says the devices or their automations changed. */
+export const inventoryVersion = signal(0);
+/** Whether the live events are connected (live mode only). */
+export const liveConnected = signal(false);
 
 /** Loads the meta, the catalogue and the device list; again for the list on refresh. */
 export async function loadAll(): Promise<void> {
     try {
         loadError.value = null;
-        if (!meta.value) meta.value = await get<Meta>("meta");
-        if (!catalogue.value) catalogue.value = await get<CatalogueJson>("catalogue");
-        devices.value = (await get<{devices: DeviceSummary[]}>("devices")).devices;
+        if (!meta.value || !catalogue.value) [meta.value, catalogue.value] = await Promise.all([get<Meta>("meta"), get<CatalogueJson>("catalogue")]);
+        const r = await get<{devices: DeviceSummary[]; previews: Record<string, Preview>}>("devices");
+        devices.value = r.devices;
+        previews.value = r.previews;
     } catch (e) {
         loadError.value = (e as Error).message;
     }
 }
 
-/** One device in full, and the hash of its stored automation (sent back with a save). */
-export async function loadDevice(id: string): Promise<{device: DeviceDetail; baseHash: string}> {
-    return get<{device: DeviceDetail; baseHash: string}>(`devices/${id}`);
+/** One device page, read now; the copy kept for opening it again is replaced. */
+export async function loadDevice(id: string): Promise<Loaded> {
+    const r = await get<Loaded>(`devices/${id}`);
+    details.value = {...details.value, [id]: r};
+    return r;
+}
+
+const prefetching = new Set<string>();
+/** Reads a device page before it is opened (on hover or focus), so opening it is instant. */
+export function prefetchDevice(id: string): void {
+    if (details.value[id] || prefetching.has(id)) return;
+    prefetching.add(id);
+    loadDevice(id)
+        .catch(() => {})
+        .finally(() => prefetching.delete(id));
 }
 
 /** An entity for the pickers. */
@@ -60,9 +95,61 @@ export interface EntityInfo {
 
 /** Every entity the pickers offer, loaded once (and again with loadEntities(true)). */
 export const entities = signal<EntityInfo[] | null>(null);
-export async function loadEntities(again = false): Promise<void> {
-    if (entities.value && !again) return;
-    entities.value = (await get<{entities: EntityInfo[]}>("entities")).entities;
+let entitiesLoading: Promise<void> | undefined;
+export function loadEntities(again = false): Promise<void> {
+    if (entities.value && !again) return Promise.resolve();
+    entitiesLoading ??= get<{entities: EntityInfo[]}>("entities")
+        .then((r) => {
+            entities.value = r.entities;
+        })
+        .finally(() => {
+            entitiesLoading = undefined;
+        });
+    return entitiesLoading;
+}
+
+type LiveEvent = {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean} | {kind: "inventory"};
+
+let listRefresh: ReturnType<typeof setTimeout> | undefined;
+/** Reads the list again soon (its previews' LEDs follow the states), once for a burst of changes. */
+function refreshListSoon(ms = 1200) {
+    clearTimeout(listRefresh);
+    listRefresh = setTimeout(() => loadAll(), ms);
+}
+
+function applyStates(changed: Record<string, {state: string; brightness?: number} | null>, list: boolean) {
+    if (entities.value) {
+        const next = entities.value.slice();
+        const index = new Map(next.map((e, i) => [e.entity_id, i]));
+        for (const [id, s] of Object.entries(changed)) {
+            const i = index.get(id);
+            if (i === undefined || !s) continue;
+            next[i] = {...next[i], state: s.state, brightness: s.brightness};
+        }
+        entities.value = next;
+    }
+    // only a change to an entity a c4_device automation names changes the list's drawings
+    if (list) refreshListSoon();
+}
+
+/** Listens to the server's live events (live mode); the browser reconnects by itself when they drop. */
+export function connectEvents(): void {
+    if (typeof EventSource === "undefined") return;
+    const source = new EventSource("api/events");
+    source.onopen = () => {
+        liveConnected.value = true;
+    };
+    source.onerror = () => {
+        liveConnected.value = false;
+    };
+    source.onmessage = (ev) => {
+        const e = JSON.parse(ev.data) as LiveEvent;
+        if (e.kind === "states") applyStates(e.states, e.list);
+        else {
+            inventoryVersion.value++;
+            refreshListSoon(200);
+        }
+    };
 }
 
 /** What a save answered. */

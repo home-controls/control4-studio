@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+- Fast: the add-on keeps one connection to Home Assistant open and holds what it needs in memory, kept current from
+  Home Assistant's events. It reads only the automations that use the c4_device blueprint. Opening a device no longer
+  waits on Home Assistant (it could take 10 s before).
+- Live: the LEDs on the drawings follow the lights as they change, on the device page and in the list.
+- The device list shows every device as a small drawing of it, by area. Pages open at once: a device is read ahead
+  when you point at it, and a page opened before shows straight away.
+- The button editor is grouped (a tap, more taps, its LED, more options), steps between buttons, and keeps the
+  drawing in view; arrow keys move between buttons. Device settings fold away and say how many are set. The save bar
+  counts your changes; Ctrl+S saves.
+- Smooth: LEDs fade between colours, the room fades into night, keys move under a click, panels slide in. None of it
+  with the system's reduced-motion setting.
+- Fixed: the LED colour picker showed only part of the palette.
+
 ## 0.2.0
 
 - Editing: each button's Tap mode, Targets, a Scene's lights and levels (or "use the lights as they are now"),

@@ -1,33 +1,52 @@
-// One device, to edit: its drawing (Day / Night) showing the edits as they are made, the selected button's set-up,
-// the device-wide settings, and Save, which writes its c4_device automation (a new one when it has none). Unsaved
-// edits are kept in this browser until saved or discarded; earlier versions a save replaced can be loaded back.
-import {useEffect, useMemo, useState} from "preact/hooks";
+// One device, to edit: its drawing (Day / Night) showing the edits as they are made and the lights as they change, the
+// selected button's set-up, the device-wide settings, and Save, which writes its c4_device automation (a new one when
+// it has none). A page opened before shows at once and refreshes behind; unsaved edits are kept in this browser until
+// saved or discarded; earlier versions a save replaced can be loaded back.
+import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
-import {type EntityState, ledLook} from "../../src/model/led-preview";
-import {type CatalogueJson, catalogue, type DeviceDetail, entities, loadAll, loadBackups, loadDevice, loadEntities, meta, saveDevice} from "./api";
+import type {EntityState} from "../../src/model/led-preview";
+import {backlightOf, drawnButtons} from "../../src/model/preview";
+import {
+    type CatalogueJson,
+    catalogue,
+    type DeviceDetail,
+    details,
+    entities,
+    inventoryVersion,
+    type Loaded,
+    loadAll,
+    loadBackups,
+    loadDevice,
+    loadEntities,
+    meta,
+    saveDevice,
+} from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
-import {Drawing, type DrawnButton} from "./Drawing";
+import {Drawing} from "./Drawing";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
-import {Card, Chip, Empty, Seg, Toggle} from "./kit/ui";
+import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 
-const MODE_WORD: Record<string, string> = {room_off: "Room off", room_master: "Room", scene: "Scene"};
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
 
 const draftKey = (id: string) => `c4s.draft.${id}`;
-
-function caption(d: DeviceDetail, b: ButtonConfig, label: string): string {
-    if (d.profile.kind !== "keypad") return label;
-    if (MODE_WORD[b.mode]) return MODE_WORD[b.mode];
-    if (b.targets.length) return entityName(b.targets[0]);
-    return b.tap.kind === "none" ? "" : "Action";
-}
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The catalogue as the model takes it. */
 const asCatalogue = (cat: CatalogueJson): Catalogue => ({inputs: new Map(Object.entries(cat.inputs)), sections: cat.sections});
+
+/** How many inputs the draft changes from what Home Assistant has. */
+function changeCount(draft: DeviceConfig, base: DeviceConfig): number {
+    let n = same(draft.roomExtra, base.roomExtra) ? 0 : 1;
+    draft.buttons.forEach((b, i) => {
+        for (const k of Object.keys(b) as (keyof ButtonConfig)[]) if (!same(b[k], base.buttons[i][k])) n++;
+    });
+    for (const k of Object.keys(draft.settings)) if (!same(draft.settings[k], base.settings[k])) n++;
+    return n;
+}
 
 /** A labelled row of the editor. */
 function Row({label, help, children}: {label: string; help?: string; children: preact.ComponentChildren}) {
@@ -41,18 +60,32 @@ function Row({label, help, children}: {label: string; help?: string; children: p
     );
 }
 
+/** A titled group of rows in the button editor. */
+function Group({title, children}: {title: string; children: preact.ComponentChildren}) {
+    return (
+        <div class="edit-group">
+            <h3 class="group-title">{title}</h3>
+            {children}
+        </div>
+    );
+}
+
 function ButtonEditor({
     d,
     draft,
     n,
+    count,
     cat,
     edit,
+    go,
 }: {
     d: DeviceDetail;
     draft: DeviceConfig;
     n: number;
+    count: number;
     cat: CatalogueJson;
     edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
+    go: (n: number) => void;
 }) {
     const b = draft.buttons[n - 1];
     const label = d.buttons[n - 1]?.label ?? `Button ${n}`;
@@ -68,7 +101,7 @@ function ButtonEditor({
             const cur = c.buttons[n - 1];
             if (mode === "scene") {
                 // the Scene starts from the Targets as they are now
-                const lights: SceneLight[] = (cur.targets.length ? cur.targets : []).map((t) => {
+                const lights: SceneLight[] = cur.targets.map((t) => {
                     const s = entities.value?.find((e) => e.entity_id === t);
                     return s?.state === "on"
                         ? {entity: t, state: "on", ...(typeof s.brightness === "number" ? {brightness_pct: Math.max(1, Math.round(s.brightness / 2.55))} : {})}
@@ -82,8 +115,25 @@ function ButtonEditor({
             return undefined;
         });
     const options = ((modeInput?.selector.options ?? []) as {label: string; value: string}[]).map((o) => ({value: o.value, label: o.label}));
+    const custom = b.mode !== "scene" && b.tap.kind !== "none";
     return (
-        <Card title={label}>
+        <section class="card button-editor" aria-label={label}>
+            <div class="card-head">
+                <h2>{label}</h2>
+                {count > 1 && (
+                    <nav class="stepper" aria-label="Other buttons">
+                        <button type="button" class="icon-btn" aria-label="Previous button" disabled={n <= 1} onClick={() => go(n - 1)}>
+                            <Icon name="back" size={16} />
+                        </button>
+                        <span class="small muted">
+                            {n} of {count}
+                        </span>
+                        <button type="button" class="icon-btn flip" aria-label="Next button" disabled={n >= count} onClick={() => go(n + 1)}>
+                            <Icon name="back" size={16} />
+                        </button>
+                    </nav>
+                )}
+            </div>
             {problems.length > 0 && (
                 <div class="chips problems">
                     {problems.map((p) => (
@@ -93,42 +143,46 @@ function ButtonEditor({
                     ))}
                 </div>
             )}
-            <Row label="Tap does">
-                <select class="select wide" aria-label="Tap does" value={b.mode} onChange={(e) => setMode((e.target as HTMLSelectElement).value)}>
-                    {options.map((o) => (
-                        <option value={o.value}>{o.label}</option>
-                    ))}
-                </select>
-            </Row>
-            {b.mode === "scene" ? (
-                <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
-                    <SceneEditor lights={b.tap.kind === "scene" ? b.tap.lights : []} onChange={(lights) => edit((c) => setScene(c, n, lights))} />
+            <Group title="A tap">
+                <Row label="Does">
+                    <select class="select wide" aria-label="Tap does" value={b.mode} onChange={(e) => setMode((e.target as HTMLSelectElement).value)}>
+                        {options.map((o) => (
+                            <option value={o.value}>{o.label}</option>
+                        ))}
+                    </select>
                 </Row>
-            ) : (
-                <>
+                {b.mode === "scene" ? (
+                    <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
+                        <SceneEditor lights={b.tap.kind === "scene" ? b.tap.lights : []} onChange={(lights) => edit((c) => setScene(c, n, lights))} />
+                    </Row>
+                ) : (
                     <Row label="Targets" help={cat.inputs[`b${n}_targets`]?.description}>
-                        <EntityPicker value={b.targets} domains={TARGET_DOMAINS} onChange={(targets) => setButton({targets})} />
+                        <EntityPicker
+                            value={b.targets}
+                            domains={TARGET_DOMAINS}
+                            onChange={(targets) => setButton({targets})}
+                            placeholder="Pick the lights it controls…"
+                        />
                     </Row>
-                    <Row label="Tap action" help="Optional: runs on a tap instead of what Tap does.">
-                        <ActionEditor action={b.tap} allowScene={false} onChange={(tap) => setButton({tap})} />
-                    </Row>
-                </>
-            )}
-            <Row label="Double tap">
-                <ActionEditor action={b.double} onChange={(double) => setButton({double})} />
-            </Row>
-            <Row label="Triple tap">
-                <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} />
-            </Row>
-            <Row label="Quadruple tap">
-                <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} />
-            </Row>
-            <Row label="Hold to dim" help={cat.inputs[`b${n}_hold`]?.description}>
-                <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
-            </Row>
+                )}
+                <Row label="Hold to dim" help={cat.inputs[`b${n}_hold`]?.description}>
+                    <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
+                </Row>
+            </Group>
+            <Group title="More taps">
+                <Row label="Double">
+                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} />
+                </Row>
+                <Row label="Triple">
+                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} />
+                </Row>
+                <Row label="Quadruple">
+                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} />
+                </Row>
+            </Group>
             {d.profile.leds && (
-                <>
-                    <Row label="LED shows" help={cat.inputs[`b${n}_watch`]?.description}>
+                <Group title="Its LED">
+                    <Row label="Shows" help={cat.inputs[`b${n}_watch`]?.description}>
                         {b.mode === "room_off" || b.mode === "room_master" ? (
                             <span class="muted">Every button's targets and the Room extras</span>
                         ) : b.mode === "scene" ? (
@@ -136,18 +190,28 @@ function ButtonEditor({
                         ) : null}
                         <EntityPicker value={b.watch} onChange={(watch) => setButton({watch})} placeholder="Its Targets (or pick entities to watch instead)" />
                     </Row>
-                    <Row label="Day colours">
+                    <Row label="By day">
                         <span class="colours">
                             On <ColourPicker label="Day colour when on" value={b.on} onChange={(on) => setButton({on})} />
                             Off <ColourPicker label="Day colour when off" value={b.off} onChange={(off) => setButton({off})} />
                         </span>
                     </Row>
-                    <Row label="Night colours">
+                    <Row label="At night">
                         <span class="colours">
                             On <ColourPicker label="Night colour when on" value={b.nightOn} onChange={(nightOn) => setButton({nightOn})} />
                             Off <ColourPicker label="Night colour when off" value={b.nightOff} onChange={(nightOff) => setButton({nightOff})} />
                         </span>
                     </Row>
+                </Group>
+            )}
+            <details class="more" open={custom || b.led.length > 0}>
+                <summary>More options</summary>
+                {b.mode !== "scene" && (
+                    <Row label="Tap action" help="Optional: runs on a tap instead of what the tap does above.">
+                        <ActionEditor action={b.tap} allowScene={false} onChange={(tap) => setButton({tap})} />
+                    </Row>
+                )}
+                {d.profile.leds && (
                     <Row label="Other LEDs" help={cat.inputs[`b${n}_led`]?.description}>
                         <EntityPicker
                             value={b.led}
@@ -156,19 +220,35 @@ function ButtonEditor({
                             placeholder="Its own LED (or pick colour selects)"
                         />
                     </Row>
-                </>
-            )}
-        </Card>
+                )}
+            </details>
+        </section>
     );
 }
 
-function Settings({draft, cat, edit}: {draft: DeviceConfig; cat: CatalogueJson; edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void}) {
+function Settings({
+    draft,
+    base,
+    cat,
+    edit,
+}: {
+    draft: DeviceConfig;
+    base: DeviceConfig;
+    cat: CatalogueJson;
+    edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
+}) {
     const sections = cat.sections.filter((s) => s.key && s.key !== "device_section" && !/^b\d_section$/.test(s.key));
     const room = cat.inputs.room_extra;
+    const fromDefault = (k: string) => !same(draft.settings[k], cat.inputs[k].default);
     return (
-        <div class="masonry settings">
+        <div class="settings">
             {room && (
-                <Card title="Room">
+                <details class="card setting-group">
+                    <summary>
+                        <span>Room</span>
+                        {draft.roomExtra.length > 0 && <Chip tone="info">{draft.roomExtra.length} extra</Chip>}
+                        {!same(draft.roomExtra, base.roomExtra) && <Chip tone="warn">edited</Chip>}
+                    </summary>
                     <Row label={room.name} help={room.description}>
                         <EntityPicker
                             value={draft.roomExtra}
@@ -180,36 +260,43 @@ function Settings({draft, cat, edit}: {draft: DeviceConfig; cat: CatalogueJson; 
                             }
                         />
                     </Row>
-                </Card>
+                </details>
             )}
-            {sections.map((s) => (
-                <Card title={s.name}>
-                    {s.inputs.map((k) => {
-                        const input = cat.inputs[k];
-                        const v = draft.settings[k];
-                        const changed = JSON.stringify(v) !== JSON.stringify(input.default);
-                        return (
-                            <div class={`edit-row setting${changed ? " changed" : ""}`}>
-                                <div class="edit-label" title={input.description}>
-                                    {input.name}
+            {sections.map((s) => {
+                const custom = s.inputs.filter(fromDefault).length;
+                const edited = s.inputs.filter((k) => !same(draft.settings[k], base.settings[k])).length;
+                return (
+                    <details class="card setting-group" key={s.key}>
+                        <summary>
+                            <span>{s.name}</span>
+                            {custom > 0 && <Chip tone="info">{custom} set</Chip>}
+                            {edited > 0 && <Chip tone="warn">{edited} edited</Chip>}
+                        </summary>
+                        {s.inputs.map((k) => {
+                            const input = cat.inputs[k];
+                            return (
+                                <div class={`edit-row setting${fromDefault(k) ? " changed" : ""}`}>
+                                    <div class="edit-label" title={input.description}>
+                                        {input.name}
+                                    </div>
+                                    <div class="edit-value">
+                                        <SettingControl
+                                            input={input}
+                                            value={draft.settings[k]}
+                                            onChange={(nv) =>
+                                                edit((c) => {
+                                                    c.settings[k] = nv;
+                                                    return undefined;
+                                                })
+                                            }
+                                        />
+                                    </div>
                                 </div>
-                                <div class="edit-value">
-                                    <SettingControl
-                                        input={input}
-                                        value={v}
-                                        onChange={(nv) =>
-                                            edit((c) => {
-                                                c.settings[k] = nv;
-                                                return undefined;
-                                            })
-                                        }
-                                    />
-                                </div>
-                            </div>
-                        );
-                    })}
-                </Card>
-            ))}
+                            );
+                        })}
+                    </details>
+                );
+            })}
         </div>
     );
 }
@@ -221,7 +308,11 @@ function Backups({id, cat, onLoad}: {id: string; cat: CatalogueJson; onLoad: (c:
     }, [id]);
     if (!list?.length) return null;
     return (
-        <Card title="Earlier versions">
+        <details class="card setting-group">
+            <summary>
+                <span>Earlier versions</span>
+                <Chip tone="muted">{list.length}</Chip>
+            </summary>
             <p class="small muted">What each save replaced. Loading one puts it in the editor; nothing changes until you save.</p>
             <ul class="plain">
                 {list.map((b) => (
@@ -233,49 +324,107 @@ function Backups({id, cat, onLoad}: {id: string; cat: CatalogueJson; onLoad: (c:
                     </li>
                 ))}
             </ul>
-        </Card>
+        </details>
+    );
+}
+
+/** The page's shape while it is first read: no jump when it arrives. */
+function Skeleton() {
+    return (
+        <div class="page editing" aria-busy="true">
+            <div class="page-head">
+                <div>
+                    <span class="skel skel-line" style={{width: "70px"}} />
+                    <span class="skel skel-title" />
+                    <span class="skel skel-line" style={{width: "220px"}} />
+                </div>
+            </div>
+            <div class="device-grid">
+                <div class="card drawing-card">
+                    <span class="skel skel-drawing" />
+                </div>
+                <div class="card">
+                    {[1, 2, 3, 4, 5, 6].map((i) => (
+                        <span class="skel skel-row" key={i} />
+                    ))}
+                </div>
+            </div>
+        </div>
     );
 }
 
 export function DevicePage({id}: {id: string}) {
-    const [loaded, setLoaded] = useState<{device: DeviceDetail; baseHash: string} | null>(null);
+    const cached = details.value[id] as Loaded | undefined;
+    const [loaded, setLoaded] = useState<Loaded | null>(cached ?? null);
     const [draft, setDraft] = useState<DeviceConfig | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [saveError, setSaveError] = useState<string | null>(null);
+    const [changedThere, setChangedThere] = useState(false);
     const [saving, setSaving] = useState(false);
     const [restored, setRestored] = useState(false);
     const [selected, setSelected] = useState(1);
     const [nightChoice, setNight] = useState(false);
+    const draftRef = useRef<{draft: DeviceConfig | null; loaded: Loaded | null}>({draft: null, loaded: null});
+    draftRef.current = {draft, loaded};
 
-    const load = () =>
+    /** Shows `r`; keeps the draft if it has edits, else starts from `r` (or the edits kept in this browser for it). */
+    const adopt = (r: Loaded) => {
+        const cur = draftRef.current;
+        const editing = !!cur.draft && !!cur.loaded && !same(cur.draft, cur.loaded.device.config);
+        if (editing && cur.loaded && cur.loaded.baseHash !== r.baseHash) {
+            setChangedThere(true);
+            return;
+        }
+        setLoaded(r);
+        if (editing) return;
+        let start = r.device.config;
+        let back = false;
+        try {
+            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: DeviceConfig} | null;
+            if (kept && kept.baseHash === r.baseHash && !same(kept.config, start)) {
+                start = kept.config;
+                back = true;
+            }
+        } catch {
+            /* no storage: no draft */
+        }
+        setRestored(back);
+        setDraft(structuredClone(start));
+    };
+    const load = (fresh = false) =>
         loadDevice(id).then(
             (r) => {
-                setLoaded(r);
+                if (fresh) {
+                    setChangedThere(false);
+                    setLoaded(r);
+                    setDraft(structuredClone(r.device.config));
+                    setRestored(false);
+                } else adopt(r);
                 setSaveError(null);
-                let start = r.device.config;
-                try {
-                    const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: DeviceConfig} | null;
-                    if (kept && kept.baseHash === r.baseHash && JSON.stringify(kept.config) !== JSON.stringify(start)) {
-                        start = kept.config;
-                        setRestored(true);
-                    } else setRestored(false);
-                } catch {
-                    /* no storage: no draft */
-                }
-                setDraft(structuredClone(start));
             },
             (e: Error) => setError(e.message),
         );
+
     useEffect(() => {
-        setLoaded(null);
-        setDraft(null);
         setError(null);
         setSelected(1);
+        setChangedThere(false);
+        draftRef.current = {draft: null, loaded: null};
+        const hit = details.value[id];
+        if (hit) adopt(hit);
+        else {
+            setLoaded(null);
+            setDraft(null);
+        }
         load();
         loadEntities();
     }, [id]);
+    // the automation or device changed in Home Assistant: read the page again (the draft stays if it has edits)
+    useEffect(() => {
+        if (inventoryVersion.value > 0) load();
+    }, [inventoryVersion.value]);
 
-    const dirty = useMemo(() => !!loaded && !!draft && JSON.stringify(draft) !== JSON.stringify(loaded.device.config), [loaded, draft]);
+    const dirty = useMemo(() => !!loaded && !!draft && !same(draft, loaded.device.config), [loaded, draft]);
     useEffect(() => {
         if (!loaded || !draft) return;
         try {
@@ -294,17 +443,8 @@ export function DevicePage({id}: {id: string}) {
     }, [dirty]);
 
     const cat = catalogue.value;
-    if (error) return <Empty>{error}</Empty>;
-    if (!loaded || !draft || !cat) return <Empty>Loading…</Empty>;
-    const d = loaded.device;
-
-    const edit = (fn: (c: DeviceConfig) => DeviceConfig | undefined) =>
-        setDraft((cur) => {
-            if (!cur) return cur;
-            const next = structuredClone(cur);
-            return fn(next) ?? next;
-        });
     const save = async () => {
+        if (!loaded || !draft || saving) return;
         setSaving(true);
         setSaveError(null);
         const r = await saveDevice(id, draft, loaded.baseHash);
@@ -319,34 +459,43 @@ export function DevicePage({id}: {id: string}) {
             /* fine */
         }
         toast(r.created ? "Saved: the automation is made and running" : "Saved", "ok");
-        await load();
+        await load(true);
         loadAll();
     };
+    // Ctrl / Cmd + S saves
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && dirty) {
+                e.preventDefault();
+                save();
+            }
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
+    });
+
+    if (error && !loaded) return <Empty>{error}</Empty>;
+    if (!loaded || !draft || !cat) return <Skeleton />;
+    const d = loaded.device;
+
+    const edit = (fn: (c: DeviceConfig) => DeviceConfig | undefined) =>
+        setDraft((cur) => {
+            if (!cur) return cur;
+            const next = structuredClone(cur);
+            return fn(next) ?? next;
+        });
     const discard = async () => {
         if (await confirmIt({title: "Discard your changes?", body: "The device goes back to what Home Assistant has.", confirm: "Discard", danger: true}))
             setDraft(structuredClone(d.config));
     };
 
-    // the drawing follows the edits, with the states Home Assistant reported
+    // the drawing follows the edits, and the lights as Home Assistant reports them (live)
     const states: Record<string, EntityState> = Object.fromEntries(Object.entries(d.entities).map(([e, s]) => [e, {state: s.state, attributes: s.attributes}]));
-    for (const e of entities.value ?? []) if (!states[e.entity_id]) states[e.entity_id] = {state: e.state, attributes: {brightness: e.brightness}};
+    for (const e of entities.value ?? []) states[e.entity_id] = {state: e.state, attributes: {...states[e.entity_id]?.attributes, brightness: e.brightness}};
     const night = nightChoice && d.profile.leds;
-    const drawn: DrawnButton[] = d.buttons.map((v) => {
-        const b = draft.buttons[v.number - 1];
-        return {
-            number: v.number,
-            label: v.label,
-            caption: caption(d, b, v.label),
-            led: d.profile.leds ? ledLook(b, draft, states, night) : null,
-            problem: sceneProblems(b).length > 0,
-        };
-    });
-    const s = draft.settings;
-    const nightOff = night && s.night_enabled !== true;
-    const backlight =
-        d.model === "C4-KC120277"
-            ? Number(night && s.night_enabled === true && s.night_backlight === true ? s.night_backlight_level : s.day_backlight_level)
-            : null;
+    const drawn = drawnButtons({profile: d.profile, labels: d.buttons.map((b) => b.label), config: draft, states, night, nameOf: entityName});
+    const nightOff = night && draft.settings.night_enabled !== true;
+    const changes = dirty ? changeCount(draft, d.config) : 0;
 
     return (
         <div class="page editing">
@@ -384,6 +533,11 @@ export function DevicePage({id}: {id: string}) {
                     </Chip>
                 ))}
                 {restored && dirty && <Chip tone="info">Your unsaved changes from before are back</Chip>}
+                {changedThere && (
+                    <Chip tone="warn" icon="alert">
+                        Changed in Home Assistant while you were editing
+                    </Chip>
+                )}
             </div>
             <div class="device-grid">
                 <div class="card drawing-card">
@@ -401,37 +555,45 @@ export function DevicePage({id}: {id: string}) {
                             />
                         )}
                     </div>
-                    <Drawing model={d.model} buttons={drawn} selected={selected} onSelect={setSelected} night={night} backlight={backlight} />
+                    <Drawing
+                        model={d.model}
+                        buttons={drawn}
+                        selected={selected}
+                        onSelect={setSelected}
+                        night={night}
+                        backlight={backlightOf(d.model, draft, night)}
+                    />
                     <p class="small muted">
-                        Click a button to set it up.{" "}
                         {d.profile.leds
                             ? nightOff
                                 ? "Night is off in this automation, so the LEDs keep their day colours."
-                                : "LEDs as the current states would light them, with your changes. A preview: LED follow and Night Dim are not shown."
+                                : "The LEDs follow the lights as they change, with your edits."
                             : "c4_device drives no LEDs on this model."}
-                        {d.model === "C4-KC120277" && " Keycaps: the buttons this automation uses; the real layout comes from Zigbee2MQTT in a later version."}
+                        {d.model === "C4-KC120277" && " Keycaps: the buttons this automation uses."}
                     </p>
                 </div>
-                <ButtonEditor key={selected} d={d} draft={draft} n={selected} cat={cat} edit={edit} />
+                <ButtonEditor key={selected} d={d} draft={draft} n={selected} count={d.buttons.length} cat={cat} edit={edit} go={setSelected} />
             </div>
             <h2 class="section-title">Device settings</h2>
-            <Settings draft={draft} cat={cat} edit={edit} />
+            <Settings draft={draft} base={d.config} cat={cat} edit={edit} />
             {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
-            {(dirty || saveError) && (
+            {(dirty || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text">
                         {saveError ? (
                             <>
                                 <Icon name="alert" size={16} /> {saveError}
                             </>
+                        ) : changedThere ? (
+                            "Changed in Home Assistant while you were editing: reload to see it (your edits are dropped)"
                         ) : d.automation ? (
-                            "Unsaved changes"
+                            `${changes} unsaved change${changes === 1 ? "" : "s"}`
                         ) : (
                             "Save to make this device's automation"
                         )}
                     </span>
-                    {saveError?.includes("Reload") && (
-                        <button type="button" class="btn" onClick={load}>
+                    {(changedThere || saveError?.includes("Reload")) && (
+                        <button type="button" class="btn" onClick={() => load(true)}>
                             Reload
                         </button>
                     )}
@@ -441,7 +603,7 @@ export function DevicePage({id}: {id: string}) {
                         </button>
                     )}
                     {dirty && (
-                        <button type="button" class="btn primary" onClick={save} disabled={saving}>
+                        <button type="button" class="btn primary" onClick={save} disabled={saving} title="Ctrl+S">
                             {saving ? "Saving…" : "Save"}
                         </button>
                     )}
