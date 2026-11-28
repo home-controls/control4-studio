@@ -1,0 +1,54 @@
+# Cutting a release
+
+A release is a tag on `main`; GitHub Actions checks and publishes it after the maintainer approves it. Nothing is
+built or uploaded by hand. Every release goes out as a **release candidate** first:
+
+```
+PR "Release x.y.z" (the changes + the version + the changelog) → merge
+tag vx.y.z-rc1 → approve → pre-release → try it on a test Home Assistant
+   (a fix? one PR with it, merge, tag vx.y.z-rc2 on the new main)
+tag vx.y.z on the same commit as the last RC → approve → release
+```
+
+The version files always say the version being prepared, a plain `x.y.z`: `control4_studio/config.yaml` (what Home
+Assistant shows and compares) and `package.json` (what the page shows). The tag decides what is published.
+
+## 1. The release pull request
+
+On a branch from `main`, with the changes themselves:
+
+1. Set the version in `control4_studio/config.yaml` and `package.json`.
+2. Add `## x.y.z` to the top of `control4_studio/CHANGELOG.md`: Home Assistant shows it on the add-on's page.
+   `python3 tools/release_info.py` checks the versions agree and the entry is there (CI runs it too).
+3. `npm run build` and commit `control4_studio/app/` (CI fails if it is stale).
+4. Open the PR, titled `Release x.y.z`.
+
+## 2. Merge, then tag
+
+After the PR is merged, tag the merge commit, first as a release candidate:
+
+```sh
+git switch main && git pull
+git tag vx.y.z-rc1 && git push origin vx.y.z-rc1
+```
+
+The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
+runners, and waits for approval in the `release` environment before it makes the GitHub release (a pre-release for an
+RC). Run by hand (Actions, Release, Run workflow), it is a dry run that publishes nothing.
+
+When the RC is good, tag the same commit `vx.y.z` the same way.
+
+## Images
+
+While `control4_studio/config.yaml` names no `image:`, Home Assistant builds the add-on from this repository's files,
+and a release has no images. To publish images, add `image: ghcr.io/home-controls/{arch}-control4-studio` to
+`config.yaml` in the release PR: the workflow then builds both architectures (aarch64 under QEMU), pushes them to
+GitHub's registry with signed build provenance, and checks they can be pulled without signing in (make the packages
+public once, after the first push).
+
+## Base images
+
+`control4_studio/build.yaml` names Home Assistant's base image by tag (Home Assistant's own build reads it);
+`control4_studio/base-images.yaml` pins the same tags by digest, for CI and releases. To move to a newer base, change
+the tag in `build.yaml` and paste the lines `sh tools/base_digest.sh <tag>` prints into `base-images.yaml`; CI checks
+the two agree.

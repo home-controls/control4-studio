@@ -1,0 +1,16 @@
+name: Idea
+description: Something Control4 Studio could do, or do better
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like it to do?
+      description: The problem first, then the idea. Screenshots or sketches help.
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Which devices is it about?
+      placeholder: "C4-KC120277 keypads, DIM1-Z dimmers"
