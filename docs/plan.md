@@ -45,6 +45,22 @@ control4-z2m's (`docs/adr/` there).
     `button_layout` from Zigbee2MQTT). The fan is drawn with six keys, one per button c4_device takes; a real one
     has five caps.
 
+- **Phase 3 is built** (0.2.0) and tried on the house HA: a colour changed in the editor saved as that one input
+  (key order, alias, description and templates untouched), and loading the earlier version and saving put the
+  automation back exactly.
+  - Editing: Tap mode; Targets; a Scene's lights with level sliders and "use the lights as they are now" (the Scene's
+    lights are always its Targets); double, triple and quadruple taps as forms (run scripts, activate scenes, turn
+    on, off, toggle: `src/model/simple-actions.ts`), a Scene, or YAML; hold to dim; LED watches, colours by day and
+    by night, other LED selects; Room extras and every device-wide setting, drawn from its selector. The drawing
+    shows the edits as they are made.
+  - Saving (`src/server/store.ts`, `save.ts`): a stale check (a hash of the stored config the editor started
+    from), a backup of the replaced config (the last 10, in the add-on's `/data`, loadable back into the editor),
+    the write through HA's config API, and a read-back of the inputs. A device without an automation gets a new
+    `c4_device_<name>` one on the blueprint path the house already uses. POSTs need an `X-C4S` header.
+  - Changed from the plan: unsaved drafts live in the browser (`localStorage`, per device, tied to the stored
+    config's hash), not in the add-on. A form chosen with nothing picked yet writes nothing.
+  - The demo saves into memory, so the editor can be tried without a Home Assistant.
+
 ## Problem
 
 - **The form is long.** c4_device has 13 inputs for each of six buttons, plus the Device, Response, Dimming, LED,

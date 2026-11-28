@@ -4,10 +4,12 @@ import {useEffect} from "preact/hooks";
 import {devices, loadAll, loadError, meta} from "./api";
 import {DeviceList} from "./DeviceList";
 import {DevicePage} from "./DevicePage";
+import {Dialog} from "./kit/dialog";
 import {Icon, Logo} from "./kit/icons";
 import {MARKS} from "./kit/logos";
 import {route} from "./kit/route";
 import {Pill, Splash, ThemeButton} from "./kit/shell";
+import {Toasts} from "./kit/toast";
 
 export function App({embedded}: {embedded: boolean}) {
     useEffect(() => {
@@ -30,7 +32,6 @@ export function App({embedded}: {embedded: boolean}) {
                 </nav>
                 <div class="top-right">
                     {m?.mode === "demo" && <Pill tone="warn" label="Demo house" title="Made-up devices, not your Home Assistant" />}
-                    <Pill label="Read-only" icon="info" title="This version shows your set-up; editing comes later" />
                     <button type="button" class="icon-btn" aria-label="Refresh" title="Read Home Assistant again" onClick={() => loadAll()}>
                         <Icon name="refresh" size={18} />
                     </button>
@@ -42,6 +43,8 @@ export function App({embedded}: {embedded: boolean}) {
                 {!devices.value && !loadError.value && <Splash logo={MARKS["home-controls"].mark}>Reading Home Assistant…</Splash>}
                 {devices.value && (page === "device" && id ? <DevicePage id={id} /> : <DeviceList />)}
             </main>
+            <Dialog />
+            <Toasts />
         </div>
     );
 }

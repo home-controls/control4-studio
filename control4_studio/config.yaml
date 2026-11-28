@@ -1,9 +1,9 @@
 name: Control4 Studio
-version: "0.1.0"
+version: "0.2.0"
 slug: control4_studio
 description: >-
-  See every Control4 wall device as it sits on the wall: what each button does, what its LED shows by day and
-  by night, and the c4_device automation behind it. Read-only in this version.
+  Set up every Control4 wall device by clicking on it: what each button does, Scenes, what its LED shows by day
+  and by night. Saves its c4_device automation, a normal Home Assistant automation.
 url: https://github.com/home-controls/control4-studio
 arch:
   - aarch64

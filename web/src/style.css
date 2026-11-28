@@ -265,3 +265,302 @@ tr.clickable {
 .settings .kv dd span[title] {
     cursor: help;
 }
+
+/* ---------------------------------------------------------------- the editor */
+
+.page.editing {
+    padding-bottom: 96px;
+}
+.edit-row {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    gap: 6px 14px;
+    align-items: start;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+}
+.edit-row:first-of-type {
+    border-top: 0;
+}
+.edit-label {
+    color: var(--muted);
+    font-size: 13px;
+    padding-top: 7px;
+}
+.edit-label[title] {
+    cursor: help;
+    text-decoration: underline dotted var(--border);
+    text-underline-offset: 3px;
+}
+.edit-value {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.setting.changed .edit-label {
+    color: var(--text);
+}
+@media (max-width: 520px) {
+    .edit-row {
+        grid-template-columns: 1fr;
+    }
+    .edit-label {
+        padding-top: 0;
+    }
+}
+.select.wide {
+    width: 100%;
+}
+
+.picker {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    min-height: 34px;
+    padding: 3px 6px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-2);
+}
+.picker:focus-within {
+    border-color: var(--accent);
+}
+.pick-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px 2px 9px;
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 12.5px;
+    max-width: 100%;
+}
+.pick-x {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px;
+    border-radius: 50%;
+    display: inline-flex;
+}
+.pick-x:hover {
+    color: var(--bad);
+}
+.pick-input {
+    flex: 1;
+    min-width: 120px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    height: 26px;
+    color: var(--text);
+    font-size: 13px;
+}
+.pick-menu {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    max-height: 260px;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.25));
+    padding: 4px;
+}
+.pick-option {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: 10px;
+    border: 0;
+    background: none;
+    padding: 7px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+}
+.pick-option:hover,
+.pick-option:focus-visible {
+    background: var(--surface-2);
+}
+.pick-option small {
+    color: var(--muted);
+    font-size: 11.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.colours {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    color: var(--muted);
+    font-size: 13px;
+}
+.colour {
+    position: relative;
+    display: inline-block;
+}
+.colour-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 15px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 13px;
+}
+.colour-btn:hover {
+    border-color: var(--accent);
+}
+.colour-btn .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+}
+.palette {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 4px);
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 26px);
+    gap: 6px;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.25));
+}
+.swatch-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    color: var(--muted);
+}
+.swatch-btn.current {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.action-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.action-editor > .select {
+    align-self: flex-start;
+}
+.yaml-input {
+    width: 100%;
+    font: 12.5px / 1.5 var(--mono);
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    resize: vertical;
+}
+.yaml-input:focus {
+    outline: 0;
+    border-color: var(--accent);
+}
+.field-error {
+    color: var(--bad);
+    font-size: 12.5px;
+}
+.field-help {
+    color: var(--muted);
+    font-size: 12.5px;
+}
+.number-input {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.time-input {
+    width: 120px;
+}
+
+.scene-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.scene-row {
+    display: grid;
+    grid-template-columns: minmax(80px, 1fr) auto minmax(120px, 1.4fr) auto;
+    gap: 10px;
+    align-items: center;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border);
+}
+.scene-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.scene-row .slider {
+    padding: 0;
+}
+.scene-add {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding-top: 4px;
+}
+.scene-add .picker {
+    flex: 1;
+    min-width: 200px;
+}
+
+.save-bar {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 10px 18px;
+    border-radius: 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-lg, 0 8px 28px rgb(0 0 0 / 0.3));
+    max-width: calc(100vw - 32px);
+}
+.save-bar.failed {
+    border-color: var(--bad);
+}
+.save-bar .save-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 500;
+}
+.save-bar.failed .save-text {
+    color: var(--bad);
+}

@@ -10,9 +10,11 @@ Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 - what its LED shows, in the colour and brightness the current states give it, by day and by night;
 - the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold.
 
-**This version only reads.** It changes nothing in Home Assistant. To change a device, use **Open in Home
-Assistant**, which opens its automation in Home Assistant's own editor. Editing in Control4 Studio comes in a later
-version.
+**Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
+and quadruple taps, hold to dim, and its LED. The device-wide settings are below. **Save** writes the device's
+c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
+opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
+reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 
 ## What it needs
 

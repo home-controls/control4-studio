@@ -84,7 +84,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     for (const a of automations)
         for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
             const e = m[0];
-            if (states[e]) continue;
+            // a service in an action (light.turn_on, timer.cancel, ...) is not an entity
+            if (states[e] || /\.(turn_on|turn_off|toggle|increase_speed|decrease_speed|cancel|start|apply|reload)$/.test(e)) continue;
             const r = rand(e);
             const on = r < 0.45;
             states[e] = {
@@ -93,5 +94,20 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             };
         }
     for (const a of automations) states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
-    return {devices, areas: AREAS.map((name, i) => ({area_id: `area_${i}`, name})), entities, states, automations};
+    // Scripts and scenes for the editor's pickers.
+    for (const [e, name] of [
+        ["script.goodnight", "Goodnight"],
+        ["script.movie_time", "Movie time"],
+        ["scene.dinner", "Dinner"],
+        ["scene.bright", "Bright"],
+    ])
+        states[e] = {state: "off", attributes: {friendly_name: name}};
+    return {
+        devices,
+        areas: AREAS.map((name, i) => ({area_id: `area_${i}`, name})),
+        entities,
+        states,
+        automations,
+        automationIds: automations.map((a) => a.id),
+    };
 }
