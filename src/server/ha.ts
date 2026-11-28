@@ -7,6 +7,7 @@
 
 import type {EntityState} from "../model/led-preview";
 import {type AreaEntry, type C4Automation, type DeviceEntry, type EntityEntry, type HaSnapshot, isC4DevicePath} from "./inventory";
+import type {StoredConfig} from "./save";
 
 /** Where Home Assistant is, and the token for it. */
 export interface HaEndpoint {
@@ -90,8 +91,6 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (x: T) => Promise<R
     return out;
 }
 
-type StoredConfig = {alias?: string; use_blueprint?: {path?: string; input?: Record<string, unknown>}};
-
 /**
  * Each automation's stored config, by its id, kept for CONFIG_TTL: a house has a hundred or more automations, and
  * reading every config on each snapshot made a device page take seconds. Registries and states are read every time.
@@ -131,5 +130,39 @@ export async function readSnapshot(ep: HaEndpoint): Promise<HaSnapshot> {
         };
         return a;
     });
-    return {devices, areas, entities, states: byId, automations: configs.filter((a): a is C4Automation => !!a)};
+    return {
+        devices,
+        areas,
+        entities,
+        states: byId,
+        automations: configs.filter((a): a is C4Automation => !!a),
+        automationIds: autos.map((s) => String(s.attributes?.id)),
+    };
+}
+
+/** An automation's stored config, read now (not from the cache); undefined when Home Assistant has none by that id. */
+export async function storedConfig(ep: HaEndpoint, id: string): Promise<StoredConfig | undefined> {
+    const config = (await restGet(ep, `/config/automation/config/${encodeURIComponent(id)}`)) as StoredConfig | undefined;
+    configCache.set(id, {at: Date.now(), config});
+    return config;
+}
+
+/** Writes an automation's config through Home Assistant's config API, which checks it, stores it and reloads automations. */
+export async function saveConfig(ep: HaEndpoint, id: string, config: StoredConfig): Promise<void> {
+    const res = await fetch(`${ep.rest}/config/automation/config/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json"},
+        body: JSON.stringify(config),
+    });
+    configCache.delete(id);
+    if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as {message?: string};
+        throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
+    }
+}
+
+/** The paths of the automation blueprints Home Assistant has that are c4_device's. */
+export async function c4DeviceBlueprintPaths(ep: HaEndpoint): Promise<string[]> {
+    const [list] = (await wsCommands(ep, [{type: "blueprint/list", domain: "automation"}])) as [Record<string, unknown>];
+    return Object.keys(list ?? {}).filter(isC4DevicePath);
 }

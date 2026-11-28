@@ -114,17 +114,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path2) {
-      const ctrl = callVisitor(key, node, visitor, path2);
+    function visit_(key, node, visitor, path3) {
+      const ctrl = callVisitor(key, node, visitor, path3);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path2, ctrl);
-        return visit_(key, ctrl, visitor, path2);
+        replaceNode(key, path3, ctrl);
+        return visit_(key, ctrl, visitor, path3);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path2 = Object.freeze(path2.concat(node));
+          path3 = Object.freeze(path3.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path2);
+            const ci = visit_(i, node.items[i], visitor, path3);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -135,13 +135,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path2 = Object.freeze(path2.concat(node));
-          const ck = visit_("key", node.key, visitor, path2);
+          path3 = Object.freeze(path3.concat(node));
+          const ck = visit_("key", node.key, visitor, path3);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path2);
+          const cv = visit_("value", node.value, visitor, path3);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -162,17 +162,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path2) {
-      const ctrl = await callVisitor(key, node, visitor, path2);
+    async function visitAsync_(key, node, visitor, path3) {
+      const ctrl = await callVisitor(key, node, visitor, path3);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path2, ctrl);
-        return visitAsync_(key, ctrl, visitor, path2);
+        replaceNode(key, path3, ctrl);
+        return visitAsync_(key, ctrl, visitor, path3);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path2 = Object.freeze(path2.concat(node));
+          path3 = Object.freeze(path3.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path2);
+            const ci = await visitAsync_(i, node.items[i], visitor, path3);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -183,13 +183,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path2 = Object.freeze(path2.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path2);
+          path3 = Object.freeze(path3.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path3);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path2);
+          const cv = await visitAsync_("value", node.value, visitor, path3);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -216,23 +216,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path2) {
+    function callVisitor(key, node, visitor, path3) {
       if (typeof visitor === "function")
-        return visitor(key, node, path2);
+        return visitor(key, node, path3);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path2);
+        return visitor.Map?.(key, node, path3);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path2);
+        return visitor.Seq?.(key, node, path3);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path2);
+        return visitor.Pair?.(key, node, path3);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path2);
+        return visitor.Scalar?.(key, node, path3);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path2);
+        return visitor.Alias?.(key, node, path3);
       return void 0;
     }
-    function replaceNode(key, path2, node) {
-      const parent = path2[path2.length - 1];
+    function replaceNode(key, path3, node) {
+      const parent = path3[path3.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -844,10 +844,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path2, value) {
+    function collectionFromPath(schema, path3, value) {
       let v = value;
-      for (let i = path2.length - 1; i >= 0; --i) {
-        const k = path2[i];
+      for (let i = path3.length - 1; i >= 0; --i) {
+        const k = path3[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -866,7 +866,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path2) => path2 == null || typeof path2 === "object" && !!path2[Symbol.iterator]().next().done;
+    var isEmptyPath = (path3) => path3 == null || typeof path3 === "object" && !!path3[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -896,11 +896,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path2, value) {
-        if (isEmptyPath(path2))
+      addIn(path3, value) {
+        if (isEmptyPath(path3))
           this.add(value);
         else {
-          const [key, ...rest] = path2;
+          const [key, ...rest] = path3;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -914,8 +914,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path2) {
-        const [key, ...rest] = path2;
+      deleteIn(path3) {
+        const [key, ...rest] = path3;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -929,8 +929,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path2, keepScalar) {
-        const [key, ...rest] = path2;
+      getIn(path3, keepScalar) {
+        const [key, ...rest] = path3;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -948,8 +948,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path2) {
-        const [key, ...rest] = path2;
+      hasIn(path3) {
+        const [key, ...rest] = path3;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -959,8 +959,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path2, value) {
-        const [key, ...rest] = path2;
+      setIn(path3, value) {
+        const [key, ...rest] = path3;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -3475,9 +3475,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path2, value) {
+      addIn(path3, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path2, value);
+          this.contents.addIn(path3, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3552,14 +3552,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path2) {
-        if (Collection.isEmptyPath(path2)) {
+      deleteIn(path3) {
+        if (Collection.isEmptyPath(path3)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path2) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path3) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3574,10 +3574,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path2, keepScalar) {
-        if (Collection.isEmptyPath(path2))
+      getIn(path3, keepScalar) {
+        if (Collection.isEmptyPath(path3))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path2, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path3, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3588,10 +3588,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path2) {
-        if (Collection.isEmptyPath(path2))
+      hasIn(path3) {
+        if (Collection.isEmptyPath(path3))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path2) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path3) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3608,13 +3608,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path2, value) {
-        if (Collection.isEmptyPath(path2)) {
+      setIn(path3, value) {
+        if (Collection.isEmptyPath(path3)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path2), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path3), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path2, value);
+          this.contents.setIn(path3, value);
         }
       }
       /**
@@ -5575,9 +5575,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path2) => {
+    visit.itemAtPath = (cst, path3) => {
       let item = cst;
-      for (const [field, index] of path2) {
+      for (const [field, index] of path3) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5586,23 +5586,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path2) => {
-      const parent = visit.itemAtPath(cst, path2.slice(0, -1));
-      const field = path2[path2.length - 1][0];
+    visit.parentCollection = (cst, path3) => {
+      const parent = visit.itemAtPath(cst, path3.slice(0, -1));
+      const field = path3[path3.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path2, item, visitor) {
-      let ctrl = visitor(item, path2);
+    function _visit(path3, item, visitor) {
+      let ctrl = visitor(item, path3);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path2.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path3.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -5613,10 +5613,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path2);
+            ctrl = ctrl(item, path3);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path2) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path3) : ctrl;
     }
     exports.visit = visit;
   }
@@ -6918,14 +6918,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs2 = this.flowScalar(this.type);
+              const fs3 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs2, sep: [] });
+                map.items.push({ start, key: fs3, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs2);
+                this.stack.push(fs3);
               } else {
-                Object.assign(it, { key: fs2, sep: [] });
+                Object.assign(it, { key: fs3, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -7053,13 +7053,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs2 = this.flowScalar(this.type);
+              const fs3 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs2, sep: [] });
+                fc.items.push({ start: [], key: fs3, sep: [] });
               else if (it.sep)
-                this.stack.push(fs2);
+                this.stack.push(fs3);
               else
-                Object.assign(it, { key: fs2, sep: [] });
+                Object.assign(it, { key: fs3, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -7368,9 +7368,9 @@ var require_dist = __commonJS({
 });
 
 // src/server/main.ts
-import fs from "node:fs";
+import fs2 from "node:fs";
 import http from "node:http";
-import path from "node:path";
+import path2 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // test/fixtures/c4-device-automations.json
@@ -9112,6 +9112,47 @@ function readCatalogue(blueprintYaml) {
   return { inputs, sections };
 }
 
+// src/server/backups.ts
+import fs from "node:fs";
+import path from "node:path";
+var KEEP = 10;
+var noBackups = { write: () => {
+}, list: () => [] };
+function memoryBackups() {
+  const kept = /* @__PURE__ */ new Map();
+  return {
+    write(id, config) {
+      const list = [{ at: (/* @__PURE__ */ new Date()).toISOString(), config: structuredClone(config) }, ...kept.get(id) ?? []];
+      kept.set(id, list.slice(0, KEEP));
+    },
+    list: (id) => structuredClone(kept.get(id) ?? [])
+  };
+}
+var safe = (id) => id.replace(/[^a-z0-9_]/gi, "_");
+function fileBackups(dir) {
+  return {
+    write(id, config) {
+      const folder = path.join(dir, safe(id));
+      fs.mkdirSync(folder, { recursive: true });
+      const at = (/* @__PURE__ */ new Date()).toISOString();
+      fs.writeFileSync(path.join(folder, `${at.replace(/[:.]/g, "-")}.json`), JSON.stringify({ at, config }, null, 2));
+      const files = fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
+      for (const f of files.slice(0, Math.max(0, files.length - KEEP))) fs.rmSync(path.join(folder, f));
+    },
+    list(id) {
+      const folder = path.join(dir, safe(id));
+      if (!fs.existsSync(folder)) return [];
+      return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort().reverse().flatMap((f) => {
+        try {
+          return [JSON.parse(fs.readFileSync(path.join(folder, f), "utf8"))];
+        } catch {
+          return [];
+        }
+      });
+    }
+  };
+}
+
 // src/server/demo.ts
 var AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
 var MODEL_NAMES = {
@@ -9182,7 +9223,7 @@ function demoSnapshot(fixtures) {
   for (const a of automations)
     for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
       const e = m[0];
-      if (states[e]) continue;
+      if (states[e] || /\.(turn_on|turn_off|toggle|increase_speed|decrease_speed|cancel|start|apply|reload)$/.test(e)) continue;
       const r = rand(e);
       const on = r < 0.45;
       states[e] = {
@@ -9191,7 +9232,21 @@ function demoSnapshot(fixtures) {
       };
     }
   for (const a of automations) states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
-  return { devices, areas: AREAS.map((name, i) => ({ area_id: `area_${i}`, name })), entities, states, automations };
+  for (const [e, name] of [
+    ["script.goodnight", "Goodnight"],
+    ["script.movie_time", "Movie time"],
+    ["scene.dinner", "Dinner"],
+    ["scene.bright", "Bright"]
+  ])
+    states[e] = { state: "off", attributes: { friendly_name: name } };
+  return {
+    devices,
+    areas: AREAS.map((name, i) => ({ area_id: `area_${i}`, name })),
+    entities,
+    states,
+    automations,
+    automationIds: automations.map((a) => a.id)
+  };
 }
 
 // src/model/device-config.ts
@@ -9243,11 +9298,35 @@ function readConfig(inputs, catalogue2) {
     if (buttonField(input.key) === void 0 && !DEVICE_INPUTS.includes(input.key)) settings[input.key] = value(input.key);
   return { device: value("c4_device") ?? null, roomExtra: value("room_extra") ?? [], buttons, settings };
 }
+function writeConfig(config, base, catalogue2) {
+  const out = structuredClone(base);
+  const put = (input, next) => {
+    if (!same(next, effective(base, input))) out[input.key] = structuredClone(next);
+  };
+  for (const input of catalogue2.inputs.values()) {
+    const field = buttonField(input.key);
+    if (field === null) continue;
+    if (field !== void 0) {
+      const b = config.buttons[Number(/^b(\d+)_/.exec(input.key)?.[1]) - 1];
+      if (!b) continue;
+      const v = b[MODEL_FIELD[field]];
+      put(input, ACTION_FIELDS.has(field) ? writeAction(v) : v);
+    } else if (input.key === "c4_device") put(input, config.device);
+    else if (input.key === "room_extra") put(input, config.roomExtra);
+    else if (input.key in config.settings) put(input, config.settings[input.key]);
+  }
+  return out;
+}
 function readAction(value) {
   if (Array.isArray(value) && value.length === 0) return { kind: "none" };
   const lights = readScene(value);
   if (lights && same(writeScene(lights), value)) return { kind: "scene", lights };
   return { kind: "yaml", value };
+}
+function writeAction(action) {
+  if (action.kind === "none") return [];
+  if (action.kind === "scene") return writeScene(action.lights);
+  return action.value;
 }
 function readScene(value) {
   if (!Array.isArray(value) || value.length !== 1 || !isRecord(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
@@ -9318,8 +9397,8 @@ function keypadButtons(profile, usedButtons) {
 }
 
 // src/server/inventory.ts
-function isC4DevicePath(path2) {
-  return /(^|\/)c4_device\.yaml$/.test(path2);
+function isC4DevicePath(path3) {
+  return /(^|\/)c4_device\.yaml$/.test(path3);
 }
 var ieeeOf = (d) => d.identifiers.find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1].slice("zigbee2mqtt_".length).toLowerCase() ?? null;
 function listDevices(snap) {
@@ -9421,10 +9500,10 @@ async function wsCommands(ep, commands, timeoutMs = 2e4) {
     };
   });
 }
-async function restGet(ep, path2) {
-  const res = await fetch(`${ep.rest}${path2}`, { headers: { Authorization: `Bearer ${ep.token}` } });
+async function restGet(ep, path3) {
+  const res = await fetch(`${ep.rest}${path3}`, { headers: { Authorization: `Bearer ${ep.token}` } });
   if (res.status === 404) return void 0;
-  if (!res.ok) throw new Error(`${path2}: HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`${path3}: HTTP ${res.status}`);
   return res.json();
 }
 async function mapLimit(items, limit, fn) {
@@ -9461,43 +9540,194 @@ async function readSnapshot(ep) {
       configCache.set(id, held);
     }
     const config = held.config;
-    const path2 = config?.use_blueprint?.path;
-    if (!path2 || !isC4DevicePath(path2)) return void 0;
+    const path3 = config?.use_blueprint?.path;
+    if (!path3 || !isC4DevicePath(path3)) return void 0;
     const a = {
       id: String(s.attributes?.id),
       entity_id: s.entity_id,
       alias: config.alias ?? String(s.attributes?.friendly_name ?? s.entity_id),
       enabled: s.state === "on",
-      path: path2,
+      path: path3,
       inputs: config.use_blueprint?.input ?? {}
     };
     return a;
   });
-  return { devices, areas, entities, states: byId, automations: configs.filter((a) => !!a) };
+  return {
+    devices,
+    areas,
+    entities,
+    states: byId,
+    automations: configs.filter((a) => !!a),
+    automationIds: autos.map((s) => String(s.attributes?.id))
+  };
+}
+async function storedConfig(ep, id) {
+  const config = await restGet(ep, `/config/automation/config/${encodeURIComponent(id)}`);
+  configCache.set(id, { at: Date.now(), config });
+  return config;
+}
+async function saveConfig(ep, id, config) {
+  const res = await fetch(`${ep.rest}/config/automation/config/${encodeURIComponent(id)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(config)
+  });
+  configCache.delete(id);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
+  }
+}
+async function c4DeviceBlueprintPaths(ep) {
+  const [list] = await wsCommands(ep, [{ type: "blueprint/list", domain: "automation" }]);
+  return Object.keys(list ?? {}).filter(isC4DevicePath);
+}
+
+// src/server/save.ts
+import { createHash } from "node:crypto";
+function configHash(config) {
+  if (!config) return "none";
+  return createHash("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16);
+}
+function slug(name) {
+  return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "device";
+}
+function planSave(o) {
+  const base = o.existing?.config.use_blueprint?.input ?? { c4_device: o.device.id };
+  const input = writeConfig({ ...o.edited, device: o.device.id }, base, o.catalogue);
+  if (o.existing) {
+    const { config } = o.existing;
+    return { id: o.existing.id, created: false, config: { ...config, use_blueprint: { ...config.use_blueprint, input } } };
+  }
+  if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (control4-z2m's README says how).");
+  const stem = `c4_device_${slug(o.device.name)}`;
+  let id = stem;
+  for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
+  return { id, created: true, config: { alias: o.device.name, description: "Set up in Control4 Studio.", use_blueprint: { path: o.blueprintPath, input } } };
+}
+function canonical(x) {
+  if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
+  if (x && typeof x === "object")
+    return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
+  return JSON.stringify(x);
+}
+function sameInputs(written, readBack) {
+  return canonical(written.use_blueprint?.input ?? {}) === canonical(readBack?.use_blueprint?.input ?? {});
+}
+
+// src/server/store.ts
+var SNAPSHOT_TTL = 1e4;
+function haStore(ep) {
+  let cached;
+  return {
+    mode: "live",
+    snapshot(fresh) {
+      if (fresh || !cached || Date.now() - cached.at > SNAPSHOT_TTL) {
+        const snap = readSnapshot(ep);
+        cached = { at: Date.now(), snap };
+        snap.catch(() => cached = void 0);
+      }
+      return cached.snap;
+    },
+    storedConfig: (id) => storedConfig(ep, id),
+    async save(id, config) {
+      await saveConfig(ep, id, config);
+      cached = void 0;
+    },
+    async blueprintPath(snap) {
+      const used = snap.automations.map((a) => a.path);
+      if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
+      return (await c4DeviceBlueprintPaths(ep))[0];
+    }
+  };
+}
+function demoStore(make) {
+  const snap = make();
+  return {
+    mode: "demo",
+    snapshot: async () => structuredClone(snap),
+    async storedConfig(id) {
+      const a = snap.automations.find((x) => x.id === id);
+      return a ? structuredClone({ id: a.id, alias: a.alias, description: "", use_blueprint: { path: a.path, input: a.inputs } }) : void 0;
+    },
+    async save(id, config) {
+      const input = structuredClone(config.use_blueprint?.input ?? {});
+      const a = snap.automations.find((x) => x.id === id);
+      if (a) {
+        a.inputs = input;
+        a.alias = config.alias ?? a.alias;
+        return;
+      }
+      const entity = `automation.${id}`;
+      snap.automations.push({
+        id,
+        entity_id: entity,
+        alias: config.alias ?? id,
+        enabled: true,
+        path: config.use_blueprint?.path ?? "control4/c4_device.yaml",
+        inputs: input
+      });
+      snap.automationIds.push(id);
+      snap.states[entity] = { state: "on", attributes: { friendly_name: config.alias, id } };
+    },
+    blueprintPath: async () => "control4/c4_device.yaml"
+  };
+}
+function validRequest(body) {
+  const b = body;
+  return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra);
+}
+async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBackups) {
+  if (!validRequest(body)) return { ok: false, status: 400, error: "The editor sent a set-up this server can't read." };
+  const snap = await store2.snapshot(true);
+  const device = listDevices(snap).find((d) => d.id === deviceId);
+  if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
+  const existingId = device.automation?.id;
+  const current = existingId ? await store2.storedConfig(existingId) : void 0;
+  if (configHash(current) !== body.baseHash)
+    return {
+      ok: false,
+      status: 409,
+      error: current ? "This device's automation changed in Home Assistant since you opened it. Reload to see the new version (your edits here are dropped)." : "This device's automation was removed in Home Assistant since you opened it. Reload to start again."
+    };
+  let plan;
+  try {
+    plan = planSave({
+      device: { id: device.id, name: device.name },
+      existing: existingId && current ? { id: existingId, config: current } : void 0,
+      edited: body.config,
+      catalogue: catalogue2,
+      blueprintPath: await store2.blueprintPath(snap),
+      takenIds: new Set(snap.automationIds)
+    });
+  } catch (e) {
+    return { ok: false, status: 400, error: e.message };
+  }
+  if (existingId && current) backups2.write(existingId, current);
+  try {
+    await store2.save(plan.id, plan.config);
+  } catch (e) {
+    return { ok: false, status: 502, error: e.message };
+  }
+  const readBack = await store2.storedConfig(plan.id);
+  if (!sameInputs(plan.config, readBack))
+    return { ok: false, status: 502, error: "Home Assistant stored something other than what was saved. Reload and check." };
+  return { ok: true, id: plan.id, created: plan.created, baseHash: configHash(readBack) };
 }
 
 // src/server/main.ts
 var INGRESS_PROXY = "172.30.32.2";
-var SNAPSHOT_TTL = 1e4;
 var PORT = Number(process.env.PORT ?? 8099);
-var here = path.dirname(fileURLToPath(import.meta.url));
-var STATIC = path.join(here, "static");
-var blueprintText = fs.readFileSync(path.join(here, "c4_device.yaml"), "utf8");
-var blueprintSource = JSON.parse(fs.readFileSync(path.join(here, "c4_device.source.json"), "utf8"));
-var catalogue = readCatalogue(blueprintText);
+var MAX_BODY = 1e6;
+var here = path2.dirname(fileURLToPath(import.meta.url));
+var STATIC = path2.join(here, "static");
+var blueprintSource = JSON.parse(fs2.readFileSync(path2.join(here, "c4_device.source.json"), "utf8"));
+var catalogue = readCatalogue(fs2.readFileSync(path2.join(here, "c4_device.yaml"), "utf8"));
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
-var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
-var cached;
-function snapshot() {
-  if (!endpoint) return Promise.resolve(demoSnapshot(c4_device_automations_default));
-  if (!cached || Date.now() - cached.at > SNAPSHOT_TTL) {
-    const snap = readSnapshot(endpoint);
-    cached = { at: Date.now(), snap };
-    snap.catch(() => cached = void 0);
-  }
-  return cached.snap;
-}
+var endpoint = demo ? void 0 : endpointFromEnv(process.env);
+var store = endpoint ? haStore(endpoint) : demo ? demoStore(() => demoSnapshot(c4_device_automations_default)) : void 0;
+var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path2.resolve(here, "..", "..", ".data", "backups"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -9511,38 +9741,69 @@ function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   res.end(JSON.stringify(body));
 }
-async function api(route, res) {
-  if (route === "meta")
-    return send(res, 200, {
-      version: "0.1.0",
-      mode: endpoint ? "live" : "demo",
-      blueprint: blueprintSource,
-      readOnly: true,
-      configured: !!endpoint || demo
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(new Error("request too large"));
+        req.destroy();
+      } else chunks.push(c);
     });
-  if (route === "catalogue") return send(res, 200, { sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
-  if (!endpoint && !demo) return send(res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
-  const snap = await snapshot();
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new Error("request is not JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+async function api(method, route, req, res) {
+  if (method === "GET" && route === "meta")
+    return send(res, 200, { version: "0.2.0", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
+  if (method === "GET" && route === "catalogue") return send(res, 200, { sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
+  if (!store) return send(res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
+  const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
+  if (save) {
+    if (method !== "POST") return send(res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(res, 403, { error: "Save from Control4 Studio's page." });
+    const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
+    return result.ok ? send(res, 200, result) : send(res, result.status, { error: result.error });
+  }
+  if (method !== "GET") return send(res, 405, { error: "GET only." });
+  const snap = await store.snapshot();
   if (route === "devices") return send(res, 200, { devices: listDevices(snap) });
-  const m = /^devices\/([0-9a-f]{32})$/.exec(route);
-  if (m) {
-    const device = deviceDetail(snap, m[1], catalogue);
-    return device ? send(res, 200, { device }) : send(res, 404, { error: "No such Control4 device." });
+  if (route === "entities") {
+    const entities = Object.entries(snap.states).filter(([e]) => !/^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather)\./.test(e)).map(([e, s]) => ({ entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness })).sort((a, b) => a.name.localeCompare(b.name));
+    return send(res, 200, { entities });
+  }
+  const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
+  if (detail) {
+    const device = deviceDetail(snap, detail[1], catalogue);
+    if (!device) return send(res, 404, { error: "No such Control4 device." });
+    const id = device.automation?.id;
+    if (detail[2]) return send(res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
+    const stored = id ? await store.storedConfig(id) : void 0;
+    return send(res, 200, { device, baseHash: configHash(stored) });
   }
   send(res, 404, { error: "No such API." });
 }
 function serveStatic(urlPath, res) {
   const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
-  const file = path.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+  const file = path2.resolve(STATIC, rel);
+  if (!file.startsWith(STATIC + path2.sep) || !fs2.existsSync(file) || !fs2.statSync(file).isFile()) {
     res.writeHead(404, { "Content-Type": "text/plain" });
     return res.end("Not found");
   }
   res.writeHead(200, {
-    "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream",
+    "Content-Type": TYPES[path2.extname(file)] ?? "application/octet-stream",
     "Cache-Control": rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
   });
-  fs.createReadStream(file).pipe(res);
+  fs2.createReadStream(file).pipe(res);
 }
 var server = http.createServer((req, res) => {
   const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
@@ -9550,18 +9811,18 @@ var server = http.createServer((req, res) => {
     res.writeHead(403, { "Content-Type": "text/plain" });
     return res.end("Open Control4 Studio from Home Assistant's sidebar.");
   }
-  if (req.method !== "GET") {
-    res.writeHead(405, { "Content-Type": "text/plain" });
-    return res.end("Read-only");
-  }
   const url = new URL(req.url ?? "/", "http://localhost");
   const m = /^\/api\/(.+)$/.exec(url.pathname);
   if (m) {
-    api(m[1], res).catch((e) => send(res, 502, { error: e.message }));
+    api(req.method ?? "GET", m[1], req, res).catch((e) => send(res, 502, { error: e.message }));
     return;
+  }
+  if (req.method !== "GET") {
+    res.writeHead(405, { "Content-Type": "text/plain" });
+    return res.end("GET only");
   }
   serveStatic(url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.1.0"}: ${endpoint ? "live" : demo ? "demo" : "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.2.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

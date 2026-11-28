@@ -56,6 +56,8 @@ export interface HaSnapshot {
     entities: EntityEntry[];
     states: Record<string, EntityState>;
     automations: C4Automation[];
+    /** Every automation's config id, c4_device or not (a new automation's id must be none of them). */
+    automationIds: string[];
 }
 
 /** One Control4 device in the device list. */

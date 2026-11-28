@@ -29,7 +29,6 @@ export function App({embedded}: {embedded: boolean}) {
             right={
                 <>
                     {m?.mode === "demo" && <Pill tone="warn" label="Demo house" title="Made-up devices, not your Home Assistant" />}
-                    <Pill label="Read-only" icon="info" title="This version shows your set-up; editing comes later" />
                     <button type="button" class="icon-btn" aria-label="Refresh" title="Read Home Assistant again" onClick={() => loadAll()}>
                         <Icon name="refresh" size={18} />
                     </button>
