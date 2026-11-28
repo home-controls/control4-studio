@@ -1,20 +1,25 @@
 // The page: the Home Controls shell (Control4 Studio's logo and name, the Devices tab, status on the right), then the
 // device list or one device. At start it reads the list, the entities for the pickers, and listens to the live events.
-import {useEffect} from "preact/hooks";
-import {connectEvents, devices, liveConnected, loadAll, loadEntities, loadError, meta} from "./api";
+import {useEffect, useState} from "preact/hooks";
+import {blueprint, connectEvents, devices, installBlueprint, liveConnected, loadAll, loadBlueprint, loadEntities, loadError, meta} from "./api";
 import {DeviceList} from "./DeviceList";
 import {DevicePage} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
+import {confirmIt} from "./kit/dialog";
 import {useFamily} from "./kit/family";
 import {Icon} from "./kit/icons";
 import {route} from "./kit/route";
 import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
+import {toast} from "./kit/toast";
 
 const NAV: NavItem[] = [{id: "devices", label: "Devices", icon: "list"}];
 
 export function App({embedded}: {embedded: boolean}) {
     useEffect(() => {
-        loadAll().then(() => loadEntities().catch(() => {}));
+        loadAll().then(() => {
+            loadEntities().catch(() => {});
+            loadBlueprint();
+        });
         connectEvents();
     }, []);
     const links = useFamily();
@@ -51,7 +56,7 @@ export function App({embedded}: {embedded: boolean}) {
                     </button>
                 </>
             }
-            banner={loadError.value && <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div>}
+            banner={loadError.value ? <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div> : <BlueprintBanner />}
         >
             <DrawingDefs />
             {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
@@ -61,5 +66,60 @@ export function App({embedded}: {embedded: boolean}) {
                 </div>
             )}
         </Shell>
+    );
+}
+
+/**
+ * Says when Home Assistant's c4_device blueprint is not the one Studio was built with: which inputs differ, and an
+ * install of Studio's copy (the old one is kept) on confirm.
+ */
+function BlueprintBanner() {
+    const [open, setOpen] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const b = blueprint.value;
+    if (!b || b.same) return null;
+    if (!b.readable)
+        return (
+            <div class="banner info">Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own ({b.bundledRef}).</div>
+        );
+    const install = async () => {
+        const ok = await confirmIt({
+            title: "Install Studio's c4_device blueprint?",
+            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from control4-z2m ${b.bundledRef}, and reloads automations. Every c4_device automation then runs on it. The replaced file is kept in the add-on's backups.`,
+            confirm: "Install",
+            danger: true,
+        });
+        if (!ok) return;
+        setBusy(true);
+        const err = await installBlueprint();
+        setBusy(false);
+        toast(err ?? "Blueprint installed; automations reloaded", err ? "error" : "ok");
+    };
+    const list = (label: string, keys: string[]) =>
+        keys.length > 0 && (
+            <li>
+                {label}: <code>{keys.join(", ")}</code>
+            </li>
+        );
+    return (
+        <div class="banner warn blueprint-banner">
+            <span>
+                Home Assistant's c4_device blueprint differs from the one Studio was built with (control4-z2m {b.bundledRef}).{" "}
+                <button type="button" class="link-btn" onClick={() => setOpen(!open)}>
+                    {open ? "Hide" : "What differs"}
+                </button>
+            </span>
+            {open && (
+                <ul class="plain small">
+                    {list("Only in Home Assistant's", b.onlyInstalled)}
+                    {list("Only in Studio's", b.onlyBundled)}
+                    {list("Different defaults", b.changedDefaults)}
+                    {!b.onlyInstalled.length && !b.onlyBundled.length && !b.changedDefaults.length && <li>The same inputs; the rules differ.</li>}
+                </ul>
+            )}
+            <button type="button" class="btn small" onClick={install} disabled={busy}>
+                {busy ? "Installing…" : "Install Studio's copy"}
+            </button>
+        </div>
     );
 }

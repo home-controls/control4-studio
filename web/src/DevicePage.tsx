@@ -15,6 +15,7 @@ import {
     entities,
     inventoryVersion,
     type Loaded,
+    lastPress,
     loadAll,
     loadBackups,
     loadDevice,
@@ -24,6 +25,7 @@ import {
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {Drawing} from "./Drawing";
+import {KeycapsPanel} from "./Keycaps";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
@@ -364,6 +366,13 @@ export function DevicePage({id}: {id: string}) {
     const [restored, setRestored] = useState(false);
     const [selected, setSelected] = useState(1);
     const [nightChoice, setNight] = useState(false);
+    const [finding, setFinding] = useState(false);
+    // a press on this device: with "Find a button" on, its button is selected
+    const press = lastPress.value;
+    useEffect(() => {
+        if (!finding || !press || press.device !== id || !loaded) return;
+        if (press.button >= 1 && press.button <= loaded.device.buttons.length) setSelected(press.button);
+    }, [press?.at]);
     const draftRef = useRef<{draft: DeviceConfig | null; loaded: Loaded | null}>({draft: null, loaded: null});
     draftRef.current = {draft, loaded};
 
@@ -543,6 +552,15 @@ export function DevicePage({id}: {id: string}) {
                 <div class="card drawing-card">
                     <div class="card-head">
                         <h2>On the wall</h2>
+                        <button
+                            type="button"
+                            class={`btn small find${finding ? " on" : ""}`}
+                            aria-pressed={finding}
+                            title="Press a button on the wall to pick it here"
+                            onClick={() => setFinding(!finding)}
+                        >
+                            <Icon name="search" size={14} /> Find
+                        </button>
                         {d.profile.leds && (
                             <Seg
                                 label="Time of day"
@@ -562,14 +580,18 @@ export function DevicePage({id}: {id: string}) {
                         onSelect={setSelected}
                         night={night}
                         backlight={backlightOf(d.model, draft, night)}
+                        caps={d.keycaps?.caps ?? null}
+                        flash={press && press.device === id ? {button: press.button, at: press.at} : null}
                     />
+                    {finding && <p class="find-hint">Press a button on the wall: it is picked here.</p>}
+                    {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
                     <p class="small muted">
                         {d.profile.leds
                             ? nightOff
                                 ? "Night is off in this automation, so the LEDs keep their day colours."
                                 : "The LEDs follow the lights as they change, with your edits."
                             : "c4_device drives no LEDs on this model."}
-                        {d.model === "C4-KC120277" && " Keycaps: the buttons this automation uses."}
+                        {d.model === "C4-KC120277" && !d.keycaps?.caps && " Until its keycaps are set, it shows the buttons this automation uses."}
                     </p>
                 </div>
                 <ButtonEditor key={selected} d={d} draft={draft} n={selected} count={d.buttons.length} cat={cat} edit={edit} go={setSelected} />

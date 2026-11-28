@@ -9113,6 +9113,70 @@ function readCatalogue(blueprintYaml) {
   return { inputs, sections };
 }
 
+// src/model/keycaps.ts
+function numberingOf(raw) {
+  return raw === "slots" || raw === "fitted" ? raw : "pairs";
+}
+function parsePositions(raw) {
+  if (raw === void 0 || raw === null || String(raw).trim() === "") return void 0;
+  const positions = String(raw).split(/[\s,;]+/).filter(Boolean).map(Number);
+  if (!positions.length || positions.some((n) => !Number.isInteger(n) || n < 1 || n > 7)) return void 0;
+  return [...new Set(positions)].sort((a, b) => a - b);
+}
+var layoutText = (positions) => positions.join(", ");
+function buttonAt(position, positions, numbering) {
+  const wire = position - 1;
+  if (numbering === "fitted") return positions.indexOf(position) + 1;
+  return numbering === "pairs" ? (wire >> 1) + 1 : wire + 1;
+}
+function capsOf(positions, numbering) {
+  const split = positions.includes(6) && positions.includes(7);
+  if (positions.includes(7) && !split) return void 0;
+  if (positions[0] !== 1) return void 0;
+  const rows = positions.filter((p) => p <= (split ? 5 : 6));
+  const caps = [];
+  for (const [i, p] of rows.entries()) {
+    const end = i + 1 < rows.length ? rows[i + 1] : split ? 6 : 7;
+    const height = end - p;
+    if (height < 1 || height > 3) return void 0;
+    caps.push({ position: p, height, row: p, button: buttonAt(p, positions, numbering) });
+  }
+  if (split) {
+    caps.push({ position: 6, height: 1, row: 6, split: "left", button: buttonAt(6, positions, numbering) });
+    caps.push({ position: 7, height: 1, row: 6, split: "right", button: buttonAt(7, positions, numbering) });
+  }
+  return caps;
+}
+var ALL_LAYOUTS = (() => {
+  const out = [];
+  const compose = (units, start, acc) => {
+    if (units === 0) {
+      out.push(acc);
+      return;
+    }
+    for (const h of [1, 2, 3]) if (h <= units) compose(units - h, start + h, [...acc, start]);
+  };
+  const six = [];
+  const five = [];
+  compose(6, 1, []);
+  six.push(...out.splice(0));
+  compose(5, 1, []);
+  five.push(...out.splice(0).map((p) => [...p, 6, 7]));
+  return [...six, ...five].sort((a, b) => a.length - b.length || a.join().localeCompare(b.join()));
+})();
+function sharedNumbers(caps) {
+  const seen = /* @__PURE__ */ new Map();
+  for (const c of caps) seen.set(c.button, (seen.get(c.button) ?? 0) + 1);
+  return [...seen].filter(([, n]) => n > 1).map(([b]) => b);
+}
+function buttonOfEvent(name) {
+  const named = { top: 1, bottom: 2, high: 2, medium_high: 3, medium_low: 4, low: 5, off: 6, outlet_1: 1, outlet_2: 2 };
+  if (typeof name !== "string") return 0;
+  if (named[name]) return named[name];
+  const m = /^button_([0-9]+)$/.exec(name);
+  return m ? Number(m[1]) : 0;
+}
+
 // src/server/backups.ts
 import fs from "node:fs";
 import path from "node:path";
@@ -9151,6 +9215,34 @@ function fileBackups(dir) {
         }
       });
     }
+  };
+}
+
+// src/server/blueprint-check.ts
+import { createHash } from "node:crypto";
+var sha256 = (text) => createHash("sha256").update(text).digest("hex");
+function compareBlueprints(path3, installed, bundled, bundledRef) {
+  const bundledHash = sha256(bundled);
+  const base = { path: path3, bundledHash, bundledRef, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  if (installed === void 0) return { ...base, readable: false, same: false };
+  const installedHash = sha256(installed);
+  if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
+  let theirs;
+  try {
+    theirs = readCatalogue(installed).inputs;
+  } catch {
+    theirs = void 0;
+  }
+  const ours = readCatalogue(bundled).inputs;
+  if (!theirs) return { ...base, readable: true, same: false, installedHash };
+  return {
+    ...base,
+    readable: true,
+    same: false,
+    installedHash,
+    onlyInstalled: [...theirs.keys()].filter((k) => !ours.has(k)),
+    onlyBundled: [...ours.keys()].filter((k) => !theirs.has(k)),
+    changedDefaults: [...ours.keys()].filter((k) => theirs.has(k) && JSON.stringify(ours.get(k)?.default) !== JSON.stringify(theirs.get(k)?.default))
   };
 }
 
@@ -9246,7 +9338,14 @@ function demoSnapshot(fixtures) {
     entities,
     states,
     automations,
-    automationIds: automations.map((a) => a.id)
+    automationIds: automations.map((a) => a.id),
+    // the first keypad's keycaps are set (five, the last double height); the others are not
+    z2m: Object.fromEntries(
+      devices.flatMap((d) => {
+        const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
+        return d.model_id === "C4-KC120277" ? [[ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" ? { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" } : {} }]] : [];
+      })
+    )
   };
 }
 
@@ -9514,17 +9613,35 @@ function setupOf(snap, summary, catalogue2) {
     const m = /^b([1-6])_/.exec(k);
     return m ? [Number(m[1])] : [];
   });
-  const labels = profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
-  return { profile, inputs, config, labels };
+  const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : void 0;
+  const capped = keycaps?.caps ? [...new Set(keycaps.caps.map((c) => c.button))].filter((n) => n >= 1 && n <= 6).sort((a, b) => a - b) : void 0;
+  const labels = capped ? Array.from({ length: Math.max(...capped) }, (_, i) => `Button ${i + 1}`) : profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
+  return { profile, inputs, config, labels, keycaps };
+}
+function keycapsOf(snap, ieee) {
+  const entry = ieee ? snap.z2m[ieee] : void 0;
+  const raw = entry?.options.button_layout;
+  const positions = parsePositions(raw);
+  const numbering = numberingOf(entry?.options.button_numbering);
+  const caps = positions ? capsOf(positions, numbering) ?? null : null;
+  return {
+    base: entry?.base ?? null,
+    layout: raw === void 0 || raw === null || raw === "" ? null : String(raw),
+    numbering,
+    caps,
+    shared: caps ? sharedNumbers(caps) : [],
+    beyond: caps ? [...new Set(caps.map((c) => c.button))].filter((n) => n > 6) : []
+  };
 }
 function devicePreviews(snap, catalogue2) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   for (const summary of listDevices(snap)) {
-    const { profile, config, labels } = setupOf(snap, summary, catalogue2);
+    const { profile, config, labels, keycaps } = setupOf(snap, summary, catalogue2);
     out[summary.id] = {
       buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf }),
-      backlight: backlightOf(summary.model, config, false)
+      backlight: backlightOf(summary.model, config, false),
+      caps: keycaps?.caps ?? null
     };
   }
   return out;
@@ -9532,14 +9649,14 @@ function devicePreviews(snap, catalogue2) {
 function deviceDetail(snap, id, catalogue2) {
   const summary = listDevices(snap).find((d) => d.id === id);
   if (!summary || !profileOf(summary.model)) return void 0;
-  const { profile, inputs, config, labels } = setupOf(snap, summary, catalogue2);
+  const { profile, inputs, config, labels, keycaps } = setupOf(snap, summary, catalogue2);
   const buttons = labels.map((label, i) => ({ number: i + 1, label, problems: sceneProblems(config.buttons[i]) }));
   const entities = {};
   for (const e of namedEntities(inputs)) {
     const s = snap.states[e];
     if (s) entities[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
-  return { ...summary, profile, buttons, config, entities };
+  return { ...summary, profile, buttons, config, entities, ...keycaps ? { keycaps } : {} };
 }
 
 // src/server/live.ts
@@ -9552,7 +9669,7 @@ var defaultDeps = {
   log: (line) => console.log(line)
 };
 function liveStore(ep, deps = defaultDeps) {
-  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: [] };
+  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: [], z2m: {} };
   let blueprintPaths = [];
   let held = /* @__PURE__ */ new Map();
   let referenced = /* @__PURE__ */ new Set();
@@ -9635,7 +9752,7 @@ function liveStore(ep, deps = defaultDeps) {
     ]);
     const byId = {};
     for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
-    snap = { devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId) };
+    snap = { devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId), z2m: snap.z2m };
     await readAutomations();
   }
   const registryReads = {
@@ -9643,7 +9760,37 @@ function liveStore(ep, deps = defaultDeps) {
     area_registry_updated: { type: "config/area_registry/list", key: "areas" },
     entity_registry_updated: { type: "config/entity_registry/list", key: "entities" }
   };
+  function onEvent(entity, s) {
+    const reg = snap.entities.find((e) => e.entity_id === entity);
+    if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
+    const event = String(s.attributes?.event_type ?? "");
+    const button = buttonOfEvent(s.attributes?.button);
+    if (button > 0 && !event.startsWith("led_")) emit({ kind: "press", device: reg.device_id, button, event });
+  }
+  function onBridgeInfo(topic, payload) {
+    let info;
+    try {
+      info = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    const base = topic.slice(0, -"/bridge/info".length);
+    const z2m = { ...snap.z2m };
+    for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m[ieee.toLowerCase()] = { base, options };
+    snap = { ...snap, z2m };
+    emit({ kind: "inventory" });
+  }
+  const mqttSubscribe = async (topic, fn) => {
+    const id = nextId;
+    subscriptions.set(id, (ev) => {
+      const m = ev;
+      if (typeof m.topic === "string") fn(m.topic, String(m.payload ?? ""));
+    });
+    await command({ type: "mqtt/subscribe", topic });
+    return id;
+  };
   async function onConnected() {
+    await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
     await subscribe("state_changed", ({ data }) => {
       const entity = String(data.entity_id);
       const next = data.new_state ?? null;
@@ -9651,6 +9798,7 @@ function liveStore(ep, deps = defaultDeps) {
       if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
       else delete snap.states[entity];
       if (PUSHED.test(entity)) queueState(entity, next);
+      if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
       if (!entity.startsWith("automation.")) return;
       if (!before !== !next) {
         snap.automationIds = automationIdsOf(snap.states);
@@ -9771,6 +9919,45 @@ function liveStore(ep, deps = defaultDeps) {
       if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
       return blueprintPaths[0];
     },
+    async setDeviceOptions(ieee, options) {
+      await ready();
+      const base = snap.z2m[ieee]?.base ?? "zigbee2mqtt";
+      const transaction = `c4s-${Date.now()}`;
+      let settle = () => {
+      };
+      const answered = new Promise((resolve) => {
+        settle = resolve;
+        setTimeout(() => resolve({ error: "Zigbee2MQTT did not answer" }), 8e3);
+      });
+      const sub = await mqttSubscribe(`${base}/bridge/response/device/options`, (_t, payload) => {
+        try {
+          const r = JSON.parse(payload);
+          if (r.transaction === transaction) settle(r);
+        } catch {
+        }
+      });
+      try {
+        await command({
+          type: "call_service",
+          domain: "mqtt",
+          service: "publish",
+          service_data: { topic: `${base}/bridge/request/device/options`, payload: JSON.stringify({ id: ieee, options, transaction }) }
+        });
+        const r = await answered;
+        if (r.status !== "ok") throw new Error(`Zigbee2MQTT refused the options: ${r.error ?? r.status ?? "no answer"}`);
+        snap = { ...snap, z2m: { ...snap.z2m, [ieee]: { base, options: { ...snap.z2m[ieee]?.options, ...options } } } };
+        emit({ kind: "inventory" });
+      } finally {
+        subscriptions.delete(sub);
+        command({ type: "unsubscribe_events", subscription: sub }).catch(() => {
+        });
+      }
+    },
+    async installBlueprint(path3, yaml, sourceUrl2) {
+      await ready();
+      await command({ type: "blueprint/save", domain: "automation", path: path3, yaml, source_url: sourceUrl2, allow_override: true });
+      await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
+    },
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -9811,10 +9998,10 @@ function gate() {
 }
 
 // src/server/save.ts
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 function configHash(config) {
   if (!config) return "none";
-  return createHash("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16);
+  return createHash2("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16);
 }
 function slug(name) {
   return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "device";
@@ -9843,10 +10030,35 @@ function sameInputs(written, readBack) {
 }
 
 // src/server/store.ts
-function demoStore(make) {
+function demoStore(make, bundledBlueprint2 = "") {
   const snap = make();
+  const listeners = /* @__PURE__ */ new Set();
+  let installed = bundledBlueprint2.replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "").replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast");
+  let opened;
+  setInterval(() => {
+    const d = opened && snap.devices.find((x) => x.id === opened);
+    if (!d || !listeners.size) return;
+    const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
+    const button = 1 + Math.floor(Math.random() * buttons);
+    for (const fn of listeners) fn({ kind: "press", device: d.id, button, event: "initial_switch_press" });
+  }, 4e3).unref();
   return {
     mode: "demo",
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    noteOpened(id) {
+      opened = id;
+    },
+    installedBlueprint: async () => installed,
+    async installBlueprint(_path, yaml) {
+      installed = yaml;
+    },
+    async setDeviceOptions(ieee, options) {
+      snap.z2m[ieee] = { base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: { ...snap.z2m[ieee]?.options, ...options } };
+      for (const fn of listeners) fn({ kind: "inventory" });
+    },
     snapshot: async () => structuredClone(snap),
     async storedConfig(id) {
       const a = snap.automations.find((x) => x.id === id);
@@ -9925,13 +10137,27 @@ var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conve
 var here = path2.dirname(fileURLToPath(import.meta.url));
 var STATIC = path2.join(here, "static");
 var blueprintSource = JSON.parse(fs2.readFileSync(path2.join(here, "c4_device.source.json"), "utf8"));
-var catalogue = readCatalogue(fs2.readFileSync(path2.join(here, "c4_device.yaml"), "utf8"));
+var bundledBlueprint = fs2.readFileSync(path2.join(here, "c4_device.yaml"), "utf8");
+var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
 var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var live = endpoint ? liveStore(endpoint) : void 0;
-var store = live ?? (demo ? demoStore(() => demoSnapshot(c4_device_automations_default)) : void 0);
+var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint) : void 0;
+var store = live ?? demoHouse;
+var BLUEPRINTS = "/homeassistant/blueprints/automation";
+var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
+  const file = path2.resolve(BLUEPRINTS, p);
+  if (!file.startsWith(BLUEPRINTS + path2.sep)) return void 0;
+  try {
+    return await fs2.promises.readFile(file, "utf8");
+  } catch {
+    return void 0;
+  }
+});
+var blueprintBackups = inAddon ? "/data/blueprint-backups" : path2.resolve(here, "..", "..", ".data", "blueprint-backups");
+var sourceUrl = `https://github.com/home-controls/control4-z2m/blob/${blueprintSource.ref}/blueprints/c4_device.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path2.resolve(here, "..", "..", ".data", "backups"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -9974,7 +10200,7 @@ function readBody(req) {
 function events(req, res) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(": live\n\n");
-  const off = live?.subscribe((e) => res.write(`data: ${JSON.stringify(e)}
+  const off = store?.subscribe?.((e) => res.write(`data: ${JSON.stringify(e)}
 
 `));
   const beat = setInterval(() => res.write(": beat\n\n"), 25e3);
@@ -9985,10 +10211,38 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.3.0", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.4.0", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
+  if (route === "blueprint" || route === "blueprint/install") {
+    const snap2 = await store.snapshot();
+    const at = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
+    const installed = await installedBlueprint(at);
+    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, blueprintSource.ref));
+    if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, { error: "Not that way." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
+    if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
+    if (installed !== void 0 && !demoHouse) {
+      fs2.mkdirSync(blueprintBackups, { recursive: true });
+      fs2.writeFileSync(path2.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path2.basename(at)}`), installed);
+    }
+    await store.installBlueprint(at, bundledBlueprint, sourceUrl);
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, blueprintSource.ref));
+  }
+  const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
+  if (keycaps) {
+    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Set keycaps from Control4 Studio's page." });
+    const body = await readBody(req);
+    const positions = parsePositions(body.layout);
+    if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, { error: "That is not a layout a KC120277's kit makes." });
+    const d = listDevices(await store.snapshot()).find((x) => x.id === keycaps[1]);
+    if (!d || d.model !== "C4-KC120277" || !d.ieee) return send(req, res, 404, { error: "No such configurable keypad." });
+    if (!store.setDeviceOptions) return send(req, res, 501, { error: "This server can't set Zigbee2MQTT options." });
+    await store.setDeviceOptions(d.ieee, { button_layout: layoutText(positions), button_numbering: "fitted" });
+    return send(req, res, 200, { ok: true });
+  }
   const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
   if (save) {
     if (method !== "POST") return send(req, res, 405, { error: "POST only." });
@@ -10006,6 +10260,7 @@ async function api(method, route, req, res) {
   const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
   if (detail) {
     const device = deviceDetail(snap, detail[1], catalogue);
+    demoHouse?.noteOpened(detail[1]);
     if (!device) return send(req, res, 404, { error: "No such Control4 device." });
     const id = device.automation?.id;
     if (detail[2]) return send(req, res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
@@ -10053,5 +10308,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.3.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.4.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

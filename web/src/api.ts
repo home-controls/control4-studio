@@ -2,8 +2,10 @@
 // page's copy of what it said: the device list with each device's preview, the device pages already opened (shown at
 // once when opened again, then refreshed), the entity list, and the live events that keep them current.
 import {signal} from "@preact/signals";
+import type {BlueprintStatus} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
+import type {Cap} from "../../src/model/keycaps";
 import type {DrawnButton} from "../../src/model/preview";
 import type {DeviceDetail, DeviceSummary} from "../../src/server/inventory";
 
@@ -28,7 +30,11 @@ export interface CatalogueJson {
 export interface Preview {
     buttons: DrawnButton[];
     backlight: number | null;
+    /** A KC120277's keycaps, when its layout is known. */
+    caps: Cap[] | null;
 }
+
+export type {BlueprintStatus};
 
 /** One device page as the server gave it. */
 export interface Loaded {
@@ -108,7 +114,13 @@ export function loadEntities(again = false): Promise<void> {
     return entitiesLoading;
 }
 
-type LiveEvent = {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean} | {kind: "inventory"};
+type LiveEvent =
+    | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
+    | {kind: "inventory"}
+    | {kind: "press"; device: string; button: number; event: string};
+
+/** The last button pressed on a wall device, as the live events said: which device, which button, when. */
+export const lastPress = signal<{device: string; button: number; at: number} | null>(null);
 
 let listRefresh: ReturnType<typeof setTimeout> | undefined;
 /** Reads the list again soon (its previews' LEDs follow the states), once for a burst of changes. */
@@ -145,6 +157,7 @@ export function connectEvents(): void {
     source.onmessage = (ev) => {
         const e = JSON.parse(ev.data) as LiveEvent;
         if (e.kind === "states") applyStates(e.states, e.list);
+        else if (e.kind === "press") lastPress.value = {device: e.device, button: e.button, at: Date.now()};
         else {
             inventoryVersion.value++;
             refreshListSoon(200);
@@ -154,6 +167,35 @@ export function connectEvents(): void {
 
 /** What a save answered. */
 export type SaveAnswer = {ok: true; id: string; created: boolean; baseHash: string} | {ok: false; status: number; error: string};
+
+async function post<T>(path: string, body: unknown): Promise<{ok: true; body: T} | {ok: false; error: string}> {
+    const res = await fetch(`api/${path}`, {method: "POST", headers: {"Content-Type": "application/json", "X-C4S": "1"}, body: JSON.stringify(body)});
+    const b = await res.json().catch(() => ({}));
+    return res.ok ? {ok: true, body: b as T} : {ok: false, error: b.error ?? `HTTP ${res.status}`};
+}
+
+/** Sets a KC120277's keycaps in Zigbee2MQTT (its button_layout, numbered by keycap). */
+export function setKeycaps(id: string, layout: string) {
+    return post<{ok: true}>(`devices/${id}/keycaps`, {layout});
+}
+
+/** Whether Home Assistant's c4_device blueprint is the one Studio was built with. */
+export const blueprint = signal<BlueprintStatus | null>(null);
+export async function loadBlueprint(): Promise<void> {
+    try {
+        blueprint.value = await get<BlueprintStatus>("blueprint");
+    } catch {
+        blueprint.value = null;
+    }
+}
+
+/** Installs Studio's copy of the blueprint into Home Assistant (the old one is kept as a backup). */
+export async function installBlueprint(): Promise<string | null> {
+    const r = await post<BlueprintStatus>("blueprint/install", {});
+    if (!r.ok) return r.error;
+    blueprint.value = r.body;
+    return null;
+}
 
 /** Saves a device's set-up. */
 export async function saveDevice(id: string, config: DeviceConfig, baseHash: string): Promise<SaveAnswer> {

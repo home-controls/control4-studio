@@ -6,6 +6,7 @@
 
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
+import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
@@ -59,6 +60,23 @@ export interface HaSnapshot {
     automations: C4Automation[];
     /** Every automation's config id, c4_device or not (a new automation's id must be none of them). */
     automationIds: string[];
+    /** Each Zigbee2MQTT device's options and its instance's base topic, by IEEE (from `<base>/bridge/info`). */
+    z2m: Record<string, {base: string; options: Record<string, unknown>}>;
+}
+
+/** A KC120277's keycaps as Zigbee2MQTT's options give them. */
+export interface Keycaps {
+    /** The Zigbee2MQTT instance's base topic. */
+    base: string | null;
+    /** Its `button_layout`, as written ("1, 3, 5"); null when not set. */
+    layout: string | null;
+    numbering: Numbering;
+    /** The caps the layout makes; null when it is not set or no kit makes it. */
+    caps: Cap[] | null;
+    /** Button numbers two caps share (pairs numbering), which c4_device can't tell apart. */
+    shared: number[];
+    /** Button numbers above 6, which c4_device has no inputs for. */
+    beyond: number[];
 }
 
 /** One Control4 device in the device list. */
@@ -93,6 +111,8 @@ export interface DeviceDetail extends DeviceSummary {
     config: DeviceConfig;
     /** Every entity its automation names, with its friendly name and state. */
     entities: Record<string, {name: string; state: string; attributes: Record<string, unknown>}>;
+    /** A KC120277's keycaps; undefined for other models. */
+    keycaps?: Keycaps;
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -161,19 +181,44 @@ function setupOf(snap: HaSnapshot, summary: DeviceSummary, catalogue: Catalogue)
         const m = /^b([1-6])_/.exec(k);
         return m ? [Number(m[1])] : [];
     });
-    const labels = profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
-    return {profile, inputs, config, labels};
+    const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : undefined;
+    // with the keycaps known, the buttons are the caps' numbers c4_device has inputs for
+    const capped = keycaps?.caps ? [...new Set(keycaps.caps.map((c) => c.button))].filter((n) => n >= 1 && n <= 6).sort((a, b) => a - b) : undefined;
+    const labels = capped
+        ? Array.from({length: Math.max(...capped)}, (_, i) => `Button ${i + 1}`)
+        : profile.kind === "keypad"
+          ? keypadButtons(profile, used)
+          : profile.buttons;
+    return {profile, inputs, config, labels, keycaps};
+}
+
+/** A KC120277's keycaps from its Zigbee2MQTT options. */
+export function keycapsOf(snap: HaSnapshot, ieee: string | null): Keycaps {
+    const entry = ieee ? snap.z2m[ieee] : undefined;
+    const raw = entry?.options.button_layout;
+    const positions = parsePositions(raw);
+    const numbering = numberingOf(entry?.options.button_numbering);
+    const caps = positions ? (capsOf(positions, numbering) ?? null) : null;
+    return {
+        base: entry?.base ?? null,
+        layout: raw === undefined || raw === null || raw === "" ? null : String(raw),
+        numbering,
+        caps,
+        shared: caps ? sharedNumbers(caps) : [],
+        beyond: caps ? [...new Set(caps.map((c) => c.button))].filter((n) => n > 6) : [],
+    };
 }
 
 /** What each device's drawing shows by day, from its saved automation and the states now: for the device list. */
-export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue): Record<string, {buttons: DrawnButton[]; backlight: number | null}> {
+export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue): Record<string, {buttons: DrawnButton[]; backlight: number | null; caps: Cap[] | null}> {
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
-    const out: Record<string, {buttons: DrawnButton[]; backlight: number | null}> = {};
+    const out: Record<string, {buttons: DrawnButton[]; backlight: number | null; caps: Cap[] | null}> = {};
     for (const summary of listDevices(snap)) {
-        const {profile, config, labels} = setupOf(snap, summary, catalogue);
+        const {profile, config, labels, keycaps} = setupOf(snap, summary, catalogue);
         out[summary.id] = {
             buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf}),
             backlight: backlightOf(summary.model, config, false),
+            caps: keycaps?.caps ?? null,
         };
     }
     return out;
@@ -182,12 +227,12 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue): Record<s
 export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue): DeviceDetail | undefined {
     const summary = listDevices(snap).find((d) => d.id === id);
     if (!summary || !profileOf(summary.model)) return undefined;
-    const {profile, inputs, config, labels} = setupOf(snap, summary, catalogue);
+    const {profile, inputs, config, labels, keycaps} = setupOf(snap, summary, catalogue);
     const buttons = labels.map((label, i) => ({number: i + 1, label, problems: sceneProblems(config.buttons[i])}));
     const entities: DeviceDetail["entities"] = {};
     for (const e of namedEntities(inputs)) {
         const s = snap.states[e];
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
-    return {...summary, profile, buttons, config, entities};
+    return {...summary, profile, buttons, config, entities, ...(keycaps ? {keycaps} : {})};
 }

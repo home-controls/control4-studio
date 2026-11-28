@@ -8,6 +8,7 @@ import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
 import {type Backups, noBackups} from "./backups";
 import {type HaSnapshot, listDevices} from "./inventory";
+import type {LiveEvent} from "./live";
 import {configHash, planSave, type StoredConfig, sameInputs} from "./save";
 
 /** Reads and writes automations. */
@@ -22,13 +23,53 @@ export interface Store {
     save(id: string, config: StoredConfig): Promise<void>;
     /** The path of the c4_device blueprint Home Assistant has, for a new automation. */
     blueprintPath(snap: HaSnapshot): Promise<string | undefined>;
+    /** What happens in the house: state changes, list changes, button presses. */
+    subscribe?(fn: (e: LiveEvent) => void): () => void;
+    /** Sets a Zigbee2MQTT device's options (a KC120277's keycaps), and waits for Zigbee2MQTT to take them. */
+    setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
+    /** Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. */
+    installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
 }
 
-/** The demo house, in memory: saves change it until the server stops. */
-export function demoStore(make: () => HaSnapshot): Store {
+/** Reads the installed c4_device blueprint's text; undefined when the store can't see it. */
+export type InstalledBlueprint = (path: string) => Promise<string | undefined>;
+
+/**
+ * The demo house, in memory: saves change it until the server stops. Its blueprint is an older copy of Studio's (one
+ * input fewer, one default different) until "installed"; the device last opened gets a simulated press every few
+ * seconds, so finding a button can be tried.
+ */
+export function demoStore(make: () => HaSnapshot, bundledBlueprint = ""): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
     const snap = make();
+    const listeners = new Set<(e: LiveEvent) => void>();
+    let installed: string | undefined = bundledBlueprint
+        .replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "")
+        .replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast");
+    let opened: string | undefined;
+    setInterval(() => {
+        const d = opened && snap.devices.find((x) => x.id === opened);
+        if (!d || !listeners.size) return;
+        const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
+        const button = 1 + Math.floor(Math.random() * buttons);
+        for (const fn of listeners) fn({kind: "press", device: d.id, button, event: "initial_switch_press"});
+    }, 4_000).unref();
     return {
         mode: "demo",
+        subscribe(fn) {
+            listeners.add(fn);
+            return () => listeners.delete(fn);
+        },
+        noteOpened(id) {
+            opened = id;
+        },
+        installedBlueprint: async () => installed,
+        async installBlueprint(_path, yaml) {
+            installed = yaml;
+        },
+        async setDeviceOptions(ieee, options) {
+            snap.z2m[ieee] = {base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: {...snap.z2m[ieee]?.options, ...options}};
+            for (const fn of listeners) fn({kind: "inventory"});
+        },
         snapshot: async () => structuredClone(snap),
         async storedConfig(id) {
             const a = snap.automations.find((x) => x.id === id);

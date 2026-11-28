@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Find a button: press a button on the wall and its key flashes on the drawing (in the device list too). With
+  **Find** on, the editor jumps to that button.
+- A configurable keypad (C4-KC120277) is drawn with its real keycaps, read from its Zigbee2MQTT options
+  (`button_layout`, `button_numbering`). **Set keycaps** picks the fitted layout from the kit's 37, drawn small,
+  and writes it to Zigbee2MQTT (numbered by keycap) after saying that button numbers can change; **Check buttons**
+  then ticks each button as it is pressed. It warns when two caps share a number or a number is past 6.
+- Blueprint check: a banner says when Home Assistant's c4_device blueprint is not the one Studio was built with,
+  lists the inputs that differ, and can install Studio's copy (the replaced file is kept) after a confirm.
+- The add-on maps Home Assistant's config folder read-only, to read the installed blueprint.
+
 ## 0.3.0
 
 - Fast: the add-on keeps one connection to Home Assistant open and holds what it needs in memory, kept current from
