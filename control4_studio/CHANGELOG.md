@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.4.0
+## 0.4.1
 
+- The first release of these changes: 0.4.0 was a test build, installed on one Home Assistant before its release
+  candidate, and never released.
 - Find a button: press a button on the wall and its key flashes on the drawing (in the device list too). With
   **Find** on, the editor jumps to that button.
 - A configurable keypad (C4-KC120277) is drawn with its real keycaps, read from its Zigbee2MQTT options
