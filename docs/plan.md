@@ -25,7 +25,25 @@ control4-z2m's (`docs/adr/` there).
   - The fixture `test/fixtures/c4-device-automations.json` is the inputs of the house's 35 c4_device automations,
     with entity ids, device ids, aliases, event and floor names replaced. None of them has a Scene button, so the
     Scene tests use made-up inputs.
-- **For phase 2:** `src/model/` imports `yaml`, a devDependency today; the add-on bundles it.
+- **Phase 2 is built** (0.1.0, read-only), and runs on the house HA from `/addons/`, opening all 35 automations
+  (36 devices; the SR260 remote is left out):
+  - `src/server/`: Home Assistant reads over the WebSocket API (registries, states) and REST (each automation's
+    config), through the Supervisor inside the add-on; the inventory (devices by area, their automation and events
+    entity, problems); a demo house from the fixtures (`npm run demo`); a read-only JSON API that answers only the
+    Ingress proxy. Read-only by construction: it sends no command that changes anything.
+  - `web/`: Preact on the Home Controls UI kit (synced into `web/src/kit/`). The kit's `Shell` knows only the Zigbee
+    apps, so the header uses its classes directly; adding Control4 Studio to the kit, with its own mark, is a change
+    in that repo.
+  - The drawings are drawn from photos of each model (not copied): the KC120277's stacked keys with an LED slit at
+    each key's right end; the KP3 / KP6's keys with an LED bar near the top; the DIM1-Z's paddle with LED slits at
+    top and bottom; the APD120 / SW120277's paddle with LEDs on its right edge; the fan's keys with LED dots; the
+    outlet module. Every LED spot is drawn where the hardware has it, lit from the live states (`led-preview.ts`),
+    unlit where c4_device doesn't drive it. Night darkens the room; the KC120277's backlit engraving follows the
+    backlight settings.
+  - Not known yet, so drawn by assumption: the KP6-Z's button order on its 2 x 3 grid (drawn left to right, top to
+    bottom), and the KC120277's keycaps (the buttons its automation uses, at least three, until phase 4 reads
+    `button_layout` from Zigbee2MQTT). The fan is drawn with six keys, one per button c4_device takes; a real one
+    has five caps.
 
 ## Problem
 

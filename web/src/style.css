@@ -1,0 +1,267 @@
+/* Control4 Studio's own styles, after the kit's tokens.css and base.css. */
+
+.area {
+    margin-bottom: 16px;
+}
+.area-name {
+    padding: 12px 12px 4px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 500;
+}
+tr.clickable {
+    cursor: pointer;
+}
+/* Every area is its own table: fixed columns keep them lined up. */
+.area table.devices {
+    table-layout: fixed;
+}
+.area .devices td:nth-child(1) {
+    width: 50%;
+}
+.area .devices td:nth-child(2) {
+    width: 18%;
+}
+.devices td .chip + .chip {
+    margin-left: 4px;
+}
+
+.back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+.head-chips {
+    margin: -6px 0 16px;
+}
+.section-title {
+    margin: 8px 0 12px;
+}
+
+.device-grid {
+    display: grid;
+    grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 16px;
+}
+@media (max-width: 760px) {
+    .device-grid {
+        grid-template-columns: 1fr;
+    }
+}
+.drawing-card .card-head {
+    margin-bottom: 4px;
+}
+.drawing-card p {
+    margin: 8px 0 0;
+}
+
+/* The drawing: a white Control4 plate by day; at night the room goes dark and only LEDs and backlight show. */
+.drawing {
+    width: 100%;
+    max-width: 320px;
+    display: block;
+    margin: 0 auto;
+}
+.drawing .plate-top {
+    stop-color: #fbfaf7;
+}
+.drawing .plate-bottom {
+    stop-color: #ecebe6;
+}
+.drawing .plate {
+    stroke: #dcd8cf;
+    stroke-width: 1;
+}
+.drawing .opening {
+    fill: #d9d5cc;
+}
+.drawing .cap-top {
+    stop-color: #ffffff;
+}
+.drawing .cap-mid {
+    stop-color: #f3f2ee;
+}
+.drawing .cap-bottom {
+    stop-color: #dcd9d2;
+}
+.drawing .cap {
+    stroke: #cfcbc2;
+    stroke-width: 0.8;
+}
+.drawing .cap-edge {
+    fill: #ffffff;
+    opacity: 0.9;
+}
+.drawing .cap-lip {
+    fill: #c9c5bc;
+    opacity: 0.55;
+}
+.drawing .strip {
+    fill: #e4e1da;
+    stroke: #d2cec5;
+    stroke-width: 0.6;
+}
+.drawing .window {
+    fill: #3a3936;
+    opacity: 0.75;
+}
+.drawing .engraving {
+    font: 600 8.5px var(--font);
+    letter-spacing: 0.06em;
+    fill: #6d6a63;
+    text-anchor: middle;
+}
+.drawing .engraving.small {
+    font-size: 7.5px;
+}
+.drawing .paddle-label {
+    font: 600 8px var(--font);
+    letter-spacing: 0.1em;
+    fill: #a19d94;
+    text-anchor: middle;
+}
+.drawing .led-well {
+    fill: #c8c4bb;
+    opacity: 0.6;
+}
+.drawing .led-unlit {
+    fill: #b9b5ac;
+}
+.drawing .hit {
+    cursor: pointer;
+    outline: none;
+}
+.drawing .hit-area {
+    fill: transparent;
+    stroke: transparent;
+    stroke-width: 2.5;
+    transition:
+        stroke 0.12s,
+        fill 0.12s;
+}
+.drawing .hit:hover .hit-area {
+    fill: rgb(0 0 0 / 0.035);
+}
+.drawing .hit:focus-visible .hit-area {
+    stroke: var(--accent);
+    stroke-dasharray: 3 2;
+}
+.drawing .hit.selected .hit-area {
+    stroke: var(--accent);
+}
+.drawing .hit.problem .hit-area {
+    stroke: var(--bad);
+    stroke-dasharray: 4 3;
+}
+.drawing .hit.selected.problem .hit-area {
+    stroke-dasharray: none;
+}
+.drawing .module {
+    stroke: #d6d2c9;
+    stroke-width: 1;
+}
+.drawing .module-top {
+    fill: #f6f5f1;
+    stroke: #dedad2;
+    stroke-width: 0.8;
+}
+.drawing .module-button {
+    fill: #f2f1ed;
+    stroke: #c9c5bc;
+    stroke-width: 1;
+}
+.drawing .receptacle {
+    fill: #f7f6f2;
+    stroke: #d3cfc6;
+    stroke-width: 1;
+}
+.drawing .slot {
+    fill: #3b3a37;
+}
+/* Night: the room is dark, so the device's own surfaces go nearly black; LEDs, backlit engraving and the selection don't. */
+.drawing.night
+    :is(
+        .plate,
+        .opening,
+        .cap,
+        .cap-edge,
+        .cap-lip,
+        .strip,
+        .window,
+        .module,
+        .module-top,
+        .module-button,
+        .receptacle,
+        .slot,
+        .led-well,
+        .led-unlit,
+        .paddle-label,
+        .engraving
+    ) {
+    filter: brightness(0.13);
+}
+.drawing.night .backlight .engraving {
+    fill: #fff6e6;
+    filter: drop-shadow(0 0 1.5px rgb(255 240 210 / 0.9));
+}
+.drawing.night .hit:hover .hit-area {
+    fill: rgb(255 255 255 / 0.04);
+}
+
+.names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+}
+.name small.state {
+    margin-left: 4px;
+    color: var(--muted);
+    font-size: 11.5px;
+}
+.name small.s-on {
+    color: var(--on);
+}
+.swatches {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.swatch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 6px;
+}
+.swatch .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    display: inline-block;
+}
+.problems {
+    margin: 0 0 12px;
+}
+.yaml summary {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.yaml pre {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border-radius: 8px;
+    overflow-x: auto;
+    max-height: 280px;
+}
+.settings .kv dd span[title] {
+    cursor: help;
+}

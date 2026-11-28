@@ -6,7 +6,18 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "test/**", "tools/**", "*.json", "!test/fixtures", "!**/package-lock.json"]
+    "includes": [
+      "src/**",
+      "test/**",
+      "tools/**",
+      "web/**",
+      "*.json",
+      "!test/fixtures",
+      "!**/package-lock.json",
+      "!web/src/kit",
+      "!control4_studio/app",
+      "!web/index.html"
+    ]
   },
   "formatter": {
     "enabled": true,

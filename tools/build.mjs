@@ -1,0 +1,39 @@
+// Builds the add-on's app/ folder, which is committed so Home Assistant builds the add-on without Node tools:
+// the web page (Vite, from web/), the server (esbuild, from src/server/) and the blueprint copy it reads.
+//
+//   node tools/build.mjs
+import {execFileSync} from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+
+import {build} from "esbuild";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const APP = path.join(ROOT, "control4_studio", "app");
+const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+
+execFileSync(process.execPath, [path.join(ROOT, "web", "src", "kit", "check.mjs")], {stdio: "inherit"});
+const vite = path.join(ROOT, "node_modules", "vite", "bin", "vite.js");
+execFileSync(process.execPath, [vite, "build", "--config", path.join(ROOT, "web", "vite.config.ts"), "--logLevel", "warn"], {stdio: "inherit"});
+
+await build({
+    entryPoints: [path.join(ROOT, "src", "server", "main.ts")],
+    outfile: path.join(APP, "server.mjs"),
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    target: "node22",
+    define: {__VERSION__: JSON.stringify(version)},
+    // yaml is CommonJS and requires node built-ins; an ESM bundle needs a require for them.
+    banner: {
+        js: [
+            "// Built by tools/build.mjs from src/server/; do not edit.",
+            'import {createRequire as __cr} from "node:module";',
+            "const require = __cr(import.meta.url);",
+        ].join("\n"),
+    },
+    logLevel: "warning",
+});
+for (const f of ["c4_device.yaml", "c4_device.source.json"]) fs.copyFileSync(path.join(ROOT, "blueprints", f), path.join(APP, f));
+console.log(`control4_studio/app: Control4 Studio ${version}`);

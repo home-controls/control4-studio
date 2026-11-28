@@ -9,8 +9,14 @@ Assistant's own editor, and one made there opens in Studio.
 
 ## Status
 
-Early work. Phase 1 of [the plan](docs/plan.md) is built: the model of a c4_device automation and its mapping to
-and from the automation's inputs (`src/model/`). There is no add-on or UI yet.
+Read-only (0.1.0, phase 2 of [the plan](docs/plan.md)). It lists every Control4 device the blueprint works with, by
+area, and draws each one with its buttons and LEDs (Day / Night), what each button does, and its automation's
+settings. Editing comes in phase 3.
+
+## Install
+
+Copy the `control4_studio/` folder to `/addons/` on the Home Assistant host, then in **Settings → Apps → App store**
+check for updates, install **Control4 Studio** from Local apps, start it and turn on **Show in sidebar**.
 
 ## Development
 
@@ -18,8 +24,19 @@ Node 22 or later.
 
 ```sh
 npm ci
-npm run check        # lint, typecheck, tests
+npm run check        # lint, typecheck, tests, build
+npm run demo         # build, then serve the demo house on http://127.0.0.1:8099
+npm run dev          # the page with hot reload (http://localhost:5173), against npm run demo
 ```
+
+- `src/model/`: the model of a c4_device automation, the device profiles and the LED preview (pure).
+- `src/server/`: the add-on's server: Home Assistant reads (`ha.ts`), the inventory, the demo house, the API.
+- `web/`: the page (Preact). `web/src/kit/` is the Home Controls UI kit, copied by its `tools/sync.mjs`; never edit
+  it here.
+- `control4_studio/`: the add-on. Its `app/` is the build (`npm run build`), committed so Home Assistant needs no
+  Node build tools; CI fails when it is stale.
+
+The device drawings are drawn from photos of each model, not copied from them.
 
 `blueprints/c4_device.yaml` is a copy of control4-z2m's blueprint, at the version
 `blueprints/c4_device.source.json` names. Move to a newer one with `npm run sync-blueprint -- <tag>`; a test fails

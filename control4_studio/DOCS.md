@@ -1,0 +1,28 @@
+# Control4 Studio
+
+Control4 Studio shows every Control4 wall device that the c4_device blueprint of
+[control4-z2m](https://github.com/home-controls/control4-z2m) works with: keypads, the configurable keypad, dimmers,
+switches, the fireplace switch, the fan controller and the switched outlet.
+
+Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
+
+- what each button does on a tap, a double, triple or quadruple tap, and a hold;
+- what its LED shows, in the colour and brightness the current states give it, by day and by night;
+- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold.
+
+**This version only reads.** It changes nothing in Home Assistant. To change a device, use **Open in Home
+Assistant**, which opens its automation in Home Assistant's own editor. Editing in Control4 Studio comes in a later
+version.
+
+## What it needs
+
+- The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device hears a
+  device's buttons through its **Control4 events** entity, and Control4 Studio says when a device has none.
+- The c4_device blueprint, imported into Home Assistant, for the devices you have set up.
+
+## Limits
+
+- The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are
+  not drawn.
+- A configurable keypad (C4-KC120277) shows the buttons its automation uses; its real keycap layout, set in
+  Zigbee2MQTT, comes in a later version.

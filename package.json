@@ -1,6 +1,6 @@
 {
   "name": "control4-studio",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "Visual editor for Control4 wall devices in Home Assistant: draws each device and saves its c4_device automation.",
   "license": "Apache-2.0",
@@ -9,18 +9,28 @@
     "node": ">=22"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "lint": "biome ci .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm test",
-    "sync-blueprint": "node tools/sync-blueprint.mjs"
+    "build": "node tools/build.mjs",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build",
+    "sync-blueprint": "node tools/sync-blueprint.mjs",
+    "demo": "node tools/build.mjs && node control4_studio/app/server.mjs --demo",
+    "dev": "vite --config web/vite.config.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@preact/preset-vite": "2.10.6",
     "@types/node": "^22.20.5",
+    "esbuild": "0.28.2",
     "typescript": "^7.0.2",
+    "vite": "8.3.5",
     "vitest": "^5.1.1",
-    "yaml": "^2.9.1"
+    "yaml": "2.9.1"
+  },
+  "dependencies": {
+    "@preact/signals": "2.11.4",
+    "preact": "10.29.8"
   }
 }

@@ -1,0 +1,97 @@
+/**
+ * A made-up house for the demo (`npm run demo`) and the tests: the 35 anonymized c4_device automations of
+ * test/fixtures, each on a device of the model its inputs suggest, plus one device of every other model without an
+ * automation, and one without its events entity. Names, areas and states are invented.
+ */
+
+import type {Inputs} from "../model/device-config";
+import type {EntityState} from "../model/led-preview";
+import type {C4Automation, DeviceEntry, EntityEntry, HaSnapshot} from "./inventory";
+
+const AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
+
+const MODEL_NAMES: Record<string, string> = {
+    "C4-DIM1-Z": "Control4 In-wall dimmer",
+    "C4-APD120": "Control4 Adaptive phase dimmer",
+    "C4-SW120277": "Control4 Switch",
+    "C4-FS1-Z": "Control4 Fireplace switch",
+    "C4-KP3-Z": "Control4 3-button keypad",
+    "C4-KP6-Z": "Control4 6-button keypad",
+    "C4-KC120277": "Control4 Configurable keypad",
+    "C4-4SF120": "Control4 Fan controller",
+    "LOZ-5S1-W": "Control4 Switched outlet",
+};
+
+/** A stable pseudo-random number in [0, 1) for a text. */
+function rand(text: string): number {
+    let h = 2166136261;
+    for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return ((h >>> 0) % 10_000) / 10_000;
+}
+
+const titled = (e: string) => {
+    const [domain, object] = e.split(".");
+    return object.replace(/^([a-z]+)_(\d+)$/, (_, w: string, n: string) => `${w[0].toUpperCase()}${w.slice(1).replace(/_/g, " ")} ${n}`) || domain;
+};
+
+/** The demo house, from the fixture automations' inputs. */
+export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
+    const devices: DeviceEntry[] = [];
+    const entities: EntityEntry[] = [];
+    const states: Record<string, EntityState> = {};
+    const automations: C4Automation[] = [];
+    let n = 0;
+    const addDevice = (model: string, name: string, events = true): DeviceEntry => {
+        n++;
+        const ieee = `0x000fff00${n.toString(16).padStart(8, "0")}`;
+        const id = `${n.toString(16).padStart(32, "0")}`;
+        const d: DeviceEntry = {
+            id,
+            name,
+            name_by_user: null,
+            model: MODEL_NAMES[model],
+            model_id: model,
+            manufacturer: "Control4",
+            area_id: `area_${(n * 7) % AREAS.length}`,
+            identifiers: [["mqtt", `zigbee2mqtt_${ieee}`]],
+        };
+        devices.push(d);
+        if (events) {
+            const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
+            entities.push({entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null});
+            states[entity_id] = {state: "unknown", attributes: {friendly_name: `${name} Control4 events`}};
+        }
+        return d;
+    };
+    fixtures.forEach((inputs, i) => {
+        const keys = Object.keys(inputs);
+        const model = keys.some((k) => /^b[3-6]_/.test(k)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
+        const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
+        const d = addDevice(model, name);
+        automations.push({
+            id: `c4_device_demo_${i + 1}`,
+            entity_id: `automation.demo_${i + 1}`,
+            alias: name,
+            enabled: true,
+            path: "control4/c4_device.yaml",
+            inputs: {...inputs, c4_device: d.id},
+        });
+    });
+    for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
+        addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
+    addDevice("C4-DIM1-Z", "Old extension dimmer", false);
+    // States for every entity the automations name: lights at a level, the rest on or off.
+    for (const a of automations)
+        for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
+            const e = m[0];
+            if (states[e]) continue;
+            const r = rand(e);
+            const on = r < 0.45;
+            states[e] = {
+                state: e.startsWith("select.") ? "Green" : e.startsWith("input_number.") ? String(Math.round(r * 100)) : on ? "on" : "off",
+                attributes: {friendly_name: titled(e), ...(e.startsWith("light.") && on ? {brightness: Math.round(40 + r * 400) % 256} : {})},
+            };
+        }
+    for (const a of automations) states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
+    return {devices, areas: AREAS.map((name, i) => ({area_id: `area_${i}`, name})), entities, states, automations};
+}
