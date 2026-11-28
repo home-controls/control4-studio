@@ -6,6 +6,7 @@ import {type LiveDeps, type LiveEvent, liveStore, type Socket} from "../src/serv
 
 const ep = {rest: "http://ha/api", ws: "ws://ha/websocket", token: "t"};
 const DEVICE = "d".repeat(32);
+const IEEE = "0x000fff0000000abc";
 
 /** A fake Home Assistant: answers the commands the store sends, and can fire events. */
 function fakeHa() {
@@ -20,6 +21,17 @@ function fakeHa() {
     ];
     let socket: (Socket & {sent: Record<string, unknown>[]}) | undefined;
     const subs = new Map<string, number>();
+    const mqttSubs = new Map<string, number>();
+    const published: Record<string, unknown>[] = [];
+    const calls: string[] = [];
+    let z2mAnswer: "ok" | "error" | "silent" = "ok";
+    const send = (msg: unknown) => queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify(msg)}));
+    const mqtt = (topic: string, payload: unknown) => {
+        for (const [filter, id] of mqttSubs) {
+            const re = new RegExp(`^${filter.replace("+", "[^/]+")}$`);
+            if (re.test(topic)) send({type: "event", id, event: {topic, payload: JSON.stringify(payload), qos: 0, retain: false}});
+        }
+    };
     let restCalls: string[] = [];
     const answer = (msg: Record<string, unknown>) => {
         const reply = (result: unknown) =>
@@ -44,8 +56,48 @@ function fakeHa() {
                     },
                 ]);
             case "config/area_registry/list":
-            case "config/entity_registry/list":
                 return reply([]);
+            case "config/entity_registry/list":
+                return reply([
+                    {
+                        entity_id: "event.hall_keypad_control4_events",
+                        device_id: DEVICE,
+                        unique_id: `${IEEE}_control4_event`,
+                        platform: "mqtt",
+                        disabled_by: null,
+                    },
+                ]);
+            case "mqtt/subscribe":
+                mqttSubs.set(String(msg.topic), Number(msg.id));
+                reply(null);
+                if (msg.topic === "+/bridge/info")
+                    mqtt("zigbee2mqtt/bridge/info", {
+                        config: {devices: {[IEEE]: {friendly_name: "Hall keypad", button_layout: "1, 3, 5", button_numbering: "fitted"}}},
+                    });
+                return;
+            case "unsubscribe_events":
+                for (const [t, id] of mqttSubs) if (id === msg.subscription) mqttSubs.delete(t);
+                return reply(null);
+            case "blueprint/save":
+                calls.push(`blueprint/save ${msg.path} ${String(msg.yaml).length}`);
+                return reply(null);
+            case "call_service": {
+                calls.push(`${msg.domain}.${msg.service}`);
+                reply({});
+                const data = msg.service_data as {topic?: string; payload?: string};
+                if (msg.domain === "mqtt" && data.topic?.endsWith("/bridge/request/device/options")) {
+                    const req = JSON.parse(String(data.payload));
+                    published.push(req);
+                    const base = data.topic.slice(0, -"/bridge/request/device/options".length);
+                    if (z2mAnswer !== "silent")
+                        mqtt(`${base}/bridge/response/device/options`, {
+                            status: z2mAnswer,
+                            transaction: req.transaction,
+                            ...(z2mAnswer === "error" ? {error: "nope"} : {}),
+                        });
+                }
+                return;
+            }
             case "get_states":
                 return reply(states);
             case "blueprint/list":
@@ -92,6 +144,14 @@ function fakeHa() {
         deps,
         configs,
         fire,
+        published,
+        calls,
+        get mqttTopics() {
+            return [...mqttSubs.keys()];
+        },
+        set z2mAnswer(v: "ok" | "error" | "silent") {
+            z2mAnswer = v;
+        },
         get socket() {
             return socket;
         },
@@ -230,6 +290,62 @@ describe("what the live store tells pages", () => {
         ha.fire("state_changed", {entity_id: "light.porch", new_state: {entity_id: "light.porch", state: "on", attributes: {}}});
         await vi.advanceTimersByTimeAsync(300);
         expect(events.map((e) => e.kind === "states" && e.list)).toEqual([true, false]);
+        store.close();
+    });
+});
+
+describe("presses, keycaps and the blueprint", () => {
+    it("tells pages a button was pressed on a Control4 device, by its events entity, not its LED notifications", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        const fireEvent = (at: string, attributes: Record<string, unknown>) =>
+            ha.fire("state_changed", {
+                entity_id: "event.hall_keypad_control4_events",
+                new_state: {entity_id: "event.hall_keypad_control4_events", state: at, attributes},
+            });
+        fireEvent("2026-11-28T10:00:00", {event_type: "initial_switch_press", button: "button_3", button_id: 2});
+        fireEvent("2026-11-28T10:00:01", {event_type: "led_notification_end", button: "button_3"});
+        fireEvent("2026-11-28T10:00:02", {event_type: "initial_switch_press", button: "bottom"});
+        expect(events).toEqual([
+            {kind: "press", device: DEVICE, button: 3, event: "initial_switch_press"},
+            {kind: "press", device: DEVICE, button: 2, event: "initial_switch_press"},
+        ]);
+        store.close();
+    });
+
+    it("holds each Zigbee2MQTT device's options and its base topic, from bridge/info through HA's MQTT", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await vi.waitFor(async () => expect((await store.snapshot()).z2m[IEEE]).toBeDefined());
+        expect((await store.snapshot()).z2m[IEEE]).toEqual({
+            base: "zigbee2mqtt",
+            options: {friendly_name: "Hall keypad", button_layout: "1, 3, 5", button_numbering: "fitted"},
+        });
+        store.close();
+    });
+
+    it("sets a device's options through Zigbee2MQTT's bridge request, and waits for its answer", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        await store.setDeviceOptions?.(IEEE, {button_layout: "1, 4", button_numbering: "fitted"});
+        expect(ha.published).toEqual([{id: IEEE, options: {button_layout: "1, 4", button_numbering: "fitted"}, transaction: expect.stringMatching(/^c4s-/)}]);
+        expect((await store.snapshot()).z2m[IEEE].options.button_layout).toBe("1, 4");
+        expect(ha.mqttTopics).toEqual(["+/bridge/info"]);
+        ha.z2mAnswer = "error";
+        await expect(store.setDeviceOptions?.(IEEE, {button_layout: "1, 2"})).rejects.toThrow(/refused the options: nope/);
+        store.close();
+    });
+
+    it("installs a blueprint through HA's blueprint API, then reloads automations", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        await store.installBlueprint?.("control4/c4_device.yaml", "blueprint: {}", "https://example/c4_device.yaml");
+        expect(ha.calls).toEqual(["blueprint/save control4/c4_device.yaml 13", "automation.reload"]);
         store.close();
     });
 });

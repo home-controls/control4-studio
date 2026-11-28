@@ -74,6 +74,21 @@ control4-z2m's (`docs/adr/` there).
     the save bar counts changes; Ctrl+S saves; arrow keys move between buttons.
   - Motion: LEDs fade, night fades in, keys move under a click, panels slide in; all off with reduced motion.
 
+- **Phase 4 is built** (0.4.0):
+  - Find a button: the live store turns a Control4 events entity's change into a `press` event (device, Button
+    number as c4_device reads the `button` attribute; LED notifications ignored); pages flash the key and, with
+    Find on, select it. The demo presses a random button of the device last opened every 4 s.
+  - KC120277 keycaps (`src/model/keycaps.ts`): `button_layout` positions 1-7 from the top, a cap as tall as the
+    gap to the next (1-3 units), 6+7 the split pair; numbering pairs / slots / fitted as control4-z2m numbers them;
+    the 37 layouts. Options are read from Zigbee2MQTT's retained `+/bridge/info` through HA's `mqtt/subscribe`
+    (no MQTT library); set with HA's `mqtt.publish` to `<base>/bridge/request/device/options`, waiting for
+    Zigbee2MQTT's answer with the request's transaction.
+  - Blueprint check (`src/server/blueprint-check.ts`): the installed file (read through the add-on's
+    `homeassistant_config:ro` map) against the bundled one by hash, and the inputs and defaults that differ;
+    install through HA's `blueprint/save` and `automation.reload`, the replaced file kept in `/data`.
+  - On the house (2026-11-28): both KC120277s have no `button_layout` (one has `button_numbering: slots`), and the
+    installed blueprint is Studio's copy (same hash). Neither the keycaps nor the blueprint were changed there.
+
 ## Problem
 
 - **The form is long.** c4_device has 13 inputs for each of six buttons, plus the Device, Response, Dimming, LED,

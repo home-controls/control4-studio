@@ -7,6 +7,7 @@
 // prefers-reduced-motion). `mini` draws a small picture for the device list: nothing in it is clickable.
 import type {ComponentChildren} from "preact";
 import {useRef} from "preact/hooks";
+import type {Cap} from "../../src/model/keycaps";
 import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
 
@@ -22,6 +23,10 @@ interface Props {
     backlight: number | null;
     /** A small picture (the device list): no clicks, no focus. */
     mini?: boolean;
+    /** A KC120277's keycaps, when its layout is known: drawn instead of one key per button. */
+    caps?: Cap[] | null;
+    /** A button just pressed on the wall: its key flashes (`at` restarts the flash for each press). */
+    flash?: {button: number; at: number} | null;
 }
 
 /**
@@ -113,6 +118,7 @@ function Hit({
     selected,
     onSelect,
     children,
+    flash,
 }: {
     b: DrawnButton;
     x: number;
@@ -123,10 +129,11 @@ function Hit({
     selected: boolean;
     onSelect?: (n: number) => void;
     children?: ComponentChildren;
+    flash?: boolean;
 }) {
     if (!onSelect)
         return (
-            <g class={`hit${b.problem ? " problem" : ""}`}>
+            <g class={`hit${b.problem ? " problem" : ""}${flash ? " flash" : ""}`}>
                 {children}
                 <rect x={x} y={y} width={w} height={h} rx={rx} class="hit-area" />
             </g>
@@ -134,7 +141,7 @@ function Hit({
     return (
         // biome-ignore lint/a11y/useSemanticElements: an SVG shape can't be a <button>; role, tabIndex and keys make it one
         <g
-            class={`hit${selected ? " selected" : ""}${b.problem ? " problem" : ""}`}
+            class={`hit${selected ? " selected" : ""}${b.problem ? " problem" : ""}${flash ? " flash" : ""}`}
             role="button"
             tabIndex={selected ? 0 : -1}
             data-button={b.number}
@@ -192,7 +199,18 @@ function stackedKeys(p: Props, round: boolean): Parts {
         const y = OPEN.y + 4 + i * (kh + gap);
         const w = OPEN.w - 8;
         body.push(
-            <Hit key={b.number} b={b} x={x} y={y} w={w} h={kh} rx={3} selected={p.selected === b.number} onSelect={p.onSelect}>
+            <Hit
+                key={flashKey(p, b.number)}
+                b={b}
+                x={x}
+                y={y}
+                w={w}
+                h={kh}
+                rx={3}
+                selected={p.selected === b.number}
+                onSelect={p.onSelect}
+                flash={p.flash?.button === b.number}
+            >
                 <Keycap x={x} y={y} w={w} h={kh} />
             </Hit>,
         );
@@ -204,6 +222,53 @@ function stackedKeys(p: Props, round: boolean): Parts {
         );
     });
     // the strip under the keys, with its small window
+    body.push(<rect x={OPEN.x + 4} y={OPEN.y + OPEN.h - strip - 2} width={OPEN.w - 8} height={strip - 2} rx={2} class="strip" />);
+    body.push(<rect x={OPEN.x + OPEN.w / 2 - 5} y={OPEN.y + OPEN.h - strip + 1} width={10} height={4} rx={1} class="window" />);
+    return {body, spots, engravings};
+}
+
+/** A key's React key: it changes with each press of its button, so the flash plays again. */
+const flashKey = (p: Props, n: number) => (p.flash?.button === n ? `${n}-${p.flash.at}` : String(n));
+
+/**
+ * A KC120277 with its keycaps known: each cap as tall as its layout makes it (1-3 of six units), the split pair side by
+ * side in the bottom unit (no LEDs on its halves), an LED slit at the right of every other cap. Two caps with one
+ * Button number (pairs numbering) both select it; a cap numbered above 6 has no c4_device inputs and can't be picked.
+ */
+function capKeys(p: Props, caps: Cap[]): Parts {
+    const body: ComponentChildren[] = [];
+    const spots: Spot[] = [];
+    const engravings: Engraving[] = [];
+    const gap = 3;
+    const strip = 12;
+    const unit = (OPEN.h - 8 - strip - gap * 5) / 6;
+    for (const c of caps) {
+        const known = p.buttons.find((b) => b.number === c.button);
+        const b: DrawnButton = known ?? {number: c.button, label: `Button ${c.button}`, caption: "", led: null, problem: false};
+        const full = OPEN.w - 8;
+        const w = c.split ? (full - gap) / 2 : full;
+        const x = OPEN.x + 4 + (c.split === "right" ? w + gap : 0);
+        const y = OPEN.y + 4 + (c.row - 1) * (unit + gap);
+        const h = c.height * unit + (c.height - 1) * gap;
+        body.push(
+            <Hit
+                key={`${c.position}-${flashKey(p, c.button)}`}
+                b={b}
+                x={x}
+                y={y}
+                w={w}
+                h={h}
+                rx={3}
+                selected={p.selected === c.button}
+                onSelect={known ? p.onSelect : undefined}
+                flash={p.flash?.button === c.button}
+            >
+                <Keycap x={x} y={y} w={w} h={h} />
+            </Hit>,
+        );
+        engravings.push(engraving(x, y, w - (c.split ? 0 : 10), h, c.split ? (c.split === "left" ? "▼" : "▲") : b.caption, !!c.split));
+        if (!c.split) spots.push({x: x + w - 9, y: y + h / 2 - 5, w: 2.6, h: 10, led: b.led, title: `${b.label} LED`});
+    }
     body.push(<rect x={OPEN.x + 4} y={OPEN.y + OPEN.h - strip - 2} width={OPEN.w - 8} height={strip - 2} rx={2} class="strip" />);
     body.push(<rect x={OPEN.x + OPEN.w / 2 - 5} y={OPEN.y + OPEN.h - strip + 1} width={10} height={4} rx={1} class="window" />);
     return {body, spots, engravings};
@@ -222,7 +287,18 @@ function gridKeys(p: Props, columns: number): Parts {
         const x = OPEN.x + 4 + (i % columns) * (kw + gap);
         const y = OPEN.y + 4 + Math.floor(i / columns) * (kh + gap);
         body.push(
-            <Hit key={b.number} b={b} x={x} y={y} w={kw} h={kh} rx={3} selected={p.selected === b.number} onSelect={p.onSelect}>
+            <Hit
+                key={flashKey(p, b.number)}
+                b={b}
+                x={x}
+                y={y}
+                w={kw}
+                h={kh}
+                rx={3}
+                selected={p.selected === b.number}
+                onSelect={p.onSelect}
+                flash={p.flash?.button === b.number}
+            >
                 <Keycap x={x} y={y} w={kw} h={kh} />
             </Hit>,
         );
@@ -251,7 +327,18 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
     p.buttons.slice(0, 2).forEach((b, i) => {
         const hy = y + (i * h) / 2;
         body.push(
-            <Hit key={b.number} b={b} x={x} y={hy} w={w} h={h / 2} rx={4} selected={p.selected === b.number} onSelect={p.onSelect}>
+            <Hit
+                key={flashKey(p, b.number)}
+                b={b}
+                x={x}
+                y={hy}
+                w={w}
+                h={h / 2}
+                rx={4}
+                selected={p.selected === b.number}
+                onSelect={p.onSelect}
+                flash={p.flash?.button === b.number}
+            >
                 <text x={x + w / 2} y={hy + h / 4 + 4} class="paddle-label">
                     {b.label.toUpperCase()}
                 </text>
@@ -277,7 +364,18 @@ function outlet(p: Props): Parts {
         const cx = 82 + i * 76;
         const cy = 210;
         body.push(
-            <Hit key={b.number} b={b} x={cx - 32} y={cy - 46} w={64} h={110} rx={10} selected={p.selected === b.number} onSelect={p.onSelect}>
+            <Hit
+                key={flashKey(p, b.number)}
+                b={b}
+                x={cx - 32}
+                y={cy - 46}
+                w={64}
+                h={110}
+                rx={10}
+                selected={p.selected === b.number}
+                onSelect={p.onSelect}
+                flash={p.flash?.button === b.number}
+            >
                 <rect x={cx - 26} y={cy - 38} width={52} height={70} rx={10} class="receptacle" />
                 <rect x={cx - 13} y={cy - 22} width={5} height={17} rx={1.5} class="slot" />
                 <rect x={cx + 8} y={cy - 22} width={5} height={20} rx={1.5} class="slot" />
@@ -314,11 +412,13 @@ export function Drawing(p: Props) {
               ? paddle(p, "dim")
               : kind === "C4-APD120" || kind === "C4-SW120277"
                 ? paddle(p, "gen3")
-                : kind === "C4-KP6-Z"
-                  ? gridKeys(p, 2)
-                  : kind === "C4-KP3-Z"
-                    ? gridKeys(p, 1)
-                    : stackedKeys(p, kind === "C4-4SF120");
+                : kind === "C4-KC120277" && p.caps
+                  ? capKeys(p, p.caps)
+                  : kind === "C4-KP6-Z"
+                    ? gridKeys(p, 2)
+                    : kind === "C4-KP3-Z"
+                      ? gridKeys(p, 1)
+                      : stackedKeys(p, kind === "C4-4SF120");
     const glowText = p.night && p.backlight !== null && p.backlight > 0;
     const svg = useRef<SVGSVGElement>(null);
     // arrow keys move between the buttons; the selected one is the only one in the tab order

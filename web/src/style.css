@@ -975,3 +975,165 @@ details.more[open] > :not(summary) {
         transform: none;
     }
 }
+
+/* ---------------------------------------------------------------- phase 4: find a button, keycaps, blueprint */
+
+/* a key just pressed on the wall: a ring that fades out */
+.drawing .hit.flash .hit-area {
+    animation: press-flash 0.9s ease-out;
+}
+@keyframes press-flash {
+    0% {
+        stroke: var(--accent);
+        stroke-width: 6;
+        fill: color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+    100% {
+        stroke: transparent;
+        stroke-width: 2.5;
+        fill: transparent;
+    }
+}
+.drawing .hit.selected.flash .hit-area {
+    animation-name: press-flash-selected;
+}
+@keyframes press-flash-selected {
+    0% {
+        stroke-width: 6;
+        fill: color-mix(in srgb, var(--accent) 30%, transparent);
+    }
+    100% {
+        stroke-width: 2.5;
+        fill: transparent;
+    }
+}
+.drawing-card .card-head {
+    gap: 8px;
+}
+.drawing-card .card-head h2 {
+    margin-right: auto;
+}
+.btn.find.on {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+.find-hint {
+    margin: 8px 0 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    text-align: center;
+    animation: fold-in 0.18s ease-out;
+}
+
+.keycaps {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.keycaps-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.keycaps p {
+    margin: 0;
+}
+.keycap-check {
+    padding: 10px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-start;
+    animation: fold-in 0.18s ease-out;
+}
+.keycap-check .chips {
+    margin: 0;
+}
+
+.sheet-back {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgb(0 0 0 / 0.5);
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    animation: fade-in 0.15s ease-out;
+}
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+.sheet {
+    width: min(900px, 100%);
+    max-height: 86vh;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+    animation: pop-in 0.18s ease-out;
+}
+.layouts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+.layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 6px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        transform 0.15s;
+}
+.layout:hover {
+    border-color: var(--accent);
+    transform: translateY(-1px);
+}
+.layout.current {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.layout .drawing {
+    height: 110px;
+    width: auto;
+}
+.layout small {
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.blueprint-banner {
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+.blueprint-banner ul {
+    flex-basis: 100%;
+    margin: 4px 0;
+}
+.banner.info {
+    background: var(--info-soft);
+    color: var(--info);
+}

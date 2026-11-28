@@ -22,6 +22,17 @@ reload. Each save keeps the version it replaced (the last 10), under **Earlier v
   device's buttons through its **Control4 events** entity, and Control4 Studio says when a device has none.
 - The c4_device blueprint, imported into Home Assistant, for the devices you have set up.
 
+## Phase 4: buttons, keycaps and the blueprint
+
+- **Find a button:** press a button on the wall; its key flashes on the drawing. Turn on **Find** to have the
+  editor jump to the button you press.
+- **Keycaps (C4-KC120277):** the keypad can't report which keycaps are fitted. **Set keycaps** picks the layout
+  and writes it to Zigbee2MQTT (`button_layout`, numbered by keycap); button numbers can change, so check each
+  button after (**Check buttons**). The split up/down pair's halves are drawn left = position 6, right = 7; which
+  is up is not confirmed on this model.
+- **Blueprint:** if Home Assistant's c4_device blueprint differs from Studio's copy, a banner says what differs and
+  can install Studio's copy. The replaced file is kept in the add-on's `/data/blueprint-backups`.
+
 ## Limits
 
 - The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are

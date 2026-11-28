@@ -1,12 +1,13 @@
 // Every Control4 device c4_device takes, by area: each as a card with a small drawing of it, its LEDs as they are now,
 // whether it is set up, and what is wrong. Hovering or focusing a card reads its page ahead, so opening it is instant.
 import {useState} from "preact/hooks";
-import {type DeviceSummary, devices, prefetchDevice, previews} from "./api";
+import {type DeviceSummary, devices, lastPress, prefetchDevice, previews} from "./api";
 import {Drawing} from "./Drawing";
 import {Empty, Search, Stat} from "./kit/ui";
 
 function DeviceCard({d}: {d: DeviceSummary}) {
     const p = previews.value[d.id];
+    const press = lastPress.value?.device === d.id ? lastPress.value : null;
     const status = !d.automation ? "unset" : d.automation.enabled ? "ok" : "off";
     return (
         <a
@@ -17,7 +18,19 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             onTouchStart={() => prefetchDevice(d.id)}
         >
             <span class="device-pic">
-                {p ? <Drawing model={d.model} buttons={p.buttons} night={false} backlight={p.backlight} mini /> : <span class="pic-blank" />}
+                {p ? (
+                    <Drawing
+                        model={d.model}
+                        buttons={p.buttons}
+                        night={false}
+                        backlight={p.backlight}
+                        caps={p.caps}
+                        flash={press ? {button: press.button, at: press.at} : null}
+                        mini
+                    />
+                ) : (
+                    <span class="pic-blank" />
+                )}
             </span>
             <span class="device-meta">
                 <b class="device-name">{d.name}</b>

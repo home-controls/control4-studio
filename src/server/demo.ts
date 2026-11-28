@@ -109,5 +109,14 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         states,
         automations,
         automationIds: automations.map((a) => a.id),
+        // the first keypad's keycaps are set (five, the last double height); the others are not
+        z2m: Object.fromEntries(
+            devices.flatMap((d) => {
+                const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
+                return d.model_id === "C4-KC120277"
+                    ? [[ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" ? {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"} : {}}]]
+                    : [];
+            }),
+        ),
     };
 }

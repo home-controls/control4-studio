@@ -20,13 +20,15 @@ import {gzipSync} from "node:zlib";
 import fixtures from "../../test/fixtures/c4-device-automations.json";
 import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
+import {capsOf, layoutText, parsePositions} from "../model/keycaps";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
+import {compareBlueprints} from "./blueprint-check";
 import {demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {type LiveStore, liveStore} from "./live";
 import {configHash} from "./save";
-import {demoStore, type Store, saveDevice} from "./store";
+import {demoStore, type InstalledBlueprint, type Store, saveDevice} from "./store";
 
 declare const __VERSION__: string;
 
@@ -42,14 +44,31 @@ const UNPICKABLE =
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = path.join(here, "static");
 const blueprintSource = JSON.parse(fs.readFileSync(path.join(here, "c4_device.source.json"), "utf8"));
-const catalogue = readCatalogue(fs.readFileSync(path.join(here, "c4_device.yaml"), "utf8"));
+const bundledBlueprint = fs.readFileSync(path.join(here, "c4_device.yaml"), "utf8");
+const catalogue = readCatalogue(bundledBlueprint);
 const catalogueJson = JSON.stringify({sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs)});
 
 const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
 const endpoint = demo ? undefined : endpointFromEnv(process.env);
 const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
-const store: Store | undefined = live ?? (demo ? demoStore(() => demoSnapshot(fixtures as Inputs[])) : undefined);
+const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint) : undefined;
+const store: Store | undefined = live ?? demoHouse;
+/** Home Assistant's blueprints, through the add-on's read-only homeassistant_config map (not there outside the add-on). */
+const BLUEPRINTS = "/homeassistant/blueprints/automation";
+const installedBlueprint: InstalledBlueprint =
+    demoHouse?.installedBlueprint ??
+    (async (p) => {
+        const file = path.resolve(BLUEPRINTS, p);
+        if (!file.startsWith(BLUEPRINTS + path.sep)) return undefined;
+        try {
+            return await fs.promises.readFile(file, "utf8");
+        } catch {
+            return undefined;
+        }
+    });
+const blueprintBackups = inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups");
+const sourceUrl = `https://github.com/home-controls/control4-z2m/blob/${blueprintSource.ref}/blueprints/c4_device.yaml`;
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
 
 const TYPES: Record<string, string> = {
@@ -101,7 +120,7 @@ function readBody(req: http.IncomingMessage): Promise<unknown> {
 function events(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no"});
     res.write(": live\n\n");
-    const off = live?.subscribe((e) => res.write(`data: ${JSON.stringify(e)}\n\n`));
+    const off = store?.subscribe?.((e) => res.write(`data: ${JSON.stringify(e)}\n\n`));
     const beat = setInterval(() => res.write(": beat\n\n"), 25_000);
     req.on("close", () => {
         off?.();
@@ -115,6 +134,37 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
+
+    if (route === "blueprint" || route === "blueprint/install") {
+        const snap = await store.snapshot();
+        const at = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
+        const installed = await installedBlueprint(at);
+        if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, blueprintSource.ref));
+        if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, {error: "Not that way."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Install from Control4 Studio's page."});
+        if (!store.installBlueprint) return send(req, res, 501, {error: "This server can't install blueprints."});
+        // the replaced blueprint is kept, so it can be put back by hand
+        if (installed !== undefined && !demoHouse) {
+            fs.mkdirSync(blueprintBackups, {recursive: true});
+            fs.writeFileSync(path.join(blueprintBackups, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(at)}`), installed);
+        }
+        await store.installBlueprint(at, bundledBlueprint, sourceUrl);
+        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, blueprintSource.ref));
+    }
+
+    const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
+    if (keycaps) {
+        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Set keycaps from Control4 Studio's page."});
+        const body = (await readBody(req)) as {layout?: unknown};
+        const positions = parsePositions(body.layout);
+        if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, {error: "That is not a layout a KC120277's kit makes."});
+        const d = listDevices(await store.snapshot()).find((x) => x.id === keycaps[1]);
+        if (!d || d.model !== "C4-KC120277" || !d.ieee) return send(req, res, 404, {error: "No such configurable keypad."});
+        if (!store.setDeviceOptions) return send(req, res, 501, {error: "This server can't set Zigbee2MQTT options."});
+        await store.setDeviceOptions(d.ieee, {button_layout: layoutText(positions), button_numbering: "fitted"});
+        return send(req, res, 200, {ok: true});
+    }
 
     const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
     if (save) {
@@ -137,6 +187,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
     if (detail) {
         const device = deviceDetail(snap, detail[1], catalogue);
+        demoHouse?.noteOpened(detail[1]);
         if (!device) return send(req, res, 404, {error: "No such Control4 device."});
         const id = device.automation?.id;
         if (detail[2]) return send(req, res, 200, {backups: id ? backups.list(id).map((b) => ({at: b.at, inputs: b.config.use_blueprint?.input ?? {}})) : []});

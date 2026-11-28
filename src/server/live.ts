@@ -9,6 +9,7 @@
  * - A dropped connection reconnects, with a growing pause, and reads everything again.
  */
 
+import {buttonOfEvent} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import type {HaEndpoint} from "./ha";
 import {type AreaEntry, type C4Automation, type DeviceEntry, type EntityEntry, type HaSnapshot, isC4DevicePath} from "./inventory";
@@ -22,8 +23,10 @@ export type LiveEvent =
      * c4_device automation names, so the device list's drawings change.
      */
     | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
-    /** The set of devices or their automations changed: read the list again. */
-    | {kind: "inventory"};
+    /** The set of devices, their automations or their Zigbee2MQTT options changed: read the list again. */
+    | {kind: "inventory"}
+    /** A button was pressed on a Control4 device: its device id and Button number, as its events entity said. */
+    | {kind: "press"; device: string; button: number; event: string};
 
 /** The WebSocket the store talks through (the global WebSocket, or a fake in the tests). */
 export interface Socket {
@@ -65,7 +68,7 @@ const defaultDeps: LiveDeps = {
 
 /** A live store over `ep`. It connects at once. */
 export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveStore {
-    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: []};
+    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: [], z2m: {}};
     let blueprintPaths: string[] = [];
     /** The c4_device automations' stored configs, by id, as HA's config API last gave them. */
     let held = new Map<string, StoredConfig>();
@@ -159,7 +162,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         ])) as [DeviceEntry[], AreaEntry[], EntityEntry[], ({entity_id: string} & EntityState)[]];
         const byId: Record<string, EntityState> = {};
         for (const s of states) byId[s.entity_id] = {state: s.state, attributes: s.attributes};
-        snap = {devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId)};
+        snap = {devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId), z2m: snap.z2m};
         await readAutomations();
     }
 
@@ -169,7 +172,44 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         entity_registry_updated: {type: "config/entity_registry/list", key: "entities"},
     };
 
+    /** A Control4 events entity fired (its state is the event's time): a button press, for pages to show. */
+    function onEvent(entity: string, s: EntityState): void {
+        const reg = snap.entities.find((e) => e.entity_id === entity);
+        if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
+        const event = String(s.attributes?.event_type ?? "");
+        const button = buttonOfEvent(s.attributes?.button);
+        if (button > 0 && !event.startsWith("led_")) emit({kind: "press", device: reg.device_id, button, event});
+    }
+
+    /** Zigbee2MQTT's retained `<base>/bridge/info`: every device's options, under that instance's base topic. */
+    function onBridgeInfo(topic: string, payload: string): void {
+        let info: {config?: {devices?: Record<string, Record<string, unknown>>}};
+        try {
+            info = JSON.parse(payload);
+        } catch {
+            return;
+        }
+        const base = topic.slice(0, -"/bridge/info".length);
+        const z2m = {...snap.z2m};
+        for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m[ieee.toLowerCase()] = {base, options};
+        snap = {...snap, z2m};
+        emit({kind: "inventory"});
+    }
+
+    /** Subscribes to MQTT through Home Assistant (its mqtt/subscribe command); returns the subscription's id. */
+    const mqttSubscribe = async (topic: string, fn: (topic: string, payload: string) => void): Promise<number> => {
+        const id = nextId;
+        subscriptions.set(id, (ev) => {
+            const m = ev as unknown as {topic?: string; payload?: string};
+            if (typeof m.topic === "string") fn(m.topic, String(m.payload ?? ""));
+        });
+        await command({type: "mqtt/subscribe", topic});
+        return id;
+    };
+
     async function onConnected(): Promise<void> {
+        // the Zigbee2MQTT options (KC120277 keycaps); without HA's MQTT integration there are none
+        await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e: Error) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
         await subscribe("state_changed", ({data}) => {
             const entity = String(data.entity_id);
             const next = (data.new_state as ({entity_id: string} & EntityState) | null) ?? null;
@@ -178,6 +218,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             if (next) snap.states[entity] = {state: next.state, attributes: next.attributes};
             else delete snap.states[entity];
             if (PUSHED.test(entity)) queueState(entity, next);
+            if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
             if (!entity.startsWith("automation.")) return;
             if (!before !== !next) {
                 // an automation appeared or went: its id is taken or freed; a new one may be a c4_device one
@@ -307,6 +348,47 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             const used = s.automations.map((a) => a.path);
             if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
             return blueprintPaths[0];
+        },
+        async setDeviceOptions(ieee, options) {
+            await ready();
+            const base = snap.z2m[ieee]?.base ?? "zigbee2mqtt";
+            const transaction = `c4s-${Date.now()}`;
+            // Zigbee2MQTT answers on <base>/bridge/response/device/options, with the transaction it was sent
+            let settle: (r: {status?: string; error?: string}) => void = () => {};
+            const answered = new Promise<{status?: string; error?: string}>((resolve) => {
+                settle = resolve;
+                setTimeout(() => resolve({error: "Zigbee2MQTT did not answer"}), 8_000);
+            });
+            const sub = await mqttSubscribe(`${base}/bridge/response/device/options`, (_t, payload) => {
+                try {
+                    const r = JSON.parse(payload) as {status?: string; error?: string; transaction?: string};
+                    if (r.transaction === transaction) settle(r);
+                } catch {
+                    /* not ours */
+                }
+            });
+            try {
+                await command({
+                    type: "call_service",
+                    domain: "mqtt",
+                    service: "publish",
+                    service_data: {topic: `${base}/bridge/request/device/options`, payload: JSON.stringify({id: ieee, options, transaction})},
+                });
+                const r = await answered;
+                if (r.status !== "ok") throw new Error(`Zigbee2MQTT refused the options: ${r.error ?? r.status ?? "no answer"}`);
+                // bridge/info follows with the new options; until then, hold them here
+                snap = {...snap, z2m: {...snap.z2m, [ieee]: {base, options: {...snap.z2m[ieee]?.options, ...options}}}};
+                emit({kind: "inventory"});
+            } finally {
+                subscriptions.delete(sub);
+                command({type: "unsubscribe_events", subscription: sub}).catch(() => {});
+            }
+        },
+        async installBlueprint(path, yaml, sourceUrl) {
+            await ready();
+            await command({type: "blueprint/save", domain: "automation", path, yaml, source_url: sourceUrl, allow_override: true});
+            // automations that use it read it again
+            await command({type: "call_service", domain: "automation", service: "reload", service_data: {}});
         },
         subscribe(fn) {
             listeners.add(fn);
