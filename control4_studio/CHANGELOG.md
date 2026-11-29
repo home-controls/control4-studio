@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.5.0
+## 0.5.1
 
+- The first release of these changes: 0.5.0 went out only as release candidates (rc1 to rc3), and an install that
+  took one shows 0.5.0, so this one is numbered past it to show as an update.
 - Install from Home Assistant's add-on store, on a channel: add
   `https://github.com/home-controls/control4-studio#stable` for releases, or `#prerelease` for release candidates too
   (each one offered as an update). Each release moves those branches.

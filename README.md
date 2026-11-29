@@ -33,7 +33,7 @@ against it. When control4-z2m adds something new, this repository picks it up wi
 
 ## What it can do
 
-Version 0.5.0. Studio:
+Version 0.5.1. Studio:
 
 - lists every Control4 device the `c4_device` blueprint works with, drawn in its finish with its buttons, engravings
   and LEDs, by day and by night, with the LEDs following the house live;
