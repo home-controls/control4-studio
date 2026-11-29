@@ -210,9 +210,10 @@ describe("blueprints", () => {
 
         it("waits for its button events on its own device's topic", () => {
             const all = waits(bp().action);
-            // hold: the hold event or the tap release; ramp: the hold release; early commit: a tap
-            // toward OFF waits for its counts or a hold (9), then for a fast count after the device's (5)
-            expect(all.length).toBe(3 + 9 + 5);
+            // hold: the hold event or the tap release; ramp: the hold release, stepping or (Smooth only)
+            // not; early commit: a tap toward OFF waits for its counts or a hold (9), then for a fast
+            // count after the device's (5)
+            expect(all.length).toBe(4 + 9 + 5);
             for (const w of all) expect(w).toMatchObject({platform: "mqtt", topic: "control4/{{ ieee }}/event"});
         });
 
@@ -495,7 +496,9 @@ describe("blueprints", () => {
                 expect(start).toContain(
                     "{% if btn.mode != 'scene' %} {% set ns.d = dict(ns.d, **{e: base | int(0)}) %} {% elif is_state(e, 'on') %} {% set ns.d = dict(ns.d, **{e: state_attr(e, 'brightness') | int(0)}) %} {% endif %}",
                 );
-                expect(holdSteps().find((s) => s.condition)).toEqual({condition: "{{ ramp_from | count > 0 and (dir | int > 0 or base | int(0) > 0) }}"});
+                expect(flat((holdSteps().find((s) => s.condition) as {condition: string}).condition)).toBe(
+                    "{{ (ramp_from | count > 0 or move_to | count > 0) and (dir | int > 0 or base | int(0) > 0) }}",
+                );
             });
 
             it("is described for the installer", () => {
@@ -966,8 +969,14 @@ describe("blueprints", () => {
         });
     });
 
-    it.each(files)("%s talks only to the shared control4/ namespace", (file) => {
-        const text = fs.readFileSync(path.join(DIR, file), "utf8");
+    it.each(files)("%s talks only to the shared control4/ namespace, but for c4_device's Smooth hold", (file) => {
+        let text = fs.readFileSync(path.join(DIR, file), "utf8");
+        if (file === "c4_device.yaml") {
+            // A Smooth hold's move and stop go to Zigbee2MQTT's own topics, which move_to works out
+            // (test/c4-device.test.ts); its bulbs' base topic is an input.
+            expect(text.match(/topic: "{{ repeat.item }}"/g)).toHaveLength(2);
+            text = text.replaceAll('topic: "{{ repeat.item }}"', "").replaceAll("z2m_base_topic", "");
+        }
         for (const m of text.matchAll(/topic: "?([^"\n]+)"?/g)) expect(m[1], `${file}: ${m[1]}`).toMatch(/^(control4\/|\{\{ set_topic \}\}$)/);
         expect(text.includes("base_topic"), file).toBe(false);
     });
