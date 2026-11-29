@@ -21,7 +21,8 @@ the list of files each one covers:
   (`import {a, b} from "./x";`), arrow functions keep their parentheses (`(x) => x`), `import type` for types, `const`
   unless reassigned. Biome sorts imports: Node built-ins, then packages, then relative imports.
 - Biome's recommended rules, with two deliberate exceptions everywhere: hex object keys stay hex (`0x0a: 3`, protocol
-  tables read like the wire) and `String.raw` stays where it was written. Tests may export helpers other tests use.
+  tables read like the wire) and `String.raw` stays where it was written. Tests may export helpers other tests use, and
+  may name a property `then` (a test language can have one).
 - Python: Ruff's formatter (double quotes), and the rule sets `ruff.toml` lists: pycodestyle, Pyflakes, import order,
   pep8-naming, pyupgrade, bugbear, simplify, comprehensions, Ruff's own, Pylint's errors and async pitfalls. Target
   Python 3.12.
@@ -103,8 +104,10 @@ Control4 Studio is one npm project at the root:
   the root `tsconfig.json`; `web/` is the page (Preact, built by Vite), checked by `web/tsconfig.json`. Both are in the
   root npm project, so the CI job is `node`, not `web`: `npm run typecheck` runs `tsc` for each.
 - `test/`: Vitest (`npm test`), with fixtures in `test/fixtures/` (excluded from Biome: they are recorded data).
-- `tools/`: `build.mjs` (the build), `sync-blueprint.mjs`, `privacy-check.mjs`, `release_info.py` (the only Python
-  file) and `base_digest.sh`.
+- `blueprints/`, `packages/`: the Home Assistant blueprints and packages, checked against `contract/control4-z2m.json`.
+- `tools/`: `build.mjs` (the build), the blueprint and package generators (`gen-c4-device.mjs`, `port-zha-*.mjs`) and
+  their test helpers, `sync-contract.mjs`, `privacy-check.mjs`, `release_info.py` (the only Python file) and
+  `base_digest.sh`.
 
 Generated, copied or committed, and so not linted or formatted by hand (`biome.json` excludes them):
 
@@ -112,8 +115,10 @@ Generated, copied or committed, and so not linted or formatted by hand (`biome.j
   committed so Home Assistant builds the add-on without Node's build tools. Commit it with the change that alters it;
   CI fails when the build changes the checkout.
 - `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`; the build runs its `check.mjs`.
-- `blueprints/c4_device.yaml` is control4-z2m's blueprint, changed only by `npm run sync-blueprint -- <tag>`; a test
-  fails if the copy is edited by hand.
+- Generated blueprints and packages say so at the top: change their generator (`tools/gen-c4-device.mjs`,
+  `tools/port-zha-blueprints.mjs`, `tools/port-zha-packages.mjs`), never the file; tests fail if they differ. The ZHA
+  originals in `tools/zha-blueprints/` are copied, not linted.
+- `contract/control4-z2m.json` comes from control4-z2m, changed only by `npm run sync-contract -- <tag>`.
 
 CI jobs (`.github/workflows/ci.yml`):
 
