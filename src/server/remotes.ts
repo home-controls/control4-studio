@@ -42,6 +42,8 @@ export interface RemoteDetail extends RemoteSummary {
     config: RemoteConfig;
     /** Every entity its c4_remote automation names, with its friendly name and state. */
     entities: Record<string, {name: string; state: string; attributes: Record<string, unknown>}>;
+    /** Each area's name by its id: what a room helper may name, for the page's screen preview. */
+    areaNames: Record<string, string>;
     /** What its screen shows by day, from its saved automation and the states now. */
     screen: ScreenLook;
 }
@@ -116,5 +118,5 @@ export function remoteDetail(snap: HaSnapshot, id: string, rules: RemoteRules): 
         const s = snap.states[e];
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
-    return {...summary, profile, config, entities, screen};
+    return {...summary, profile, config, entities, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen};
 }

@@ -10718,7 +10718,7 @@ function remoteDetail(snap, id, rules) {
     const s = snap.states[e];
     if (s) entities[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
-  return { ...summary, profile, config, entities, screen };
+  return { ...summary, profile, config, entities, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
 }
 
 // src/server/save.ts

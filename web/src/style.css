@@ -122,6 +122,13 @@
 .head-chips {
     margin: calc(-1 * var(--space-1\.5)) 0 var(--space-4);
 }
+/* a long problem wraps onto more lines instead of running off the page */
+.head-chips .chip {
+    height: auto;
+    min-height: 22px;
+    padding-block: 3px;
+    white-space: normal;
+}
 .section-title {
     margin: var(--space-2) 0 var(--space-3);
 }
@@ -409,6 +416,101 @@
         stroke-width: 2.5;
         fill: transparent;
     }
+}
+
+/* ---------------------------------------------------------------- the remotes */
+
+/* An SR250 or SR260: black, its screen dark with the text c4_remote puts on it. At night only the screen shows. */
+.drawing.remote {
+    max-width: 250px;
+}
+.device-pic .drawing.remote {
+    height: 100%;
+}
+.drawing.remote .remote-body {
+    fill: #2a2c30;
+    stroke: #16171a;
+    stroke-width: 1;
+}
+.drawing.remote .remote-screen {
+    fill: #06080b;
+    stroke: #3b3e44;
+    stroke-width: 1;
+}
+.drawing.remote .screen-text text {
+    font: 600 10px var(--font);
+    text-anchor: middle;
+    transition: fill 0.45s ease;
+}
+.drawing.remote .screen-text .screen-line2 {
+    font-size: 9px;
+    font-weight: 400;
+}
+.drawing.remote .screen-text,
+.drawing.remote .screen-bar {
+    transition: fill 0.45s ease;
+}
+.drawing.remote .remote-key {
+    fill: #3e4147;
+    stroke: #17181b;
+    stroke-width: 0.6;
+}
+.drawing.remote .remote-key.room-off {
+    fill: #6e2c2c;
+}
+.drawing.remote .remote-key.tinted {
+    stroke: rgb(0 0 0 / 0.35);
+}
+.drawing.remote .key-label {
+    font: 500 6.5px var(--font);
+    fill: #e7e8eb;
+    text-anchor: middle;
+    pointer-events: none;
+}
+.drawing.remote .key-label.record {
+    fill: #e25555;
+}
+/* a key that does nothing */
+.drawing.remote .hit.idle .remote-key,
+.drawing.remote .hit.idle .key-label {
+    opacity: 0.45;
+}
+.drawing.remote :is(.remote-body, .remote-key, .key-label) {
+    transition:
+        filter 0.5s ease,
+        opacity 0.2s ease;
+}
+.drawing.remote.night :is(.remote-body, .remote-key, .key-label) {
+    filter: brightness(0.3);
+}
+.drawing.remote .hit:hover .hit-area {
+    fill: rgb(255 255 255 / 0.06);
+}
+/* a text setting and a key's command (with the preset's as its placeholder), and a colour setting */
+.text-input,
+.command-input {
+    width: 100%;
+    max-width: 260px;
+    height: 30px;
+    padding: 0 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+}
+.colour-input {
+    width: 44px;
+    height: 30px;
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    cursor: pointer;
+}
+.key-does {
+    margin: var(--space-2) 0 0;
 }
 
 /* ---------------------------------------------------------------- keycaps */
@@ -1349,4 +1451,13 @@ details.more[open] > :not(summary) {
     display: inline-block;
     vertical-align: -2px;
     margin-right: var(--space-1);
+}
+
+/* the remote page's screen editor: its setting groups one under the other inside its card */
+.settings.stacked {
+    grid-template-columns: 1fr;
+    margin: var(--space-2) 0 0;
+}
+.settings.stacked > .setting-group {
+    box-shadow: none;
 }

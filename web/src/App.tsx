@@ -1,7 +1,21 @@
 // The page: the Home Controls shell (Control4 Studio's logo and name, the Devices and Zigbee2MQTT tabs, status on the
-// right), then the device list, one device, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
+// right), then the device list, one device, one remote, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
 import {useEffect, useState} from "preact/hooks";
-import {blueprint, connectEvents, devices, installBlueprint, liveConnected, loadAll, loadBlueprint, loadEntities, loadError, loadZ2m, meta, z2m} from "./api";
+import {
+    blueprint,
+    connectEvents,
+    devices,
+    installBlueprint,
+    liveConnected,
+    loadAll,
+    loadBlueprint,
+    loadEntities,
+    loadError,
+    loadRemoteBlueprint,
+    loadZ2m,
+    meta,
+    z2m,
+} from "./api";
 import {DeviceList} from "./DeviceList";
 import {DevicePage} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
@@ -11,6 +25,7 @@ import {Icon} from "./kit/icons";
 import {route} from "./kit/route";
 import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
 import {toast} from "./kit/toast";
+import {RemotePage} from "./RemotePage";
 import {Zigbee2mqttPage} from "./Zigbee2mqttPage";
 
 /** The tabs; Zigbee2MQTT counts the instances on an older control4-z2m release than the newest. */
@@ -24,6 +39,7 @@ export function App({embedded}: {embedded: boolean}) {
         loadAll().then(() => {
             loadEntities().catch(() => {});
             loadBlueprint();
+            loadRemoteBlueprint();
             loadZ2m();
         });
         connectEvents();
@@ -73,8 +89,8 @@ export function App({embedded}: {embedded: boolean}) {
                 <>
                     {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
                     {devices.value && (
-                        <div class="route" key={page === "device" ? `device-${id}` : "devices"}>
-                            {page === "device" && id ? <DevicePage id={id} /> : <DeviceList />}
+                        <div class="route" key={page === "device" || page === "remote" ? `${page}-${id}` : "devices"}>
+                            {page === "device" && id ? <DevicePage id={id} /> : page === "remote" && id ? <RemotePage id={id} /> : <DeviceList />}
                         </div>
                     )}
                 </>
