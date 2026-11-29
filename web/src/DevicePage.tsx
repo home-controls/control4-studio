@@ -124,6 +124,9 @@ function ButtonEditor({
             return undefined;
         });
     const modeInput = cat.inputs[`b${n}_mode`];
+    const styleInput = cat.inputs[`b${n}_hold_style`];
+    // the blueprint's option labels without their explanation ("Smooth - Zigbee2MQTT ramps …"), which the help gives
+    const styles = ((styleInput?.selector.options ?? []) as {label: string; value: string}[]).map((o) => ({v: o.value, label: o.label.split(" - ")[0]}));
     const problems = sceneProblems(b);
     const setButton = (patch: Partial<ButtonConfig>) =>
         edit((c) => {
@@ -216,6 +219,11 @@ function ButtonEditor({
                     <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
                     <Elsewhere uses={runs("hold")} lead="Holding it runs" tail=", as well as this hold to dim" warn={b.hold} />
                 </Row>
+                {b.hold && styles.length > 0 && (
+                    <Row label="Hold style" help={styleInput?.description}>
+                        <Seg value={b.holdStyle} options={styles} onChange={(holdStyle) => setButton({holdStyle})} label="Hold style" />
+                    </Row>
+                )}
                 {engravable(d.profile) && (
                     <Row
                         label="Engraving"

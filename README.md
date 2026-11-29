@@ -38,7 +38,8 @@ Open a device and click a button on the drawing. Then choose:
 
 - **What a tap does:** toggle lights, always turn them on or off, brighten, dim, turn the whole room off, or set a
   scene.
-- **What a double, triple or quadruple tap does**, and whether holding the button dims.
+- **What a double, triple or quadruple tap does**, and whether holding the button dims: in steps, or smoothly on
+  Zigbee2MQTT lights.
 - **What its LED shows**, by day and at night.
 
 The device's own settings are further down the page. Press **Save** when you're done.

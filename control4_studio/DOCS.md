@@ -22,10 +22,13 @@ editor (keypads and the fan controller), so the drawing looks like the wall. Stu
 type them.
 
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
-and quadruple taps, hold to dim, and its LED. The device-wide settings are below. **Save** writes the device's
-c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
-opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
-reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
+and quadruple taps, hold to dim, and its LED. A hold either steps the lights' brightness (**Stepped**) or has
+Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
+[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). The
+device-wide settings are below. **Save** writes the device's c4_device automation (a new one for a device that has
+none); it is a normal Home Assistant automation, which still opens in Home Assistant's own editor. If someone changed
+it there since you opened it, Save stops and asks you to reload. Each save keeps the version it replaced (the last
+10), under **Earlier versions**.
 
 **Other automations.** Studio edits only a device's c4_device automation, but a house often has others that use the
 same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its LEDs, or a
