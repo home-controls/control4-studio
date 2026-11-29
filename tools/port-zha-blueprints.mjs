@@ -291,6 +291,7 @@ export function port(text, file) {
             (_m, ind) =>
                 `${ind}- if: "{{ kp_ieees | count > 0 }}"\n${ind}  then:\n${ind}    - action: mqtt.publish\n${ind}      data:\n${ind}        topic: control4/request/led_stop\n${ind}        payload: "{{ {'devices': kp_ieees, 'restore': true} | to_json }}"`,
         );
+        out = leadInAndNight(out, file);
     }
 
     // What is left is prose in comments.
@@ -307,6 +308,177 @@ export function port(text, file) {
         if (out.includes(bad)) fail(file, `still contains '${bad}'`);
     }
     return {text: out, events};
+}
+
+/**
+ * c4_kp_led_notify's additions to the ZHA original, which a house's own LED alerts did by hand: a lead-in (blink a few
+ * times as it starts, then show the effect until it clears) and a brightness at night (from a Night entity, the house's
+ * Night Mode). Also: control4-z2m gives the APD120 and SW120277 the LED engine too, and takes Buttons by number
+ * (button_2), as Control4 Studio writes them.
+ */
+function leadInAndNight(text, file) {
+    let s = text;
+    // The description.
+    s = mustReplace(
+        s,
+        /Works on Control4 devices with the LED animation engine: C4-KC120277\n(\s+)scene controllers, C4-KP3-Z \/ KP6-Z keypads and C4-DIM1-Z dimmers \(not\n\s+the APD120 or SW120277\)\. Buttons are numbered by LED: 1-12 by slot on a\n\s+KC120277 \(with three double-height paddles the visible LEDs are 1, 3 and\n\s+5\), 1 = top \/ 2 = bottom paddle on a DIM1-Z\./,
+        (_m, ind) =>
+            [
+                "Works on every Control4 device whose LEDs control4-z2m drives: the",
+                "C4-KC120277, KP2 / KP3 / KP6-Z and KD120 keypads, and the C4-DIM1-Z,",
+                "APD120 and SW120277. LEDs are numbered by slot: 1-12 on a KC120277",
+                "(with three double-height paddles the visible LEDs are 1, 3 and 5),",
+                "1 = top / 2 = bottom on a dimmer or switch. Or name them by Button, as",
+                "Control4 Studio does (button_2): the Button numbers the device's",
+                "events and the Control4 Device automation use.",
+            ].join(`\n${ind}`),
+        file,
+    );
+    s = mustReplace(
+        s,
+        /(\n(\s+)device's "LED notification" sensor is on and the Control4 Device\n\s+automation leaves those LEDs alone\.)\n/,
+        (_m, para, ind) =>
+            `${para}\n\n\n${[
+                "Blink first: an alert that shows until it clears can blink a few times",
+                "in its colour as it starts, at the step time, and then show its effect:",
+                "it catches the eye, then waits quietly. A DIM1-Z slows steps under",
+                "about 400 ms, which cuts the blinks short there: keep its step time",
+                "at 400 ms or more.",
+                "",
+                "",
+                "At night: with a Night entity (the house's Night Mode, a schedule, a",
+                "binary sensor that is on at night), it shows at its night brightness",
+                "while that entity is on, and changes over when night starts or ends.",
+            ]
+                .map((l) => (l ? `${ind}${l}` : ""))
+                .join("\n")}\n`,
+        file,
+    );
+    s = mustReplace(
+        s,
+        /(Which LEDs: "all", or numbers like "5" or "1, 3, 5" \(1-12 by LED\n(\s+)slot\))\./,
+        `$1, or Buttons like "button_2" or "button_1, button_3".`,
+        file,
+    );
+    // The inputs: the lead-in after the cycles, the night brightness after the brightness.
+    s = mustReplace(
+        s,
+        /\n( {4})duration:\n/,
+        (_m, ind) =>
+            `\n${[
+                "lead_in:",
+                "  name: Blink first",
+                "  description: >-",
+                '    Only for "until it clears": blink this many times in the colour as',
+                "    it starts, at the step time, then show the effect until it clears.",
+                "    0 = straight to the effect.",
+                "  default: 0",
+                "  selector:",
+                "    number:",
+                "      min: 0",
+                "      max: 20",
+            ]
+                .map((l) => ind + l)
+                .join("\n")}\n${ind}duration:\n`,
+        file,
+    );
+    s = mustReplace(
+        s,
+        /\n( {4})priority:\n/,
+        (_m, ind) =>
+            `\n${[
+                "night_brightness:",
+                "  name: Brightness at night (%)",
+                "  description: While the Night entity is on. 0 = the same as by day.",
+                "  default: 0",
+                "  selector:",
+                "    number:",
+                "      min: 0",
+                "      max: 100",
+                '      unit_of_measurement: "%"',
+                "night_entity:",
+                "  name: Night (optional)",
+                "  description: >-",
+                "    On at night: the house's Night Mode (an input_boolean), a schedule",
+                "    or a binary sensor. Leave empty for one brightness day and night.",
+                "  default: []",
+                "  selector:",
+                "    entity:",
+                "      filter:",
+                "        - domain: [input_boolean, schedule, binary_sensor, switch]",
+            ]
+                .map((l) => ind + l)
+                .join("\n")}\n${ind}priority:\n`,
+        file,
+    );
+    // Night starting or ending shows it again at the other brightness (a resync: only one that applies shows).
+    s = mustReplace(
+        s,
+        /(\n {2}- platform: state\n {4}entity_id: !input mute_entity\n {4}to: ~\n {4}id: change\n)/,
+        "$1  # Night started or ended: show it again at the other brightness.\n  - platform: state\n    entity_id: !input night_entity\n    to: ~\n    id: resync\n",
+        file,
+    );
+    s = mustReplace(
+        s,
+        /\n( {2})prio: !input priority\n/,
+        (_m, ind) =>
+            `\n${[
+                "prio: !input priority",
+                "lead: !input lead_in",
+                "night_bright: !input night_brightness",
+                "night: !input night_entity",
+                "# Its night brightness while its Night entity is on, when it has one.",
+                "bright_now: >-",
+                "  {{ night_bright | int(0) if night is string and night != '' and is_state(night, 'on')",
+                "     and night_bright | int(0) > 0 else bright | int(100) }}",
+            ]
+                .map((l) => ind + l)
+                .join("\n")}\n`,
+        file,
+    );
+    s = mustReplace(s, /'brightness': bright \| int,/, "'brightness': bright_now | int,", file);
+    // The lead-in: a watched entity that just went into the state blinks first, then the effect takes over halfway
+    // through the last blink's dark step (an equal priority replaces it, so the LEDs never go back in between).
+    s = mustReplace(
+        s,
+        /\n( {6})payload: >\n/,
+        (_m, ind) =>
+            `\n${[
+                "# A new alert (a watched entity just went into the state) blinks first.",
+                "lead_now: >-",
+                "  {{ hold == 'until_clear' and lead | int(0) > 0 and active_now",
+                "     and trigger.id == 'change' and trigger.entity_id in watch",
+                "     and trigger.to_state is not none and trigger.to_state.state == want_state",
+                "     and (trigger.from_state is none or trigger.from_state.state != want_state) }}",
+                'lead_ms: "{{ (((lead | int(0)) * 2 - 0.5) * ([step_ms | int(800), 50] | max)) | int }}"',
+            ]
+                .map((l) => ind + l)
+                .join("\n")}\n${ind}payload: >\n`,
+        file,
+    );
+    s = mustReplace(
+        s,
+        /(\n( {6})- conditions: "\{\{ active_now \}\}"\n\2 {2}sequence:\n)(\2 {4}- if: "\{\{ kp_ieees \| count > 0 \}\}")\n/,
+        (_m, head, ind) => {
+            const i = `${ind}    `;
+            return `${head}${[
+                "# Blink first. Cleared meanwhile, it shows nothing more: the run queued behind this one stops it.",
+                `- if: "{{ lead_now and kp_ieees | count > 0 }}"`,
+                "  then:",
+                "    - action: mqtt.publish",
+                "      data:",
+                "        topic: control4/request/led_effect",
+                `        payload: "{{ dict(payload, devices=kp_ieees, effect='blink', count=lead | int, restore=false) | to_json }}"`,
+                "    - delay:",
+                `        milliseconds: "{{ lead_ms }}"`,
+                `- if: "{{ kp_ieees | count > 0 and (not lead_now or watch | select('is_state', want_state) | list | count > 0) }}"`,
+            ]
+                .map((l) => i + l)
+                .join("\n")}\n`;
+        },
+        file,
+    );
+    return s;
 }
 
 function main() {
