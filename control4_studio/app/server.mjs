@@ -7248,7 +7248,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument3(source, options = {}) {
+    function parseDocument4(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7274,7 +7274,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument3(src, options);
+      const doc = parseDocument4(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -7310,7 +7310,7 @@ var require_public_api = __commonJS({
     }
     exports.parse = parse2;
     exports.parseAllDocuments = parseAllDocuments;
-    exports.parseDocument = parseDocument3;
+    exports.parseDocument = parseDocument4;
     exports.stringify = stringify;
   }
 });
@@ -9399,6 +9399,7 @@ var OLDER_REMOTE_BLUEPRINTS = [
   "c4_sr260_menu_dispatcher",
   "c4_sr260_screen"
 ];
+var OLDER_ONLY = "Set up with the older remote blueprints";
 var isRecord2 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var text = (x) => x === void 0 || x === null ? "" : String(x);
 var steps = (x) => Array.isArray(x) ? x : isRecord2(x) ? [x] : [];
@@ -9955,30 +9956,71 @@ function fileBackups(dir) {
 }
 
 // src/server/blueprint-check.ts
+var import_yaml3 = __toESM(require_dist(), 1);
 import { createHash } from "node:crypto";
 var sha256 = (text2) => createHash("sha256").update(text2).digest("hex");
+var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var LISTED = /* @__PURE__ */ new Set(["domain", "device_class"]);
+function selectorContent(kind, settings) {
+  if (!isRecord3(settings)) return settings ?? {};
+  const out = {};
+  for (const [k2, v] of Object.entries(settings)) {
+    if (v === false) continue;
+    if (LISTED.has(k2) && typeof v === "string") out[k2] = [v];
+    else if (k2 === "filter" && Array.isArray(v)) out[k2] = v.map((f) => selectorContent("filter", f));
+    else out[k2] = v;
+  }
+  if (kind === "number") {
+    if (out.step === 1) delete out.step;
+    if (out.mode === "slider") delete out.mode;
+  }
+  return out;
+}
+function canonical(node, key = "") {
+  if (Array.isArray(node)) return node.map((x) => canonical(x));
+  if (!isRecord3(node)) return node;
+  if (key === "selector")
+    return Object.fromEntries(
+      Object.keys(node).sort().map((kind) => [kind, canonical(selectorContent(kind, node[kind]))])
+    );
+  return Object.fromEntries(
+    Object.keys(node).sort().map((k2) => [k2, canonical(node[k2], k2)])
+  );
+}
+function blueprintContent(yaml) {
+  const doc = (0, import_yaml3.parseDocument)(yaml, { customTags: [INPUT_TAG], uniqueKeys: true });
+  if (doc.errors.length) return void 0;
+  const data = doc.toJS();
+  if (isRecord3(data.blueprint)) delete data.blueprint.source_url;
+  return JSON.stringify(canonical(data));
+}
 function compareBlueprints(path4, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
   const base = { path: path4, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
   if (installed === void 0) return { ...base, readable: false, same: false };
   const installedHash = sha256(installed);
   if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
-  let theirs;
+  const theirs = blueprintContent(installed);
+  if (theirs !== void 0 && theirs === blueprintContent(bundled)) return { ...base, readable: true, same: true, installedHash };
+  let inputs;
   try {
-    theirs = readCatalogue(installed).inputs;
+    inputs = readCatalogue(installed).inputs;
   } catch {
-    theirs = void 0;
+    inputs = void 0;
   }
   const ours = readCatalogue(bundled).inputs;
-  if (!theirs) return { ...base, readable: true, same: false, installedHash };
+  if (!inputs) return { ...base, readable: true, same: false, installedHash };
+  const theirInputs = inputs;
   return {
     ...base,
     readable: true,
     same: false,
     installedHash,
-    onlyInstalled: [...theirs.keys()].filter((k2) => !ours.has(k2)),
-    onlyBundled: [...ours.keys()].filter((k2) => !theirs.has(k2)),
-    changedDefaults: [...ours.keys()].filter((k2) => theirs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirs.get(k2)?.default))
+    onlyInstalled: [...theirInputs.keys()].filter((k2) => !ours.has(k2)),
+    onlyBundled: [...ours.keys()].filter((k2) => !theirInputs.has(k2)),
+    changedDefaults: [...ours.keys()].filter(
+      (k2) => theirInputs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirInputs.get(k2)?.default)
+    )
   };
 }
 
@@ -10224,7 +10266,7 @@ var MODEL_FIELD = {
   night_on: "nightOn",
   night_off: "nightOff"
 };
-var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function buttonField(key) {
   const m = /^b(\d+)_(.+)$/.exec(key);
@@ -10284,17 +10326,17 @@ function writeAction(action) {
   return action.value;
 }
 function readScene(value) {
-  if (!Array.isArray(value) || value.length !== 1 || !isRecord3(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
-  const entities2 = isRecord3(value[0].data) ? value[0].data.entities : void 0;
-  if (!isRecord3(entities2) || Object.keys(entities2).length === 0) return void 0;
+  if (!Array.isArray(value) || value.length !== 1 || !isRecord4(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
+  const entities2 = isRecord4(value[0].data) ? value[0].data.entities : void 0;
+  if (!isRecord4(entities2) || Object.keys(entities2).length === 0) return void 0;
   const stateOf = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
   const lights = [];
   for (const [entity, spec] of Object.entries(entities2)) {
-    const state = stateOf(isRecord3(spec) ? spec.state : spec);
+    const state = stateOf(isRecord4(spec) ? spec.state : spec);
     if (state === void 0) return void 0;
     const light = { entity, state };
-    if (isRecord3(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
-    if (isRecord3(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
+    if (isRecord4(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
+    if (isRecord4(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
     lights.push(light);
   }
   return lights;
@@ -11115,7 +11157,7 @@ function listRemotes(snap) {
     if (mine.length && olderOn.length)
       problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
     else if (!mine.length && older.length)
-      problems.push(`Set up with the older remote blueprints (${olderNames(older)}). Studio edits c4_remote: move the remote over to edit it here.`);
+      problems.push(`${OLDER_ONLY} (${olderNames(older)}). Studio edits c4_remote: open the remote and click Move to c4_remote.`);
     out.push({
       id: d.id,
       name: d.name_by_user || d.name || profile.name,
@@ -11239,14 +11281,14 @@ function planWith(o, input, blueprint, missing) {
   for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
   return { id, created: true, config: { alias: o.device.name, description: "Set up in Control4 Studio.", use_blueprint: { path: o.blueprintPath, input } } };
 }
-function canonical(x) {
-  if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
+function canonical2(x) {
+  if (Array.isArray(x)) return `[${x.map(canonical2).join(",")}]`;
   if (x && typeof x === "object")
-    return `{${Object.keys(x).sort().map((k2) => `${JSON.stringify(k2)}:${canonical(x[k2])}`).join(",")}}`;
+    return `{${Object.keys(x).sort().map((k2) => `${JSON.stringify(k2)}:${canonical2(x[k2])}`).join(",")}}`;
   return JSON.stringify(x);
 }
 function sameInputs(written, readBack) {
-  return canonical(written.use_blueprint?.input ?? {}) === canonical(readBack?.use_blueprint?.input ?? {});
+  return canonical2(written.use_blueprint?.input ?? {}) === canonical2(readBack?.use_blueprint?.input ?? {});
 }
 
 // src/server/store.ts
@@ -11324,18 +11366,18 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
     blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
 }
-var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
   return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra);
 }
 function validRemoteRequest(body) {
-  if (!isRecord4(body) || typeof body.baseHash !== "string" || !isRecord4(body.config)) return false;
+  if (!isRecord5(body) || typeof body.baseHash !== "string" || !isRecord5(body.config)) return false;
   if (body.turnOff !== void 0 && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
   const { keys, menus, settings } = body.config;
-  const action = (a) => isRecord4(a) && (a.kind === "none" || a.kind === "yaml");
-  return isRecord4(settings) && isRecord4(keys) && Object.values(keys).every((k2) => isRecord4(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
-    (m) => isRecord4(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord4(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
+  const action = (a) => isRecord5(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord5(settings) && isRecord5(keys) && Object.values(keys).every((k2) => isRecord5(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord5(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord5(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
   );
 }
 async function saveSetUp(store2, o, backups2) {

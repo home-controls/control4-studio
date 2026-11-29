@@ -37,6 +37,12 @@ export const OLDER_REMOTE_BLUEPRINTS = [
 ] as const;
 export type OlderRemoteBlueprint = (typeof OLDER_REMOTE_BLUEPRINTS)[number];
 
+/**
+ * How a remote's problem starts while only the older remote blueprints set it up (src/server/remotes.ts): on its page
+ * the move banner says it instead.
+ */
+export const OLDER_ONLY = "Set up with the older remote blueprints";
+
 /** One automation of an older remote blueprint. */
 export interface OlderAutomation {
     id: string;

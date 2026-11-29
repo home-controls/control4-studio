@@ -20,6 +20,7 @@ import {
     readRemoteConfig,
     VOLUME_KEYS,
 } from "../../src/model/remote-config";
+import {OLDER_ONLY} from "../../src/model/remote-migration";
 import {type ScreenLook, screenLook} from "../../src/model/screen-preview";
 import {
     entities,
@@ -967,11 +968,14 @@ export function RemotePage({id}: {id: string}) {
                         {a.enabled ? "" : " (turned off)"}
                     </Chip>
                 ))}
-                {d.problems.map((p) => (
-                    <Chip tone="bad" icon="alert">
-                        {p}
-                    </Chip>
-                ))}
+                {/* a remote only the older blueprints set up: the move banner, or the move under way, says so */}
+                {d.problems
+                    .filter((p) => d.automation || !d.older.length || !p.startsWith(OLDER_ONLY))
+                    .map((p) => (
+                        <Chip tone="bad" icon="alert">
+                            {p}
+                        </Chip>
+                    ))}
                 {restored && dirty && <Chip tone="info">Your unsaved changes from before are back</Chip>}
                 {changedThere && (
                     <Chip tone="warn" icon="alert">
