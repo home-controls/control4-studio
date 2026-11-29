@@ -1,7 +1,9 @@
-# Version updates as pull requests (security updates are on in the repository settings too). Their CI runs on
-# GitHub's hosted runners, never the self-hosted one. The add-on's base images (control4_studio/build.yaml and
-# base-images.yaml) aren't something Dependabot can update: bump them by hand with tools/base_digest.sh. The Home
-# Controls UI kit (web/src/kit/) is copied in by its own sync tool, never by Dependabot.
+# Version updates as pull requests, the same shape in every Home Controls repository (docs/CODE_STYLE.md): weekly,
+# grouped, commit subjects "ci: ..." for the workflows and their tools and "deps: ..." for the code's packages. Security
+# updates are on in the repository settings too.
+# Their CI runs on GitHub's hosted runners, never the self-hosted one. The add-on's base images (build.yaml and
+# base-images.yaml) aren't something Dependabot can update: bump them with tools/base_digest.sh. The Home Controls UI
+# kit (web/src/kit/) is copied in by its own sync tool, never by Dependabot.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -14,13 +16,24 @@ updates:
     commit-message:
       prefix: "ci"
 
+  # the Python tools CI runs (Ruff, zizmor), pinned with hashes
+  - package-ecosystem: pip
+    directory: /.github/ci
+    schedule:
+      interval: weekly
+    groups:
+      ci-tools:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
     ignore:
-      # The types follow the oldest Node the add-on runs on (package.json engines), not the newest.
+      # the types follow the oldest Node the code runs on (package.json engines), not the newest
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
     groups:
