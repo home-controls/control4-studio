@@ -12,6 +12,7 @@
       "tools/**",
       "web/**",
       "*.json",
+      "*.ts",
       "!test/fixtures",
       "!tools/zha-blueprints",
       "!**/package-lock.json",
