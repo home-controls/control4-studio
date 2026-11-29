@@ -22,6 +22,15 @@ export interface LoadState {
     text: string;
     /** The one load's name, when there is one (deviceLoad). */
     name?: string;
+    /** Each load: its name and what it is doing ("On · 45%", "Off", "Unavailable"), for "1 of 2 on" to say which. */
+    parts: LoadPart[];
+}
+
+/** One load of a LoadState. */
+export interface LoadPart {
+    name: string;
+    on: boolean;
+    text: string;
 }
 
 const ON_STATES = new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
@@ -40,30 +49,43 @@ function percent(s: EntityState | undefined): number | undefined {
     return typeof b === "number" && Number.isFinite(b) ? Math.max(1, Math.round(b / 2.55)) : undefined;
 }
 
-/** What the entities in `loads` are doing now; null when there are none. */
-export function loadState(loads: string[], states: Readonly<Record<string, EntityState>>): LoadState | null {
+/** What one entity is doing: "On · 45%", "On", "Off" or "Unavailable". */
+function partOf(entity: string, states: Readonly<Record<string, EntityState>>, nameOf: (entity: string) => string): LoadPart & {gone: boolean; level?: number} {
+    const s = states[entity];
+    const gone = s === undefined || GONE.has(s.state);
+    const on = !gone && ON_STATES.has(s.state);
+    const level = on ? percent(s) : undefined;
+    const text = gone ? "Unavailable" : on ? (level !== undefined ? `On · ${level}%` : "On") : "Off";
+    return {name: nameOf(entity), on, text, gone, ...(level !== undefined ? {level} : {})};
+}
+
+/** What the entities in `loads` are doing now; null when there are none. `nameOf` names each part. */
+export function loadState(loads: string[], states: Readonly<Record<string, EntityState>>, nameOf: (entity: string) => string = (e) => e): LoadState | null {
     if (loads.length === 0) return null;
-    let on = 0;
-    let unavailable = 0;
-    for (const e of loads) {
-        const s = states[e]?.state;
-        if (s === undefined || GONE.has(s)) unavailable++;
-        else if (ON_STATES.has(s)) on++;
-    }
+    const all = loads.map((e) => partOf(e, states, nameOf));
+    const on = all.filter((p) => p.on).length;
+    const unavailable = all.filter((p) => p.gone).length;
     const total = loads.length;
-    const level = total === 1 && on === 1 ? percent(states[loads[0]]) : undefined;
+    const level = total === 1 ? all[0].level : undefined;
     let text: string;
     if (unavailable === total) text = "Unavailable";
-    else if (total === 1) text = on ? (level !== undefined ? `On · ${level}%` : "On") : "Off";
+    else if (total === 1) text = all[0].text;
     else if (on === 0) text = "All off";
     else if (on === total) text = "All on";
     else text = `${on} of ${total} on`;
-    return {on, total, unavailable, ...(level !== undefined ? {level} : {}), text};
+    const parts = all.map(({name, on: lit, text: t}) => ({name, on: lit, text: t}));
+    return {on, total, unavailable, ...(level !== undefined ? {level} : {}), text, parts};
 }
 
 /** What button `b`'s loads are doing now; null when it controls nothing. */
-export function buttonLoad(b: ButtonConfig, config: DeviceConfig, states: Readonly<Record<string, EntityState>>, own: string[] = []): LoadState | null {
-    return loadState(loadsOf(b, config, own), states);
+export function buttonLoad(
+    b: ButtonConfig,
+    config: DeviceConfig,
+    states: Readonly<Record<string, EntityState>>,
+    own: string[] = [],
+    nameOf?: (entity: string) => string,
+): LoadState | null {
+    return loadState(loadsOf(b, config, own), states, nameOf);
 }
 
 const MODE_VERB: Record<string, string> = {
@@ -115,6 +137,6 @@ export function deviceLoad(
 ): LoadState | null {
     const targets = config.buttons.flatMap((b) => (b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)));
     const loads = [...new Set([...own, ...targets])];
-    const s = loadState(loads, states);
+    const s = loadState(loads, states, nameOf);
     return s && loads.length === 1 ? {...s, name: nameOf(loads[0])} : s;
 }

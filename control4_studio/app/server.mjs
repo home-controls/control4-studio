@@ -9654,27 +9654,32 @@ function percent(s) {
   const b = s?.attributes?.brightness;
   return typeof b === "number" && Number.isFinite(b) ? Math.max(1, Math.round(b / 2.55)) : void 0;
 }
-function loadState(loads, states) {
+function partOf(entity, states, nameOf) {
+  const s = states[entity];
+  const gone = s === void 0 || GONE.has(s.state);
+  const on = !gone && ON_STATES.has(s.state);
+  const level = on ? percent(s) : void 0;
+  const text = gone ? "Unavailable" : on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
+  return { name: nameOf(entity), on, text, gone, ...level !== void 0 ? { level } : {} };
+}
+function loadState(loads, states, nameOf = (e) => e) {
   if (loads.length === 0) return null;
-  let on = 0;
-  let unavailable = 0;
-  for (const e of loads) {
-    const s = states[e]?.state;
-    if (s === void 0 || GONE.has(s)) unavailable++;
-    else if (ON_STATES.has(s)) on++;
-  }
+  const all = loads.map((e) => partOf(e, states, nameOf));
+  const on = all.filter((p) => p.on).length;
+  const unavailable = all.filter((p) => p.gone).length;
   const total = loads.length;
-  const level = total === 1 && on === 1 ? percent(states[loads[0]]) : void 0;
+  const level = total === 1 ? all[0].level : void 0;
   let text;
   if (unavailable === total) text = "Unavailable";
-  else if (total === 1) text = on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
+  else if (total === 1) text = all[0].text;
   else if (on === 0) text = "All off";
   else if (on === total) text = "All on";
   else text = `${on} of ${total} on`;
-  return { on, total, unavailable, ...level !== void 0 ? { level } : {}, text };
+  const parts = all.map(({ name, on: lit, text: t }) => ({ name, on: lit, text: t }));
+  return { on, total, unavailable, ...level !== void 0 ? { level } : {}, text, parts };
 }
-function buttonLoad(b, config, states, own = []) {
-  return loadState(loadsOf(b, config, own), states);
+function buttonLoad(b, config, states, own = [], nameOf) {
+  return loadState(loadsOf(b, config, own), states, nameOf);
 }
 var MODE_VERB = {
   toggle: "Toggles",
@@ -9704,7 +9709,7 @@ function tapText(b, nameOf, kind, own = []) {
 function deviceLoad(config, states, nameOf, own = []) {
   const targets = config.buttons.flatMap((b) => b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config));
   const loads = [.../* @__PURE__ */ new Set([...own, ...targets])];
-  const s = loadState(loads, states);
+  const s = loadState(loads, states, nameOf);
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
 }
 
@@ -9764,7 +9769,7 @@ function drawnButtons(o) {
       led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
       problem: sceneProblems(b).length > 0,
       does: tapText(b, o.nameOf, o.profile.kind, o.own?.[i]),
-      load: buttonLoad(b, o.config, o.states, o.own?.[i])
+      load: buttonLoad(b, o.config, o.states, o.own?.[i], o.nameOf)
     };
   });
 }
@@ -11047,7 +11052,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.5.2"}/blueprints/c4_device.yaml`;
+var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.5.3"}/blueprints/c4_device.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -11106,7 +11111,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.5.2", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.5.3", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
@@ -11114,7 +11119,7 @@ async function api(method, route, req, res) {
     const snap2 = await store.snapshot();
     const at = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
     const installed = await installedBlueprint(at);
-    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.5.2"));
+    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.5.3"));
     if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, { error: "Not that way." });
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
@@ -11123,7 +11128,7 @@ async function api(method, route, req, res) {
       fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
     }
     await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.5.2"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.5.3"));
   }
   if (route === "z2m" || route === "z2m/update") {
     if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
@@ -11229,5 +11234,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.5.2"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.5.3"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

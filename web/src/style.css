@@ -1326,3 +1326,7 @@ details.more[open] > :not(summary) {
         max-width: 210px;
     }
 }
+/* a pill that sums up several loads: hovering it lists each one */
+.load-pill.several {
+    cursor: help;
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3
+
+- Hovering a live state ("1 of 2 on", "All off", "On · 45%") lists each load it counts and what that one is doing
+  ("Craft Room: Off", "Craft Lamp: On · 40%"), on the device cards, in the button list and in the editor's title. A
+  pill that counts several loads shows a help cursor.
+
 ## 0.5.2
 
 - A dimmer, switch, fan controller or outlet shows what it drives itself: the device list, the button list and the

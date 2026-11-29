@@ -7,12 +7,17 @@ import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
 import {Icon} from "./kit/icons";
 
-/** What a button's loads are doing, as a small pill: lit when anything is on. */
+/** Each load and what it is doing, a line each ("Craft Room: Off"): what "1 of 2 on" is made of. */
+export function loadTitle(load: LoadState): string {
+    return (load.parts ?? []).map((p) => `${p.name}: ${p.text}`).join("\n");
+}
+
+/** What a button's loads are doing, as a small pill: lit when anything is on; hovering it lists each load. */
 export function LoadPill({load}: {load: LoadState | null | undefined}) {
     if (!load) return null;
     const tone = load.unavailable === load.total ? "gone" : load.on > 0 ? "on" : "off";
     return (
-        <span class={`load-pill ${tone}`} title={load.unavailable && tone !== "gone" ? `${load.unavailable} unavailable` : undefined}>
+        <span class={`load-pill ${tone}${load.total > 1 ? " several" : ""}`} title={loadTitle(load) || undefined}>
             <span class="load-dot" />
             {load.text}
             {load.level !== undefined && (

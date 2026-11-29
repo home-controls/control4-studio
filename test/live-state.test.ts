@@ -37,6 +37,16 @@ describe("what a button controls, now", () => {
         expect(loadState([], STATES)).toBeNull();
     });
 
+    it("says which loads “1 of 2 on” means: each one named, with what it is doing", () => {
+        expect(loadState(["light.kitchen", "light.hall", "light.porch"], STATES, nameOf)?.parts).toEqual([
+            {name: "Kitchen", on: true, text: "On · 45%"},
+            {name: "Hall", on: false, text: "Off"},
+            {name: "Porch", on: false, text: "Unavailable"},
+        ]);
+        const config = readConfig({c4_device: DEVICE, b1_targets: ["light.hall"]}, catalogue);
+        expect(deviceLoad(config, STATES, nameOf, ["light.kitchen"])?.parts.map((p) => `${p.name}: ${p.text}`)).toEqual(["Kitchen: On · 45%", "Hall: Off"]);
+    });
+
     it("reads a Scene's lights, and every button's targets for the Room modes", () => {
         const config = readConfig(
             {c4_device: DEVICE, b1_targets: ["light.kitchen"], b2_targets: ["light.hall"], b3_mode: "room_off", room_extra: ["light.porch"]},
