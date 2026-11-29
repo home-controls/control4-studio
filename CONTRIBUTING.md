@@ -48,9 +48,10 @@ The README says where things are. A few rules keep the repository honest:
 ### When you need something new from control4-z2m
 
 A blueprint can only use what control4-z2m's contract promises: its models, events and `/set` keys. If you need
-something it doesn't have yet, add it in control4-z2m first, wait for a release, then run
-`npm run sync-contract -- <tag>` here before changing the blueprint. [docs/blueprints.md](docs/blueprints.md) walks
-through it.
+something it doesn't have yet, add it in control4-z2m, then run `npm run sync-contract -- <ref>` here (its branch is
+fine while its pull request is open) and change the blueprint. The two pull requests can merge in either order: the
+contract-follow workflow moves the pin to control4-z2m's `main` or release afterwards, on its own.
+[docs/blueprints.md](docs/blueprints.md) walks through it.
 
 ## Commits and privacy
 

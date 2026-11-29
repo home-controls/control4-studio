@@ -1,0 +1,92 @@
+# Keeps main's copy of control4-z2m's contract pinned to where control4-z2m really has it, so a change that spans both
+# repositories needs no merge order and no hand step:
+#   - a pin to a commit that control4-z2m has since merged (squashed or not) or released, with byte-identical contract,
+#     is moved to that release tag (else to control4-z2m's main), committed to main and checked by CI. Only
+#     contract/control4-z2m.source.json changes: the contract and everything checked against it stay the same.
+#   - a control4-z2m release that changes the contract opens an issue: that's a real update, which needs a pull request
+#     (npm run sync-contract -- <tag>) and a person, since workflows here can't open pull requests.
+#   - a pin that control4-z2m has nowhere (its pull request closed unmerged) opens an issue too.
+# Hourly, and by hand (Actions, Follow control4-z2m's contract, Run workflow). Runs on GitHub's hosted runners: it
+# holds a token that can push to main.
+name: Follow control4-z2m's contract
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: contract-follow
+  cancel-in-progress: false
+
+jobs:
+  follow:
+    name: Follow
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # commit the re-pinned source file to main
+      actions: write # start CI on that commit (a push made with GITHUB_TOKEN starts no workflow)
+      issues: write # say when a release changes the contract, or the pin is lost
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Re-pin the contract, and look for a release that changes it
+        id: follow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/contract-status.mjs follow | tee -a "$GITHUB_OUTPUT"
+      - name: Commit the new pin to main and run CI on it
+        if: steps.follow.outputs.repinned != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIN: ${{ steps.follow.outputs.repinned }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add contract/control4-z2m.source.json
+          git commit -q -m "Contract: pin control4-z2m $PIN" -m "The same contract, byte for byte; only where it comes from moved (contract-follow.yml)."
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:main
+          gh workflow run ci.yml --ref main
+          echo "Re-pinned the contract to control4-z2m $PIN; CI started on main." >> "$GITHUB_STEP_SUMMARY"
+      - name: Is the pin sound now?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if node tools/contract-status.mjs check; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Open an issue for a contract change or a lost pin
+        if: steps.follow.outputs.update != '' || steps.check.outputs.ok == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE: ${{ steps.follow.outputs.update }}
+          OK: ${{ steps.check.outputs.ok }}
+        run: |
+          open() { # title, body: once per title
+            if [ -z "$(gh issue list --state open --search "in:title \"$1\"" --json number --jq '.[0].number')" ]; then
+              gh issue create --title "$1" --body "$2"
+            fi
+          }
+          if [ -n "$UPDATE" ]; then
+            open "control4-z2m $UPDATE changes the contract" \
+              "control4-z2m $UPDATE has a different Home Assistant contract from the copy here. Update it in a pull request, where CI checks the blueprints and packages against it:
+
+          \`\`\`sh
+          npm run sync-contract -- $UPDATE
+          \`\`\`
+
+          Opened by contract-follow.yml."
+          fi
+          if [ "$OK" = false ]; then
+            open "The control4-z2m contract pin is lost" \
+              "contract/control4-z2m.source.json names a control4-z2m commit that is neither on its main nor in an open pull request there, and no control4-z2m commit has the same contract. The check's log says more. Pin a control4-z2m release with \`npm run sync-contract -- <tag>\` in a pull request.
+
+          Opened by contract-follow.yml."
+          fi

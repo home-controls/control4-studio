@@ -15,6 +15,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # contract-follow.yml starts it after re-pinning the contract (a push made with GITHUB_TOKEN starts no workflow)
+  workflow_dispatch:
   workflow_call:
     inputs:
       runner:
@@ -91,6 +93,13 @@ jobs:
       # and Dependabot pull requests get no secrets, so only there may the check skip (it runs again on the push to
       # main after the merge); anywhere else a missing secret fails it. A force-push (a rebase) names an old head the
       # clone no longer has, and a new branch names all zeros: then every commit the branch adds to main is checked.
+      # The contract copy must be control4-z2m's at the pinned commit, and that commit on its main. One still in an
+      # open control4-z2m pull request passes with a warning, so either repository's pull request can merge first:
+      # contract-follow.yml re-pins it once control4-z2m merges or releases it.
+      - name: The contract comes from control4-z2m
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/contract-status.mjs check
       - name: Privacy check (files and the new commits)
         env:
           PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
