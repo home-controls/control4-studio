@@ -176,8 +176,8 @@ More on some of them:
 - **`control4_instances`** checks every 5 minutes, and whenever an instance's problems change. It raises one
   notification per instance (`control4_instance_<base>`), naming any device it can't reach, and clears only the
   notifications it raised. It ignores the first 5 minutes after Home Assistant starts. `sensor.control4_instances`
-  keeps each instance's latest status (see [Instance status](https://github.com/home-controls/control4-z2m#instance-status)
-  in control4-z2m's README). It needs neither `c4_device` nor the dispatcher.
+  keeps each instance's latest status (see [Instance status](https://github.com/home-controls/control4-z2m/wiki/Instance-status)
+  in control4-z2m's wiki). It needs neither `c4_device` nor the dispatcher.
 - **`control4_event_dispatcher`** is optional: `c4_device` doesn't need it. It fires `control4_event` in arrival order,
   with the Home Assistant `device_id` added. It carries the button-event fields (the `events` in
   `contract/control4-z2m.json`). Fields only menu or Z2IO events have are not passed on, so read those from the
