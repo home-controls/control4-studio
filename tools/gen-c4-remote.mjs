@@ -595,20 +595,33 @@ const VARIABLES = `variables:
   # Each key's command and action, by c4_remote's name for the key.
   keys:
 ${keyVars}
-  # Each preset's command for a key; a key a preset leaves out sends nothing.
+  # The rules' tables, as plain lists and mappings (Control4 Studio reads them from here):
+  # each preset's command for a key (a key a preset leaves out sends nothing),
   presets:
 ${presetVars}
+  # the keys that repeat while held,
+  repeat_keys: ${list(REPEATS)}
+  # the keys that go to the transport player when Transport says so, and the media_player action each runs,
+  transport_keys:
+${Object.entries(TRANSPORT)
+    .map(([k, a]) => `    ${k}: ${a}`)
+    .join("\n")}
+  # and the remote's own names for the keys c4_remote names its own way.
+  renamed:
+${Object.entries(RENAMED)
+    .map(([k, a]) => `    ${k}: ${a}`)
+    .join("\n")}
   # The key, as the remote's Control4 events entity names it, then by c4_remote's name.
   key: >-
     {% set ts = trigger.to_state if trigger.to_state is defined else none %}
     {% set b = ((ts.attributes.button if ts else '') or '') | string %}
-    {{ ${y(RENAMED).replaceAll('"', "'")}.get(b, b) }}
+    {{ renamed.get(b, b) }}
   is_hold: "{{ trigger.id == 'hold' }}"
-  repeats: "{{ key in ${list(REPEATS)} }}"
+  repeats: "{{ key in repeat_keys }}"
   has_action: "{{ key in keys and keys[key].action | count > 0 }}"
   own: "{{ ((keys[key].command if key in keys else '') or '') | string | trim }}"
   silenced: "{{ own | string | lower == 'none' }}"
-  media_transport: "{{ transport == 'media_player' and key in ${list(Object.keys(TRANSPORT))} }}"
+  media_transport: "{{ transport == 'media_player' and key in transport_keys }}"
   # What the key sends to the remote entity: its own command, else the preset's (none for a transport key that goes to
   # the media player).
   command: >-

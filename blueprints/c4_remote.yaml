@@ -1126,7 +1126,8 @@ variables:
     iii:
       command: !input iii_command
       action: !input iii_action
-  # Each preset's command for a key; a key a preset leaves out sends nothing.
+  # The rules' tables, as plain lists and mappings (Control4 Studio reads them from here):
+  # each preset's command for a key (a key a preset leaves out sends nothing),
   presets:
     apple_tv:
       up: "up"
@@ -1206,17 +1207,31 @@ variables:
       digit_0: "Lit_0"
       star: "Lit_*"
       hash: "Lit_#"
+  # the keys that repeat while held,
+  repeat_keys: ['up', 'down', 'left', 'right', 'volume_up', 'volume_down', 'channel_up', 'channel_down', 'page_up', 'page_down', 'rewind', 'fast_forward']
+  # the keys that go to the transport player when Transport says so, and the media_player action each runs,
+  transport_keys:
+    play: media_play
+    pause: media_pause
+    stop: media_stop
+    skip_back: media_previous_track
+    skip_forward: media_next_track
+  # and the remote's own names for the keys c4_remote names its own way.
+  renamed:
+    reverse: rewind
+    forward: fast_forward
+    volume_mute: mute
   # The key, as the remote's Control4 events entity names it, then by c4_remote's name.
   key: >-
     {% set ts = trigger.to_state if trigger.to_state is defined else none %}
     {% set b = ((ts.attributes.button if ts else '') or '') | string %}
-    {{ {'reverse':'rewind','forward':'fast_forward','volume_mute':'mute'}.get(b, b) }}
+    {{ renamed.get(b, b) }}
   is_hold: "{{ trigger.id == 'hold' }}"
-  repeats: "{{ key in ['up', 'down', 'left', 'right', 'volume_up', 'volume_down', 'channel_up', 'channel_down', 'page_up', 'page_down', 'rewind', 'fast_forward'] }}"
+  repeats: "{{ key in repeat_keys }}"
   has_action: "{{ key in keys and keys[key].action | count > 0 }}"
   own: "{{ ((keys[key].command if key in keys else '') or '') | string | trim }}"
   silenced: "{{ own | string | lower == 'none' }}"
-  media_transport: "{{ transport == 'media_player' and key in ['play', 'pause', 'stop', 'skip_back', 'skip_forward'] }}"
+  media_transport: "{{ transport == 'media_player' and key in transport_keys }}"
   # What the key sends to the remote entity: its own command, else the preset's (none for a transport key that goes to
   # the media player).
   command: >-

@@ -37,7 +37,7 @@ export interface Catalogue {
 }
 
 /** HA's `!input` tag, kept as a placeholder: the editor reads only the blueprint's input declarations. */
-const INPUT_TAG = {tag: "!input", resolve: (value: string) => ({__input: value}), identify: () => false};
+export const INPUT_TAG = {tag: "!input", resolve: (value: string) => ({__input: value}), identify: () => false};
 
 interface Declaration {
     name?: string;
