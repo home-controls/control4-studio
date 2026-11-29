@@ -7,7 +7,7 @@ import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
 import {Icon} from "./kit/icons";
 
-/** Each load and what it is doing, a line each ("Craft Room: Off"): what "1 of 2 on" is made of. */
+/** Each load and what it is doing, a line each ("Kitchen: Off"): what "1 of 2 on" is made of. */
 export function loadTitle(load: LoadState): string {
     return (load.parts ?? []).map((p) => `${p.name}: ${p.text}`).join("\n");
 }

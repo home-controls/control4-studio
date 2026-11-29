@@ -3,7 +3,7 @@
 ## 0.5.3
 
 - Hovering a live state ("1 of 2 on", "All off", "On · 45%") lists each load it counts and what that one is doing
-  ("Craft Room: Off", "Craft Lamp: On · 40%"), on the device cards, in the button list and in the editor's title. A
+  ("Kitchen: Off", "Kitchen lamp: On · 40%"), on the device cards, in the button list and in the editor's title. A
   pill that counts several loads shows a help cursor.
 - A switch's own load counts only where its paddle really drives it, read from the switch's own setting the way the
   c4_device blueprint reads it: a DIM1-Z's "Paddle controls local load", an APD120's or SW120277's top and bottom
@@ -17,7 +17,7 @@
 ## 0.5.2
 
 - A dimmer, switch, fan controller or outlet shows what it drives itself: the device list, the button list and the
-  editor read its own light, switch or fan from Home Assistant ("Craft Room · Off", "Its own load: Craft Room"),
+  editor read its own light, switch or fan from Home Assistant ("Kitchen · Off", "Its own load: Kitchen"),
   where they said only "Set up" or "Its own load only" when its buttons have no Targets. A device shows it before it
   is set up, too, and the list follows it live. Settings Zigbee2MQTT exposes as switches don't count.
 - Each device card has the same two lines, its live state and whether it is set up, so cards line up; the state
