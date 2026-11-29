@@ -22,16 +22,28 @@ export interface LoadState {
     text: string;
     /** The one load's name, when there is one (deviceLoad). */
     name?: string;
+    /** Each load: its name and what it is doing ("On · 45%", "Off", "Unavailable"), for "1 of 2 on" to say which. */
+    parts: LoadPart[];
+}
+
+/** One load of a LoadState. */
+export interface LoadPart {
+    name: string;
+    on: boolean;
+    text: string;
 }
 
 const ON_STATES = new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 const GONE = new Set(["unavailable", "unknown"]);
 
-/** The entities a button turns on and off; `own` is what the device drives itself, for a button with no Targets. */
-export function loadsOf(b: ButtonConfig, config: DeviceConfig, own: string[] = []): string[] {
+/**
+ * The entities a button turns on and off: its Targets (a Scene's lights, the Room modes' every Target and Room extra),
+ * and `own`, the load the device drives itself when this button's paddle drives it (the server resolves that).
+ */
+export function loadsOf(b: ButtonConfig, config: DeviceConfig, own: readonly string[] = []): string[] {
     if (b.mode === "room_off" || b.mode === "room_master") return [...new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
-    if (b.mode === "scene" && b.tap.kind === "scene") return b.tap.lights.map((l) => l.entity);
-    return b.targets.length ? b.targets : own;
+    if (b.mode === "scene" && b.tap.kind === "scene") return [...new Set([...b.tap.lights.map((l) => l.entity), ...own])];
+    return [...new Set([...b.targets, ...own])];
 }
 
 /** A light's brightness (0-255) as a percentage, or undefined when it has none. */
@@ -40,30 +52,43 @@ function percent(s: EntityState | undefined): number | undefined {
     return typeof b === "number" && Number.isFinite(b) ? Math.max(1, Math.round(b / 2.55)) : undefined;
 }
 
-/** What the entities in `loads` are doing now; null when there are none. */
-export function loadState(loads: string[], states: Readonly<Record<string, EntityState>>): LoadState | null {
+/** What one entity is doing: "On · 45%", "On", "Off" or "Unavailable". */
+function partOf(entity: string, states: Readonly<Record<string, EntityState>>, nameOf: (entity: string) => string): LoadPart & {gone: boolean; level?: number} {
+    const s = states[entity];
+    const gone = s === undefined || GONE.has(s.state);
+    const on = !gone && ON_STATES.has(s.state);
+    const level = on ? percent(s) : undefined;
+    const text = gone ? "Unavailable" : on ? (level !== undefined ? `On · ${level}%` : "On") : "Off";
+    return {name: nameOf(entity), on, text, gone, ...(level !== undefined ? {level} : {})};
+}
+
+/** What the entities in `loads` are doing now; null when there are none. `nameOf` names each part. */
+export function loadState(loads: string[], states: Readonly<Record<string, EntityState>>, nameOf: (entity: string) => string = (e) => e): LoadState | null {
     if (loads.length === 0) return null;
-    let on = 0;
-    let unavailable = 0;
-    for (const e of loads) {
-        const s = states[e]?.state;
-        if (s === undefined || GONE.has(s)) unavailable++;
-        else if (ON_STATES.has(s)) on++;
-    }
+    const all = loads.map((e) => partOf(e, states, nameOf));
+    const on = all.filter((p) => p.on).length;
+    const unavailable = all.filter((p) => p.gone).length;
     const total = loads.length;
-    const level = total === 1 && on === 1 ? percent(states[loads[0]]) : undefined;
+    const level = total === 1 ? all[0].level : undefined;
     let text: string;
     if (unavailable === total) text = "Unavailable";
-    else if (total === 1) text = on ? (level !== undefined ? `On · ${level}%` : "On") : "Off";
+    else if (total === 1) text = all[0].text;
     else if (on === 0) text = "All off";
     else if (on === total) text = "All on";
     else text = `${on} of ${total} on`;
-    return {on, total, unavailable, ...(level !== undefined ? {level} : {}), text};
+    const parts = all.map(({name, on: lit, text: t}) => ({name, on: lit, text: t}));
+    return {on, total, unavailable, ...(level !== undefined ? {level} : {}), text, parts};
 }
 
 /** What button `b`'s loads are doing now; null when it controls nothing. */
-export function buttonLoad(b: ButtonConfig, config: DeviceConfig, states: Readonly<Record<string, EntityState>>, own: string[] = []): LoadState | null {
-    return loadState(loadsOf(b, config, own), states);
+export function buttonLoad(
+    b: ButtonConfig,
+    config: DeviceConfig,
+    states: Readonly<Record<string, EntityState>>,
+    own: readonly string[] = [],
+    nameOf?: (entity: string) => string,
+): LoadState | null {
+    return loadState(loadsOf(b, config, own), states, nameOf);
 }
 
 const MODE_VERB: Record<string, string> = {
@@ -90,31 +115,42 @@ const blank = (b: ButtonConfig) =>
  * paddle half may still drive the load wired to it (a Zigbee2MQTT setting the automation doesn't name), so it says so;
  * "Not set up" is only for a button with nothing set at all.
  */
-export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kind?: DeviceKind, own: string[] = []): string {
+export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kind?: DeviceKind, own: readonly string[] = []): string {
     if (b.mode === "room_off") return "Turns the room off";
     if (b.mode === "room_master") return "Room master: off, or all on";
     if (b.mode === "scene") {
         const n = b.tap.kind === "scene" ? b.tap.lights.length : 0;
         return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
     }
-    if (b.tap.kind !== "none") return "Runs its own tap action";
+    if (b.tap.kind !== "none") return own.length ? "Its own load, and its own tap action" : "Runs its own tap action";
     if (b.targets.length === 0 && own.length) return `Its own load: ${namesText(own.map(nameOf))}`;
     if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
-    return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+    const verb = `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+    return own.length ? `${verb}, and its own load` : verb;
 }
 
 /**
- * The whole device at a glance, for the device list: everything its buttons control and the load it drives itself
- * (`own`), how much of it is on, and the one load's name when there is one.
+ * Whether the device is driving its own load: none of its buttons has Targets, Scene lights or Room extras. A switch
+ * with Targets is a pseudo 3-way (its paddle works a light another switch drives) or a keypad, and its own load, often
+ * wired to nothing, is beside the point.
+ */
+export function usesOwnLoad(config: DeviceConfig): boolean {
+    return config.roomExtra.length === 0 && config.buttons.every((b) => loadsOf(b, config).length === 0);
+}
+
+/**
+ * The whole device at a glance, for the device list: what its buttons control, each with its own load where its paddle
+ * drives it (`own`, by Button order, as the server resolves it), how much of it is on, and the one load's name.
  */
 export function deviceLoad(
     config: DeviceConfig,
     states: Readonly<Record<string, EntityState>>,
     nameOf: (entity: string) => string,
-    own: string[] = [],
+    own: readonly (readonly string[])[] = [],
 ): LoadState | null {
-    const targets = config.buttons.flatMap((b) => (b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)));
-    const loads = [...new Set([...own, ...targets])];
-    const s = loadState(loads, states);
+    const loads = [
+        ...new Set(config.buttons.flatMap((b, i) => (b.mode === "room_off" || b.mode === "room_master" ? (own[i] ?? []) : loadsOf(b, config, own[i])))),
+    ];
+    const s = loadState(loads, states, nameOf);
     return s && loads.length === 1 ? {...s, name: nameOf(loads[0])} : s;
 }

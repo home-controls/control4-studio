@@ -11,7 +11,7 @@ import {readCatalogue} from "../src/model/catalogue";
 import type {Inputs} from "../src/model/device-config";
 import {fileAppearances, memoryAppearances} from "../src/server/appearance";
 import {demoSnapshot} from "../src/server/demo";
-import {control4OwnLoads, deviceDetail, devicePreviews, listDevices, ownLoads} from "../src/server/inventory";
+import {control4OwnLoads, deviceDetail, devicePreviews, listDevices, ownLoads, paddleDrives} from "../src/server/inventory";
 
 const ROOT = path.resolve(__dirname, "..");
 const catalogue = readCatalogue(fs.readFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), "utf8"));
@@ -123,5 +123,66 @@ describe("a device's own loads", () => {
         expect(o?.ownLoads[0][0]).not.toBe(o?.ownLoads[1][0]);
         expect(deviceDetail(snap, keypad.id, catalogue)?.ownLoads.every((x) => x.length === 0)).toBe(true);
         expect(control4OwnLoads(snap).has(ownLoads(snap, paddle.id)[0])).toBe(true);
+    });
+});
+
+describe("what a paddle drives, from the switch's own setting", () => {
+    const setup = () => {
+        const snap = demoSnapshot(fixtures);
+        const list = listDevices(snap);
+        const local = list.filter((d) => d.model === "C4-DIM1-Z" && d.automation);
+        const stateOf = (id: string, re: RegExp) => snap.entities.find((e) => e.device_id === id && re.test(e.unique_id))?.entity_id ?? "";
+        return {snap, list, local, stateOf};
+    };
+
+    it("reads a DIM1-Z's \"Paddle controls local load\": on, the paddle drives its load; off, it doesn't; unreadable, unknown", () => {
+        const {snap, local, stateOf} = setup();
+        const on = local.find((d) => snap.states[stateOf(d.id, /paddle_local_control/)]?.state === "on");
+        const off = local.find((d) => snap.states[stateOf(d.id, /paddle_local_control/)]?.state === "off");
+        if (!on || !off) throw new Error("the demo house has dimmers with local control on and off");
+        expect(paddleDrives(snap, on.id, "C4-DIM1-Z", 2)).toEqual([true, true]);
+        expect(paddleDrives(snap, off.id, "C4-DIM1-Z", 2)).toEqual([false, false]);
+        snap.states[stateOf(off.id, /paddle_local_control/)] = {state: "unavailable"};
+        expect(paddleDrives(snap, off.id, "C4-DIM1-Z", 2)).toEqual([null, null]);
+    });
+
+    it("reads an APD120's button behaviour per half: anything but event_only drives the load", () => {
+        const {snap, list, stateOf} = setup();
+        const apd = list.find((d) => d.model === "C4-APD120");
+        if (!apd) throw new Error("the demo house has an APD120");
+        expect(paddleDrives(snap, apd.id, "C4-APD120", 2)).toEqual([true, true]);
+        snap.states[stateOf(apd.id, /bottom_button_behaviour/)] = {state: "event_only"};
+        expect(paddleDrives(snap, apd.id, "C4-APD120", 2)).toEqual([true, false]);
+        // a select the device doesn't have yet counts as its factory load_on / load_off, as the blueprint reads it
+        snap.entities = snap.entities.filter((e) => !(e.device_id === apd.id && /top_button_behaviour/.test(e.unique_id)));
+        expect(paddleDrives(snap, apd.id, "C4-APD120", 2)).toEqual([true, false]);
+        const keypad = list.find((d) => d.model === "C4-KP3-Z");
+        expect(keypad && paddleDrives(snap, keypad.id, "C4-KP3-Z", 3)).toEqual([null, null, null]);
+    });
+
+    it("leaves a local-off switch's own load out: its smart-bulb power stays on, and only its Targets show", () => {
+        const {snap, local, stateOf} = setup();
+        const off = local.find((d) => snap.states[stateOf(d.id, /paddle_local_control/)]?.state === "off");
+        if (!off) throw new Error("the demo house has a local-off dimmer");
+        const own = ownLoads(snap, off.id)[0];
+        expect(snap.states[own].state).toBe("on");
+        const detail = deviceDetail(snap, off.id, catalogue);
+        expect(detail?.paddle).toEqual([false, false]);
+        expect(detail?.ownLoads).toEqual([[], []]);
+        const load = devicePreviews(snap, catalogue)[off.id].load;
+        expect(load?.parts.map((p) => p.name)).not.toContain(snap.states[own].attributes?.friendly_name);
+    });
+
+    it("names the other switches that work the same light: a pseudo 3-way's partners", () => {
+        const {snap, local} = setup();
+        const [a, b] = local;
+        const auto = (id: string) => snap.automations.find((x) => x.inputs.c4_device === id);
+        const aa = auto(a.id);
+        const ba = auto(b.id);
+        if (!aa || !ba) throw new Error("both have automations");
+        aa.inputs = {...aa.inputs, b1_targets: ["light.stairs"], b2_targets: ["light.stairs"]};
+        ba.inputs = {...ba.inputs, b1_targets: ["light.stairs"]};
+        expect(deviceDetail(snap, a.id, catalogue)?.sharedWith).toContainEqual({id: b.id, name: b.name});
+        expect(deviceDetail(snap, b.id, catalogue)?.sharedWith).toContainEqual({id: a.id, name: a.name});
     });
 });

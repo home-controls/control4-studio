@@ -8,7 +8,7 @@ import {describe, expect, it} from "vitest";
 import {readCatalogue} from "../src/model/catalogue";
 import {readConfig, setScene} from "../src/model/device-config";
 import {type EntityState, ledLook, SAME_AS_DAY} from "../src/model/led-preview";
-import {buttonLoad, deviceLoad, loadState, namesText, tapText} from "../src/model/live-state";
+import {buttonLoad, deviceLoad, loadState, namesText, tapText, usesOwnLoad} from "../src/model/live-state";
 import {captionOf, drawnButtons} from "../src/model/preview";
 import {PROFILES} from "../src/model/profiles";
 
@@ -35,6 +35,19 @@ describe("what a button controls, now", () => {
         expect(loadState(["light.hall", "light.porch"], STATES)?.text).toBe("All off");
         expect(loadState(["light.kitchen", "light.kitchen"], STATES)?.text).toBe("All on");
         expect(loadState([], STATES)).toBeNull();
+    });
+
+    it("says which loads “1 of 2 on” means: each one named, with what it is doing", () => {
+        expect(loadState(["light.kitchen", "light.hall", "light.porch"], STATES, nameOf)?.parts).toEqual([
+            {name: "Kitchen", on: true, text: "On · 45%"},
+            {name: "Hall", on: false, text: "Off"},
+            {name: "Porch", on: false, text: "Unavailable"},
+        ]);
+        const outlet = readConfig({c4_device: DEVICE}, catalogue);
+        expect(deviceLoad(outlet, STATES, nameOf, [["light.kitchen"], ["light.hall"]])?.parts.map((p) => `${p.name}: ${p.text}`)).toEqual([
+            "Kitchen: On · 45%",
+            "Hall: Off",
+        ]);
     });
 
     it("reads a Scene's lights, and every button's targets for the Room modes", () => {
@@ -90,16 +103,56 @@ describe("what a button controls, now", () => {
         expect(deviceLoad(readConfig({c4_device: DEVICE}, catalogue), STATES, nameOf)).toBeNull();
     });
 
-    it("counts the load a dimmer drives itself: for a button with no Targets, and in the device's summary", () => {
-        const config = readConfig({c4_device: DEVICE, b2_targets: ["light.hall"]}, catalogue);
-        const [top, bottom] = config.buttons;
-        expect(buttonLoad(top, config, STATES, ["light.kitchen"])).toMatchObject({text: "On · 45%", level: 45});
-        expect(tapText(top, nameOf, "paddle", ["light.kitchen"])).toBe("Its own load: Kitchen");
-        // Targets win over the own load
-        expect(buttonLoad(bottom, config, STATES, ["light.kitchen"])?.text).toBe("Off");
-        expect(deviceLoad(config, STATES, nameOf, ["light.kitchen"])?.text).toBe("1 of 2 on");
-        const unset = readConfig({c4_device: DEVICE}, catalogue);
-        expect(deviceLoad(unset, STATES, nameOf, ["light.kitchen"])).toMatchObject({text: "On · 45%", name: "Kitchen"});
+    it("counts a paddle half's own load where its setting says it drives it, beside its Targets", () => {
+        const paddle = PROFILES["C4-DIM1-Z"];
+        const own = [["light.kitchen"], ["light.kitchen"]];
+        const config = readConfig({c4_device: DEVICE, b1_targets: ["light.hall"]}, catalogue);
+        const drawn = drawnButtons({profile: paddle, labels: paddle.buttons, config, states: STATES, night: false, nameOf, own, paddle: [true, true]});
+        expect(drawn.map((x) => [x.does, x.load?.text])).toEqual([
+            ["Toggles Hall, and its own load", "1 of 2 on"],
+            ["Its own load: Kitchen", "On · 45%"],
+        ]);
+        expect(deviceLoad(config, STATES, nameOf, own)?.text).toBe("1 of 2 on");
+    });
+
+    it("leaves out the own load of a half that doesn't drive it: a pseudo 3-way's far end or a keypad", () => {
+        const paddle = PROFILES["C4-DIM1-Z"];
+        // local control off: the server resolves no own load; the top half works the hall light another switch drives
+        const config = readConfig({c4_device: DEVICE, b1_targets: ["light.hall"]}, catalogue);
+        const drawn = drawnButtons({
+            profile: paddle,
+            labels: paddle.buttons,
+            config,
+            states: STATES,
+            night: false,
+            nameOf,
+            own: [[], []],
+            paddle: [false, false],
+        });
+        expect(drawn.map((x) => [x.does, x.load?.text ?? null])).toEqual([
+            ["Toggles Hall", "Off"],
+            ["Not set up", null],
+        ]);
+        expect(deviceLoad(config, STATES, nameOf, [[], []])).toMatchObject({text: "Off", name: "Hall", total: 1});
+    });
+
+    it("with no setting to read, counts the own load only while no button has Targets", () => {
+        expect(usesOwnLoad(readConfig({c4_device: DEVICE}, catalogue))).toBe(true);
+        expect(usesOwnLoad(readConfig({c4_device: DEVICE, b1_targets: ["light.hall"]}, catalogue))).toBe(false);
+        expect(usesOwnLoad(readConfig({c4_device: DEVICE, room_extra: ["light.porch"]}, catalogue))).toBe(false);
+        const paddle = PROFILES["C4-DIM1-Z"];
+        const blank = readConfig({c4_device: DEVICE}, catalogue);
+        const drawn = drawnButtons({
+            profile: paddle,
+            labels: paddle.buttons,
+            config: blank,
+            states: STATES,
+            night: false,
+            nameOf,
+            own: [[], []],
+            paddle: [null, null],
+        });
+        expect(drawn[0].does).toBe("Its own load only (no Targets)");
     });
 });
 
