@@ -16,6 +16,8 @@
  * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/c4_remote/install,
  *     api/z2m/update, with the X-C4S header (a form on another site cannot send one).
  * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
+ * POST api/devices/<id>/setting: one of a device's own settings ({entity, value}), set in Home Assistant at once; it
+ *     answers the state the device reported, and whether that is the value set.
  */
 
 import fs from "node:fs";
@@ -40,7 +42,7 @@ import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
 import {configHash} from "./save";
-import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote} from "./store";
+import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {demoZ2m} from "./z2m-demo";
 import {githubReleases} from "./z2m-releases";
 import {type Updater, updater} from "./z2m-updater";
@@ -257,6 +259,14 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         if (method !== "POST") return send(req, res, 405, {error: "POST only."});
         if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Save from Control4 Studio's page."});
         const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
+        return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
+    }
+
+    const setting = /^devices\/([0-9a-f]{32})\/setting$/.exec(route);
+    if (setting) {
+        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Change a device's settings from Control4 Studio's page."});
+        const result = await setDeviceSetting(store, catalogue, setting[1], await readBody(req));
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 

@@ -10,6 +10,7 @@
  * - A dropped connection reconnects, with a growing pause, and reads everything again.
  */
 
+import {settingService} from "../model/device-settings";
 import {buttonOfEvent} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import {remoteProfileOf} from "../model/profiles";
@@ -69,8 +70,8 @@ export interface LiveStore extends Store {
     close(): void;
 }
 
-/** The entity domains whose changes open pages are told about: what targets, scenes and LED watches name. */
-const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|scene|script)\./;
+/** The entity domains whose changes open pages are told about: what targets, scenes and LED watches name, and a device's own settings. */
+const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 /** How long a read waits for Home Assistant before it gives up. */
 const READY_TIMEOUT = 20_000;
 /** State changes are passed on to pages in batches, at most this often. */
@@ -458,6 +459,13 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             await ready();
             // its state_changed to "off" marks it turned off in the snapshot
             await command({type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: {entity_id: entityId}});
+        },
+        async setSetting(entity, value) {
+            const call = settingService(entity, value);
+            if (!call) throw new Error(`Studio doesn't set ${entity} to ${JSON.stringify(value)}.`);
+            await ready();
+            // the device's report comes back as a state_changed (Zigbee2MQTT's entities aren't optimistic)
+            await command({type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: {entity_id: entity}});
         },
         mqtt,
         subscribe(fn) {

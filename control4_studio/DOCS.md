@@ -11,7 +11,8 @@ Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 - what its LED shows, in the colour and brightness the current states give it, by day and by night;
 - what each button controls and whether that is on right now, in the list under the drawing (pointing at a row marks
   its key);
-- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold.
+- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold;
+- the device's own settings, which Zigbee2MQTT exposes for it (see **Device settings** below).
 
 The device list shows each device's LEDs and what it controls, live, and filters to what is on now, what isn't set
 up, and what needs attention.
@@ -21,8 +22,17 @@ editor (keypads and the fan controller), so the drawing looks like the wall. Stu
 `/data/appearance.json`: they never change the device or its automation, and they are saved as soon as you pick or
 type them.
 
+**Device settings.** At the bottom of a device's page are the settings that live on the device itself, as
+Zigbee2MQTT exposes them in Home Assistant: "Paddle controls local load", each paddle half's button behaviour, Default
+On, minimum and maximum brightness, fades and hold ramps, LED modes and colours, the backlight, multi-tap timing.
+They are grouped (Paddle and load, Dimming, LEDs, Timing, Other) and drawn from what the device has, so a setting a
+newer Zigbee2MQTT adds shows up too. Each one is set on the device the moment you change it, through Home Assistant,
+as its own device page does: there is no Save, and the change says whether the device reported it back. A setting
+the device's automation writes itself (a keypad's backlight brightness, with **Dim the backlight at night** on) is
+shown but not edited here: change it in the automation's settings.
+
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
-and quadruple taps, hold to dim, and its LED. The device-wide settings are below. **Save** writes the device's
+and quadruple taps, hold to dim, and its LED. Its automation's settings are below. **Save** writes the device's
 c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
 opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
 reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.

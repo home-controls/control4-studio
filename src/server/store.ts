@@ -6,10 +6,11 @@
 
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
+import {type DeviceSetting, isSetTo, settingService} from "../model/device-settings";
 import {remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
 import {type Backups, noBackups} from "./backups";
-import {type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
+import {control4OwnLoads, deviceDetail, type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
 import {listRemotes} from "./remotes";
 import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
@@ -38,6 +39,12 @@ export interface Store {
     installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
     /** Turns an automation off: it stays, as it was, and can be turned on again. */
     turnOffAutomation?(entityId: string): Promise<void>;
+    /**
+     * Sets one of a device's own settings, a config entity, through Home Assistant (settingService: select.select_option,
+     * number.set_value, switch.turn_on / turn_off). It answers once Home Assistant has taken the call; the new state
+     * follows as a state change when the device reports it.
+     */
+    setSetting?(entity: string, value: boolean | number | string): Promise<void>;
     /** MQTT through Home Assistant: what the Zigbee2MQTT page reads and the control4-z2m updates send. */
     mqtt?: MqttLink;
 }
@@ -104,6 +111,17 @@ export function demoStore(
         async setDeviceOptions(ieee, options) {
             snap.z2m[ieee] = {base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: {...snap.z2m[ieee]?.options, ...options}};
             for (const fn of listeners) fn({kind: "inventory"});
+        },
+        // as a device does: the call is taken at once, and the new state follows a moment later
+        async setSetting(entity, value) {
+            const s = snap.states[entity];
+            if (!s || !settingService(entity, value)) throw new Error(`Home Assistant can't set ${entity} to ${JSON.stringify(value)}.`);
+            const state = typeof value === "boolean" ? (value ? "on" : "off") : String(value);
+            setTimeout(() => {
+                snap.states[entity] = {...snap.states[entity], state};
+                const list = control4OwnLoads(snap).has(entity);
+                for (const fn of listeners) fn({kind: "states", states: {[entity]: {state}}, list});
+            }, 150).unref();
         },
         snapshot: async () => structuredClone(snap),
         async storedConfig(id) {
@@ -298,4 +316,71 @@ export async function saveRemote(store: Store, rules: RemoteRules, remoteId: str
         }
     }
     return {...saved, turnedOff, stillOn};
+}
+
+/** What setting one of a device's own settings answers: its state after, and whether the device reported the new value. */
+export type SettingResult =
+    | {ok: true; entity: string; state: string | null; confirmed: boolean}
+    | {ok: false; status: 400 | 404 | 409 | 501 | 502; error: string};
+
+/** How long a setting waits for the device to report its new value. */
+const SETTLE_MS = 5_000;
+
+/** Why a value isn't one a setting takes; undefined when it is. */
+function valueProblem(s: DeviceSetting, value: unknown): string | undefined {
+    if (s.kind === "switch") return typeof value === "boolean" ? undefined : `${s.name} is on or off.`;
+    if (s.kind === "select")
+        return typeof value === "string" && (s.options ?? []).includes(value) ? undefined : `${JSON.stringify(value)} is not one of ${s.name}'s options.`;
+    if (typeof value !== "number" || !Number.isFinite(value)) return `${s.name} is a number.`;
+    if ((s.min !== undefined && value < s.min) || (s.max !== undefined && value > s.max))
+        return `${s.name} takes ${s.min ?? "any"} to ${s.max ?? "any"}${s.unit ? ` ${s.unit}` : ""}.`;
+    return undefined;
+}
+
+/**
+ * Sets one of a device's own settings (store.setSetting) from what the page sends ({entity, value}): only a setting the
+ * device has, to a value it takes (a switch on or off, one of a select's options, a number in its range), and not one
+ * its automation writes. Then it waits a moment for the device to report the new value, and says whether it did.
+ */
+export async function setDeviceSetting(store: Store, catalogue: Catalogue, deviceId: string, body: unknown, settleMs = SETTLE_MS): Promise<SettingResult> {
+    const b = isRecord(body) ? body : {};
+    const value = b.value;
+    if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
+        return {ok: false, status: 400, error: "The page sent a setting this server can't read."};
+    if (!store.setSetting) return {ok: false, status: 501, error: "This server can't set a device's settings."};
+    const device = deviceDetail(await store.snapshot(), deviceId, catalogue);
+    if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
+    const setting = device.settings.find((s) => s.entity === b.entity);
+    if (!setting) return {ok: false, status: 404, error: "That is not one of this device's settings."};
+    if (setting.setBy) return {ok: false, status: 409, error: setting.setBy};
+    const problem = valueProblem(setting, value);
+    if (problem) return {ok: false, status: 400, error: problem};
+
+    // watch for the device's report before asking, so a quick one isn't missed
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let off: () => void = () => {};
+    const reported = new Promise<string | null>((resolve) => {
+        if (!store.subscribe) return resolve(null);
+        timer = setTimeout(() => resolve(null), settleMs);
+        off = store.subscribe((e) => {
+            const s = e.kind === "states" ? e.states[setting.entity] : undefined;
+            if (s && isSetTo(setting.kind, value, s.state)) resolve(s.state);
+        });
+    });
+    const stop = () => {
+        clearTimeout(timer);
+        off();
+    };
+    try {
+        await store.setSetting(setting.entity, value);
+    } catch (e) {
+        stop();
+        return {ok: false, status: 502, error: `Home Assistant didn't set ${setting.name}: ${(e as Error).message}`};
+    }
+    // already at that value, the device reports no change: nothing to wait for
+    const state = isSetTo(setting.kind, value, setting.state) ? setting.state : await reported;
+    stop();
+    if (state !== null) return {ok: true, entity: setting.entity, state, confirmed: true};
+    const now = (await store.snapshot()).states[setting.entity]?.state ?? null;
+    return {ok: true, entity: setting.entity, state: now, confirmed: isSetTo(setting.kind, value, now)};
 }

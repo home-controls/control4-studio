@@ -1,7 +1,8 @@
 // One device, to edit: its drawing (Day / Night) showing the edits as they are made and the lights as they change, the
 // selected button's set-up, the device-wide settings, and Save, which writes its c4_device automation (a new one when
 // it has none). A page opened before shows at once and refreshes behind; unsaved edits are kept in this browser until
-// saved or discarded; earlier versions a save replaced can be loaded back.
+// saved or discarded; earlier versions a save replaced can be loaded back. Below, the device's own settings, which are
+// set on the device as they change (DeviceSettings.tsx), apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
@@ -25,6 +26,7 @@ import {
     saveDevice,
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
+import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
 import {ButtonList, EngravingField, FinishPicker, LoadPill, PaddleMode, TapModes} from "./device-parts";
 import {KeycapsPanel} from "./KeycapsPanel";
@@ -686,10 +688,11 @@ export function DevicePage({id}: {id: string}) {
                     }
                 />
             </div>
-            <h2 class="section-title">Device settings</h2>
+            <h2 class="section-title">Automation settings</h2>
             <Settings draft={draft} base={d.config} cat={cat} edit={edit}>
                 {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
             </Settings>
+            <DeviceSettings id={id} settings={d.settings ?? []} onSet={() => load()} />
             {(dirty || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text t-label">
