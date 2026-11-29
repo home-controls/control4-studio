@@ -6,7 +6,7 @@ import {describe, expect, it} from "vitest";
 
 import {readCatalogue} from "../src/model/catalogue";
 import {readConfig, setScene} from "../src/model/device-config";
-import {readSimple, writeSimple} from "../src/model/simple-actions";
+import {readSimple, type SimpleAction, writeSimple} from "../src/model/simple-actions";
 import {configHash, planSave, type StoredConfig, sameInputs, slug} from "../src/server/save";
 
 const ROOT = path.resolve(__dirname, "..");
@@ -96,12 +96,58 @@ describe("the simple action forms", () => {
         expect(readSimple([{action: "scene.turn_on", target: {entity_id: "scene.movie"}}])).toEqual({kind: "scene", entities: ["scene.movie"]});
     });
 
-    it("leaves anything with data, a condition or several steps to YAML", () => {
+    it("recognises lights at a level, a fan's speed, an event and a script's variables", () => {
+        expect(readSimple([{action: "light.turn_on", target: {entity_id: ["light.a", "light.b"]}, data: {brightness_pct: 100, transition: 2}}])).toEqual({
+            kind: "light_level",
+            entities: ["light.a", "light.b"],
+            level: 100,
+            fade: 2,
+        });
+        expect(readSimple([{action: "light.turn_on", target: {entity_id: "light.a"}, data: {transition: 1.5}}])).toEqual({
+            kind: "light_level",
+            entities: ["light.a"],
+            fade: 1.5,
+        });
+        expect(readSimple([{action: "fan.turn_on", target: {entity_id: "fan.a"}, data: {percentage: 50}}])).toEqual({
+            kind: "fan_speed",
+            entities: ["fan.a"],
+            speed: 50,
+        });
+        // a fan back at the speed a helper remembers, as a house writes it
+        expect(
+            readSimple([{action: "fan.turn_on", target: {entity_id: "fan.a"}, data: {percentage: "{{ states('input_number.fan_speed') | int(17) }}"}}]),
+        ).toEqual({kind: "fan_speed", entities: ["fan.a"], speed: 17, speedFrom: "input_number.fan_speed"});
+        expect(readSimple([{event: "bath_fan_manual", event_data: {action: "on"}}])).toEqual({
+            kind: "event",
+            entities: [],
+            event: "bath_fan_manual",
+            data: {action: "on"},
+        });
+        expect(readSimple([{event: "doorbell"}])).toEqual({kind: "event", entities: [], event: "doorbell"});
+        expect(readSimple([{action: "script.night", data: {level: 5, quiet: true}}])).toEqual({
+            kind: "script",
+            entities: ["script.night"],
+            data: {level: 5, quiet: true},
+        });
+        expect(readSimple([{action: "script.turn_on", target: {entity_id: "script.night"}, data: {variables: {room: "hall"}}}])).toEqual({
+            kind: "script",
+            entities: ["script.night"],
+            data: {room: "hall"},
+        });
+    });
+
+    it("leaves a template, other data, a condition or several steps to YAML", () => {
         for (const v of [
-            [{action: "light.turn_on", target: {entity_id: "light.a"}, data: {brightness_pct: 50}}],
+            [{action: "light.turn_on", target: {entity_id: "light.a"}, data: {brightness_pct: "{{ states('input_number.x') }}"}}],
+            [{action: "light.turn_on", target: {entity_id: "light.a"}, data: {rgb_color: [255, 0, 0]}}],
             [{action: "light.turn_on", target: {entity_id: "switch.b"}}],
             [{action: "light.turn_on", target: {area_id: "hall"}}],
-            [{action: "script.night", data: {x: 1}}],
+            [{action: "fan.turn_on", target: {entity_id: "fan.a"}, data: {percentage: "{{ 40 + 10 }}"}}],
+            [{action: "fan.turn_on", target: {entity_id: "fan.a"}, data: {preset_mode: "auto"}}],
+            [{action: "script.night", data: {keypad: "{{ dev }}"}}],
+            [{action: "script.turn_on", target: {entity_id: "script.night"}, data: {wait: true}}],
+            [{event: "x", event_data: {who: "{{ trigger.id }}"}}],
+            [{event: "x", event_data: {nested: {a: 1}}}],
             [{if: []}],
             [
                 {action: "light.turn_on", target: {entity_id: "light.a"}},
@@ -119,5 +165,23 @@ describe("the simple action forms", () => {
         expect(writeSimple({kind: "script", entities: ["script.night"]})).toEqual([{action: "script.turn_on", target: {entity_id: ["script.night"]}}]);
         expect(writeSimple({kind: "toggle", entities: []})).toEqual([]);
         expect(readSimple(writeSimple({kind: "scene", entities: ["scene.movie"]}))).toEqual({kind: "scene", entities: ["scene.movie"]});
+    });
+
+    it("writes the new forms so they read back as themselves", () => {
+        const forms: SimpleAction[] = [
+            {kind: "light_level", entities: ["light.a"], level: 30, fade: 2},
+            {kind: "light_level", entities: ["light.a"], level: 100},
+            {kind: "fan_speed", entities: ["fan.a"], speed: 50},
+            {kind: "fan_speed", entities: ["fan.a"], speed: 17, speedFrom: "input_number.fan_speed"},
+            {kind: "event", entities: [], event: "bath_fan_manual", data: {action: "on"}},
+            {kind: "event", entities: [], event: "doorbell"},
+            {kind: "script", entities: ["script.night"], data: {room: "hall"}},
+        ];
+        for (const a of forms) expect(readSimple(writeSimple(a))).toEqual(a);
+        expect(writeSimple({kind: "fan_speed", entities: ["fan.a"], speed: 17, speedFrom: "input_number.fan_speed"})).toEqual([
+            {action: "fan.turn_on", target: {entity_id: ["fan.a"]}, data: {percentage: "{{ states('input_number.fan_speed') | int(17) }}"}},
+        ]);
+        expect(writeSimple({kind: "event", entities: []})).toEqual([]);
+        expect(writeSimple({kind: "light_level", entities: [], level: 50})).toEqual([]);
     });
 });
