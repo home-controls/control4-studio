@@ -40,7 +40,8 @@ A few rules keep the repository honest:
   `npm run build` and commit it with your change; CI fails if it's stale.
 - **Change generators, not generated files.** Generated files say so at the top. Edit the generator and rerun it:
   - `blueprints/c4_device.yaml` comes from `tools/gen-c4-device.mjs`.
-  - The SR250, SR260 and keypad-LED blueprints are ported from the ZHA originals in `tools/zha-blueprints/` by
+  - `blueprints/c4_remote.yaml` comes from `tools/gen-c4-remote.mjs`.
+  - The other SR250, SR260 and keypad-LED blueprints are ported from the ZHA originals in `tools/zha-blueprints/` by
     `tools/port-zha-blueprints.mjs`.
   - `blueprints/c4_sr260_screen.yaml` is written by hand.
 

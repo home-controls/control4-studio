@@ -100,6 +100,7 @@ Zigbee2MQTT's Home Assistant integration is off.
 
 | Blueprint | What it does | Remotes |
 |---|---|---|
+| `c4_remote` | One automation per remote: what every key does (being built: menus and the screen come next) | SR250, SR260 |
 | `c4_sr250_room_display` | Shows the room name on the LCD | SR250, SR260 |
 | `c4_sr250_now_playing` | Shows what a media player is playing | SR250, SR260 |
 | `c4_sr250_menu` | List menus, such as Watch | SR250, SR260 |
@@ -135,7 +136,7 @@ Use it instead of `c4_sr250_now_playing` on an SR260, not alongside it.
 
 ### Where the remote and LED blueprints come from
 
-All but `c4_device` and `c4_sr260_screen` are ported from control4-zha-quirks' ZHA blueprints by
+All but `c4_device`, `c4_remote` and `c4_sr260_screen` are ported from control4-zha-quirks' ZHA blueprints by
 `tools/port-zha-blueprints.mjs`. The
 Home Assistant logic is untouched. Only the device side changes: they listen to the Control4 events entity instead of
 ZHA events, and send over MQTT instead of ZHA cluster commands. Two fixes are made during the port, so they survive a
@@ -197,8 +198,12 @@ The tests run on your machine, without Home Assistant, in `npm test`:
   Assistant's Jinja. A test reads like `c4Device({...}).on(knownTap(2)).does`.
 - **The Jinja stand-in is held to the real thing:** `test/fixtures/jinja-conformance.jinja` must render the same in
   the tests and on a live Home Assistant (`tools/ha-validate-blueprints.mjs`).
-- **Generated files must match their generator:** `c4_device.yaml` comes from `tools/gen-c4-device.mjs`, and the
-  ported blueprints from `tools/port-zha-blueprints.mjs`. Change the generator, never the file.
+- **`c4_remote`'s keys** are tested the same way, and further: `test/c4-remote.ts` runs its actions too and records
+  each service call, for every key of both remotes, and replays the contract's recorded remote runs. A test reads like
+  `c4Remote({inputs: {preset: "apple_tv", remote_target: "remote.tv"}}).press("select")`.
+- **Generated files must match their generator:** `c4_device.yaml` comes from `tools/gen-c4-device.mjs`,
+  `c4_remote.yaml` from `tools/gen-c4-remote.mjs`, and the ported blueprints from `tools/port-zha-blueprints.mjs`.
+  Change the generator, never the file.
 
 ### What they can rely on from control4-z2m: the contract
 
@@ -243,6 +248,7 @@ Never edit the contract copy by hand: a test fails if it doesn't match its sourc
 | `tools/sync-contract.mjs <ref>` | Copies control4-z2m's contract at a tag, branch or commit (`npm run sync-contract -- v0.4.2`). |
 | `tools/contract-status.mjs check|release|follow` | Where the pinned contract stands in control4-z2m: for CI, for a release, and for the contract-follow workflow. |
 | `tools/gen-c4-device.mjs` | Regenerates `blueprints/c4_device.yaml`. |
+| `tools/gen-c4-remote.mjs` | Regenerates `blueprints/c4_remote.yaml`. |
 | `tools/port-zha-blueprints.mjs <dir>` | Regenerates the ported blueprints from the ZHA originals (kept in `tools/zha-blueprints/`). |
 | `tools/port-zha-packages.mjs <dir>` | Regenerates the generated packages. |
 | `tools/ha-validate-blueprints.mjs` | Checks every blueprint and package against a live Home Assistant. Read-only. |
