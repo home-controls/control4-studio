@@ -26,7 +26,9 @@ export type LiveEvent =
     /** The set of devices, their automations or their Zigbee2MQTT options changed: read the list again. */
     | {kind: "inventory"}
     /** A button was pressed on a Control4 device: its device id and Button number, as its events entity said. */
-    | {kind: "press"; device: string; button: number; event: string};
+    | {kind: "press"; device: string; button: number; event: string}
+    /** A Zigbee2MQTT instance or a control4-z2m update changed: read api/z2m again. */
+    | {kind: "z2m"};
 
 /** The WebSocket the store talks through (the global WebSocket, or a fake in the tests). */
 export interface Socket {
@@ -207,7 +209,30 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         return id;
     };
 
+    /** MQTT subscriptions made through `mqtt`: each is made again after a reconnect. */
+    const mqttWatches = new Set<{topic: string; fn: (topic: string, payload: string) => void; id?: number}>();
+    const mqtt = {
+        async subscribe(topic: string, fn: (topic: string, payload: string) => void): Promise<() => void> {
+            const w: {topic: string; fn: (topic: string, payload: string) => void; id?: number} = {topic, fn};
+            mqttWatches.add(w);
+            await ready();
+            if (mqttWatches.has(w) && w.id === undefined) w.id = await mqttSubscribe(topic, fn);
+            return () => {
+                mqttWatches.delete(w);
+                if (w.id === undefined) return;
+                subscriptions.delete(w.id);
+                command({type: "unsubscribe_events", subscription: w.id}).catch(() => {});
+            };
+        },
+        async publish(topic: string, payload: string): Promise<void> {
+            await ready();
+            await command({type: "call_service", domain: "mqtt", service: "publish", service_data: {topic, payload, qos: 1, retain: false}});
+        },
+    };
+
     async function onConnected(): Promise<void> {
+        // a reconnect drops every subscription: make the MQTT ones again (onclose cleared their ids)
+        for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => undefined);
         // the Zigbee2MQTT options (KC120277 keycaps); without HA's MQTT integration there are none
         await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e: Error) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
         await subscribe("state_changed", ({data}) => {
@@ -307,6 +332,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
             pending.clear();
             subscriptions.clear();
+            for (const w of mqttWatches) w.id = undefined;
             if (readyGate.isOpen) readyGate = gate();
             if (closed) return;
             deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1000} s`);
@@ -390,6 +416,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             // automations that use it read it again
             await command({type: "call_service", domain: "automation", service: "reload", service_data: {}});
         },
+        mqtt,
         subscribe(fn) {
             listeners.add(fn);
             return () => listeners.delete(fn);

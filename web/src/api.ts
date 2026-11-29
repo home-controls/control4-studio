@@ -7,9 +7,10 @@ import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/
 import type {DeviceConfig} from "../../src/model/device-config";
 import type {Cap} from "../../src/model/keycaps";
 import type {DrawnButton} from "../../src/model/preview";
+import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
 import type {DeviceDetail, DeviceSummary} from "../../src/server/inventory";
 
-export type {DeviceDetail, DeviceSummary};
+export type {DeviceDetail, DeviceSummary, InstanceView, JobView, Overview};
 
 /** What the server says about itself. */
 export interface Meta {
@@ -116,7 +117,8 @@ export function loadEntities(again = false): Promise<void> {
 type LiveEvent =
     | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
     | {kind: "inventory"}
-    | {kind: "press"; device: string; button: number; event: string};
+    | {kind: "press"; device: string; button: number; event: string}
+    | {kind: "z2m"};
 
 /** The last button pressed on a wall device, as the live events said: which device, which button, when. */
 export const lastPress = signal<{device: string; button: number; at: number} | null>(null);
@@ -157,6 +159,7 @@ export function connectEvents(): void {
         const e = JSON.parse(ev.data) as LiveEvent;
         if (e.kind === "states") applyStates(e.states, e.list);
         else if (e.kind === "press") lastPress.value = {device: e.device, button: e.button, at: Date.now()};
+        else if (e.kind === "z2m") loadZ2mSoon();
         else {
             inventoryVersion.value++;
             refreshListSoon(200);
@@ -220,3 +223,29 @@ export function optionLabel(input: CatalogueInput | undefined, value: unknown): 
 }
 
 export type {Catalogue};
+
+/** The Zigbee2MQTT page: each instance, the control4-z2m release it runs, the releases on offer, the last update. */
+export const z2m = signal<Overview | null>(null);
+export const z2mError = signal<string | null>(null);
+export async function loadZ2m(): Promise<void> {
+    try {
+        z2m.value = await get<Overview>("z2m");
+        z2mError.value = null;
+    } catch (e) {
+        z2mError.value = (e as Error).message;
+    }
+}
+let z2mRefresh: ReturnType<typeof setTimeout> | undefined;
+/** Reads the Zigbee2MQTT page again soon, once for a burst of changes (an update sends many). */
+function loadZ2mSoon() {
+    clearTimeout(z2mRefresh);
+    z2mRefresh = setTimeout(() => loadZ2m(), 300);
+}
+
+/** Starts putting control4-z2m `tag` on the instances at `bases` (one without it gets a first install). */
+export async function startZ2mUpdate(tag: string, bases: string[]): Promise<string | null> {
+    const r = await post<{job: JobView}>("z2m/update", {tag, bases});
+    if (!r.ok) return r.error;
+    await loadZ2m();
+    return null;
+}

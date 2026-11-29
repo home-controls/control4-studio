@@ -10,6 +10,7 @@ import {type Backups, noBackups} from "./backups";
 import {type HaSnapshot, listDevices} from "./inventory";
 import type {LiveEvent} from "./live";
 import {configHash, planSave, type StoredConfig, sameInputs} from "./save";
+import type {MqttLink} from "./z2m-updater";
 
 /** Reads and writes automations. */
 export interface Store {
@@ -29,6 +30,8 @@ export interface Store {
     setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
     /** Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. */
     installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
+    /** MQTT through Home Assistant: what the Zigbee2MQTT page reads and the control4-z2m updates send. */
+    mqtt?: MqttLink;
 }
 
 /** Reads the installed c4_device blueprint's text; undefined when the store can't see it. */

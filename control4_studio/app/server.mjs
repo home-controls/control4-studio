@@ -7267,7 +7267,7 @@ var require_public_api = __commonJS({
       }
       return doc;
     }
-    function parse(src, reviver, options) {
+    function parse2(src, reviver, options) {
       let _reviver = void 0;
       if (typeof reviver === "function") {
         _reviver = reviver;
@@ -7308,7 +7308,7 @@ var require_public_api = __commonJS({
         return value.toString(options);
       return new Document.Document(value, _replacer, options).toString(options);
     }
-    exports.parse = parse;
+    exports.parse = parse2;
     exports.parseAllDocuments = parseAllDocuments;
     exports.parseDocument = parseDocument2;
     exports.stringify = stringify;
@@ -9775,9 +9775,9 @@ function liveStore(ep, deps = defaultDeps) {
       return;
     }
     const base = topic.slice(0, -"/bridge/info".length);
-    const z2m = { ...snap.z2m };
-    for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m[ieee.toLowerCase()] = { base, options };
-    snap = { ...snap, z2m };
+    const z2m2 = { ...snap.z2m };
+    for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m2[ieee.toLowerCase()] = { base, options };
+    snap = { ...snap, z2m: z2m2 };
     emit({ kind: "inventory" });
   }
   const mqttSubscribe = async (topic, fn) => {
@@ -9789,7 +9789,28 @@ function liveStore(ep, deps = defaultDeps) {
     await command({ type: "mqtt/subscribe", topic });
     return id;
   };
+  const mqttWatches = /* @__PURE__ */ new Set();
+  const mqtt = {
+    async subscribe(topic, fn) {
+      const w = { topic, fn };
+      mqttWatches.add(w);
+      await ready();
+      if (mqttWatches.has(w) && w.id === void 0) w.id = await mqttSubscribe(topic, fn);
+      return () => {
+        mqttWatches.delete(w);
+        if (w.id === void 0) return;
+        subscriptions.delete(w.id);
+        command({ type: "unsubscribe_events", subscription: w.id }).catch(() => {
+        });
+      };
+    },
+    async publish(topic, payload) {
+      await ready();
+      await command({ type: "call_service", domain: "mqtt", service: "publish", service_data: { topic, payload, qos: 1, retain: false } });
+    }
+  };
   async function onConnected() {
+    for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => void 0);
     await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
     await subscribe("state_changed", ({ data }) => {
       const entity = String(data.entity_id);
@@ -9879,6 +9900,7 @@ function liveStore(ep, deps = defaultDeps) {
       for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
       pending.clear();
       subscriptions.clear();
+      for (const w of mqttWatches) w.id = void 0;
       if (readyGate.isOpen) readyGate = gate();
       if (closed) return;
       deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1e3} s`);
@@ -9958,6 +9980,7 @@ function liveStore(ep, deps = defaultDeps) {
       await command({ type: "blueprint/save", domain: "automation", path: path3, yaml, source_url: sourceUrl2, allow_override: true });
       await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
     },
+    mqtt,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -10104,9 +10127,9 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
       status: 409,
       error: current ? "This device's automation changed in Home Assistant since you opened it. Reload to see the new version (your edits here are dropped)." : "This device's automation was removed in Home Assistant since you opened it. Reload to start again."
     };
-  let plan;
+  let plan2;
   try {
-    plan = planSave({
+    plan2 = planSave({
       device: { id: device.id, name: device.name },
       existing: existingId && current ? { id: existingId, config: current } : void 0,
       edited: body.config,
@@ -10119,14 +10142,609 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
   }
   if (existingId && current) backups2.write(existingId, current);
   try {
-    await store2.save(plan.id, plan.config);
+    await store2.save(plan2.id, plan2.config);
   } catch (e) {
     return { ok: false, status: 502, error: e.message };
   }
-  const readBack = await store2.storedConfig(plan.id);
-  if (!sameInputs(plan.config, readBack))
+  const readBack = await store2.storedConfig(plan2.id);
+  if (!sameInputs(plan2.config, readBack))
     return { ok: false, status: 502, error: "Home Assistant stored something other than what was saved. Reload and check." };
-  return { ok: true, id: plan.id, created: plan.created, baseHash: configHash(readBack) };
+  return { ok: true, id: plan2.id, created: plan2.created, baseHash: configHash(readBack) };
+}
+
+// src/server/z2m-deploy.ts
+import { createHash as createHash3 } from "node:crypto";
+var FILE = "control4.mjs";
+var SAVE_ORDER = ["converter", "extension"];
+var TIMEOUTS = {
+  /** A converter save re-resolves every device's definition before it answers. */
+  save: 6e4,
+  /** The new extension publishes its status as it starts. */
+  proof: 45e3,
+  /** A rollback that leaves the extension alone is proven by its next minutely status. */
+  rollback: 75e3,
+  republish: 15e3,
+  remove: 3e4
+};
+var SUBSCRIBE_TOPICS = [
+  "+/bridge/info",
+  "+/+/bridge/info",
+  "+/bridge/extensions",
+  "+/+/bridge/extensions",
+  "+/bridge/converters",
+  "+/+/bridge/converters",
+  "+/bridge/response/#",
+  "+/+/bridge/response/#",
+  "control4/status/#"
+];
+var sha2562 = (data) => createHash3("sha256").update(data).digest("hex");
+function buildId(extension, converter) {
+  return sha2562(`${sha2562(extension)}:${sha2562(converter)}`).slice(0, 12);
+}
+function parse(text) {
+  if (text === void 0) return void 0;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return void 0;
+  }
+}
+function codeIn(list) {
+  if (!Array.isArray(list)) return void 0;
+  const f = list.find((x) => x?.name === FILE);
+  return typeof f?.code === "string" ? f.code : void 0;
+}
+function plan(retained, build) {
+  const json = (topic) => parse(retained.get(topic));
+  const bases = [...retained.keys()].map((t) => /^(.+)\/bridge\/info$/.exec(t)?.[1]).filter((b) => b !== void 0 && !!json(`${b}/bridge/info`) && typeof json(`${b}/bridge/info`) === "object").sort();
+  return bases.map((base) => {
+    const info = json(`${base}/bridge/info`);
+    const status = json(`control4/status/${base}`);
+    const row = {
+      base,
+      version: typeof info.version === "string" ? info.version : void 0,
+      before: typeof status?.build === "string" ? status.build : null,
+      statusBefore: status && typeof status === "object" ? status : void 0,
+      problemsBefore: Array.isArray(status?.problems) ? status.problems : []
+    };
+    if (info.config?.advanced?.enable_external_js === false) {
+      return {
+        ...row,
+        action: "report",
+        reason: "external JS is off in its Zigbee2MQTT settings (advanced.enable_external_js): turn it on first",
+        kept: {}
+      };
+    }
+    const kept = {};
+    for (const kind of SAVE_ORDER) {
+      const code = codeIn(json(`${base}/bridge/${kind}s`));
+      if (code !== void 0) kept[kind] = code;
+    }
+    if (SAVE_ORDER.some((kind) => kept[kind] === void 0)) {
+      const missing = SAVE_ORDER.filter((kind) => kept[kind] === void 0).map((k) => `${k} file`);
+      return { ...row, action: "install", reason: `no control4-z2m ${missing.join(" or ")} yet`, kept };
+    }
+    if (row.before === build) return { ...row, action: "skip", reason: "already on this release", kept };
+    return { ...row, action: "push", kept };
+  });
+}
+function judge(status, build, problemsBefore = []) {
+  const s = status;
+  if (!s || typeof s !== "object" || s.build !== build) return void 0;
+  const added = (Array.isArray(s.problems) ? s.problems : []).filter((p) => !problemsBefore.includes(p));
+  return added.length ? `new problem${added.length > 1 ? "s" : ""}: ${added.join(", ")}` : true;
+}
+function saveRequest(base, kind, code, transaction) {
+  return {
+    topic: `${base}/bridge/request/${kind}/save`,
+    response: `${base}/bridge/response/${kind}/save`,
+    payload: JSON.stringify({ name: FILE, code, transaction })
+  };
+}
+function removeRequest(base, kind, transaction) {
+  return {
+    topic: `${base}/bridge/request/${kind}/remove`,
+    response: `${base}/bridge/response/${kind}/remove`,
+    payload: JSON.stringify({ name: FILE, transaction })
+  };
+}
+function rollbackBuild(kept) {
+  return kept.extension !== void 0 && kept.converter !== void 0 ? buildId(kept.extension, kept.converter) : null;
+}
+async function pushInstance(io, target, release, t = TIMEOUTS) {
+  const { base } = target;
+  let n = 0;
+  const stamp = Date.now().toString(36);
+  const request = async (topic, response, payload, transaction, ms) => {
+    const since2 = io.mark();
+    await io.publish(topic, payload);
+    const reply = await io.wait(response, since2, ms, (p) => p?.transaction === transaction ? p : void 0);
+    return { reply, since: since2 };
+  };
+  const save = (kind, code) => {
+    const transaction = `c4s-${stamp}-${++n}`;
+    const r = saveRequest(base, kind, code, transaction);
+    return request(r.topic, r.response, r.payload, transaction, t.save);
+  };
+  const remove = (kind) => {
+    const transaction = `c4s-${stamp}-${++n}`;
+    const r = removeRequest(base, kind, transaction);
+    return request(r.topic, r.response, r.payload, transaction, t.remove);
+  };
+  const answer = (what, ms, reply) => !reply ? `${what}: no answer within ${ms / 1e3} s` : reply.status !== "ok" ? `${what}: ${reply.error ?? reply.status}` : void 0;
+  const saved = [];
+  let failure;
+  let since = io.mark();
+  for (const kind of SAVE_ORDER) {
+    const r = await save(kind, release[kind]);
+    saved.push(kind);
+    failure = answer(`${kind} save`, t.save, r.reply);
+    if (failure) break;
+    since = r.since;
+  }
+  if (!failure) {
+    const verdict = await io.wait(`control4/status/${base}`, since, t.proof, (s) => judge(s, release.build, target.problemsBefore));
+    if (verdict === true) {
+      const transaction = `c4s-${stamp}-${++n}`;
+      const { reply } = await request(
+        `${base}/bridge/request/control4/republish`,
+        `${base}/bridge/response/control4/republish`,
+        JSON.stringify({ transaction }),
+        transaction,
+        t.republish
+      );
+      const note = reply?.status === "ok" ? "" : `; Home Assistant may show old entities until Zigbee2MQTT restarts`;
+      return { base, before: target.before, now: release.build, ok: true, result: `${target.action === "install" ? "installed" : "updated"}${note}` };
+    }
+    failure = verdict ?? `no status with the new build within ${t.proof / 1e3} s`;
+  }
+  const back = await rollBack(save, remove, answer, io, target, saved, t);
+  return { base, before: target.before, now: back.now, ok: false, result: `failed (${failure}); ${back.result}` };
+}
+async function rollBack(save, remove, answer, io, target, saved, t) {
+  const { base, kept } = target;
+  let since;
+  for (const kind of SAVE_ORDER.filter((k) => saved.includes(k))) {
+    const code = kept[kind];
+    const r = code === void 0 ? await remove(kind) : await save(kind, code);
+    since ??= r.since;
+    const failure = answer(`${kind} ${code === void 0 ? "removal" : "save"}`, code === void 0 ? t.remove : t.save, r.reply);
+    if (failure) return { now: null, result: `undoing it was NOT confirmed (${failure}): check ${base} by hand` };
+  }
+  const build = rollbackBuild(kept);
+  if (target.statusBefore && build) {
+    const verdict = await io.wait(`control4/status/${base}`, since ?? io.mark(), t.rollback, (s) => judge(s, build, target.problemsBefore));
+    if (verdict === true) return { now: build, result: "put back what it ran before" };
+    return {
+      now: null,
+      result: `undoing it was NOT confirmed (${verdict ?? `its status didn't show the old build within ${t.rollback / 1e3} s`}): check ${base} by hand`
+    };
+  }
+  const listed = (kind) => codeIn(parse(io.latest(`${base}/bridge/${kind}s`) ?? "[]")) === kept[kind];
+  if (saved.every(listed)) return { now: null, result: target.action === "install" ? "removed the files again" : "put back the old files" };
+  return { now: null, result: `undoing it was NOT confirmed (its file list doesn't show the old state): check ${base} by hand` };
+}
+var Inbox = class {
+  constructor(send2) {
+    this.send = send2;
+  }
+  send;
+  messages = [];
+  waiters = /* @__PURE__ */ new Set();
+  lastAt = Date.now();
+  add(topic, text) {
+    const m = { topic, text, json: parse(text) };
+    this.messages.push(m);
+    this.lastAt = Date.now();
+    for (const w of [...this.waiters]) w(m);
+  }
+  publish(topic, payload) {
+    return this.send(topic, payload);
+  }
+  mark() {
+    return this.messages.length;
+  }
+  latest(topic) {
+    for (let i = this.messages.length - 1; i >= 0; i--) if (this.messages[i].topic === topic) return this.messages[i].text;
+    return void 0;
+  }
+  /** The latest payload text of every topic. */
+  retained() {
+    const out = /* @__PURE__ */ new Map();
+    for (const m of this.messages) out.set(m.topic, m.text);
+    return out;
+  }
+  wait(topic, since, ms, accept) {
+    for (const m of this.messages.slice(since)) {
+      const v = m.topic === topic ? accept(m.json, m.text) : void 0;
+      if (v !== void 0) return Promise.resolve(v);
+    }
+    return new Promise((resolve) => {
+      const done = (v) => {
+        clearTimeout(timer);
+        this.waiters.delete(waiter);
+        resolve(v);
+      };
+      const waiter = (m) => {
+        const v = m.topic === topic ? accept(m.json, m.text) : void 0;
+        if (v !== void 0) done(v);
+      };
+      const timer = setTimeout(() => done(void 0), ms);
+      this.waiters.add(waiter);
+    });
+  }
+  /** Resolves once nothing has arrived for `quietMs` (counted from the call at the earliest), or after `maxMs`. */
+  async settled(quietMs, maxMs) {
+    const start = Date.now();
+    while (Date.now() - Math.max(this.lastAt, start) < quietMs && Date.now() - start < maxMs) await new Promise((r) => setTimeout(r, 250));
+  }
+};
+async function checkTransport(inbox, topic, payloads, ms = 15e3) {
+  for (const payload of payloads) {
+    const since = inbox.mark();
+    await inbox.publish(topic, payload);
+    const back = await inbox.wait(topic, since, ms, (_json, text) => text);
+    if (back !== payload) {
+      throw new Error(
+        back === void 0 ? `the transport check got nothing back on ${topic} within ${ms / 1e3} s` : `Home Assistant changed a payload on its way through MQTT (${payload.length} bytes sent, ${back.length} back): nothing was changed`
+      );
+    }
+  }
+}
+
+// src/server/z2m-demo.ts
+function demoBroker(instances, versions, delayMs = 0) {
+  const retained = /* @__PURE__ */ new Map();
+  const subs = /* @__PURE__ */ new Set();
+  const later = (fn) => delayMs ? setTimeout(fn, delayMs) : queueMicrotask(fn);
+  const deliver = (topic, payload, retain = false) => {
+    if (retain) retained.set(topic, payload);
+    for (const s of [...subs]) if (s.pattern.test(topic)) s.fn(topic, payload);
+  };
+  const running = /* @__PURE__ */ new Map();
+  const publishState = (z) => {
+    retained.set(
+      `${z.base}/bridge/info`,
+      JSON.stringify({ version: "2.14.3", config: { advanced: z.externalJs === void 0 ? {} : { enable_external_js: z.externalJs } } })
+    );
+    if (z.externalJs === false) return;
+    for (const kind of ["converter", "extension"]) {
+      const list = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
+      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list), true);
+    }
+  };
+  const status = (z) => {
+    const ext = running.get(z.base)?.extension;
+    const conv = z.files.converter;
+    if (!ext) return;
+    const build = conv === void 0 ? null : buildId(ext, conv);
+    const payload = {
+      base: z.base,
+      at: (/* @__PURE__ */ new Date()).toISOString(),
+      version: (build && versions.get(build)) ?? z.version ?? "dev",
+      build,
+      contract: 1,
+      problems: [...conv === void 0 ? ["converter_missing"] : [], ...z.quirks?.problems?.(ext, conv ?? "") ?? []]
+    };
+    deliver(`control4/status/${z.base}`, JSON.stringify(payload), true);
+  };
+  for (const z of instances) {
+    if (z.files.extension && z.externalJs !== false) running.set(z.base, { extension: z.files.extension });
+    publishState(z);
+    status(z);
+  }
+  const handle = (topic, payload) => {
+    const m = /^(.+)\/bridge\/request\/(converter|extension|control4)\/(save|remove|republish)$/.exec(topic);
+    if (!m) return deliver(topic, payload);
+    const z = instances.find((x) => x.base === m[1]);
+    if (!z || z.quirks?.silent?.(topic)) return;
+    const p = JSON.parse(payload);
+    const reply = (status2, error) => deliver(`${z.base}/bridge/response/${m[2]}/${m[3]}`, JSON.stringify({ status: status2, data: {}, transaction: p.transaction, ...error ? { error } : {} }));
+    if (m[2] === "control4") {
+      if (running.get(z.base)?.extension) reply("ok");
+      return;
+    }
+    const kind = m[2];
+    if (m[3] === "remove") {
+      delete z.files[kind];
+      if (kind === "extension") running.delete(z.base);
+      publishState(z);
+      return reply("ok");
+    }
+    z.files[kind] = p.code;
+    publishState(z);
+    if (z.quirks?.importFails?.(kind, String(p.code))) return reply("error", `${FILE} contains invalid code: boom`);
+    if (kind === "extension") running.set(z.base, { extension: z.quirks?.startFails?.(String(p.code)) ? void 0 : p.code });
+    status(z);
+    reply("ok");
+  };
+  return {
+    async subscribe(topic, fn) {
+      const pattern = new RegExp(
+        `^${topic.replace(/[.^$()|[\]\\{}*?]/g, "\\$&").replace(/\+/g, "[^/]+").replace(/\/#$/, "(/.*)?")}$`
+      );
+      const sub = { pattern, fn };
+      subs.add(sub);
+      for (const [t, p] of retained) if (pattern.test(t)) later(() => fn(t, p));
+      return () => subs.delete(sub);
+    },
+    async publish(topic, payload) {
+      later(() => handle(topic, payload));
+    },
+    instance: (base) => instances.find((x) => x.base === base)
+  };
+}
+function memoryReleases(files2) {
+  const versions = new Map(files2.map((f) => [buildId(f.extension, f.converter), f.tag.replace(/^v/, "")]));
+  return {
+    versions,
+    async list() {
+      return files2.map((f) => ({
+        tag: f.tag,
+        version: f.tag.replace(/^v/, ""),
+        candidate: !!f.candidate,
+        publishedAt: "2026-11-28T12:00:00Z",
+        url: `https://github.com/home-controls/control4-z2m/releases/tag/${f.tag}`
+      }));
+    },
+    async download(tag) {
+      const f = files2.find((x) => x.tag === tag);
+      if (!f) throw new Error(`control4-z2m has no release ${tag} with both files`);
+      return { extension: f.extension, converter: f.converter, build: buildId(f.extension, f.converter) };
+    }
+  };
+}
+function demoZ2m() {
+  const code = (kind, v) => `// control4-z2m ${v}: the demo house's ${kind}
+`;
+  const releases = memoryReleases([
+    { tag: "v0.4.2-rc.1", candidate: true, extension: code("extension", "0.4.2-rc.1"), converter: code("converter", "0.4.2-rc.1") },
+    { tag: "v0.4.1", extension: code("extension", "0.4.1"), converter: code("converter", "0.4.1") },
+    { tag: "v0.4.0", extension: code("extension", "0.4.0"), converter: code("converter", "0.4.0") }
+  ]);
+  const mqtt = demoBroker(
+    [
+      { base: "zigbee2mqtt", externalJs: true, files: { extension: code("extension", "0.4.0"), converter: code("converter", "0.4.0") } },
+      { base: "zigbee2mqtt_2", externalJs: true, files: {} },
+      { base: "zigbee2mqtt_3", externalJs: false, files: {} }
+    ],
+    releases.versions,
+    700
+  );
+  return { mqtt, releases };
+}
+
+// src/server/z2m-releases.ts
+import { createHash as createHash4 } from "node:crypto";
+
+// src/model/z2m-status.ts
+function compareVersions(a, b) {
+  const p = (v) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.?(\d+))?$/.exec(v);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === void 0 ? Number.POSITIVE_INFINITY : Number(m[4])] : void 0;
+  };
+  const x = p(a);
+  const y = p(b);
+  if (!x || !y) return x ? 1 : y ? -1 : 0;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+// src/server/z2m-releases.ts
+var REPO = "home-controls/control4-z2m";
+var ASSETS = { extension: "control4-extension.mjs", converter: "control4-converter.mjs", sums: "SHA256SUMS" };
+var LIST_TTL = 10 * 6e4;
+var headers = { Accept: "application/vnd.github+json", "User-Agent": "control4-studio" };
+var isCandidate = (r) => r.prerelease || /-rc\.?\d+$/.test(r.tag_name);
+function githubReleases(get = fetch) {
+  let cache;
+  const usable = (r) => !r.draft && Object.values(ASSETS).every((name) => r.assets.some((a) => a.name === name));
+  async function all() {
+    if (cache && Date.now() - cache.at < LIST_TTL) return cache.releases;
+    const res = await get(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers });
+    if (!res.ok) throw new Error(`GitHub didn't list control4-z2m's releases (HTTP ${res.status})`);
+    const releases = (await res.json()).filter(usable);
+    cache = { at: Date.now(), releases };
+    return releases;
+  }
+  async function bytes(url) {
+    const res = await get(url, { headers: { "User-Agent": "control4-studio" } });
+    if (!res.ok) throw new Error(`downloading ${url.split("/").pop()}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  return {
+    async list() {
+      return (await all()).map((r) => ({
+        tag: r.tag_name,
+        version: r.tag_name.replace(/^v/, ""),
+        candidate: isCandidate(r),
+        publishedAt: r.published_at,
+        url: r.html_url
+      })).sort((a, b) => compareVersions(b.version, a.version));
+    },
+    async download(tag) {
+      const r = (await all()).find((x) => x.tag_name === tag);
+      if (!r) throw new Error(`control4-z2m has no release ${tag} with both files`);
+      const url = (name) => r.assets.find((a) => a.name === name)?.browser_download_url;
+      const [extension, converter, sums] = await Promise.all([bytes(url(ASSETS.extension)), bytes(url(ASSETS.converter)), bytes(url(ASSETS.sums))]);
+      const want = parseSums(sums.toString("utf8"));
+      for (const [name, data] of [
+        [ASSETS.extension, extension],
+        [ASSETS.converter, converter]
+      ]) {
+        const got = createHash4("sha256").update(data).digest("hex");
+        if (want.get(name) !== got) throw new Error(`${name} of ${tag} doesn't match its SHA256SUMS: not used`);
+      }
+      return { extension: extension.toString("utf8"), converter: converter.toString("utf8"), build: buildId(extension, converter) };
+    }
+  };
+}
+function parseSums(text) {
+  const out = /* @__PURE__ */ new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^([0-9a-f]{64})\s+\*?(.+?)\s*$/i.exec(line.trim());
+    if (m) out.set(m[2].replace(/^.*\//, ""), m[1].toLowerCase());
+  }
+  return out;
+}
+
+// src/server/z2m-updater.ts
+import { randomUUID } from "node:crypto";
+var SETTLE = { quietMs: 2e3, maxMs: 15e3 };
+function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
+  const infos = /* @__PURE__ */ new Map();
+  const statuses = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  let job;
+  let running = false;
+  let watching;
+  const emit = () => {
+    for (const fn of listeners) fn();
+  };
+  const json = (text) => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return void 0;
+    }
+  };
+  const onInfo = (topic, payload) => {
+    const info = json(payload);
+    if (!info || typeof info !== "object") return;
+    const ext = info.config?.advanced?.enable_external_js;
+    infos.set(topic.slice(0, -"/bridge/info".length), {
+      version: typeof info.version === "string" ? info.version : void 0,
+      externalJs: typeof ext === "boolean" ? ext : void 0
+    });
+    emit();
+  };
+  const onStatus = (topic, payload) => {
+    const s = json(payload);
+    if (!s || typeof s !== "object") return;
+    statuses.set(topic.slice("control4/status/".length), {
+      version: typeof s.version === "string" ? s.version : void 0,
+      build: typeof s.build === "string" ? s.build : null,
+      problems: Array.isArray(s.problems) ? s.problems.filter((p) => typeof p === "string") : [],
+      at: typeof s.at === "string" ? s.at : void 0
+    });
+    emit();
+  };
+  const watch = () => {
+    watching ??= (async () => {
+      await mqtt.subscribe("+/bridge/info", onInfo);
+      await mqtt.subscribe("+/+/bridge/info", onInfo);
+      await mqtt.subscribe("control4/status/#", onStatus);
+    })().catch((e) => {
+      watching = void 0;
+      throw e;
+    });
+    return watching;
+  };
+  async function execute(j, tag, bases) {
+    const step = (base) => j.steps.find((s) => s.base === base);
+    const phase = (text) => {
+      j.phase = text;
+      emit();
+    };
+    const unsubscribe = [];
+    try {
+      phase(`Downloading control4-z2m ${tag}`);
+      const release = await releases.download(tag);
+      phase("Reading the Zigbee2MQTT instances");
+      const inbox = new Inbox((topic, payload) => mqtt.publish(topic, payload));
+      const check = `control4/studio/transport-check/${randomUUID()}`;
+      for (const topic of [...SUBSCRIBE_TOPICS, check]) unsubscribe.push(await mqtt.subscribe(topic, (tp, p) => inbox.add(tp, p)));
+      await inbox.settled(settle.quietMs, settle.maxMs);
+      const targets = plan(inbox.retained(), release.build);
+      phase("Checking that Home Assistant passes the files through unchanged");
+      await checkTransport(
+        inbox,
+        check,
+        SAVE_ORDER.map((kind) => saveRequest("check", kind, release[kind], "check").payload)
+      );
+      let stopped;
+      for (const base of bases) {
+        const s = step(base);
+        if (stopped) {
+          Object.assign(s, { state: "skipped", result: stopped });
+          continue;
+        }
+        const target = targets.find((x) => x.base === base);
+        if (!target) {
+          Object.assign(s, { state: "skipped", result: "no such Zigbee2MQTT instance on the broker now" });
+          continue;
+        }
+        if (target.action === "skip" || target.action === "report") {
+          Object.assign(s, { state: "skipped", result: target.reason });
+          emit();
+          continue;
+        }
+        Object.assign(s, { state: "working", install: target.action === "install" });
+        phase(`${target.action === "install" ? "Installing on" : "Updating"} ${base}`);
+        const out = await pushInstance(inbox, target, release, t);
+        Object.assign(s, { state: out.ok ? "done" : "failed", result: out.result });
+        if (!out.ok) stopped = `not tried: the run stopped after ${base} failed`;
+        emit();
+      }
+    } catch (e) {
+      j.error = e.message;
+      for (const s of j.steps) if (s.state === "waiting") Object.assign(s, { state: "skipped", result: "not tried" });
+    } finally {
+      for (const off of unsubscribe) off();
+      j.phase = void 0;
+      j.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+      running = false;
+      emit();
+    }
+  }
+  return {
+    async overview() {
+      await watch().catch(() => {
+      });
+      let list = [];
+      let releasesError;
+      try {
+        list = await releases.list();
+      } catch (e) {
+        releasesError = e.message;
+      }
+      const latest = list.find((r) => !r.candidate);
+      const bases = [.../* @__PURE__ */ new Set([...infos.keys(), ...statuses.keys()])].sort();
+      const instances = bases.map((base) => {
+        const i = infos.get(base);
+        const s = statuses.get(base);
+        return {
+          base,
+          z2mVersion: i?.version,
+          externalJs: i?.externalJs,
+          version: s?.version,
+          build: s?.build,
+          problems: s?.problems ?? [],
+          statusAt: s?.at
+        };
+      });
+      const behind = latest ? instances.filter((x) => x.version && x.version !== "dev" && compareVersions(x.version, latest.version) < 0).length : 0;
+      return { instances, releases: list, releasesError, latest, behind, job };
+    },
+    run(tag, bases) {
+      if (running) throw new Error("An update is already running.");
+      if (!bases.length) throw new Error("Pick at least one Zigbee2MQTT instance.");
+      running = true;
+      const j = {
+        tag,
+        startedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        steps: bases.map((base) => ({ base, install: !statuses.has(base), state: "waiting" }))
+      };
+      job = j;
+      emit();
+      void execute(j, tag, bases);
+      return j;
+    },
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    }
+  };
 }
 
 // src/server/main.ts
@@ -10145,6 +10763,13 @@ var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var live = endpoint ? liveStore(endpoint) : void 0;
 var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint) : void 0;
 var store = live ?? demoHouse;
+function makeUpdater() {
+  if (live?.mqtt) return updater(live.mqtt, githubReleases());
+  if (!demoHouse) return void 0;
+  const d = demoZ2m();
+  return updater(d.mqtt, d.releases);
+}
+var z2m = makeUpdater();
 var BLUEPRINTS = "/homeassistant/blueprints/automation";
 var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   const file = path2.resolve(BLUEPRINTS, p);
@@ -10202,9 +10827,13 @@ function events(req, res) {
   const off = store?.subscribe?.((e) => res.write(`data: ${JSON.stringify(e)}
 
 `));
+  const offZ2m = z2m?.subscribe(() => res.write(`data: ${JSON.stringify({ kind: "z2m" })}
+
+`));
   const beat = setInterval(() => res.write(": beat\n\n"), 25e3);
   req.on("close", () => {
     off?.();
+    offZ2m?.();
     clearInterval(beat);
   });
 }
@@ -10228,6 +10857,24 @@ async function api(method, route, req, res) {
     }
     await store.installBlueprint(at, bundledBlueprint, sourceUrl);
     return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.4.2"));
+  }
+  if (route === "z2m" || route === "z2m/update") {
+    if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
+    if (method === "GET" && route === "z2m") return send(req, res, 200, await z2m.overview());
+    if (method !== "POST" || route !== "z2m/update") return send(req, res, 405, { error: "Not that way." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Update from Control4 Studio's page." });
+    const body = await readBody(req);
+    const offered = (await z2m.overview()).releases;
+    if (typeof body.tag !== "string" || !offered.some((r) => r.tag === body.tag))
+      return send(req, res, 400, { error: "That is not a control4-z2m release on offer." });
+    const bases = body.bases;
+    if (!Array.isArray(bases) || !bases.every((b) => typeof b === "string" && /^[\w./-]{1,100}$/.test(b)))
+      return send(req, res, 400, { error: "Name the Zigbee2MQTT instances by their base topics." });
+    try {
+      return send(req, res, 202, { job: z2m.run(body.tag, bases) });
+    } catch (e) {
+      return send(req, res, 409, { error: e.message });
+    }
   }
   const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
   if (keycaps) {

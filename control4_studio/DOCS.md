@@ -37,6 +37,24 @@ repository, but Studio doesn't install them. To use them, see
 - **Blueprint:** if Home Assistant's c4_device blueprint differs from Studio's copy, a banner says what differs and
   can install Studio's copy. The replaced file is kept in the add-on's `/data/blueprint-backups`.
 
+## Zigbee2MQTT: keeping control4-z2m up to date
+
+The **Zigbee2MQTT** tab lists every Zigbee2MQTT instance on the broker, with its Zigbee2MQTT version, the control4-z2m
+release it runs, and any problem it reports. When a newer control4-z2m release is out, the tab shows a badge with how
+many instances are behind.
+
+- **Update:** pick a release (release candidates are marked: they are for testing), then **Update** for every instance
+  that runs control4-z2m, or **Update** on one row. **Install** puts control4-z2m on an instance that has external JS on
+  but doesn't have it yet. Each one asks first.
+- **What happens:** Studio downloads the release's extension and converter from GitHub and checks them against its
+  SHA256SUMS. Then, one instance at a time, it saves the converter, then the extension, through Zigbee2MQTT's bridge
+  requests. Zigbee2MQTT loads them straight away, without restarting itself or the coordinator.
+- **How it knows it worked:** an update counts only when the instance's own status reports the new build with no new
+  problem. If it doesn't within a minute or so, Studio saves back the files the instance had before (on a first
+  install, removes them again) and stops, leaving the remaining instances alone. The run's card shows each step.
+- **Needs:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and `advanced.enable_external_js`
+  on in each instance's settings (an instance with it off is listed, but left alone).
+
 ## Limits
 
 - The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are

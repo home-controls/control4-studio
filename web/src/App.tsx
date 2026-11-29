@@ -1,7 +1,7 @@
-// The page: the Home Controls shell (Control4 Studio's logo and name, the Devices tab, status on the right), then the
-// device list or one device. At start it reads the list, the entities for the pickers, and listens to the live events.
+// The page: the Home Controls shell (Control4 Studio's logo and name, the Devices and Zigbee2MQTT tabs, status on the
+// right), then the device list, one device, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
 import {useEffect, useState} from "preact/hooks";
-import {blueprint, connectEvents, devices, installBlueprint, liveConnected, loadAll, loadBlueprint, loadEntities, loadError, meta} from "./api";
+import {blueprint, connectEvents, devices, installBlueprint, liveConnected, loadAll, loadBlueprint, loadEntities, loadError, loadZ2m, meta, z2m} from "./api";
 import {DeviceList} from "./DeviceList";
 import {DevicePage} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
@@ -11,14 +11,20 @@ import {Icon} from "./kit/icons";
 import {route} from "./kit/route";
 import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
 import {toast} from "./kit/toast";
+import {Zigbee2mqttPage} from "./Zigbee2mqttPage";
 
-const NAV: NavItem[] = [{id: "devices", label: "Devices", icon: "list"}];
+/** The tabs; Zigbee2MQTT counts the instances on an older control4-z2m release than the newest. */
+const nav = (behind: number): NavItem[] => [
+    {id: "devices", label: "Devices", icon: "list"},
+    {id: "zigbee2mqtt", label: "Zigbee2MQTT", icon: "zigbee", badge: behind},
+];
 
 export function App({embedded}: {embedded: boolean}) {
     useEffect(() => {
         loadAll().then(() => {
             loadEntities().catch(() => {});
             loadBlueprint();
+            loadZ2m();
         });
         connectEvents();
     }, []);
@@ -29,8 +35,8 @@ export function App({embedded}: {embedded: boolean}) {
         <Shell
             app="control4"
             version={m?.version}
-            nav={NAV}
-            page="devices"
+            nav={nav(z2m.value?.behind ?? 0)}
+            page={page === "zigbee2mqtt" ? "zigbee2mqtt" : "devices"}
             links={links}
             embedded={embedded}
             right={
@@ -59,11 +65,19 @@ export function App({embedded}: {embedded: boolean}) {
             banner={loadError.value ? <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div> : <BlueprintBanner />}
         >
             <DrawingDefs />
-            {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
-            {devices.value && (
-                <div class="route" key={page === "device" ? `device-${id}` : "devices"}>
-                    {page === "device" && id ? <DevicePage id={id} /> : <DeviceList />}
+            {page === "zigbee2mqtt" ? (
+                <div class="route" key="zigbee2mqtt">
+                    <Zigbee2mqttPage />
                 </div>
+            ) : (
+                <>
+                    {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
+                    {devices.value && (
+                        <div class="route" key={page === "device" ? `device-${id}` : "devices"}>
+                            {page === "device" && id ? <DevicePage id={id} /> : <DeviceList />}
+                        </div>
+                    )}
+                </>
             )}
         </Shell>
     );
