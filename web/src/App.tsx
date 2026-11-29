@@ -80,12 +80,14 @@ function BlueprintBanner() {
     if (!b || b.same) return null;
     if (!b.readable)
         return (
-            <div class="banner info">Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own ({b.bundledRef}).</div>
+            <div class="banner info">
+                Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own (Control4 Studio {b.bundledVersion}).
+            </div>
         );
     const install = async () => {
         const ok = await confirmIt({
             title: "Install Studio's c4_device blueprint?",
-            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from control4-z2m ${b.bundledRef}, and reloads automations. Every c4_device automation then runs on it. The replaced file is kept in the add-on's backups.`,
+            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from Control4 Studio ${b.bundledVersion}, and reloads automations. Every c4_device automation then runs on it. The replaced file is kept in the add-on's backups.`,
             confirm: "Install",
             danger: true,
         });
@@ -104,7 +106,7 @@ function BlueprintBanner() {
     return (
         <div class="banner warn blueprint-banner">
             <span>
-                Home Assistant's c4_device blueprint differs from the one Studio was built with (control4-z2m {b.bundledRef}).{" "}
+                Home Assistant's c4_device blueprint differs from the one Studio was built with (Control4 Studio {b.bundledVersion}).{" "}
                 <button type="button" class="link-btn" onClick={() => setOpen(!open)}>
                     {open ? "Hide" : "What differs"}
                 </button>

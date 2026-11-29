@@ -1,7 +1,7 @@
 # Control4 Studio
 
-Control4 Studio shows every Control4 wall device that the c4_device blueprint of
-[control4-z2m](https://github.com/home-controls/control4-z2m) works with: keypads, the configurable keypad, dimmers,
+Control4 Studio shows every Control4 wall device that its c4_device blueprint works with, as
+[control4-z2m](https://github.com/home-controls/control4-z2m) brings them to Zigbee2MQTT: keypads, the configurable keypad, dimmers,
 switches, the fireplace switch, the fan controller and the switched outlet.
 
 Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:

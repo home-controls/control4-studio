@@ -9221,9 +9221,9 @@ function fileBackups(dir) {
 // src/server/blueprint-check.ts
 import { createHash } from "node:crypto";
 var sha256 = (text) => createHash("sha256").update(text).digest("hex");
-function compareBlueprints(path3, installed, bundled, bundledRef) {
+function compareBlueprints(path3, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
-  const base = { path: path3, bundledHash, bundledRef, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  const base = { path: path3, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
   if (installed === void 0) return { ...base, readable: false, same: false };
   const installedHash = sha256(installed);
   if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
@@ -10013,7 +10013,7 @@ function planSave(o) {
     const { config } = o.existing;
     return { id: o.existing.id, created: false, config: { ...config, use_blueprint: { ...config.use_blueprint, input } } };
   }
-  if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (control4-z2m's README says how).");
+  if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how).");
   const stem = `c4_device_${slug(o.device.name)}`;
   let id = stem;
   for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
@@ -10136,7 +10136,6 @@ var MAX_BODY = 1e6;
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
 var here = path2.dirname(fileURLToPath(import.meta.url));
 var STATIC = path2.join(here, "static");
-var blueprintSource = JSON.parse(fs2.readFileSync(path2.join(here, "c4_device.source.json"), "utf8"));
 var bundledBlueprint = fs2.readFileSync(path2.join(here, "c4_device.yaml"), "utf8");
 var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
@@ -10157,7 +10156,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintBackups = inAddon ? "/data/blueprint-backups" : path2.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = `https://github.com/home-controls/control4-z2m/blob/${blueprintSource.ref}/blueprints/c4_device.yaml`;
+var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.4.2"}/blueprints/c4_device.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path2.resolve(here, "..", "..", ".data", "backups"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -10211,7 +10210,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.4.2", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.4.2", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
@@ -10219,7 +10218,7 @@ async function api(method, route, req, res) {
     const snap2 = await store.snapshot();
     const at = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
     const installed = await installedBlueprint(at);
-    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, blueprintSource.ref));
+    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.4.2"));
     if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, { error: "Not that way." });
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
@@ -10228,7 +10227,7 @@ async function api(method, route, req, res) {
       fs2.writeFileSync(path2.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path2.basename(at)}`), installed);
     }
     await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, blueprintSource.ref));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.4.2"));
   }
   const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
   if (keycaps) {

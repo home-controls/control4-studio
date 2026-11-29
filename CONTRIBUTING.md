@@ -4,8 +4,8 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
 - **Security problems:** report them privately, see [SECURITY.md](SECURITY.md). Never in a public issue.
 - **Bugs and ideas:** open an issue with the matching template.
-- **A Control4 device in Zigbee2MQTT** (pairing, LEDs, buttons, the c4_device blueprint's behaviour) belongs to
-  [control4-z2m](https://github.com/home-controls/control4-z2m).
+- **A Control4 device in Zigbee2MQTT** (pairing, LEDs, what its buttons send) belongs to
+  [control4-z2m](https://github.com/home-controls/control4-z2m). What a blueprint or package does with it belongs here.
 
 ## How changes reach `main`
 
@@ -32,9 +32,14 @@ The README says where things are. Three rules keep the repository honest:
 
 - `control4_studio/app/` is the build, committed so Home Assistant needs no Node build tools: run `npm run build` and
   commit it with your change. CI fails when it is stale.
-- `blueprints/c4_device.yaml` is control4-z2m's blueprint; change it only with `npm run sync-blueprint -- <tag>`.
+- Generated files say so at the top; change their generator and rerun it, never the file:
+  `blueprints/c4_device.yaml` comes from `tools/gen-c4-device.mjs`, and the SR250 / SR260 / keypad-LED blueprints are
+  ported from the ZHA originals in `tools/zha-blueprints/` by `tools/port-zha-blueprints.mjs` (tests check both).
+  `blueprints/c4_sr260_screen.yaml` is written by hand.
+- `contract/control4-z2m.json` is control4-z2m's; change it only with `npm run sync-contract -- <tag>`.
   `web/src/kit/` is the Home Controls UI kit; change it in its own repository and sync it.
-- A new form the editor writes into c4_device inputs gets a test in control4-z2m first, next to the rule that reads it.
+- A new form the editor writes into c4_device inputs gets a test in `test/c4-device.test.ts` first, next to the rule
+  that reads it.
 
 ## Commits and privacy
 

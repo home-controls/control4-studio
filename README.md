@@ -2,10 +2,15 @@
 
 A Home Assistant add-on for setting up Control4 wall devices visually. It draws each keypad, dimmer, switch, fan
 controller and outlet, lets you set up its buttons, LEDs and night behaviour by clicking on it, and saves a normal
-Home Assistant automation from the c4_device blueprint of [control4-z2m](https://github.com/home-controls/control4-z2m).
+Home Assistant automation from its c4_device blueprint. It works with the Control4 devices that
+[control4-z2m](https://github.com/home-controls/control4-z2m) brings to Zigbee2MQTT.
 
 The blueprint stays the engine: Studio only fills in its inputs. An automation Studio saves still opens in Home
 Assistant's own editor, and one made there opens in Studio.
+
+This repository is also the home of the Home Assistant side of control4-z2m: the c4_device blueprint, the SR250 /
+SR260 remote and keypad-LED blueprints, and the packages. [docs/blueprints.md](docs/blueprints.md) says what each
+does and how to install them without Studio.
 
 ## Status
 
@@ -39,9 +44,12 @@ npm run dev          # the page with hot reload (http://localhost:5173), against
 
 The device drawings are drawn from photos of each model, not copied from them.
 
-`blueprints/c4_device.yaml` is a copy of control4-z2m's blueprint, at the version
-`blueprints/c4_device.source.json` names. Move to a newer one with `npm run sync-blueprint -- <tag>`; a test fails
-if the copy is edited by hand.
+- `blueprints/`, `packages/`: the Home Assistant blueprints and packages, tested in `test/` against Home Assistant's
+  Jinja (`test/c4-device.ts`) and against control4-z2m's contract; generated ones say so at the top. See
+  [docs/blueprints.md](docs/blueprints.md).
+- `contract/control4-z2m.json`: what the blueprints may rely on from control4-z2m (models, event types, `/set` keys,
+  real events), a copy at the version `contract/control4-z2m.source.json` names. Move to a newer one with
+  `npm run sync-contract -- <tag>`; a test fails if the copy is edited by hand.
 
 Nothing personal goes in this repo: no names of people, rooms or houses, hostnames, IP addresses or email addresses.
 `node tools/privacy-check.mjs` checks the tracked files against the private pattern list

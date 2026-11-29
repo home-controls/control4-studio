@@ -5,4 +5,4 @@ contact_links:
     about: Privately, never in a public issue.
   - name: A Control4 device in Zigbee2MQTT (pairing, LEDs, buttons)
     url: https://github.com/home-controls/control4-z2m/issues
-    about: The extension and the c4_device blueprint live in control4-z2m.
+    about: The Zigbee2MQTT extension and converter live in control4-z2m; the blueprints and packages live here.

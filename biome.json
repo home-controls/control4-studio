@@ -13,6 +13,7 @@
       "web/**",
       "*.json",
       "!test/fixtures",
+      "!tools/zha-blueprints",
       "!**/package-lock.json",
       "!web/src/kit",
       "!control4_studio/app",
@@ -67,6 +68,7 @@
       "linter": {
         "rules": {
           "suspicious": {
+            "noThenProperty": "off",
             "noExportsInTest": "off"
           }
         }

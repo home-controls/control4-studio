@@ -9,8 +9,8 @@ export interface BlueprintStatus {
     same: boolean;
     installedHash?: string;
     bundledHash: string;
-    /** The control4-z2m version Studio's copy comes from (blueprints/c4_device.source.json). */
-    bundledRef: string;
+    /** The Control4 Studio version whose blueprint Studio's copy is (blueprints/c4_device.yaml). */
+    bundledVersion: string;
     onlyInstalled: string[];
     onlyBundled: string[];
     changedDefaults: string[];

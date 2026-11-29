@@ -43,7 +43,6 @@ const UNPICKABLE =
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STATIC = path.join(here, "static");
-const blueprintSource = JSON.parse(fs.readFileSync(path.join(here, "c4_device.source.json"), "utf8"));
 const bundledBlueprint = fs.readFileSync(path.join(here, "c4_device.yaml"), "utf8");
 const catalogue = readCatalogue(bundledBlueprint);
 const catalogueJson = JSON.stringify({sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs)});
@@ -68,7 +67,8 @@ const installedBlueprint: InstalledBlueprint =
         }
     });
 const blueprintBackups = inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups");
-const sourceUrl = `https://github.com/home-controls/control4-z2m/blob/${blueprintSource.ref}/blueprints/c4_device.yaml`;
+/** Where Home Assistant says the installed blueprint came from: this release's copy. */
+const sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${__VERSION__}/blueprints/c4_device.yaml`;
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
 
 const TYPES: Record<string, string> = {
@@ -130,7 +130,7 @@ function events(req: http.IncomingMessage, res: http.ServerResponse) {
 
 async function api(method: string, route: string, req: http.IncomingMessage, res: http.ServerResponse) {
     if (method === "GET" && route === "meta")
-        return send(req, res, 200, {version: __VERSION__, mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store});
+        return send(req, res, 200, {version: __VERSION__, mode: store?.mode ?? "none", readOnly: false, configured: !!store});
     if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
@@ -139,7 +139,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const snap = await store.snapshot();
         const at = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
         const installed = await installedBlueprint(at);
-        if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, blueprintSource.ref));
+        if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, __VERSION__));
         if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, {error: "Not that way."});
         if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Install from Control4 Studio's page."});
         if (!store.installBlueprint) return send(req, res, 501, {error: "This server can't install blueprints."});
@@ -149,7 +149,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
             fs.writeFileSync(path.join(blueprintBackups, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(at)}`), installed);
         }
         await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, blueprintSource.ref));
+        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, __VERSION__));
     }
 
     const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
