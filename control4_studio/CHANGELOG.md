@@ -15,6 +15,10 @@
   dimmer's Min brightness), the Day level, or 100 %, otherwise. The paddle then comes on dim at night and a hold ramps
   up from there. An automation that set Control4 dimmers' Default On Brightness for the night can leave them out.
   A dimmer that should come on below 100 % by day needs its **Day level** set.
+- **Room Night Mode as a tap choice.** Each button can give its double, triple or quadruple tap to Room Night Mode
+  instead of an action: it toggles the room's `room_night` switches (the device's area and its lights' areas), turns the
+  button's lights off, has the rooms' devices repaint and blinks to confirm (blue into night, green back, red with no
+  switch). Studio offers it on the tap's row as **Room Night Mode**, so the triple tap needs no script call in YAML.
 
 ## 0.7.0
 

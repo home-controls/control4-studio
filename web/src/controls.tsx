@@ -437,14 +437,26 @@ function SimpleFields({a, put}: {a: SimpleAction; put: (a: SimpleAction) => void
 }
 
 /** An action input: none, one of the simple forms, a Scene of levels, or YAML. */
-export function ActionEditor({action, onChange, allowScene = true}: {action: Action; onChange: (a: Action) => void; allowScene?: boolean}) {
+export function ActionEditor({
+    action,
+    onChange,
+    allowScene = true,
+    roomNight,
+}: {
+    action: Action;
+    onChange: (a: Action) => void;
+    allowScene?: boolean;
+    /** A tap count's row: c4_device's Room Night Mode is offered too, which replaces the action while it is chosen. */
+    roomNight?: {on: boolean; set: (on: boolean) => void};
+}) {
     // A simple form not filled in enough to write anything yet (no entity, no event type) is remembered here.
     const [pending, setPending] = useState<SimpleAction | null>(null);
     const read = action.kind === "yaml" ? readSimple(action.value) : undefined;
-    const simple = read ?? (pending && action.kind === "none" ? pending : undefined);
-    const form: ActionForm = simple ? simple.kind : formOf(action);
-    const options: [ActionForm, string][] = [
+    const simple = roomNight?.on ? undefined : (read ?? (pending && action.kind === "none" ? pending : undefined));
+    const form: ActionForm | "room_night" = roomNight?.on ? "room_night" : simple ? simple.kind : formOf(action);
+    const options: [ActionForm | "room_night", string][] = [
         ["none", "Nothing"],
+        ...(roomNight ? ([["room_night", "Room Night Mode"]] as [ActionForm | "room_night", string][]) : []),
         ...(Object.entries(SIMPLE_LABELS) as [SimpleKind, string][]),
         ...(allowScene ? ([["scene_levels", "A Scene: lights at levels"]] as [ActionForm, string][]) : []),
         ["yaml", "Something else (YAML)"],
@@ -458,8 +470,15 @@ export function ActionEditor({action, onChange, allowScene = true}: {action: Act
             onChange({kind: "none"});
         }
     };
-    const switchTo = (f: ActionForm) => {
+    const switchTo = (f: ActionForm | "room_night") => {
         setPending(null);
+        if (f === "room_night") {
+            // Room Night Mode replaces the action: none is kept behind it
+            onChange({kind: "none"});
+            roomNight?.set(true);
+            return;
+        }
+        if (roomNight?.on) roomNight.set(false);
         if (f === "none") onChange({kind: "none"});
         else if (f === "scene_levels") onChange({kind: "scene", lights: []});
         else if (f === "yaml") onChange({kind: "yaml", value: action.kind === "yaml" ? action.value : []});
@@ -473,11 +492,22 @@ export function ActionEditor({action, onChange, allowScene = true}: {action: Act
     const domains = simple ? SIMPLE_DOMAINS[simple.kind] : undefined;
     return (
         <div class="action-editor">
-            <select class="select" value={form} aria-label="What it does" onChange={(e) => switchTo((e.target as HTMLSelectElement).value as ActionForm)}>
+            <select
+                class="select"
+                value={form}
+                aria-label="What it does"
+                onChange={(e) => switchTo((e.target as HTMLSelectElement).value as ActionForm | "room_night")}
+            >
                 {options.map(([v, label]) => (
                     <option value={v}>{label}</option>
                 ))}
             </select>
+            {form === "room_night" && (
+                <span class="field-help">
+                    Toggles the room's Night Mode (its room_night switches, and those of this button's lights' rooms), turns this button's lights off and blinks
+                    to confirm: blue into night, green back to normal, red with no switch.
+                </span>
+            )}
             {form === "scene_levels" && action.kind === "scene" && (
                 <SceneEditor lights={action.lights} onChange={(lights) => onChange({kind: "scene", lights})} />
             )}

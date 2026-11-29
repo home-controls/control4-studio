@@ -32,7 +32,8 @@ the device's automation writes itself (a keypad's backlight brightness, with **D
 dimmer's Default On Brightness, with **Night dim**) is shown but not edited here: change it in the automation's settings.
 
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
-and quadruple taps, hold to dim, and its LED. A hold either steps the lights' brightness (**Stepped**) or has
+and quadruple taps (one of which can be **Room Night Mode**: it toggles the room's night look), hold to dim, and
+its LED. A hold either steps the lights' brightness (**Stepped**) or has
 Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
 [docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). On a dimmer or
 switch whose load only powers smart bulbs (or a fan), **Keep its own load on**, under the drawing, turns the load back

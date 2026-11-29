@@ -138,6 +138,27 @@ function buttonSection(n) {
           default: []
           selector:
             action: {}
+        ${b}_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         ${b}_led:
           name: LED colour selects (optional)
           description: >-
@@ -191,7 +212,8 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
 
     BUTTONS. Per button: targets and a tap mode (toggle / on / off / brighten
     / dim / room off / room master / scene), an optional custom tap action,
-    double / triple / quadruple-tap actions, and hold-to-dim. A group is
+    double / triple / quadruple-tap actions, Room Night Mode on one of those
+    tap counts instead of its action (see NIGHT), and hold-to-dim. A group is
     always driven to ONE state or ONE absolute brightness, so a member that
     missed a command is pulled back in line; unavailable / unknown count as
     off. A button that drives its own device's load (a paddle half that
@@ -308,8 +330,13 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     also applies by day while the device's room has its own Night Mode switch
     on (an input_boolean with the label room_night in the device's area);
     fire the event c4_led_refresh when one changes, so the LEDs repaint at
-    once. Optional: a keypad's backlight
-    (KC120277) dims with the night look and comes back by day.
+    once. Room Night Mode, a button's tap count chosen for it, toggles those
+    switches itself: the ones in the device's area and in the areas of the
+    button's lights go on, or off when they all are; the button's lights go
+    off, the rooms' devices repaint, and its LEDs blink three times (blue
+    into night, green back, red when the rooms have no switch). Optional: a
+    keypad's backlight (KC120277) dims with the night look and comes back
+    by day.
 
 
     NIGHT DIM. Optional: while a chosen entity is on (e.g. a house Night
@@ -822,6 +849,7 @@ for (let n = 1; n <= N; n++) {
       double: !input b${n}_double
       triple: !input b${n}_triple
       quad: !input b${n}_quad
+      room_night: !input b${n}_room_night
       led: !input b${n}_led
       watch: !input b${n}_watch
       "on": !input b${n}_on
@@ -932,9 +960,10 @@ const VARIABLES =
       {{ device_entities(dev) | select('search', '^switch\\..*_paddle_local_control$')
          | select('is_state', 'on') | list | count > 0 }}
     {%- endif %}
+  # A button with multi-taps: a multi-tap action, or a tap count it gives Room Night Mode.
   multi: >-
-    {{ btn is not none and (btn.double | count + btn.triple | count
-                            + btn.quad | count) > 0 }}
+    {{ btn is not none and ((btn.double | count + btn.triple | count + btn.quad | count) > 0
+                            or btn.room_night not in ['none', '', none]) }}
   # Acting at once: every known tap (a keypad's release, a DIM1-Z's paddle-down).
   acts_at_once: "{{ response == 'instant' or (response == 'auto' and not multi) }}"
   # Early commit: the run of a sequence's first known tap decides its single tap.
@@ -954,6 +983,8 @@ const VARIABLES =
   gesture: >-
     {% if response == 'wait' %}{{ tid if tid in ['double', 'triple', 'quad'] else '' }}
     {%- else %}{{ tid[5:] if tid in ['fast_double', 'fast_triple', 'fast_quad'] else '' }}{% endif %}
+  # The tap count this button gives Room Night Mode: that instead of its action.
+  night_tap: "{{ btn is not none and gesture != '' and btn.room_night == gesture }}"
   tgt: >-
     {{ [] if btn is none else
        (room_all if btn.mode in ['room_off', 'room_master'] else btn.targets) }}
@@ -984,6 +1015,57 @@ max: 30
 max_exceeded: silent
 `;
 
+/**
+ * Room Night Mode, on the tap count a button gives it (before the multi-tap actions, which it replaces): the room
+ * switches of the device's area and of the button's lights' areas toggle, the button's lights go off, the rooms'
+ * devices repaint (c4_led_refresh) and this device blinks to confirm (an led_effect request to the extension).
+ */
+const ROOM_NIGHT_BRANCH = String.raw`              # ---- ROOM NIGHT MODE: the tap count this button gives it ----
+              - conditions: "{{ night_tap }}"
+                sequence:
+                  - variables:
+                      # The rooms: the device's own area and the areas of the button's lights.
+                      night_areas: >-
+                        {{ ([device_attr(dev, 'area_id')] + tgt_lights | map('area_id') | list)
+                           | reject('none') | unique | list }}
+                      # Their own Night Mode switches: input_booleans labelled room_night.
+                      night_switches: >-
+                        {% set ns = namespace(l=[]) %}
+                        {% for s in label_entities('room_night') | select('match', 'input_boolean\\.') %}
+                          {% if area_id(s) in night_areas %}{% set ns.l = ns.l + [s] %}{% endif %}
+                        {% endfor %}
+                        {{ ns.l | sort }}
+                      # All in Night Mode already: back to normal; otherwise into it.
+                      night_undo: "{{ night_switches | count > 0 and night_switches | reject('is_state', 'on') | list | count == 0 }}"
+                      lights_on: "{{ tgt_lights | select('is_state', 'on') | list }}"
+                  - if: "{{ lights_on | count > 0 }}"
+                    then:
+                      - action: light.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ lights_on }}"
+                  - if: "{{ night_switches | count > 0 }}"
+                    then:
+                      - action: "input_boolean.turn_{{ 'off' if night_undo else 'on' }}"
+                        target:
+                          entity_id: "{{ night_switches }}"
+                      # The rooms' devices repaint their LEDs, with the night look or without it.
+                      - event: c4_led_refresh
+                        event_data:
+                          entity_id: "{{ night_switches }}"
+                          state: "{{ 'off' if night_undo else 'on' }}"
+                  # Confirm with three blinks: blue into night, green back to normal, red with no switch.
+                  - if: "{{ paints_leds and ieee != '' }}"
+                    then:
+                      - action: mqtt.publish
+                        data:
+                          topic: control4/request/led_effect
+                          payload: >-
+                            {{ {'devices': [ieee], 'effect': 'blink',
+                                'color': ('green' if night_undo else 'blue') if night_switches | count > 0 else 'red',
+                                'count': 3, 'speed': 250, 'brightness': 30, 'priority': 30} | to_json }}
+`;
+
 function gestureBranches() {
     let out = "";
     for (let n = 1; n <= N; n++) {
@@ -991,6 +1073,7 @@ function gestureBranches() {
                 sequence: !input b${n}_action
 `;
     }
+    out += ROOM_NIGHT_BRANCH;
     for (const g of ["double", "triple", "quad"]) {
         for (let n = 1; n <= N; n++) {
             out += `              - conditions: "{{ gesture == '${g}' and bi == ${n - 1} }}"

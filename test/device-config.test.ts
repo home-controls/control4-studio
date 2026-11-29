@@ -84,6 +84,14 @@ describe("reading and writing a c4_device automation's inputs", () => {
         expect(writeConfig(config, inputs, catalogue)).toEqual({c4_device: DEVICE, keep_load_on: true});
     });
 
+    it("reads and writes a button's Room Night Mode tap count, No by default", () => {
+        const inputs = {c4_device: DEVICE};
+        const config = readConfig(inputs, catalogue);
+        expect(config.buttons.map((b) => b.roomNight)).toEqual(["none", "none", "none", "none", "none", "none"]);
+        config.buttons[2].roomNight = "triple";
+        expect(writeConfig(config, inputs, catalogue)).toEqual({c4_device: DEVICE, b3_room_night: "triple"});
+    });
+
     it("writes a value set back to its default only if the automation already had that input", () => {
         const absent = {c4_device: DEVICE};
         const a = readConfig(absent, catalogue);

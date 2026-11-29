@@ -36,7 +36,8 @@ export function readRun(variables, passes) {
         variables.is_tap === true && "tap",
         variables.early === true && "early commit",
         variables.hold_candidate === true && "hold",
-        Object.hasOwn(MULTI_TAPS, variables.gesture) && MULTI_TAPS[variables.gesture],
+        // A tap count the button gives Room Night Mode does that instead of its action.
+        Object.hasOwn(MULTI_TAPS, variables.gesture) && (variables.night_tap === true ? "room night" : MULTI_TAPS[variables.gesture]),
     ].filter(Boolean);
     if (says.length !== 1)
         throw new Error(`c4_device: a run on '${run.trigger}' passes, but its variables say ${says.length ? says.join(" and ") : "nothing to do"}`);

@@ -118,6 +118,13 @@ Tuya-based ones do). `c4_device` can't tell them apart from other lights, so pic
 `schedule`), while that entity is on. The LEDs repaint as it turns on and off. A room's own Night Mode switch and
 **Only once the room lights are off** apply either way.
 
+**Room Night Mode.** A room can have its own Night Mode switch: an `input_boolean` with the label `room_night`, in
+that room's area. While it is on, the room's devices show their night look by day too. Each button can give one tap
+count (double, triple or quadruple) to **Room Night Mode** instead of its action: that tap turns on the switches of the
+device's area and of the button's lights' areas, or turns them off when they all are on, turns the button's lights
+off, has the rooms' devices repaint (the event `c4_led_refresh`), and blinks the device's LEDs three times: blue into
+night, green back to normal, red when those rooms have no switch.
+
 **Night dim.** While **Dim while this is on** is on (a house Night Mode, say), a tap that turns lights on brings them
 on at the night level, and by day at the **Day level** if one is set. It covers the paddle's own load too: a DIM1-Z
 or APD120 whose paddle drives its load gets the same level as its own **Default On Brightness**, never below its

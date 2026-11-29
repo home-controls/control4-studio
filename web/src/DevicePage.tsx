@@ -164,8 +164,22 @@ function ButtonEditor({
     const others = d.others ?? [];
     const runs = (g: "tap" | "hold" | "double" | "triple" | "quad") => runsOn(others, n, g);
     const ledSetters = others.filter((u) => u.leds === "sets");
+    /** Room Night Mode on one tap count's row, while the blueprint has it: one tap count per button, so choosing it moves it there. */
+    const roomNightOn = (g: "double" | "triple" | "quad") =>
+        cat.inputs[`b${n}_room_night`]
+            ? {
+                  on: b.roomNight === g,
+                  set: (on: boolean) =>
+                      edit((c) => {
+                          const x = c.buttons[n - 1];
+                          if (on) x.roomNight = g;
+                          else if (x.roomNight === g) x.roomNight = "none";
+                          return undefined;
+                      }),
+              }
+            : undefined;
     const moreTap = (g: "double" | "triple" | "quad", word: string) => {
-        const here = b[g].kind !== "none";
+        const here = b[g].kind !== "none" || b.roomNight === g;
         return <Elsewhere uses={runs(g)} lead={`A ${word} tap ${here ? "also runs" : "runs"}`} tail=", as well as the action here" warn={here} />;
     };
     return (
@@ -242,15 +256,15 @@ function ButtonEditor({
             </Group>
             <Group title="More taps">
                 <Row label="Double">
-                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} />
+                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} roomNight={roomNightOn("double")} />
                     {moreTap("double", "double")}
                 </Row>
                 <Row label="Triple">
-                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} />
+                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} roomNight={roomNightOn("triple")} />
                     {moreTap("triple", "triple")}
                 </Row>
                 <Row label="Quadruple">
-                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} />
+                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} roomNight={roomNightOn("quad")} />
                     {moreTap("quad", "quadruple")}
                 </Row>
             </Group>

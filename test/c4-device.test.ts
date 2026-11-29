@@ -503,6 +503,93 @@ describe("Night dim sets a dimmer's own on-level", () => {
     });
 });
 
+// #56: Room Night Mode is c4_device's own tap choice, not a script call.
+describe("Room Night Mode as a tap choice", () => {
+    const A = "input_boolean.night_mode_room_a";
+    const B = "input_boolean.night_mode_room_b";
+    const registry = {
+        [A]: {area_id: "room_a", labels: ["room_night"]},
+        [B]: {area_id: "room_b", labels: ["room_night"]},
+        "light.lamp_b": {area_id: "room_b"},
+    };
+    const button = {targets: ["light.hall", "light.lamp_b"], room_night: "triple", triple: anyAction};
+    const kp = ({buttons = {3: button}, states = {}, ...setup}: DeviceSetup = {}) =>
+        c4Device({area: "room_a", registry, buttons, states: {"light.hall": 200, "light.lamp_b": 100, [A]: "off", [B]: "off", ...states}, ...setup});
+
+    it("toggles the rooms' Night Mode on the chosen tap count, instead of its action: into night, blue", () => {
+        const r = kp().on(fastCount(3, "triple"));
+        expect([r.does, r.button]).toEqual(["room night", 3]);
+        expect(r.roomNight).toEqual({switches: [A, B], to: "on", lightsOff: ["light.hall", "light.lamp_b"], blink: "blue", refresh: true});
+    });
+
+    it("back to normal, green, when every one of those switches is on already", () => {
+        expect(kp({states: {[A]: "on", [B]: "on"}}).on(fastCount(3, "triple")).roomNight).toMatchObject({switches: [A, B], to: "off", blink: "green"});
+        expect(kp({states: {[A]: "on"}}).on(fastCount(3, "triple")).roomNight).toMatchObject({to: "on", blink: "blue"});
+    });
+
+    it("takes the switches of the device's own area and of the button's lights' areas: input_booleans labelled room_night", () => {
+        const others = {
+            ...registry,
+            "input_boolean.night_mode_room_c": {area_id: "room_c", labels: ["room_night"]},
+            "input_boolean.guest_mode_room_a": {area_id: "room_a", labels: ["other"]},
+            "switch.night_room_a": {area_id: "room_a", labels: ["room_night"]},
+        };
+        expect(kp({registry: others}).on(fastCount(3, "triple")).roomNight?.switches).toEqual([A, B]);
+        expect(kp({buttons: {3: {...button, targets: ["light.hall"]}}}).on(fastCount(3, "triple")).roomNight?.switches).toEqual([A]);
+        expect(kp({area: undefined}).on(fastCount(3, "triple")).roomNight?.switches).toEqual([B]);
+    });
+
+    it("blinks red and toggles nothing when the rooms have no switch, and still turns the lights off", () => {
+        expect(kp({registry: {}}).on(fastCount(3, "triple")).roomNight).toEqual({
+            switches: [],
+            to: null,
+            lightsOff: ["light.hall", "light.lamp_b"],
+            blink: "red",
+            refresh: false,
+        });
+    });
+
+    it("turns off only the button's lights that are on: no switch, fan or light already off", () => {
+        const mixed = {3: {...button, targets: ["light.hall", "light.lamp_b", "switch.fan"]}};
+        expect(kp({buttons: mixed, states: {"light.lamp_b": "off", "switch.fan": "on"}}).on(fastCount(3, "triple")).roomNight?.lightsOff).toEqual([
+            "light.hall",
+        ]);
+        expect(kp({states: {"light.hall": "off", "light.lamp_b": "off"}}).on(fastCount(3, "triple")).roomNight?.lightsOff).toEqual([]);
+    });
+
+    it("leaves the other tap counts and buttons to their actions, and is off by default", () => {
+        const dev = kp({buttons: {3: {...button, double: anyAction}, 2: {triple: anyAction}}});
+        expect([dev.on(fastCount(3, "double")).does, dev.on(fastCount(2, "triple")).does]).toEqual(["double", "triple"]);
+        expect(kp({buttons: {3: {targets: button.targets, triple: anyAction}}}).on(fastCount(3, "triple")).does).toBe("triple");
+    });
+
+    it.each([
+        ["double", "double"],
+        ["quad", "quadruple"],
+    ] as const)("works on a %s tap as well", (choice, count) => {
+        expect(kp({buttons: {3: {...button, room_night: choice}}}).on(fastCount(3, count)).does).toBe("room night");
+    });
+
+    it("makes a button with no other multi-tap action wait for the count, as one with an action does, so a triple tap is no three taps", () => {
+        const only = kp({buttons: {3: {targets: button.targets, room_night: "triple"}}});
+        expect([only.on(knownTap(3)).does, only.on(knownTap(3, 2)).does, only.on(fastCount(3, "triple")).does]).toEqual([
+            "early commit",
+            "nothing",
+            "room night",
+        ]);
+    });
+
+    it("goes by the device's own count under Wait", () => {
+        const wait = kp({inputs: {tap_response: "wait"}});
+        expect([wait.on(fastCount(3, "triple")).does, wait.on(deviceCount(3, "triple")).does]).toEqual(["nothing", "room night"]);
+    });
+
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("on a %s, which has no LEDs c4_device paints, does the rest without a blink", (model) => {
+        const r = kp({model, buttons: {1: button}}).on(fastCount(1, "triple"));
+        expect(r.roomNight).toMatchObject({switches: [A, B], to: "on", blink: null});
+    });
+});
+
 describe("the fan and the outlet", () => {
     const sixButtons = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [n, {targets: [`light.l${n}`]}]));
 

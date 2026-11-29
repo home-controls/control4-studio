@@ -106,9 +106,13 @@ export function namesText(names: string[]): string {
     return `${names[0]} + ${names.length - 1} more`;
 }
 
-/** Whether a button has nothing set: no Targets, LED watches or actions of any kind. */
+/** Whether a button has nothing set: no Targets, LED watches, actions of any kind or Room Night Mode. */
 const blank = (b: ButtonConfig) =>
-    b.targets.length === 0 && b.watch.length === 0 && b.led.length === 0 && [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none");
+    b.targets.length === 0 &&
+    b.watch.length === 0 &&
+    b.led.length === 0 &&
+    [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none") &&
+    (b.roomNight ?? "none") === "none";
 
 /**
  * What a tap on button `b` does, in plain words: "Toggles Kitchen", "Room off", "Scene: 3 lights". With no Targets, a

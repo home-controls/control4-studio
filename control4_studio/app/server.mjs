@@ -10450,6 +10450,7 @@ var BUTTON_FIELDS = [
   "double",
   "triple",
   "quad",
+  "room_night",
   "led",
   "watch",
   "on",
@@ -10468,6 +10469,7 @@ var MODEL_FIELD = {
   double: "double",
   triple: "triple",
   quad: "quad",
+  room_night: "roomNight",
   led: "led",
   watch: "watch",
   on: "on",
@@ -10785,7 +10787,7 @@ function namesText(names) {
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
   return `${names[0]} + ${names.length - 1} more`;
 }
-var blank = (b) => b.targets.length === 0 && b.watch.length === 0 && b.led.length === 0 && [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none");
+var blank = (b) => b.targets.length === 0 && b.watch.length === 0 && b.led.length === 0 && [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none") && (b.roomNight ?? "none") === "none";
 function tapText(b, nameOf, kind, own = []) {
   if (b.mode === "room_off") return "Turns the room off";
   if (b.mode === "room_master") return "Room master: off, or all on";

@@ -20,7 +20,8 @@ blueprint:
 
     BUTTONS. Per button: targets and a tap mode (toggle / on / off / brighten
     / dim / room off / room master / scene), an optional custom tap action,
-    double / triple / quadruple-tap actions, and hold-to-dim. A group is
+    double / triple / quadruple-tap actions, Room Night Mode on one of those
+    tap counts instead of its action (see NIGHT), and hold-to-dim. A group is
     always driven to ONE state or ONE absolute brightness, so a member that
     missed a command is pulled back in line; unavailable / unknown count as
     off. A button that drives its own device's load (a paddle half that
@@ -137,8 +138,13 @@ blueprint:
     also applies by day while the device's room has its own Night Mode switch
     on (an input_boolean with the label room_night in the device's area);
     fire the event c4_led_refresh when one changes, so the LEDs repaint at
-    once. Optional: a keypad's backlight
-    (KC120277) dims with the night look and comes back by day.
+    once. Room Night Mode, a button's tap count chosen for it, toggles those
+    switches itself: the ones in the device's area and in the areas of the
+    button's lights go on, or off when they all are; the button's lights go
+    off, the rooms' devices repaint, and its LEDs blink three times (blue
+    into night, green back, red when the rooms have no switch). Optional: a
+    keypad's backlight (KC120277) dims with the night look and comes back
+    by day.
 
 
     NIGHT DIM. Optional: while a chosen entity is on (e.g. a house Night
@@ -310,6 +316,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b1_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b1_led:
           name: LED colour selects (optional)
           description: >-
@@ -510,6 +537,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b2_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b2_led:
           name: LED colour selects (optional)
           description: >-
@@ -710,6 +758,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b3_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b3_led:
           name: LED colour selects (optional)
           description: >-
@@ -910,6 +979,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b4_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b4_led:
           name: LED colour selects (optional)
           description: >-
@@ -1110,6 +1200,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b5_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b5_led:
           name: LED colour selects (optional)
           description: >-
@@ -1310,6 +1421,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b6_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b6_led:
           name: LED colour selects (optional)
           description: >-
@@ -1808,6 +1940,7 @@ variables:
       double: !input b1_double
       triple: !input b1_triple
       quad: !input b1_quad
+      room_night: !input b1_room_night
       led: !input b1_led
       watch: !input b1_watch
       "on": !input b1_on
@@ -1822,6 +1955,7 @@ variables:
       double: !input b2_double
       triple: !input b2_triple
       quad: !input b2_quad
+      room_night: !input b2_room_night
       led: !input b2_led
       watch: !input b2_watch
       "on": !input b2_on
@@ -1836,6 +1970,7 @@ variables:
       double: !input b3_double
       triple: !input b3_triple
       quad: !input b3_quad
+      room_night: !input b3_room_night
       led: !input b3_led
       watch: !input b3_watch
       "on": !input b3_on
@@ -1850,6 +1985,7 @@ variables:
       double: !input b4_double
       triple: !input b4_triple
       quad: !input b4_quad
+      room_night: !input b4_room_night
       led: !input b4_led
       watch: !input b4_watch
       "on": !input b4_on
@@ -1864,6 +2000,7 @@ variables:
       double: !input b5_double
       triple: !input b5_triple
       quad: !input b5_quad
+      room_night: !input b5_room_night
       led: !input b5_led
       watch: !input b5_watch
       "on": !input b5_on
@@ -1878,6 +2015,7 @@ variables:
       double: !input b6_double
       triple: !input b6_triple
       quad: !input b6_quad
+      room_night: !input b6_room_night
       led: !input b6_led
       watch: !input b6_watch
       "on": !input b6_on
@@ -1998,9 +2136,10 @@ variables:
       {{ device_entities(dev) | select('search', '^switch\\..*_paddle_local_control$')
          | select('is_state', 'on') | list | count > 0 }}
     {%- endif %}
+  # A button with multi-taps: a multi-tap action, or a tap count it gives Room Night Mode.
   multi: >-
-    {{ btn is not none and (btn.double | count + btn.triple | count
-                            + btn.quad | count) > 0 }}
+    {{ btn is not none and ((btn.double | count + btn.triple | count + btn.quad | count) > 0
+                            or btn.room_night not in ['none', '', none]) }}
   # Acting at once: every known tap (a keypad's release, a DIM1-Z's paddle-down).
   acts_at_once: "{{ response == 'instant' or (response == 'auto' and not multi) }}"
   # Early commit: the run of a sequence's first known tap decides its single tap.
@@ -2020,6 +2159,8 @@ variables:
   gesture: >-
     {% if response == 'wait' %}{{ tid if tid in ['double', 'triple', 'quad'] else '' }}
     {%- else %}{{ tid[5:] if tid in ['fast_double', 'fast_triple', 'fast_quad'] else '' }}{% endif %}
+  # The tap count this button gives Room Night Mode: that instead of its action.
+  night_tap: "{{ btn is not none and gesture != '' and btn.room_night == gesture }}"
   tgt: >-
     {{ [] if btn is none else
        (room_all if btn.mode in ['room_off', 'room_master'] else btn.targets) }}
@@ -2355,6 +2496,50 @@ action:
                 sequence: !input b5_action
               - conditions: "{{ (is_tap or early) and bi == 5 and btn.action | count > 0 }}"
                 sequence: !input b6_action
+              # ---- ROOM NIGHT MODE: the tap count this button gives it ----
+              - conditions: "{{ night_tap }}"
+                sequence:
+                  - variables:
+                      # The rooms: the device's own area and the areas of the button's lights.
+                      night_areas: >-
+                        {{ ([device_attr(dev, 'area_id')] + tgt_lights | map('area_id') | list)
+                           | reject('none') | unique | list }}
+                      # Their own Night Mode switches: input_booleans labelled room_night.
+                      night_switches: >-
+                        {% set ns = namespace(l=[]) %}
+                        {% for s in label_entities('room_night') | select('match', 'input_boolean\\.') %}
+                          {% if area_id(s) in night_areas %}{% set ns.l = ns.l + [s] %}{% endif %}
+                        {% endfor %}
+                        {{ ns.l | sort }}
+                      # All in Night Mode already: back to normal; otherwise into it.
+                      night_undo: "{{ night_switches | count > 0 and night_switches | reject('is_state', 'on') | list | count == 0 }}"
+                      lights_on: "{{ tgt_lights | select('is_state', 'on') | list }}"
+                  - if: "{{ lights_on | count > 0 }}"
+                    then:
+                      - action: light.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ lights_on }}"
+                  - if: "{{ night_switches | count > 0 }}"
+                    then:
+                      - action: "input_boolean.turn_{{ 'off' if night_undo else 'on' }}"
+                        target:
+                          entity_id: "{{ night_switches }}"
+                      # The rooms' devices repaint their LEDs, with the night look or without it.
+                      - event: c4_led_refresh
+                        event_data:
+                          entity_id: "{{ night_switches }}"
+                          state: "{{ 'off' if night_undo else 'on' }}"
+                  # Confirm with three blinks: blue into night, green back to normal, red with no switch.
+                  - if: "{{ paints_leds and ieee != '' }}"
+                    then:
+                      - action: mqtt.publish
+                        data:
+                          topic: control4/request/led_effect
+                          payload: >-
+                            {{ {'devices': [ieee], 'effect': 'blink',
+                                'color': ('green' if night_undo else 'blue') if night_switches | count > 0 else 'red',
+                                'count': 3, 'speed': 250, 'brightness': 30, 'priority': 30} | to_json }}
               - conditions: "{{ gesture == 'double' and bi == 0 }}"
                 sequence: !input b1_double
               - conditions: "{{ gesture == 'double' and bi == 1 }}"

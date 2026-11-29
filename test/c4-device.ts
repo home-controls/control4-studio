@@ -31,12 +31,14 @@ import {conditionPasses, type HaDevice, type HaEntityEntry, type HaState, type H
 import {holdRamp, type Ramp} from "./c4-device/hold";
 import {ledFeedback, type NumberWrite} from "./c4-device/led-feedback";
 import {type LoadCall, ownLoadSteps} from "./c4-device/own-load";
+import {type RoomNight, roomNightSteps} from "./c4-device/room-night";
 import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract";
 
 export type {Does, LedCall, LedLook, Run} from "../tools/c4-device-run.mjs";
 export {C4TemplateError} from "./c4-device/engine";
 export type {Ramp} from "./c4-device/hold";
 export type {LoadCall} from "./c4-device/own-load";
+export type {RoomNight} from "./c4-device/room-night";
 
 export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type TapCount = "single" | "double" | "triple" | "quadruple";
@@ -49,6 +51,7 @@ export interface ButtonInputs {
     mode?: string;
     hold?: boolean;
     hold_style?: string;
+    room_night?: string;
     action?: unknown[];
     double?: unknown[];
     triple?: unknown[];
@@ -123,6 +126,8 @@ export type DeviceRun = Run & {
     numbers?: NumberWrite[];
     /** A hold run: what the hold does once it is known to be one. */
     ramp?: Ramp;
+    /** A Room Night Mode tap: what it does. */
+    roomNight?: RoomNight;
     /** The calls it makes on the device's own load (Keep its own load on), when it makes any. */
     loads?: LoadCall[];
     /** Seconds after the happening the run starts, when its trigger waits (a template trigger's for:). */
@@ -144,6 +149,8 @@ export interface Reaction {
     numbers: NumberWrite[];
     /** A hold: what it does once it is known to be one. */
     ramp?: Ramp;
+    /** A Room Night Mode tap: what it does. */
+    roomNight?: RoomNight;
     /** The calls it makes on the device's own load (Keep its own load on); [] when none. */
     loads: LoadCall[];
     /** Every run it started, in trigger order. */
@@ -308,6 +315,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
     // Which option is the LED feedback is read as the blueprint writes it, so an input (a button's action) never counts.
     const written = chooseOf(bp.automation as unknown as Automation);
     const hold = holdSteps(automation.action);
+    const roomNight = branchSteps(automation.action, "{{ night_tap }}");
 
     /** One run for one trigger variable, in a world: its top-level variables, its condition, and the LED feedback it reaches. */
     const run = (world: HaWorld, trigger: Record<string, unknown>): DeviceRun => {
@@ -322,6 +330,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         };
         const read = readRun(variables, passes);
         if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
+        if (read.does === "room night") return {...read, leds: [], roomNight: roomNightSteps(env, roomNight, vars, ieee)};
         if (!passes) return {...read, leds: []};
         const led = ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written});
         const own = ownLoadSteps(env, world, afterChoose, vars);
@@ -492,6 +501,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             ...(one && "hears" in one ? {hears: one.hears} : {}),
             numbers: one?.numbers ?? [],
             ...(one?.ramp ? {ramp: one.ramp} : {}),
+            ...(one?.roomNight ? {roomNight: one.roomNight} : {}),
             loads: one?.loads ?? [],
             runs: all,
         };
@@ -511,6 +521,23 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
 }
 
 /** The steps of the hold branch (conditions hold_candidate) once its hold is known: its if's then. */
+/** The sequence of the branch, anywhere in the actions, whose conditions are `conditions`. */
+function branchSteps(action: unknown, conditions: string): Step[] {
+    let found: Step[] | undefined;
+    const walk = (node: unknown): void => {
+        if (found || !node || typeof node !== "object") return;
+        const o = node as Step;
+        if (!Array.isArray(node) && o.conditions === conditions && Array.isArray(o.sequence)) {
+            found = o.sequence as Step[];
+            return;
+        }
+        for (const x of Array.isArray(node) ? node : Object.values(o)) walk(x);
+    };
+    walk(action);
+    if (!found) throw new Error(`c4-device: c4_device has no branch on ${conditions}`);
+    return found;
+}
+
 function holdSteps(action: unknown): Step[] {
     let found: Step[] | undefined;
     const walk = (node: unknown): void => {
