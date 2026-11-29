@@ -12,20 +12,27 @@
  * A happening starts the runs HA would start for it, one per trigger it fires;
  * each run renders the top-level variables and condition, and a passing run
  * that reaches the LED feedback renders the led_status calls it publishes to
- * the device and the check that the device is heard. Tap outcomes, holds, early-commit waits and
- * Direction are not rendered (docs/plans/c4-device-rules.md).
+ * the device and the check that the device is heard. A passing hold run renders what the hold does
+ * once it is known (its Ramp: the Smooth hold's moves, the lights that step). Tap outcomes, the
+ * stepped loop itself, early-commit waits and Direction are not rendered (docs/plans/c4-device-rules.md).
+ *
+ *   const kp = c4Device({buttons: {1: {targets: ["light.desk"], hold_style: "smooth"}},
+ *                        devices: {desk: z2mBulb("0x00158d0001a2b3c4", "light.desk")}});
+ *   kp.on(press(1)).ramp?.moves     // {"zigbee2mqtt/0x00158d0001a2b3c4/set": {brightness_move_onoff: 64}}
  */
 
 import {type LedCall, type LedLook, ledLook, type Run, readRun} from "../tools/c4-device-run.mjs";
 import {sequences} from "../tools/c4-scenarios.mjs";
 import {c4DeviceBlueprint, kindOf, substitute} from "./c4-device/blueprint";
 import {checkTime, fires, later, parseTime} from "./c4-device/clock";
-import {conditionPasses, type HaEntityEntry, type HaState, type HaWorld, haEnvironment, renderVariables} from "./c4-device/engine";
+import {conditionPasses, type HaDevice, type HaEntityEntry, type HaState, type HaWorld, haEnvironment, renderVariables} from "./c4-device/engine";
+import {holdRamp, type Ramp} from "./c4-device/hold";
 import {ledFeedback, type NumberWrite} from "./c4-device/led-feedback";
 import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract";
 
 export type {Does, LedCall, LedLook, Run} from "../tools/c4-device-run.mjs";
 export {C4TemplateError} from "./c4-device/engine";
+export type {Ramp} from "./c4-device/hold";
 
 export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type TapCount = "single" | "double" | "triple" | "quadruple";
@@ -37,6 +44,7 @@ export interface ButtonInputs {
     targets?: string[];
     mode?: string;
     hold?: boolean;
+    hold_style?: string;
     action?: unknown[];
     double?: unknown[];
     triple?: unknown[];
@@ -74,7 +82,12 @@ export interface DeviceSetup {
     registry?: Record<string, HaEntityEntry>;
     /** The device's backlight brightness number entity (a KC120277's), in that state; none unless given. */
     backlight?: number | string;
+    /** Other Home Assistant devices, by device id: Zigbee2MQTT bulbs and groups (z2mBulb, z2mGroup), a Control4 dimmer's load, ... */
+    devices?: Record<string, OtherDevice>;
 }
+
+/** Another Home Assistant device: its identifiers, manufacturer and entities, as device_attr / device_id / integration_entities read them. */
+export type OtherDevice = Pick<HaDevice, "identifiers" | "manufacturer" | "entities"> & {name?: string};
 
 /** Something that happens to the device or around it. */
 export type Happening =
@@ -98,6 +111,8 @@ export type DeviceRun = Run & {
     hears?: boolean;
     /** The number.set_value writes it makes (the backlight), when it makes any. */
     numbers?: NumberWrite[];
+    /** A hold run: what the hold does once it is known to be one. */
+    ramp?: Ramp;
 };
 
 export interface Reaction {
@@ -113,6 +128,8 @@ export interface Reaction {
     hears?: boolean;
     /** The number.set_value writes it makes (the backlight); [] when none. */
     numbers: NumberWrite[];
+    /** A hold: what it does once it is known to be one. */
+    ramp?: Ramp;
     /** Every run it started, in trigger order. */
     runs: DeviceRun[];
 }
@@ -232,12 +249,23 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         area_id: setup.area ?? null,
     };
     const registry = {...setup.registry};
-    const worldOf = (now: Record<string, HaState>, time = setup.time ?? "12:00:00"): HaWorld => ({devices: {[DEVICE_ID]: device}, states: now, registry, time});
+    const others: Record<string, HaDevice> = {};
+    for (const [id, d] of Object.entries(setup.devices ?? {})) {
+        if (id === DEVICE_ID) throw new Error(`c4-device: ${id} is the device under test`);
+        others[id] = {name: id, ...structuredClone(d)};
+    }
+    const worldOf = (now: Record<string, HaState>, time = setup.time ?? "12:00:00"): HaWorld => ({
+        devices: {...others, [DEVICE_ID]: device},
+        states: now,
+        registry,
+        time,
+    });
 
     const chooseOf = (a: Automation) => (a.action.find((s) => "choose" in s)?.choose ?? []) as Step[];
     const options = chooseOf(automation);
     // Which option is the LED feedback is read as the blueprint writes it, so an input (a button's action) never counts.
     const written = chooseOf(bp.automation as unknown as Automation);
+    const hold = holdSteps(automation.action);
 
     /** One run for one trigger variable, in a world: its top-level variables, its condition, and the LED feedback it reaches. */
     const run = (world: HaWorld, trigger: Record<string, unknown>): DeviceRun => {
@@ -250,7 +278,9 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         const onDelay = (waited: number) => {
             world.time = later(start, waited);
         };
-        return {...readRun(variables, passes), ...(passes ? ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written}) : {leds: []})};
+        const read = readRun(variables, passes);
+        if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
+        return {...read, ...(passes ? ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written}) : {leds: []})};
     };
 
     const triggerIdx = (pred: (t: Record<string, unknown>) => boolean) => {
@@ -385,6 +415,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             led: (name) => ledLook(leds, name),
             ...(one && "hears" in one ? {hears: one.hears} : {}),
             numbers: one?.numbers ?? [],
+            ...(one?.ramp ? {ramp: one.ramp} : {}),
             runs: all,
         };
     };
@@ -400,6 +431,37 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
     };
 
     return {ieee, model, runs, on, play};
+}
+
+/** The steps of the hold branch (conditions hold_candidate) once its hold is known: its if's then. */
+function holdSteps(action: unknown): Step[] {
+    let found: Step[] | undefined;
+    const walk = (node: unknown): void => {
+        if (found || !node || typeof node !== "object") return;
+        const o = node as Step;
+        if (!Array.isArray(node) && o.conditions === "{{ hold_candidate }}" && Array.isArray(o.sequence)) {
+            found = ((o.sequence as Step[]).find((s) => "if" in s && "then" in s)?.then as Step[] | undefined) ?? [];
+            return;
+        }
+        for (const x of Array.isArray(node) ? node : Object.values(o)) walk(x);
+    };
+    walk(action);
+    if (!found?.length) throw new Error("c4-device: c4_device has no hold branch with an if whose then is the hold");
+    return found;
+}
+
+/** A Zigbee2MQTT bulb's device, as Zigbee2MQTT's Home Assistant discovery identifies it (zigbee2mqtt_<ieee>). */
+export function z2mBulb(ieee: string, ...entities: string[]): OtherDevice {
+    return {identifiers: [["mqtt", `zigbee2mqtt_${ieee}`]], manufacturer: "Signify Netherlands B.V.", entities};
+}
+
+/**
+ * A Zigbee2MQTT group's device, as Zigbee2MQTT's discovery identifies it: zigbee2mqtt_<its base topic's character
+ * codes, joined>_<group id> (lib/extension/homeassistant.ts getEncodedBaseTopic).
+ */
+export function z2mGroup(baseTopic: string, id: number, ...entities: string[]): OtherDevice {
+    const codes = [...baseTopic].map((c) => c.charCodeAt(0)).join("");
+    return {identifiers: [["mqtt", `zigbee2mqtt_${codes}_${id}`]], manufacturer: "Zigbee2MQTT", entities};
 }
 
 /** The sequence a count is part of, in the fixture sequences. */
