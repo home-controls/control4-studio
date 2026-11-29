@@ -18,7 +18,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # contract-follow.yml starts it after re-pinning the contract (a push made with GITHUB_TOKEN starts no workflow)
+  # contract-follow.yml starts it on the branches it pushes (a push made with GITHUB_TOKEN starts no workflow)
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -156,7 +156,7 @@ jobs:
         run: '"$RUNNER_TEMP/tools/bin/zizmor" --persona regular --min-severity medium .github/workflows'
       # The contract copy must be control4-z2m's at the pinned commit, and that commit on its main. One still in an
       # open or merged control4-z2m pull request passes with a warning, so either repository's pull request can merge
-      # first: contract-follow.yml re-pins it once control4-z2m merges or releases it.
+      # first: contract-follow.yml opens a re-pin pull request once control4-z2m merges or releases it.
       - name: The contract comes from control4-z2m
         env:
           GH_TOKEN: ${{ github.token }}

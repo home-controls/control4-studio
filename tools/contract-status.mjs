@@ -1,9 +1,9 @@
 // Where this repository's copy of control4-z2m's contract stands in control4-z2m, so the two repositories' pull
-// requests can merge in either order and the pin follows on its own (.github/workflows/contract-follow.yml).
+// requests can merge in either order and the pin follows in a pull request of its own (.github/workflows/contract-follow.yml).
 //
 //   node tools/contract-status.mjs check     CI: the copy is control4-z2m's contract at the pinned commit, and that
 //                                            commit is on control4-z2m's main (or in one of its open pull requests,
-//                                            with a warning: the follow workflow re-pins it once that merges)
+//                                            with a warning: the follow workflow opens a re-pin once that merges)
 //   node tools/contract-status.mjs release   a release: the copy is pinned to a control4-z2m release tag
 //   node tools/contract-status.mjs follow    the follow workflow: re-pin to the newest control4-z2m release (else
 //                                            main) whose contract is byte-identical to the copy, and say whether a
@@ -79,14 +79,14 @@ async function check() {
     if (merged.length) {
         // Squash-merged: the commit itself never reaches main, but its contract did.
         console.log(
-            `::warning::The contract is pinned to a commit of control4-z2m pull request ${merged.map((p) => `#${p.number}`).join(", ")}, which is merged. Once this is on main, the contract-follow workflow re-pins it to control4-z2m's main or release.`,
+            `::warning::The contract is pinned to a commit of control4-z2m pull request ${merged.map((p) => `#${p.number}`).join(", ")}, which is merged. Once this is on main, the contract-follow workflow opens a pull request that re-pins it to control4-z2m's main or release.`,
         );
         return;
     }
     const open = pulls.filter((p) => p.state === "open");
     if (open.length) {
         console.log(
-            `::warning::The contract is pinned to control4-z2m pull request ${open.map((p) => `#${p.number}`).join(", ")}, which isn't merged yet. Merge either pull request first: once control4-z2m's is merged or released, the contract-follow workflow re-pins the contract here.`,
+            `::warning::The contract is pinned to control4-z2m pull request ${open.map((p) => `#${p.number}`).join(", ")}, which isn't merged yet. Merge either pull request first: once control4-z2m's is merged or released, the contract-follow workflow opens a pull request that re-pins the contract here.`,
         );
         return;
     }
@@ -99,7 +99,7 @@ async function release() {
     const src = source();
     if (!RELEASE_TAG.test(src.ref))
         fail(
-            `The contract is pinned to control4-z2m '${src.ref}', not a release tag. contract-follow pins it to the release that has it; or run npm run sync-contract -- <tag>.`,
+            `The contract is pinned to control4-z2m '${src.ref}', not a release tag. contract-follow opens a pull request that pins it to the release that has it (merge it); or run npm run sync-contract -- <tag>.`,
         );
     const c = await api(`commits/${encodeURIComponent(src.ref)}`);
     if (c?.sha !== src.commit) fail(`control4-z2m ${src.ref} is ${c?.sha ?? "missing"}, not the pinned ${src.commit}: run npm run sync-contract -- ${src.ref}`);
