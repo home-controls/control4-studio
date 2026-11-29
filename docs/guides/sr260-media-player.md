@@ -1,13 +1,13 @@
 # Setting up an SR260 for a media player
 
-> Moved here from control4-z2m with the blueprints. "README" means [control4-z2m's README](https://github.com/home-controls/control4-z2m#readme), and pull request numbers are control4-z2m's.
+> Moved here from control4-z2m with the blueprints. Pull request numbers are control4-z2m's, and its [wiki](https://github.com/home-controls/control4-z2m/wiki) has the pages linked below.
 
 How to make a C4-SR260 drive a TV or streamer through Home Assistant, with a lights menu on its List key
 and a screen that follows what is playing. It uses three blueprints from `blueprints/`, each set up from its
 form in Home Assistant, so every setting stays editable there. Copy them to
 `/config/blueprints/automation/control4-z2m/` (or import them), with the extension already running.
 
-Pair the remote first (README, "Pairing"). Once commissioned it shows the clock and its room, and Zigbee2MQTT
+Pair the remote first (control4-z2m's [Pairing](https://github.com/home-controls/control4-z2m/wiki/Pairing) page). Once commissioned it shows the clock and its room, and Zigbee2MQTT
 lists it as a C4-SR260 with a "Control4 events" entity: the blueprints hear the remote through that entity.
 
 ## 1. Keys: `c4_sr260_media_player`
@@ -89,4 +89,4 @@ To tune the night level from a dashboard: create a Number helper (Settings → D
 
 - Picking the remote up wakes it; the clock, rows and text colour come back within a second.
 - An open menu does not come back after the remote sleeps until pull request #4 lands.
-- `docs/research/sr260-remote.md` describes the frames behind all of this.
+- control4-z2m's [SR260 remote](https://github.com/home-controls/control4-z2m/wiki/SR260-remote) page describes the frames behind all of this.
