@@ -7,6 +7,7 @@
 import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
+import {type DeviceMove, planDeviceMove} from "../model/device-move";
 import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
@@ -265,6 +266,8 @@ export interface DeviceDetail extends DeviceSummary {
     settings: DeviceSetting[];
     /** The other automations that use it: ones that hear its buttons, set or flash its LEDs, or name it. */
     others: OtherUse[];
+    /** What of its set-up in other automations its c4_device automation can take over (device-move.ts); null when none. */
+    move: DeviceMove | null;
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -413,6 +416,15 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
     return out;
 }
 
+/** The own loads of the other Control4 devices whose c4_device automation keeps its load on (keep_load_on). */
+function keptOnElsewhere(snap: HaSnapshot, deviceId: string): Set<string> {
+    return new Set(
+        snap.automations
+            .filter((a) => a.inputs.keep_load_on === true && typeof a.inputs.c4_device === "string" && a.inputs.c4_device !== deviceId)
+            .flatMap((a) => ownLoads(snap, a.inputs.c4_device as string)),
+    );
+}
+
 export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue, look: Appearance | null = null): DeviceDetail | undefined {
     const summary = listDevices(snap).find((d) => d.id === id);
     if (!summary || !profileOf(summary.model)) return undefined;
@@ -433,6 +445,7 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
         buttons: labels.length,
     };
+    const others = usesOf(refs, snap.others);
     return {
         ...summary,
         profile,
@@ -444,7 +457,17 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         sharedWith: sharedWith(snap, catalogue, summary, worked),
         // what its automation writes is marked only while the automation is on
         settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
-        others: usesOf(refs, snap.others),
+        others,
+        move: planDeviceMove({
+            uses: others,
+            others: snap.others,
+            config,
+            labels,
+            ownLoads: own,
+            paddle: drives,
+            keptOn: keptOnElsewhere(snap, summary.id),
+            has: (key) => catalogue.inputs.has(key),
+        }),
         ...(keycaps ? {keycaps} : {}),
         appearance: look,
     };

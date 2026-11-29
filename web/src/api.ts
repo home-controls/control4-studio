@@ -319,11 +319,11 @@ export async function installBlueprint(): Promise<string | null> {
 }
 
 /** Saves a device's set-up. */
-export async function saveDevice(id: string, config: DeviceConfig, baseHash: string): Promise<SaveAnswer> {
+export async function saveDevice(id: string, config: DeviceConfig, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
     const res = await fetch(`api/devices/${id}/save`, {
         method: "POST",
         headers: {"Content-Type": "application/json", "X-C4S": "1"},
-        body: JSON.stringify({config, baseHash}),
+        body: JSON.stringify(turnOff?.length ? {config, baseHash, turnOff} : {config, baseHash}),
     });
     const body = await res.json().catch(() => ({}));
     return res.ok ? {...body, ok: true} : {ok: false, status: res.status, error: body.error ?? `HTTP ${res.status}`};
