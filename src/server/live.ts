@@ -12,7 +12,7 @@
 import {buttonOfEvent} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import type {HaEndpoint} from "./ha";
-import {type AreaEntry, type C4Automation, type DeviceEntry, type EntityEntry, type HaSnapshot, isC4DevicePath} from "./inventory";
+import {type AreaEntry, type C4Automation, control4OwnLoads, type DeviceEntry, type EntityEntry, type HaSnapshot, isC4DevicePath} from "./inventory";
 import type {StoredConfig} from "./save";
 import type {Store} from "./store";
 
@@ -20,7 +20,7 @@ import type {Store} from "./store";
 export type LiveEvent =
     /**
      * Entities whose state changed: their new state, and a light's brightness. `list` says whether any of them is one a
-     * c4_device automation names, so the device list's drawings change.
+     * c4_device automation names or a Control4 device's own load, so the device list's drawings and live state change.
      */
     | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
     /** The set of devices, their automations or their Zigbee2MQTT options changed: read the list again. */
@@ -97,7 +97,9 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             pushTimer = undefined;
             const states = queued;
             queued = {};
-            emit({kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e))});
+            // the list's live state follows what automations name and what Control4 devices drive themselves
+            const own = control4OwnLoads(snap);
+            emit({kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e))});
         }, PUSH_EVERY);
     };
 

@@ -66,6 +66,16 @@ function fakeHa() {
                         platform: "mqtt",
                         disabled_by: null,
                     },
+                    // a load of the device's own, and a setting Zigbee2MQTT exposes as a switch
+                    {entity_id: "light.hall_own", device_id: DEVICE, unique_id: `${IEEE}_light`, platform: "mqtt", disabled_by: null, entity_category: null},
+                    {
+                        entity_id: "switch.hall_setting",
+                        device_id: DEVICE,
+                        unique_id: `${IEEE}_setting`,
+                        platform: "mqtt",
+                        disabled_by: null,
+                        entity_category: "config",
+                    },
                 ]);
             case "mqtt/subscribe":
                 mqttSubs.set(String(msg.topic), Number(msg.id));
@@ -289,6 +299,21 @@ describe("what the live store tells pages", () => {
         await vi.advanceTimersByTimeAsync(300);
         ha.fire("state_changed", {entity_id: "light.porch", new_state: {entity_id: "light.porch", state: "on", attributes: {}}});
         await vi.advanceTimersByTimeAsync(300);
+        expect(events.map((e) => e.kind === "states" && e.list)).toEqual([true, false]);
+        store.close();
+    });
+
+    it("marks a batch that touches a Control4 device's own load, but not one of its settings", async () => {
+        vi.useFakeTimers();
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await vi.waitFor(() => store.snapshot());
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        for (const entity_id of ["light.hall_own", "switch.hall_setting"]) {
+            ha.fire("state_changed", {entity_id, new_state: {entity_id, state: "on", attributes: {}}});
+            await vi.advanceTimersByTimeAsync(300);
+        }
         expect(events.map((e) => e.kind === "states" && e.list)).toEqual([true, false]);
         store.close();
     });

@@ -1270,13 +1270,25 @@ details.more[open] > :not(summary) {
     gap: var(--space-2);
     margin: 0 0 var(--space-4);
 }
+/* the card's live row: the state in its pill, always whole, and the load's name in what room is left */
 .device-load {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    min-width: 0;
+    min-height: 22px;
     margin-top: var(--space-1);
 }
 .device-load .load-pill {
-    max-width: 100%;
+    flex: none;
+}
+.load-name,
+.load-none {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
 }
 .device-card.is-on {
     border-color: color-mix(in srgb, #ffb300 35%, var(--border));

@@ -38,6 +38,37 @@ export interface EntityEntry {
     unique_id: string;
     platform: string;
     disabled_by: string | null;
+    /** "config" or "diagnostic" for a setting or reading (Zigbee2MQTT exposes some settings as switches); else none. */
+    entity_category?: string | null;
+}
+
+/** The domains a wall device's own load is in: a dimmer's light, a switch's or outlet's switch, a fan. */
+const OWN_LOAD = /^(light|switch|fan)\./;
+
+/**
+ * The loads a device drives itself, as Home Assistant has them: its light, switch and fan entities that are enabled and
+ * are not a setting or a reading. A keypad drives none. In entity id order.
+ */
+export function ownLoads(snap: HaSnapshot, deviceId: string): string[] {
+    return snap.entities
+        .filter((e) => e.device_id === deviceId && !e.disabled_by && !e.entity_category && OWN_LOAD.test(e.entity_id))
+        .map((e) => e.entity_id)
+        .sort();
+}
+
+/** Every Control4 device's own loads: a change to one changes the device list's live state. */
+export function control4OwnLoads(snap: HaSnapshot): Set<string> {
+    return new Set(snap.devices.filter((d) => profileOf(d.model_id)).flatMap((d) => ownLoads(snap, d.id)));
+}
+
+/**
+ * Each button's own loads, for a button with no Targets: a paddle half or a fan key the device's own load, an outlet's
+ * receptacle its own switch when there is one per receptacle (else both), a keypad's key none.
+ */
+function ownLoadsByButton(profile: Profile, labels: string[], own: string[]): string[][] {
+    if (profile.kind === "keypad" || own.length === 0) return labels.map(() => []);
+    if (profile.kind === "outlet" && own.length === labels.length) return own.map((e) => [e]);
+    return labels.map(() => own);
 }
 
 /** An automation that uses the c4_device blueprint, with its stored config. */
@@ -117,6 +148,8 @@ export interface DeviceDetail extends DeviceSummary {
     keycaps?: Keycaps;
     /** Its finish and engravings as Studio keeps them; null when none are set. */
     appearance: Appearance | null;
+    /** Each button's own loads (ownLoads), by Button order: what it drives with no Targets. */
+    ownLoads: string[][];
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -193,7 +226,8 @@ function setupOf(snap: HaSnapshot, summary: DeviceSummary, catalogue: Catalogue)
         : profile.kind === "keypad"
           ? keypadButtons(profile, used)
           : profile.buttons;
-    return {profile, inputs, config, labels, keycaps};
+    const own = ownLoads(snap, summary.id);
+    return {profile, inputs, config, labels, keycaps, own, ownByButton: ownLoadsByButton(profile, labels, own)};
 }
 
 /** A KC120277's keycaps from its Zigbee2MQTT options. */
@@ -229,14 +263,15 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
     const out: Record<string, DevicePreview> = {};
     for (const summary of listDevices(snap)) {
-        const {profile, config, labels, keycaps} = setupOf(snap, summary, catalogue);
+        const {profile, config, labels, keycaps, own, ownByButton} = setupOf(snap, summary, catalogue);
         const look = looks[summary.id];
         out[summary.id] = {
-            buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings}),
+            buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings, own: ownByButton}),
             backlight: backlightOf(summary.model, config, false),
             caps: keycaps?.caps ?? null,
             finish: look?.finish ?? null,
-            load: summary.automation ? deviceLoad(config, snap.states, nameOf) : null,
+            // its own load shows even before it is set up (no automation: no Targets): that is what the device drives
+            load: deviceLoad(config, snap.states, nameOf, own),
         };
     }
     return out;
@@ -245,12 +280,12 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
 export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue, look: Appearance | null = null): DeviceDetail | undefined {
     const summary = listDevices(snap).find((d) => d.id === id);
     if (!summary || !profileOf(summary.model)) return undefined;
-    const {profile, inputs, config, labels, keycaps} = setupOf(snap, summary, catalogue);
+    const {profile, inputs, config, labels, keycaps, own, ownByButton} = setupOf(snap, summary, catalogue);
     const buttons = labels.map((label, i) => ({number: i + 1, label, problems: sceneProblems(config.buttons[i])}));
     const entities: DeviceDetail["entities"] = {};
-    for (const e of namedEntities(inputs)) {
+    for (const e of [...namedEntities(inputs), ...own]) {
         const s = snap.states[e];
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
-    return {...summary, profile, buttons, config, entities, ...(keycaps ? {keycaps} : {}), appearance: look};
+    return {...summary, profile, buttons, config, entities, ownLoads: ownByButton, ...(keycaps ? {keycaps} : {}), appearance: look};
 }
