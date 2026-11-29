@@ -2,6 +2,20 @@
 
 ## 0.7.0
 
+Control4 Studio becomes the one place a Control4 wall device is set up: what else uses a device shows on its page,
+what another automation did can move into Studio, and the night look, LED alerts and the device's own settings are
+set up there too.
+
+- **Other automations that use a device.** A device's page lists every other automation that uses it, read from each
+  one's config (by the device's id, its Zigbee address, its events entity or its LED settings, not by the light it
+  drives), with what it does: the gestures and buttons it hears, whether it sets or flashes the LEDs, or the blueprint
+  it uses. A button whose tap, hold or double, triple or quadruple tap another automation handles says so on that row
+  ("Holding it runs “…”"), and warns when this automation acts there too. Each name opens it in Home Assistant.
+- **Move into Studio.** When c4_device can do what another automation does for a device, the page offers to move it
+  in: a written-out hold becomes the button's hold (Smooth when it sent Zigbee level moves), and an automation that
+  turns a dimmer's load back on for its smart bulbs becomes **Keep its own load on**. It comes over as unsaved changes
+  with what comes over, what saving turns off and what doesn't move. Saving turns the old automation off; none is
+  deleted. One that keeps several devices' loads on stays on until the last of them has moved.
 - **Smooth hold to dim.** Each button's hold either steps the lights' brightness, as before (**Stepped**, still the
   default), or has Zigbee2MQTT ramp them by themselves until you let go (**Smooth**). Smooth sends one level move when
   the hold starts and a stop on release, so a Zigbee2MQTT group's bulbs ramp together. The button editor shows the
@@ -9,16 +23,6 @@
 - Smooth works with lights on Zigbee2MQTT that take a level move: bulbs, and Zigbee2MQTT groups on any instance
   (their base topic is read from Home Assistant). Light groups are looked through. Lights that can't take a move (not
   on Zigbee2MQTT, a Control4 dimmer's own load, on/off lights) keep stepping, also on a Smooth button.
-- The c4_device blueprint has new inputs for this. Install Studio's copy when Studio offers it.
-- **LED alerts on the device page.** A device with LEDs lists the alerts that show on it: while something is in a
-  state (a door open, the washer finished), an effect in a colour on the LEDs you pick, until it clears or a number of
-  times, with a priority. **Add an alert**, **Edit**, and **Take off** (an alert other devices show too) or **Delete**
-  (one only this device shows; Studio keeps a backup). Each is a c4_kp_led_notify automation, saved on its own with the
-  same stale check and backups as a device. Studio checks Home Assistant's copy of the blueprint and offers its own.
-- The c4_kp_led_notify blueprint can **blink first** (a few blinks as it starts, then its effect until it clears) and
-  show at a **brightness at night** while a Night entity (the house's Night Mode) is on. Its defaults keep existing
-  alerts as they are. docs/blueprints.md says how an automation that flashes the LEDs itself hands them over to an
-  alert.
 - **Keep its own load on.** A DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs (or a fan) can keep that
   load on: while its paddle doesn't drive the load, c4_device turns the load back on (a dimmer's at 100 %) 5 s after it
   goes off, and checks again when Home Assistant starts. Studio shows the setting under the drawing, beside what the
@@ -40,6 +44,25 @@
   speed every **Fan hold step** (0.8 s): a paddle's top up and bottom down, a keypad button up from off or low and down
   from high, never down to off. Studio's Hold row says so, and **Move into Studio** takes over a written-out fan-speed
   hold on buttons whose Targets are that fan.
+- **More action forms.** A double, triple or quadruple tap (or a Tap action) can be set up without YAML for lights on
+  at a level with a fade, a fan at a set speed or the speed a helper remembers, firing an event with data, and a script
+  with variables. An action nobody touched keeps its exact YAML.
+- **LED alerts on the device page.** A device with LEDs lists the alerts that show on it: while something is in a
+  state (a door open, the washer finished), an effect in a colour on the LEDs you pick, until it clears or a number of
+  times, with a priority. **Add an alert**, **Edit**, and **Take off** (an alert other devices show too) or **Delete**
+  (one only this device shows; Studio keeps a backup). Each is a c4_kp_led_notify automation, saved on its own with the
+  same stale check and backups as a device. Studio checks Home Assistant's copy of the blueprint and offers its own.
+- The c4_kp_led_notify blueprint can **blink first** (a few blinks as it starts, then its effect until it clears) and
+  show at a **brightness at night** while a Night entity (the house's Night Mode) is on. Its defaults keep existing
+  alerts as they are. docs/blueprints.md says how an automation that flashes the LEDs itself hands them over to an
+  alert.
+- **The device's own settings.** A **Device settings** section lists the settings Zigbee2MQTT exposes for the device
+  (Paddle controls local load, each half's button behaviour, Default On, minimum and maximum brightness, ramp times,
+  LED modes, multi-tap timing ...), grouped, and sets each one the moment it changes, as Home Assistant's device page
+  does. A setting c4_device writes itself is shown with why, not as a control. The automation's own settings are now
+  under **Automation settings**.
+- The c4_device and c4_kp_led_notify blueprints have new inputs for all of this. Install Studio's copies when Studio
+  offers them; an automation that doesn't set the new inputs works as before.
 
 ## 0.6.0
 

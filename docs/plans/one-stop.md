@@ -5,6 +5,39 @@ every LED, its night behaviour and its own settings set up from its page in Stud
 Studio can't see or edit. The four decisions under "Settled" were made with the user on 2026-11-29. Tracking issue:
 #63.
 
+## Status, 2026-11-29
+
+Built, and going out in 0.7.0 with the smooth hold (#45): one release instead of 0.7.0 then 0.8.0, so the issues moved
+to the 0.7.0 milestone. Each piece went into `feature-one-stop` in its own pull request:
+
+| Work | Pull request |
+|---|---|
+| #45 Smooth hold-to-dim (its own plan, smooth-hold.md) | #57, into `main` |
+| #51 Other automations that use a device | #65 |
+| #58 Forms for more actions | #66 |
+| #60 The device's own settings | #68 |
+| #59 LED alerts on the device page | #70 |
+| #61 Move into Studio | #72 |
+| #53 Keep a load powered for its smart bulbs | #67 |
+| #54 Night follows an entity | #69 |
+| #55 Night dim sets a dimmer's own on-level | #71 |
+| #56 Room Night Mode as a tap choice | #73 |
+| #52 A hold steps a fan's speed | #74 |
+
+Where it differs from the design below, or settles it:
+
+- **Deleting an LED alert.** Proposal 5 holds for moving things into Studio: the old automation is turned off, never
+  deleted. An LED alert is Studio's own, so **Delete** on one only this device shows removes its automation (Studio
+  keeps a backup); **Take off** leaves a shared one on its other devices.
+- **Room Night Mode** is a per-button choice of tap count (`b<N>_room_night`: double, triple or quadruple), done
+  instead of that tap's action.
+- **Move into Studio** moves written-out holds (Smooth when they sent Zigbee level moves, a fan's speed on buttons whose
+  Targets are that fan) and an automation that keeps smart-bulb loads on (it stays on until the last of its devices has moved).
+  An LED look, an LED alert or a written-out tap is listed with what to do instead.
+- **Device settings** are drawn from the device's config entities and grouped by name; one c4_device writes itself
+  (a keypad's backlight while Dim the backlight at night is on, a dimmer's Default On under Night dim) is shown with
+  why, not as a control.
+
 ## Problem
 
 Studio edits one automation per device, made from the c4_device blueprint. A house set up before Studio, or alongside
@@ -55,7 +88,7 @@ that a press restarts, an idle-area dim). They don't change what a button does. 
    at night and back by day, from the same night-level slider, for a paddle that drives its own load. The house's
    Night Mode automation then handles lights that aren't Control4 only.
 4. **This plan, plus these issues.** One sub-issue per piece of work, under the tracking issue, label `one-stop`,
-   milestone 0.8.0.
+   milestone 0.8.0 (later 0.7.0, one release with the smooth hold).
 
 ## Proposed, open for review
 
@@ -86,7 +119,7 @@ that a press restarts, an idle-area dim). They don't change what a button does. 
 - [ ] #59 Studio: LED alerts on the device page
 - [ ] #60 Studio: the device's own settings
 - [ ] #61 Studio: Move into Studio
-- [ ] #62 Docs, screenshots and release 0.8.0
+- [ ] #62 Docs, screenshots and release 0.7.0
 
 **Order:** #51 first: Move into Studio builds on it. The c4_device pieces (#52, #53, #54,
 #55, #56) all change `tools/gen-c4-device.mjs`, so they go one after another, after #45. #58,
@@ -95,7 +128,7 @@ that a press restarts, an idle-area dim). They don't change what a button does. 
 
 ## Done when
 
-- 0.8.0 is released with all of the above.
+- 0.7.0 is released with all of the above.
 - In the house, every Control4 behaviour is set up in Studio: no automation other than c4_device's, c4_remote's and
   the LED alerts hears a Control4 button or sets a Control4 LED, and Studio's device list shows nothing handled
   elsewhere except the "someone is here" automations.
