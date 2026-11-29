@@ -18,6 +18,11 @@
   drawing shows the day colour for it at night (it drew the LED dark).
 - Fixed: the save bar floats at the bottom of the screen while there are unsaved changes; it sat at the bottom of the
   page, below the device settings.
+- Fixed (after rc2): the device settings line up in even rows across the page, a card with a "set" chip as tall as
+  one without, and **Earlier versions** is one of them; they were in uneven columns that stopped short of the right
+  edge, with Earlier versions running full width against them.
+- Fixed (after rc2): a paddle half with no Targets says it drives only its own load, and a button with something set
+  but no Targets says "No Targets"; both said "Not set up".
 
 ## 0.4.2
 

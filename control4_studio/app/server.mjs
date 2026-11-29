@@ -9669,7 +9669,8 @@ function namesText(names) {
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
   return `${names[0]} + ${names.length - 1} more`;
 }
-function tapText(b, nameOf) {
+var blank = (b) => b.targets.length === 0 && b.watch.length === 0 && b.led.length === 0 && [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none");
+function tapText(b, nameOf, kind) {
   if (b.mode === "room_off") return "Turns the room off";
   if (b.mode === "room_master") return "Room master: off, or all on";
   if (b.mode === "scene") {
@@ -9677,7 +9678,7 @@ function tapText(b, nameOf) {
     return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
   }
   if (b.tap.kind !== "none") return "Runs its own tap action";
-  if (b.targets.length === 0) return "Not set up";
+  if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
   return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
 }
 function deviceLoad(config, states, nameOf) {
@@ -9742,7 +9743,7 @@ function drawnButtons(o) {
       ...engraving ? { engraved: true } : {},
       led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
       problem: sceneProblems(b).length > 0,
-      does: tapText(b, o.nameOf),
+      does: tapText(b, o.nameOf, o.profile.kind),
       load: buttonLoad(b, o.config, o.states)
     };
   });
