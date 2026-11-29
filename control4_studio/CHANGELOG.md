@@ -10,6 +10,15 @@
   (their base topic is read from Home Assistant). Light groups are looked through. Lights that can't take a move (not
   on Zigbee2MQTT, a Control4 dimmer's own load, on/off lights) keep stepping, also on a Smooth button.
 - The c4_device blueprint has new inputs for this. Install Studio's copy when Studio offers it.
+- **LED alerts on the device page.** A device with LEDs lists the alerts that show on it: while something is in a
+  state (a door open, the washer finished), an effect in a colour on the LEDs you pick, until it clears or a number of
+  times, with a priority. **Add an alert**, **Edit**, and **Take off** (an alert other devices show too) or **Delete**
+  (one only this device shows; Studio keeps a backup). Each is a c4_kp_led_notify automation, saved on its own with the
+  same stale check and backups as a device. Studio checks Home Assistant's copy of the blueprint and offers its own.
+- The c4_kp_led_notify blueprint can **blink first** (a few blinks as it starts, then its effect until it clears) and
+  show at a **brightness at night** while a Night entity (the house's Night Mode) is on. Its defaults keep existing
+  alerts as they are. docs/blueprints.md says how an automation that flashes the LEDs itself hands them over to an
+  alert.
 
 ## 0.6.0
 

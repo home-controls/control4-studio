@@ -208,8 +208,9 @@ describe("the demo house's other automations", () => {
         expect(summaries("Keypad 1")).toEqual([
             "Downstairs activity: Uses it (activity_timer blueprint)",
             "Keypad 1 hold to dim: Hold on Buttons 1, 2, 4 and 5",
-            "Keypad LED door open: Flashes its LEDs",
         ]);
+        // its LED alert is Studio's own (LED alerts on its page), not another automation
+        expect(snap.others.some((a) => a.config.use_blueprint !== undefined && JSON.stringify(a.config).includes("c4_kp_led_notify"))).toBe(false);
         expect(d && [1, 2, 3, 4, 5].map((n) => d.config.buttons[n - 1].hold)).toEqual([false, false, true, false, false]);
         expect(d && runsOn(d.others, 3, "hold")).toEqual([]);
     });

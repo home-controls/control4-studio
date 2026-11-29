@@ -24,8 +24,9 @@ Control4 device ──Zigbee──▶ Zigbee2MQTT + control4-z2m ──MQTT─�
 - control4-z2m gives each device a **Control4 events** entity in Home Assistant. Button presses arrive there.
 - The blueprints listen to that entity, and send commands back over MQTT on the shared `control4/…` topics. A
   device can be on any Zigbee2MQTT instance: the blueprints don't need to know which one.
-- **Control4 Studio** (the add-on in this repository) is a visual editor for the `c4_device` blueprint. You don't
-  need it to use the blueprints, and you don't need the other blueprints to use Studio.
+- **Control4 Studio** (the add-on in this repository) is a visual editor for the `c4_device` blueprint, `c4_remote`,
+  and the LED alerts (`c4_kp_led_notify`). You don't need it to use the blueprints, and you don't need the other
+  blueprints to use Studio.
 
 ## Before you start
 
@@ -35,7 +36,7 @@ events an older extension doesn't send yet.
 
 ## Installing the blueprints by hand
 
-Control4 Studio installs `c4_device` for you. For the others, or without Studio:
+Control4 Studio installs `c4_device`, `c4_remote` and `c4_kp_led_notify` for you. For the others, or without Studio:
 
 1. Copy the `.yaml` files from `blueprints/` to `/config/blueprints/automation/control4-z2m/` in Home Assistant.
    (Keep that folder name: automations already made from these blueprints point at it.)
@@ -198,24 +199,82 @@ another remote, or on a keypad, never starts them.
 
 Use it instead of `c4_sr250_now_playing` on an SR260, not alongside it.
 
-### Keypad LEDs
+### `c4_kp_led_notify`: an LED alert
 
-| Blueprint | What it does |
-|---|---|
-| `c4_kp_led_notify` | Keypad LED notifications |
+One automation per alert: while any of its entities is in a state (a door `on`, a lock `unlocked`), its devices show
+an effect in a colour on the LEDs you pick, **until it clears**, or **a set number of cycles** each time it starts (a
+doorbell). It works on every Control4 device whose LEDs control4-z2m drives: the keypads, the DIM1-Z, APD120 and
+SW120277. Control4 Studio sets them up from each device's page (**LED alerts**); Home Assistant's own form works too.
+
+- **LEDs:** `all`, LED slots (`2` is a dimmer's bottom LED), or Buttons by name (`button_1, button_3`), which is what
+  Studio writes: the Button numbers the device's events and `c4_device` use, also on a configurable keypad.
+- **Blink first:** an alert that shows until it clears can blink a few times as it starts, at the step time, and then
+  show its effect: it catches the eye, then waits quietly (blink 6 times at 400 ms, then a solid colour). A DIM1-Z
+  slows steps under about 400 ms, so give it 400 ms or more.
+- **At night:** with a **Night** entity (the house's Night Mode `input_boolean`, a `schedule`, a binary sensor), it
+  shows at its night brightness while that entity is on, and changes over when night starts or ends.
+- **Priority:** two alerts on the same LEDs: the higher one shows (an equal one replaces). When one clears, the others
+  check themselves again, so a washer and a dryer both finished go back to showing the other one. They come back by
+  themselves after Home Assistant restarts.
+- While an alert shows, the device's **LED notification** sensor is on and `c4_device` leaves those LEDs alone.
+
+#### Handing an LED over to an alert
+
+An automation of your own that publishes `control4/request/led_effect` and `led_stop` itself does two jobs: it works
+out that something needs attention, and it drives the LEDs. Split them. The automation keeps its logic (the push, the
+spoken reminder, the timing) and, instead of the LEDs, turns on an entity that says "this needs attention"; an alert
+watches that entity. The LEDs are then set up in one place, the device's page in Studio, with the same priority,
+night brightness and resync as every other alert.
+
+**Something finished, until it's dealt with** (a washer or dryer): an `input_boolean` that the automation turns on
+where it used to publish `led_effect`, and off where it (or a "reminders clear" automation) used to publish `led_stop`.
+
+```yaml
+# where it published control4/request/led_effect
+- action: input_boolean.turn_on
+  target: {entity_id: input_boolean.washer_finished}
+# where it published control4/request/led_stop (the next cycle starts, someone deals with it)
+- action: input_boolean.turn_off
+  target: {entity_id: input_boolean.washer_finished}
+```
+
+The alert: when `input_boolean.washer_finished` is `on`, until it clears, blink first 6 times at 400 ms, then solid
+orange on the bottom LED, at 70 %, and 15 % while Night Mode is on.
+
+**Something open too long** (a fridge door): a template binary sensor that waits, so the alert needs no timer of its
+own. The automation keeps its pushes and reminders.
+
+```yaml
+template:
+  - binary_sensor:
+      - name: Fridge open too long
+        state: "{{ is_state('binary_sensor.fridge_door', 'on') }}"
+        delay_on: {minutes: 3}
+```
+
+The alert: when `binary_sensor.fridge_open_too_long` is `on`, until it clears, blink cyan.
+
+Then take the LED out of the old automation: delete its `led_effect` and `led_stop` steps (in a blueprint of your own,
+leave its LED device empty). Only one of them should drive the LED, or each overwrites the other.
+
+A blink that only confirms something you did (not a state that lasts) isn't an alert. A button's own confirmation
+belongs to that button in `c4_device`; anything else can be a "set number of cycles" alert on an entity that changes.
 
 ### Where the remote and LED blueprints come from
 
 All but `c4_device`, `c4_remote` and `c4_sr260_screen` are ported from control4-zha-quirks' ZHA blueprints by
 `tools/port-zha-blueprints.mjs`. The
 Home Assistant logic is untouched. Only the device side changes: they listen to the Control4 events entity instead of
-ZHA events, and send over MQTT instead of ZHA cluster commands. Two fixes are made during the port, so they survive a
-regeneration:
+ZHA events, and send over MQTT instead of ZHA cluster commands. These fixes and additions are made during the port, so
+they survive a regeneration:
 
 - `c4_sr260_media_player` sends Mute only to a volume target that can mute. An Apple TV can't, and Home Assistant
   refused the call on every press.
 - `c4_sr260_menu_dispatcher` restarts instead of queueing. Pressing its show key while the menu is up shows it again
   straight away, instead of a second time after you pick.
+- `c4_kp_led_notify` can blink first and show at a night brightness (**Blink first**, **Night**, **Brightness at
+  night**), as a house's own LED alerts did by hand. Its description names every device control4-z2m drives LEDs on,
+  and the Buttons by name that Studio writes.
 
 ## The packages
 

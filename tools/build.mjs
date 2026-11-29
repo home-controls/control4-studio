@@ -1,5 +1,6 @@
 // Builds the add-on's app/ folder, which is committed so Home Assistant builds the add-on without Node tools:
-// the web page (Vite, from web/), the server (esbuild, from src/server/) and the blueprints it reads.
+// the web page (Vite, from web/), the server (esbuild, from src/server/) and the blueprints it reads (c4_device,
+// c4_remote and c4_kp_led_notify, which it edits automations of, and the older remote blueprints).
 //
 //   node tools/build.mjs
 import {execFileSync} from "node:child_process";
@@ -35,7 +36,8 @@ await build({
     },
     logLevel: "warning",
 });
-for (const blueprint of ["c4_device.yaml", "c4_remote.yaml"]) fs.copyFileSync(path.join(ROOT, "blueprints", blueprint), path.join(APP, blueprint));
+for (const blueprint of ["c4_device.yaml", "c4_remote.yaml", "c4_kp_led_notify.yaml"])
+    fs.copyFileSync(path.join(ROOT, "blueprints", blueprint), path.join(APP, blueprint));
 // The older remote blueprints c4_remote replaces: moving a remote reads their defaults when Home Assistant's copy can't be read.
 const OLDER = path.join(APP, "older");
 fs.rmSync(OLDER, {recursive: true, force: true});
