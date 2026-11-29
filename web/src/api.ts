@@ -6,6 +6,7 @@ import type {Appearance} from "../../src/model/appearance";
 import type {BlueprintStatus} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
+import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {RemoteConfig} from "../../src/model/remote-config";
 import type {ScreenLook} from "../../src/model/screen-preview";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
@@ -13,7 +14,20 @@ import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/
 import type {MovePlan} from "../../src/server/remote-move";
 import type {RemoteDetail, RemoteSummary} from "../../src/server/remotes";
 
-export type {Appearance, DeviceDetail, DeviceSummary, InstanceView, JobView, MovePlan, Overview, RemoteConfig, RemoteDetail, RemoteSummary, ScreenLook};
+export type {
+    Appearance,
+    DeviceDetail,
+    DeviceSummary,
+    InstanceView,
+    JobView,
+    LedAlert,
+    MovePlan,
+    Overview,
+    RemoteConfig,
+    RemoteDetail,
+    RemoteSummary,
+    ScreenLook,
+};
 
 /** c4_remote's catalogue as JSON, with the tables its rules use (src/model/remote-config.ts's RemoteRules). */
 export interface RemoteCatalogueJson {
@@ -50,10 +64,14 @@ export type Preview = DevicePreview;
 
 export type {BlueprintStatus};
 
-/** One device page as the server gave it. */
+/** One LED alert on a device's page, with the hash of its stored config for the stale check. */
+export type LoadedAlert = AlertView & {baseHash: string};
+
+/** One device page as the server gave it: the device, the hash of its c4_device automation, and its LED alerts. */
 export interface Loaded {
     device: DeviceDetail;
     baseHash: string;
+    alerts?: LoadedAlert[];
 }
 
 async function get<T>(path: string): Promise<T> {
@@ -65,6 +83,8 @@ async function get<T>(path: string): Promise<T> {
 
 export const meta = signal<Meta | null>(null);
 export const catalogue = signal<CatalogueJson | null>(null);
+/** c4_kp_led_notify's inputs: what an LED alert can be set to. */
+export const alertCatalogue = signal<CatalogueJson | null>(null);
 export const devices = signal<DeviceSummary[] | null>(null);
 export const previews = signal<Record<string, Preview>>({});
 export const loadError = signal<string | null>(null);
@@ -85,11 +105,12 @@ export const remoteDetails = signal<Record<string, LoadedRemote>>({});
 export async function loadAll(): Promise<void> {
     try {
         loadError.value = null;
-        if (!meta.value || !catalogue.value || !remoteCatalogue.value)
-            [meta.value, catalogue.value, remoteCatalogue.value] = await Promise.all([
+        if (!meta.value || !catalogue.value || !remoteCatalogue.value || !alertCatalogue.value)
+            [meta.value, catalogue.value, remoteCatalogue.value, alertCatalogue.value] = await Promise.all([
                 get<Meta>("meta"),
                 get<CatalogueJson>("catalogue"),
                 get<RemoteCatalogueJson>("remote-catalogue"),
+                get<CatalogueJson>("alert-catalogue"),
             ]);
         const [r, rr] = await Promise.all([
             get<{devices: DeviceSummary[]; previews: Record<string, Preview>}>("devices"),
@@ -219,9 +240,9 @@ export function connectEvents(): void {
     };
 }
 
-/** What a save answered; a move's also says which older automations it turned off, and which it couldn't. */
+/** What a save answered; a move's also says which older automations it turned off, and which it couldn't; removing an alert, whether it deleted it. */
 export type SaveAnswer =
-    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]}
+    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]; deleted?: boolean}
     | {ok: false; status: number; error: string};
 
 async function post<T>(path: string, body: unknown): Promise<{ok: true; body: T} | {ok: false; error: string}> {
@@ -273,6 +294,36 @@ export async function saveDevice(id: string, config: DeviceConfig, baseHash: str
     });
     const body = await res.json().catch(() => ({}));
     return res.ok ? {...body, ok: true} : {ok: false, status: res.status, error: body.error ?? `HTTP ${res.status}`};
+}
+
+/** Saves an LED alert from a device's page: a new one (no id), or an edit of one on the device. */
+export async function saveAlert(deviceId: string, body: {id?: string; alias: string; alert: LedAlert; baseHash: string}): Promise<SaveAnswer> {
+    const r = await post<SaveAnswer & {ok: true}>(`devices/${deviceId}/alerts/save`, body);
+    return r.ok ? {...r.body, ok: true} : {ok: false, status: 0, error: r.error};
+}
+
+/** Takes an LED alert off a device: off this device only when it shows on others too, else its automation is deleted. */
+export async function removeAlert(deviceId: string, alertId: string, baseHash: string): Promise<SaveAnswer> {
+    const r = await post<SaveAnswer & {ok: true}>(`devices/${deviceId}/alerts/${encodeURIComponent(alertId)}/remove`, {baseHash});
+    return r.ok ? {...r.body, ok: true} : {ok: false, status: 0, error: r.error};
+}
+
+/** Whether Home Assistant's c4_kp_led_notify is the one Studio was built with (not readable: not there yet). */
+export const alertBlueprint = signal<BlueprintStatus | null>(null);
+export async function loadAlertBlueprint(): Promise<void> {
+    try {
+        alertBlueprint.value = await get<BlueprintStatus>("blueprints/c4_kp_led_notify");
+    } catch {
+        alertBlueprint.value = null;
+    }
+}
+
+/** Installs Studio's copy of c4_kp_led_notify into Home Assistant (an older one is kept as a backup). */
+export async function installAlertBlueprint(): Promise<string | null> {
+    const r = await post<BlueprintStatus>("blueprints/c4_kp_led_notify/install", {});
+    if (!r.ok) return r.error;
+    alertBlueprint.value = r.body;
+    return null;
 }
 
 /** The automation's earlier set-ups that saves replaced, newest first. */

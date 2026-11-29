@@ -1,8 +1,9 @@
 /**
  * A made-up house for the demo (`npm run demo`) and the tests: the 35 anonymized c4_device automations of
  * test/fixtures, each on a device of the model its inputs suggest, plus one device of every other model without an
- * automation, and one without its events entity; and two remotes, an SR260 set up with c4_remote and an SR250 still on
- * the older remote blueprints. Names, areas and states are invented.
+ * automation, and one without its events entity; two remotes, an SR260 set up with c4_remote and an SR250 still on
+ * the older remote blueprints; and three LED alerts (c4_kp_led_notify), one of them shared by two devices. Names, areas
+ * and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
@@ -206,6 +207,60 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     ] as [string, string, string, Record<string, unknown>][])
         states[e] = {state, attributes: {friendly_name: name, ...attributes}};
 
+    // LED alerts as a house has them: a dimmer's bottom LED while the garage door is open, a door left unlocked on two
+    // devices (dimmer at night), and a washer that blinks first, then holds its colour until it is dealt with.
+    const idOf = (name: string) => devices.find((d) => d.name === name)?.id ?? "";
+    const ledAlert = (id: string, alias: string, input: Inputs): C4Automation => ({
+        id,
+        entity_id: `automation.${id}`,
+        alias,
+        enabled: true,
+        path: "control4/c4_kp_led_notify.yaml",
+        inputs: input,
+    });
+    const ledAlerts: C4Automation[] = [
+        ledAlert("c4_led_alert_garage_door_open", "Garage door open", {
+            keypads: [idOf("Dimmer 20")],
+            watch_entities: ["binary_sensor.garage_door"],
+            buttons: "2",
+            effect: "solid",
+            color: "red",
+            brightness: 60,
+            priority: 30,
+        }),
+        ledAlert("c4_led_alert_front_door_unlocked", "Front door unlocked", {
+            keypads: [idOf("Dimmer 12"), idOf("Keypad 1")],
+            watch_entities: ["lock.front_door"],
+            trigger_to: "unlocked",
+            buttons: "button_2",
+            effect: "solid",
+            color: "amber",
+            brightness: 60,
+            night_brightness: 15,
+            night_entity: "input_boolean.night_mode",
+            priority: 30,
+        }),
+        ledAlert("c4_led_alert_washer_finished", "Washer finished", {
+            keypads: [idOf("Dimmer 2")],
+            watch_entities: ["binary_sensor.washer_finished"],
+            buttons: "2",
+            effect: "solid",
+            color: "orange",
+            speed: 400,
+            lead_in: 6,
+            brightness: 70,
+            night_brightness: 15,
+            night_entity: "input_boolean.night_mode",
+            priority: 20,
+        }),
+    ];
+    for (const [e, name, state] of [
+        ["binary_sensor.garage_door", "Garage door", "off"],
+        ["binary_sensor.washer_finished", "Washer finished", "on"],
+        ["input_boolean.night_mode", "Night mode", "off"],
+    ])
+        states[e] = {state, attributes: {friendly_name: name}};
+
     // States for every entity the automations name: lights at a level, the rest on or off.
     for (const a of automations)
         for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
@@ -219,7 +274,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: titled(e), ...(e.startsWith("light.") && on ? {brightness: Math.round(40 + r * 400) % 256} : {})},
             };
         }
-    for (const a of [...automations, ...remoteAutomations]) states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
+    for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
+        states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
     // Scripts and scenes for the editor's pickers.
     for (const [e, name] of [
         ["script.goodnight", "Goodnight"],
@@ -235,7 +291,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         states,
         automations,
         remoteAutomations,
-        automationIds: [...automations, ...remoteAutomations].map((a) => a.id),
+        ledAlerts,
+        automationIds: [...automations, ...remoteAutomations, ...ledAlerts].map((a) => a.id),
         // the first keypad's keycaps are set (five, the last double height); the others are not
         z2m: Object.fromEntries(
             devices.flatMap((d) => {

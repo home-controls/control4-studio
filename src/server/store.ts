@@ -1,11 +1,13 @@
 /**
  * Where the add-on reads and writes automations: Home Assistant (live.ts), or the demo house in memory, so the editor
  * can be tried without touching a real one. Saving is `saveDevice` (a c4_device automation) and `saveRemote` (a
- * c4_remote one): the stale check, the backup, the write and the read-back, the same for both, and for both stores.
+ * c4_remote one), and an LED alert's in led-alerts.ts: the stale check, the backup, the write and the read-back
+ * (`saveSetUp`), the same for each, and for both stores.
  */
 
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
+import {isLedAlertPath} from "../model/led-alert";
 import {remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
 import {type Backups, noBackups} from "./backups";
@@ -15,8 +17,8 @@ import {listRemotes} from "./remotes";
 import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
 import type {MqttLink} from "./z2m-updater";
 
-/** The blueprints Studio edits automations of. */
-export type StudioBlueprint = "c4_device" | "c4_remote";
+/** The blueprints Studio edits automations of: a device's, a remote's, and the LED alerts'. */
+export type StudioBlueprint = "c4_device" | "c4_remote" | "c4_kp_led_notify";
 
 /** Reads and writes automations. */
 export interface Store {
@@ -28,6 +30,8 @@ export interface Store {
     /** The stored config held in memory, when the store keeps them (live): what a page shows; a save reads it again. */
     heldConfig?(id: string): StoredConfig | undefined;
     save(id: string, config: StoredConfig): Promise<void>;
+    /** Deletes an automation (an LED alert no device shows any more). */
+    deleteAutomation?(id: string): Promise<void>;
     /** The path of a blueprint Home Assistant has (c4_device unless named), for a new automation; undefined when it has none. */
     blueprintPath(snap: HaSnapshot, blueprint?: StudioBlueprint): Promise<string | undefined>;
     /** What happens in the house: state changes, list changes, button and key presses. */
@@ -54,6 +58,7 @@ export function demoStore(
     make: () => HaSnapshot,
     bundledBlueprint = "",
     bundledRemoteBlueprint = "",
+    bundledAlertBlueprint = "",
 ): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
@@ -62,8 +67,10 @@ export function demoStore(
             .replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "")
             .replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast"),
         c4_remote: bundledRemoteBlueprint,
+        c4_kp_led_notify: bundledAlertBlueprint,
     };
-    const which = (path: string): StudioBlueprint => (remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : "c4_device");
+    const which = (path: string): StudioBlueprint =>
+        remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : isLedAlertPath(path) ? "c4_kp_led_notify" : "c4_device";
     let opened: string | undefined;
     setInterval(() => {
         const d = opened && snap.devices.find((x) => x.id === opened);
@@ -79,7 +86,7 @@ export function demoStore(
         const button = 1 + Math.floor(Math.random() * buttons);
         for (const fn of listeners) fn({kind: "press", device: d.id, button, event: "initial_switch_press"});
     }, 4_000).unref();
-    const all = () => [...snap.automations, ...snap.remoteAutomations];
+    const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
     return {
         mode: "demo",
         subscribe(fn) {
@@ -123,9 +130,19 @@ export function demoStore(
             const made = {id, entity_id: entity, alias: config.alias ?? id, enabled: true, path, inputs: input};
             const blueprint = remoteBlueprintOf(path);
             if (blueprint) snap.remoteAutomations.push({...made, blueprint});
+            else if (isLedAlertPath(path)) snap.ledAlerts.push(made);
             else snap.automations.push(made);
             snap.automationIds.push(id);
             snap.states[entity] = {state: "on", attributes: {friendly_name: config.alias, id}};
+        },
+        async deleteAutomation(id) {
+            const a = all().find((x) => x.id === id);
+            if (!a) throw new Error(`No automation ${id}.`);
+            snap.automations = snap.automations.filter((x) => x.id !== id);
+            snap.remoteAutomations = snap.remoteAutomations.filter((x) => x.id !== id);
+            snap.ledAlerts = snap.ledAlerts.filter((x) => x.id !== id);
+            snap.automationIds = snap.automationIds.filter((x) => x !== id);
+            if (a.entity_id) delete snap.states[a.entity_id];
         },
         blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`,
     };
@@ -147,9 +164,12 @@ export interface RemoteSaveRequest {
     turnOff?: string[];
 }
 
-/** What a save answers; a move's also says which older automations it turned off, and which it couldn't. */
+/**
+ * What a save answers; a move's also says which older automations it turned off, and which it couldn't; removing an
+ * LED alert that no other device shows says it deleted it.
+ */
 export type SaveResult =
-    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]}
+    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]; deleted?: boolean}
     | {ok: false; status: 400 | 404 | 409 | 502; error: string};
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -194,7 +214,7 @@ function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
  * Saves a set-up: stops if its automation changed since the editor read it, keeps a backup of the old one, writes the
  * new one (a new automation when it had none), and reads it back.
  */
-async function saveSetUp(
+export async function saveSetUp(
     store: Store,
     o: {existingId: string | undefined; baseHash: string; what: string; plan: (current: StoredConfig | undefined) => Promise<SavePlan>},
     backups: Backups,

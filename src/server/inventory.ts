@@ -145,7 +145,7 @@ function sharedWith(snap: HaSnapshot, catalogue: Catalogue, me: DeviceSummary, m
     });
 }
 
-/** An automation that uses the c4_device blueprint, with its stored config. */
+/** An automation that uses the c4_device blueprint (or c4_kp_led_notify, for an LED alert), with its stored config. */
 export interface C4Automation {
     /** Its config id (`c4_device_<slug>`). */
     id: string;
@@ -187,6 +187,8 @@ export interface HaSnapshot {
     automations: C4Automation[];
     /** The automations that use c4_remote or one of the older remote blueprints. */
     remoteAutomations: RemoteAutomation[];
+    /** The LED alerts: the automations that use c4_kp_led_notify (src/server/led-alerts.ts). */
+    ledAlerts: C4Automation[];
     /** Every automation's config id, c4_device or not (a new automation's id must be none of them). */
     automationIds: string[];
     /** Each Zigbee2MQTT device's options and its instance's base topic, by IEEE (from `<base>/bridge/info`). */

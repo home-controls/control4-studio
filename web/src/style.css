@@ -1499,3 +1499,95 @@ details.more[open] > :not(summary) {
 .move-list.left li::marker {
     color: var(--warn);
 }
+
+/* a device's LED alerts: one row each (its colour, name, what it does), and the editor in place of a row */
+.led-alerts {
+    margin: 0 0 var(--space-4);
+}
+.section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+.alert-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+.alert-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+.alert-row > .dot {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+.alert-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-0\.5);
+}
+.alert-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.alert-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+}
+.alert-editor .row-action {
+    gap: var(--space-2);
+}
+.alert-colours,
+.led-picks,
+.inline-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1\.5);
+}
+.led-all {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    margin-right: var(--space-2);
+}
+.chip-btn {
+    height: var(--control-h-sm);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+}
+.chip-btn:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+    color: var(--text);
+}
+.chip-btn.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.inline-row .picker {
+    flex: 1 1 220px;
+}
+@media (max-width: 520px) {
+    .alert-row {
+        flex-wrap: wrap;
+    }
+}

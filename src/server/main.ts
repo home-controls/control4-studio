@@ -12,9 +12,12 @@
  *     save with turnOff then turns them off).
  * GET api/events: server-sent events, state changes, "the list changed", button and key presses (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
- * GET api/blueprint (c4_device), api/blueprints/c4_remote: Home Assistant's copy against Studio's.
- * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/c4_remote/install,
+ * GET api/blueprint (c4_device), api/blueprints/c4_remote, api/blueprints/c4_kp_led_notify: Home Assistant's copy
+ *     against Studio's.
+ * GET api/alert-catalogue: c4_kp_led_notify's inputs, for the LED alerts on a device's page (api/devices/<id> lists them).
+ * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/<name>/install,
  *     api/z2m/update, with the X-C4S header (a form on another site cannot send one).
+ * POST api/devices/<id>/alerts/save (a new LED alert or an edit), api/devices/<id>/alerts/<alert id>/remove.
  * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
  */
 
@@ -36,6 +39,7 @@ import {compareBlueprints} from "./blueprint-check";
 import {DEMO_LOOKS, demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
+import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
 import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
@@ -71,8 +75,11 @@ const remoteCatalogueJson = JSON.stringify({
     transportKeys: remoteRules.transportKeys,
     renamed: remoteRules.renamed,
 });
+const bundledAlert = fs.readFileSync(path.join(here, "c4_kp_led_notify.yaml"), "utf8");
+const alertCatalogue = readCatalogue(bundledAlert);
+const alertCatalogueJson = JSON.stringify({sections: alertCatalogue.sections, inputs: Object.fromEntries(alertCatalogue.inputs)});
 /** Each blueprint Studio edits, as this release bundles it. */
-const BUNDLED: Record<StudioBlueprint, string> = {c4_device: bundledBlueprint, c4_remote: bundledRemote};
+const BUNDLED: Record<StudioBlueprint, string> = {c4_device: bundledBlueprint, c4_remote: bundledRemote, c4_kp_led_notify: bundledAlert};
 /** The older remote blueprints, as this release bundles them: their defaults, for moving a remote to c4_remote. */
 const OLDER_BUNDLED: Partial<Record<OlderRemoteBlueprint, string>> = Object.fromEntries(
     OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
@@ -85,7 +92,7 @@ const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
 const endpoint = demo ? undefined : endpointFromEnv(process.env);
 const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
-const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint, bundledRemote) : undefined;
+const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint, bundledRemote, bundledAlert) : undefined;
 const store: Store | undefined = live ?? demoHouse;
 /** The Zigbee2MQTT page: control4-z2m on each instance, and updates (the demo house has made-up instances). */
 function makeUpdater(): Updater | undefined {
@@ -181,21 +188,20 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return send(req, res, 200, {version: __VERSION__, mode: store?.mode ?? "none", readOnly: false, configured: !!store});
     if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
     if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
+    if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
 
     // api/blueprint is c4_device's (as the page has always asked for it); api/blueprints/<name> is either
-    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote))(\/install)?$/.exec(route);
+    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(\/install)?$/.exec(route);
     if (bp) {
         const name: StudioBlueprint = (bp[1] as StudioBlueprint | undefined) ?? "c4_device";
         const install = !!bp[2];
         const snap = await store.snapshot();
         const devicePath = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
-        // a c4_remote not installed yet goes beside c4_device
+        // a c4_remote or c4_kp_led_notify not installed yet goes beside c4_device
         const at =
-            name === "c4_device"
-                ? devicePath
-                : ((await store.blueprintPath(snap, "c4_remote")) ?? path.posix.join(path.posix.dirname(devicePath), "c4_remote.yaml"));
+            name === "c4_device" ? devicePath : ((await store.blueprintPath(snap, name)) ?? path.posix.join(path.posix.dirname(devicePath), `${name}.yaml`));
         const installed = await installedBlueprint(at);
         if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
         if (method !== "POST" || !install) return send(req, res, 405, {error: "Not that way."});
@@ -260,6 +266,17 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
+    const alert = /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/.exec(route);
+    if (alert) {
+        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Change LED alerts from Control4 Studio's page."});
+        const body = await readBody(req);
+        const result = alert[2]
+            ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups)
+            : await saveAlert(store, alertCatalogue, alert[1], body, backups);
+        return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
+    }
+
     const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);
     if (saveR) {
         if (method !== "POST") return send(req, res, 405, {error: "POST only."});
@@ -292,8 +309,9 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const id = device.automation?.id;
         if (detail[2]) return send(req, res, 200, {backups: id ? backups.list(id).map((b) => ({at: b.at, inputs: b.config.use_blueprint?.input ?? {}})) : []});
         // the hash of the config held in memory (kept current from automation_reloaded); a save reads HA's again
-        const stored = id ? (store.heldConfig?.(id) ?? (await store.storedConfig(id))) : undefined;
-        return send(req, res, 200, {device, baseHash: configHash(stored)});
+        const hashOf = async (automation: string) => configHash(store.heldConfig?.(automation) ?? (await store.storedConfig(automation)));
+        const alerts = await Promise.all(alertsOf(snap, device.id, alertCatalogue).map(async (a) => ({...a, baseHash: await hashOf(a.id)})));
+        return send(req, res, 200, {device, baseHash: id ? await hashOf(id) : configHash(undefined), alerts});
     }
     if (route === "remotes") return send(req, res, 200, {remotes: listRemotes(snap), previews: remotePreviews(snap, remoteRules)});
     const moving = /^remotes\/([0-9a-f]{32})\/move$/.exec(route);

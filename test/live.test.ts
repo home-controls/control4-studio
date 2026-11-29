@@ -10,11 +10,23 @@ const IEEE = "0x000fff0000000abc";
 const REMOTE = "e".repeat(32);
 const REMOTE_IEEE = "0x000fff0000000def";
 
-/** A fake Home Assistant: answers the commands the store sends, and can fire events. With `remote`, it has an SR260 too. */
-function fakeHa(o: {remote?: boolean} = {}) {
+/**
+ * A fake Home Assistant: answers the commands the store sends, and can fire events. With `remote`, it has an SR260 too;
+ * with `alert`, an LED alert on the keypad.
+ */
+function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
     const configs: Record<string, unknown> = {
         c4_hall: {id: "c4_hall", alias: "Hall", use_blueprint: {path: "control4/c4_device.yaml", input: {c4_device: DEVICE, b1_mode: "on"}}},
         other: {id: "other", alias: "Other", triggers: []},
+        ...(o.alert
+            ? {
+                  "1700000000001": {
+                      id: "1700000000001",
+                      alias: "Garage open",
+                      use_blueprint: {path: "control4-z2m/c4_kp_led_notify.yaml", input: {keypads: [DEVICE], watch_entities: ["binary_sensor.garage"]}},
+                  },
+              }
+            : {}),
         ...(o.remote
             ? {
                   c4_remote_den: {
@@ -30,6 +42,7 @@ function fakeHa(o: {remote?: boolean} = {}) {
         {entity_id: "automation.hall", state: "on", attributes: {id: "c4_hall", friendly_name: "Hall"}},
         {entity_id: "automation.other", state: "on", attributes: {id: "other"}},
         {entity_id: "light.hall", state: "off", attributes: {friendly_name: "Hall light"}},
+        ...(o.alert ? [{entity_id: "automation.garage_open", state: "on", attributes: {id: "1700000000001", friendly_name: "Garage open"}}] : []),
         ...(o.remote
             ? [
                   {entity_id: "automation.c4_remote_den", state: "on", attributes: {id: "c4_remote_den", friendly_name: "Den remote"}},
@@ -40,6 +53,7 @@ function fakeHa(o: {remote?: boolean} = {}) {
     /** The automations HA's search finds for each blueprint. */
     const related: Record<string, string[]> = {
         "control4/c4_device.yaml": ["automation.hall"],
+        ...(o.alert ? {"control4-z2m/c4_kp_led_notify.yaml": ["automation.garage_open"]} : {}),
         ...(o.remote ? {"control4/c4_remote.yaml": ["automation.c4_remote_den"], "control4/c4_sr260_screen.yaml": ["automation.den_screen"]} : {}),
     };
     let socket: (Socket & {sent: Record<string, unknown>[]}) | undefined;
@@ -162,6 +176,7 @@ function fakeHa(o: {remote?: boolean} = {}) {
                 return reply({
                     "control4/c4_device.yaml": {},
                     "other.yaml": {},
+                    ...(o.alert ? {"control4-z2m/c4_kp_led_notify.yaml": {}} : {}),
                     ...(o.remote ? {"control4/c4_remote.yaml": {}, "control4/c4_sr260_screen.yaml": {}} : {}),
                 });
             case "search/related":
@@ -194,6 +209,11 @@ function fakeHa(o: {remote?: boolean} = {}) {
             restCalls.push(`${init?.method ?? "GET"} ${id}`);
             if (init?.method === "POST") {
                 configs[id] = JSON.parse(String(init.body));
+                return new Response("{}", {status: 200});
+            }
+            if (init?.method === "DELETE") {
+                if (!(id in configs)) return new Response('{"message": "Resource not found"}', {status: 400});
+                delete configs[id];
                 return new Response("{}", {status: 200});
             }
             return id in configs ? new Response(JSON.stringify(configs[id])) : new Response("{}", {status: 404});
@@ -253,6 +273,32 @@ describe("the live store", () => {
         expect(await store.blueprintPath(snap)).toBe("control4/c4_device.yaml");
         // with no c4_remote automation yet, where Home Assistant has the blueprint
         expect(await store.blueprintPath({...snap, remoteAutomations: []}, "c4_remote")).toBe("control4/c4_remote.yaml");
+        store.close();
+    });
+
+    it("reads the LED alerts, c4_kp_led_notify's automations HA's search finds, apart from the devices' own", async () => {
+        const ha = fakeHa({alert: true});
+        const store = liveStore(ep, ha.deps);
+        const snap = await store.snapshot();
+        expect(snap.automations.map((a) => a.id)).toEqual(["c4_hall"]);
+        expect(snap.ledAlerts.map((a) => [a.id, a.alias, a.enabled, a.inputs.keypads])).toEqual([["1700000000001", "Garage open", true, [DEVICE]]]);
+        expect(store.heldConfig?.("1700000000001")).toEqual(ha.configs["1700000000001"]);
+        expect(await store.blueprintPath(snap, "c4_kp_led_notify")).toBe("control4-z2m/c4_kp_led_notify.yaml");
+        // with no alert yet, where Home Assistant has the blueprint
+        expect(await store.blueprintPath({...snap, ledAlerts: []}, "c4_kp_led_notify")).toBe("control4-z2m/c4_kp_led_notify.yaml");
+        store.close();
+    });
+
+    it("deletes an automation through HA's config API, and waits for the reload that drops it", async () => {
+        const ha = fakeHa({alert: true});
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        const deleting = store.deleteAutomation?.("1700000000001");
+        await vi.waitFor(() => expect(ha.restCalls).toContain("DELETE 1700000000001"));
+        ha.fire("automation_reloaded", {});
+        await deleting;
+        expect("1700000000001" in ha.configs).toBe(false);
+        await expect(store.deleteAutomation?.("1700000000001")).rejects.toThrow(/Home Assistant did not delete the automation: Resource not found/);
         store.close();
     });
 
