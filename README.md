@@ -84,6 +84,7 @@ email addresses. `node tools/privacy-check.mjs` checks the tracked files against
 ## Contributing and releases
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): pull requests and the checks CI runs.
+- [docs/CODE_STYLE.md](docs/CODE_STYLE.md): how code is written and checked.
 - [docs/RELEASING.md](docs/RELEASING.md): releases (a tag on `main`, release candidates first).
 - [SECURITY.md](SECURITY.md): reporting a security problem.
 

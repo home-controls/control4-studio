@@ -12,8 +12,10 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 
 1. Branch from `main` (`fix-…`, `feature-…`, `docs-…`), or fork the repository.
 2. Open a pull request against `main`. Fill in the template, especially **how you tested it**.
-3. CI has to pass: lint, types, tests and the committed build; the version, workflow and privacy checks; the add-on
-   linter; and the image for both architectures, which must start.
+3. CI has to pass, every check the `main` ruleset requires: `Node: lint, types, tests, build` (Biome, `tsc`, the
+   tests, and the committed build is this build), `Add-on: lint, base images`, `Image (amd64)` and `Image (aarch64)`
+   (the image builds and starts), and `Repository: version, lint, workflows, privacy` (the version files, Ruff,
+   zizmor, the privacy check). [docs/CODE_STYLE.md](docs/CODE_STYLE.md) has the rules and how to run each check.
 4. The maintainer reviews it and merges it.
 
 Pull requests from forks run CI on GitHub's own runners, and only after the maintainer approves the run.
@@ -25,11 +27,13 @@ Node 22 or later.
 ```sh
 npm ci --ignore-scripts
 npm run check        # lint, typecheck, tests, build
+npm run format       # Biome: format, sort imports and apply its safe fixes
 npm run demo         # build, then serve the demo house on http://127.0.0.1:8099
 npm run dev          # the page with hot reload (http://localhost:5173), against npm run demo
 ```
 
-The README says where things are. A few rules keep the repository honest:
+The README says where things are, and [docs/CODE_STYLE.md](docs/CODE_STYLE.md) how code is written and checked.
+A few rules keep the repository honest:
 
 - **Commit the build.** `control4_studio/app/` is what Home Assistant runs, committed so it needs no Node tools. Run
   `npm run build` and commit it with your change; CI fails if it's stale.

@@ -22,8 +22,8 @@ On a branch from `main`, with the changes themselves:
    with a released control4-z2m.
 2. Set the version in `control4_studio/config.yaml` and `package.json`.
 3. Add `## x.y.z` to the top of `control4_studio/CHANGELOG.md`: Home Assistant shows it on the add-on's page.
-   `python3 tools/release_info.py` checks the versions agree and the entry is there (CI runs it too).
-4. `npm run build` and commit `control4_studio/app/` (CI fails if it is stale).
+   `python3 tools/release_info.py` checks the versions agree and the entry is there (CI's `repo` job runs it too).
+4. `npm run build` and commit `control4_studio/app/` (CI's `node` job fails if it is stale).
 5. Open the PR, titled `Release x.y.z`.
 
 ## 2. Merge, then tag
@@ -45,7 +45,7 @@ When the RC is good, tag the same commit `vx.y.z` the same way.
 
 While `control4_studio/config.yaml` names no `image:`, Home Assistant builds the add-on from this repository's files,
 and a release has no images. To publish images, add `image: ghcr.io/home-controls/{arch}-control4-studio` to
-`config.yaml` in the release PR: the workflow then builds both architectures (aarch64 under QEMU), pushes them to
+`config.yaml` in the release PR: the workflow then builds both architectures, each on its own runner, pushes them to
 GitHub's registry with signed build provenance, and checks they can be pulled without signing in (make the packages
 public once, after the first push).
 
