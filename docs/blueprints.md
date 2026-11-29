@@ -106,6 +106,13 @@ own load, an on/off light, and one light of a device that has several. A button 
 steps the rest, and stops them all when you let go. Some dimmers on Zigbee2MQTT ignore `brightness_move` (several
 Tuya-based ones do). `c4_device` can't tell them apart from other lights, so pick Stepped for those buttons.
 
+**Holding a fan.** A button whose Targets have a fan and no light steps the fan's speed while held, one speed every
+**Fan hold step** (0.8 s unless you change it): on a paddle the top steps up and the bottom down; on a keypad, fan or
+outlet button it steps up from off or a low speed and down from a high one. Up from off starts at the lowest speed,
+and down stops there, never off. Each step is one `fan.increase_speed` or `fan.decrease_speed`, and a hold takes no
+more steps than the fan has speeds, in case the release is lost. A button with lights among its Targets ramps the
+lights instead.
+
 **LEDs.**
 
 - On a DIM1-Z, APD120 or SW120277, button 1 lights the top LED and button 2 the bottom one.

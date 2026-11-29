@@ -1,25 +1,5 @@
 # Changelog
 
-## 0.8.0
-
-- **Keep its own load on.** A DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs (or a fan) can keep that
-  load on: while its paddle doesn't drive the load, c4_device turns the load back on (a dimmer's at 100 %) 5 s after it
-  goes off, and checks again when Home Assistant starts. Studio shows the setting under the drawing, beside what the
-  paddle does. An automation that kept such loads on can be turned off.
-- **Night follows an entity.** A device's night look can follow an entity, such as a house Night Mode `input_boolean`
-  or `schedule`, instead of its own Night starts / Night ends clock, so the LEDs and the lights change together. The
-  LEDs repaint as it turns on and off. In Studio it is under **Day / night**, and **Use on every device** saves it on
-  every other device's automation, each as its own page would (stale check, earlier version kept).
-- **Night dim covers the paddle's own load.** On a DIM1-Z or APD120 whose paddle drives its load, Night dim also sets
-  the dimmer's own Default On Brightness: the night level while **Dim while this is on** is on (never below the
-  dimmer's Min brightness), the Day level, or 100 %, otherwise. The paddle then comes on dim at night and a hold ramps
-  up from there. An automation that set Control4 dimmers' Default On Brightness for the night can leave them out.
-  A dimmer that should come on below 100 % by day needs its **Day level** set.
-- **Room Night Mode as a tap choice.** Each button can give its double, triple or quadruple tap to Room Night Mode
-  instead of an action: it toggles the room's `room_night` switches (the device's area and its lights' areas), turns the
-  button's lights off, has the rooms' devices repaint and blinks to confirm (blue into night, green back, red with no
-  switch). Studio offers it on the tap's row as **Room Night Mode**, so the triple tap needs no script call in YAML.
-
 ## 0.7.0
 
 - **Smooth hold to dim.** Each button's hold either steps the lights' brightness, as before (**Stepped**, still the
@@ -39,6 +19,27 @@
   show at a **brightness at night** while a Night entity (the house's Night Mode) is on. Its defaults keep existing
   alerts as they are. docs/blueprints.md says how an automation that flashes the LEDs itself hands them over to an
   alert.
+- **Keep its own load on.** A DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs (or a fan) can keep that
+  load on: while its paddle doesn't drive the load, c4_device turns the load back on (a dimmer's at 100 %) 5 s after it
+  goes off, and checks again when Home Assistant starts. Studio shows the setting under the drawing, beside what the
+  paddle does. An automation that kept such loads on can be turned off.
+- **Night follows an entity.** A device's night look can follow an entity, such as a house Night Mode `input_boolean`
+  or `schedule`, instead of its own Night starts / Night ends clock, so the LEDs and the lights change together. The
+  LEDs repaint as it turns on and off. In Studio it is under **Day / night**, and **Use on every device** saves it on
+  every other device's automation, each as its own page would (stale check, earlier version kept).
+- **Night dim covers the paddle's own load.** On a DIM1-Z or APD120 whose paddle drives its load, Night dim also sets
+  the dimmer's own Default On Brightness: the night level while **Dim while this is on** is on (never below the
+  dimmer's Min brightness), the Day level, or 100 %, otherwise. The paddle then comes on dim at night and a hold ramps
+  up from there. An automation that set Control4 dimmers' Default On Brightness for the night can leave them out.
+  A dimmer that should come on below 100 % by day needs its **Day level** set.
+- **Room Night Mode as a tap choice.** Each button can give its double, triple or quadruple tap to Room Night Mode
+  instead of an action: it toggles the room's `room_night` switches (the device's area and its lights' areas), turns the
+  button's lights off, has the rooms' devices repaint and blinks to confirm (blue into night, green back, red with no
+  switch). Studio offers it on the tap's row as **Room Night Mode**, so the triple tap needs no script call in YAML.
+- **A hold steps a fan's speed.** A button whose Targets are a fan (and no light) steps its speed while held, one
+  speed every **Fan hold step** (0.8 s): a paddle's top up and bottom down, a keypad button up from off or low and down
+  from high, never down to off. Studio's Hold row says so, and **Move into Studio** takes over a written-out fan-speed
+  hold on buttons whose Targets are that fan.
 
 ## 0.6.0
 
