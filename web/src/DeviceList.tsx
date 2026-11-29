@@ -1,14 +1,74 @@
-// Every Control4 device c4_device takes, by area: each as a card with a small drawing of it in its finish, its LEDs as
-// they are now, what it controls and whether that is on, whether it is set up, and what is wrong. Filters narrow the
-// list to what is on now, what isn't set up, or what needs attention. Hovering or focusing a card reads its page
-// ahead, so opening it is instant.
+// Every Control4 device c4_device takes, and every remote c4_remote takes, by area: each as a card with a small drawing
+// of it (a wall device in its finish with its LEDs as they are now, a remote with its screen), what it controls or
+// shows, whether it is set up, and what is wrong. Filters narrow the list to what is on now, what isn't set up, or
+// what needs attention. Hovering or focusing a card reads its page ahead, so opening it is instant.
 import {useState} from "preact/hooks";
-import {type DeviceSummary, devices, lastPress, type Preview, prefetchDevice, previews} from "./api";
+import {remoteProfileOf} from "../../src/model/profiles";
+import {
+    type DeviceSummary,
+    devices,
+    lastKey,
+    lastPress,
+    type Preview,
+    prefetchDevice,
+    prefetchRemote,
+    previews,
+    type RemoteSummary,
+    remoteCatalogue,
+    remotePreviews,
+    remotes,
+} from "./api";
 import {Drawing} from "./Drawing";
 import {LoadPill, loadTitle} from "./device-parts";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
+import {RemoteDrawing} from "./RemoteDrawing";
 
 type Filter = "all" | "on" | "unset" | "problems";
+
+/** A remote's card: its screen as c4_remote has it now, and whether it is set up. */
+function RemoteCard({r}: {r: RemoteSummary}) {
+    const profile = remoteProfileOf(r.model);
+    const screen = remotePreviews.value[r.id]?.screen;
+    const key = lastKey.value?.device === r.id ? lastKey.value : null;
+    const renamed = remoteCatalogue.value?.renamed ?? {};
+    const status = !r.automation ? "unset" : r.automation.enabled ? "ok" : "off";
+    return (
+        <a
+            class={`card device-card remote-card${r.problems.length ? " has-problem" : ""}`}
+            href={`#/remote/${r.id}`}
+            onMouseEnter={() => prefetchRemote(r.id)}
+            onFocus={() => prefetchRemote(r.id)}
+            onTouchStart={() => prefetchRemote(r.id)}
+        >
+            <span class="device-pic">
+                {profile && screen ? (
+                    <RemoteDrawing profile={profile} screen={screen} flash={key ? {key: renamed[key.button] ?? key.button, at: key.at} : null} mini />
+                ) : (
+                    <span class="pic-blank" />
+                )}
+            </span>
+            <span class="device-meta">
+                <b class="device-name">{r.name}</b>
+                <small class="t-small">{r.modelName}</small>
+                <span class="device-load t-small" title={screen ? [screen.line1, screen.line2].filter(Boolean).join(" · ") : undefined}>
+                    {screen?.line2 ? (
+                        <span class="load-name">{screen.line2}</span>
+                    ) : (
+                        <span class="load-none">{r.automation ? "Nothing playing" : "Not on c4_remote"}</span>
+                    )}
+                </span>
+                <span class="status t-small" title={r.problems.join(" ") || undefined}>
+                    <span class={`dot ${r.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
+                    {r.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                </span>
+            </span>
+        </a>
+    );
+}
+
+/** A card in the list: a wall device or a remote. */
+type Item = {kind: "device"; d: DeviceSummary} | {kind: "remote"; r: RemoteSummary};
+const areaOf = (i: Item) => (i.kind === "device" ? i.d.area : i.r.area) ?? "No area";
 
 function DeviceCard({d}: {d: DeviceSummary}) {
     const p = previews.value[d.id];
@@ -61,23 +121,34 @@ function DeviceCard({d}: {d: DeviceSummary}) {
     );
 }
 
-const matches = (f: Filter, d: DeviceSummary, p: Preview | undefined) =>
-    f === "all" || (f === "on" && !!p?.load?.on) || (f === "unset" && !d.automation) || (f === "problems" && d.problems.length > 0);
+/** Whether a card passes the filter: a remote is never "on now" (it drives nothing of its own). */
+const matches = (f: Filter, i: Item, p: Preview | undefined) => {
+    const s = i.kind === "device" ? i.d : i.r;
+    return (
+        f === "all" || (f === "on" && i.kind === "device" && !!p?.load?.on) || (f === "unset" && !s.automation) || (f === "problems" && s.problems.length > 0)
+    );
+};
 
 export function DeviceList() {
     const [q, setQ] = useState("");
     const [filter, setFilter] = useState<Filter>("all");
-    const all = devices.value;
-    if (!all) return null;
+    const wall = devices.value;
+    if (!wall) return null;
     const pv = previews.value;
+    const all: Item[] = [...wall.map((d): Item => ({kind: "device", d})), ...remotes.value.map((r): Item => ({kind: "remote", r}))];
+    const text = (i: Item) =>
+        i.kind === "device"
+            ? `${i.d.name} ${i.d.area ?? ""} ${i.d.model} ${i.d.modelName}`
+            : `${i.r.name} ${i.r.area ?? ""} ${i.r.model} ${i.r.modelName} remote`;
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const shown = all
-        .filter((d) => matches(filter, d, pv[d.id]))
-        .filter((d) => words.every((w) => `${d.name} ${d.area ?? ""} ${d.model} ${d.modelName}`.toLowerCase().includes(w)));
-    const areas = [...new Set(shown.map((d) => d.area ?? "No area"))];
-    const problems = all.filter((d) => d.problems.length).length;
-    const unset = all.filter((d) => !d.automation).length;
-    const on = all.filter((d) => pv[d.id]?.load?.on).length;
+        .filter((i) => matches(filter, i, i.kind === "device" ? pv[i.d.id] : undefined))
+        .filter((i) => words.every((w) => text(i).toLowerCase().includes(w)));
+    const areas = [...new Set(shown.map(areaOf))].sort((a, b) => (a === "No area" ? 1 : b === "No area" ? -1 : a.localeCompare(b)));
+    const summaries = all.map((i) => (i.kind === "device" ? i.d : i.r));
+    const problems = summaries.filter((s) => s.problems.length).length;
+    const unset = summaries.filter((s) => !s.automation).length;
+    const on = wall.filter((d) => pv[d.id]?.load?.on).length;
     const why = filter === "on" ? "is on right now" : filter === "unset" ? "is waiting to be set up" : filter === "problems" ? "needs attention" : "";
     return (
         <div class="page">
@@ -85,11 +156,12 @@ export function DeviceList() {
                 <div>
                     <h1>Devices</h1>
                     <p class="lede">
-                        Every Control4 wall device in the house, live: its LEDs and what it controls, as they are right now. Pick one to set it up.
+                        Every Control4 wall device and remote in the house, live: LEDs, screens and what they control, as they are right now. Pick one to set it
+                        up.
                     </p>
                 </div>
                 <div class="toolbar">
-                    <Search value={q} onInput={setQ} placeholder="Search devices or rooms" />
+                    <Search value={q} onInput={setQ} placeholder="Search devices, remotes or rooms" />
                 </div>
             </div>
             <div class="stats">
@@ -118,10 +190,8 @@ export function DeviceList() {
                         <h2 class="area-name t-label">{area}</h2>
                         <div class="device-grid-list">
                             {shown
-                                .filter((d) => (d.area ?? "No area") === area)
-                                .map((d) => (
-                                    <DeviceCard key={d.id} d={d} />
-                                ))}
+                                .filter((i) => areaOf(i) === area)
+                                .map((i) => (i.kind === "device" ? <DeviceCard key={i.d.id} d={i.d} /> : <RemoteCard key={i.r.id} r={i.r} />))}
                         </div>
                     </section>
                 ))}

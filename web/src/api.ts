@@ -6,10 +6,29 @@ import type {Appearance} from "../../src/model/appearance";
 import type {BlueprintStatus} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
+import type {RemoteConfig} from "../../src/model/remote-config";
+import type {ScreenLook} from "../../src/model/screen-preview";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
 import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/inventory";
+import type {RemoteDetail, RemoteSummary} from "../../src/server/remotes";
 
-export type {Appearance, DeviceDetail, DeviceSummary, InstanceView, JobView, Overview};
+export type {Appearance, DeviceDetail, DeviceSummary, InstanceView, JobView, Overview, RemoteConfig, RemoteDetail, RemoteSummary, ScreenLook};
+
+/** c4_remote's catalogue as JSON, with the tables its rules use (src/model/remote-config.ts's RemoteRules). */
+export interface RemoteCatalogueJson {
+    sections: CatalogueSection[];
+    inputs: Record<string, CatalogueInput>;
+    presets: Record<string, Record<string, string>>;
+    repeatKeys: string[];
+    transportKeys: Record<string, string>;
+    renamed: Record<string, string>;
+}
+
+/** One remote page as the server gave it. */
+export interface LoadedRemote {
+    remote: RemoteDetail;
+    baseHash: string;
+}
 
 /** What the server says about itself. */
 export interface Meta {
@@ -55,17 +74,49 @@ export const inventoryVersion = signal(0);
 /** Whether the live events are connected (live mode only). */
 export const liveConnected = signal(false);
 
-/** Loads the meta, the catalogue and the device list; again for the list on refresh. */
+export const remoteCatalogue = signal<RemoteCatalogueJson | null>(null);
+export const remotes = signal<RemoteSummary[]>([]);
+export const remotePreviews = signal<Record<string, {screen: ScreenLook}>>({});
+/** The remote pages opened so far, by device id. */
+export const remoteDetails = signal<Record<string, LoadedRemote>>({});
+
+/** Loads the meta, the catalogues, the device list and the remotes; again for the lists on refresh. */
 export async function loadAll(): Promise<void> {
     try {
         loadError.value = null;
-        if (!meta.value || !catalogue.value) [meta.value, catalogue.value] = await Promise.all([get<Meta>("meta"), get<CatalogueJson>("catalogue")]);
-        const r = await get<{devices: DeviceSummary[]; previews: Record<string, Preview>}>("devices");
+        if (!meta.value || !catalogue.value || !remoteCatalogue.value)
+            [meta.value, catalogue.value, remoteCatalogue.value] = await Promise.all([
+                get<Meta>("meta"),
+                get<CatalogueJson>("catalogue"),
+                get<RemoteCatalogueJson>("remote-catalogue"),
+            ]);
+        const [r, rr] = await Promise.all([
+            get<{devices: DeviceSummary[]; previews: Record<string, Preview>}>("devices"),
+            get<{remotes: RemoteSummary[]; previews: Record<string, {screen: ScreenLook}>}>("remotes"),
+        ]);
         devices.value = r.devices;
         previews.value = r.previews;
+        remotes.value = rr.remotes;
+        remotePreviews.value = rr.previews;
     } catch (e) {
         loadError.value = (e as Error).message;
     }
+}
+
+/** One remote page, read now; the copy kept for opening it again is replaced. */
+export async function loadRemote(id: string): Promise<LoadedRemote> {
+    const r = await get<LoadedRemote>(`remotes/${id}`);
+    remoteDetails.value = {...remoteDetails.value, [id]: r};
+    return r;
+}
+
+/** Reads a remote page before it is opened (on hover or focus), so opening it is instant. */
+export function prefetchRemote(id: string): void {
+    if (remoteDetails.value[id] || prefetching.has(id)) return;
+    prefetching.add(id);
+    loadRemote(id)
+        .catch(() => {})
+        .finally(() => prefetching.delete(id));
 }
 
 /** One device page, read now; the copy kept for opening it again is replaced. */
@@ -112,10 +163,13 @@ type LiveEvent =
     | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
     | {kind: "inventory"}
     | {kind: "press"; device: string; button: number; event: string}
+    | {kind: "key"; device: string; button: string; event: string}
     | {kind: "z2m"};
 
 /** The last button pressed on a wall device, as the live events said: which device, which button, when. */
 export const lastPress = signal<{device: string; button: number; at: number} | null>(null);
+/** The last key pressed on a remote: which remote, which key (by the remote's own name), when. */
+export const lastKey = signal<{device: string; button: string; at: number} | null>(null);
 
 let listRefresh: ReturnType<typeof setTimeout> | undefined;
 /** Reads the list again soon (its previews' LEDs follow the states), once for a burst of changes. */
@@ -153,6 +207,7 @@ export function connectEvents(): void {
         const e = JSON.parse(ev.data) as LiveEvent;
         if (e.kind === "states") applyStates(e.states, e.list);
         else if (e.kind === "press") lastPress.value = {device: e.device, button: e.button, at: Date.now()};
+        else if (e.kind === "key") lastKey.value = {device: e.device, button: e.button, at: Date.now()};
         else if (e.kind === "z2m") loadZ2mSoon();
         else {
             inventoryVersion.value++;
@@ -218,6 +273,40 @@ export async function saveDevice(id: string, config: DeviceConfig, baseHash: str
 /** The automation's earlier set-ups that saves replaced, newest first. */
 export async function loadBackups(id: string): Promise<{at: string; inputs: Record<string, unknown>}[]> {
     return (await get<{backups: {at: string; inputs: Record<string, unknown>}[]}>(`devices/${id}/backups`)).backups;
+}
+
+/** Saves a remote's set-up, its c4_remote automation. */
+export async function saveRemote(id: string, config: RemoteConfig, baseHash: string): Promise<SaveAnswer> {
+    const res = await fetch(`api/remotes/${id}/save`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "X-C4S": "1"},
+        body: JSON.stringify({config, baseHash}),
+    });
+    const body = await res.json().catch(() => ({}));
+    return res.ok ? {...body, ok: true} : {ok: false, status: res.status, error: body.error ?? `HTTP ${res.status}`};
+}
+
+/** A remote's c4_remote automation's earlier set-ups that saves replaced, newest first. */
+export async function loadRemoteBackups(id: string): Promise<{at: string; inputs: Record<string, unknown>}[]> {
+    return (await get<{backups: {at: string; inputs: Record<string, unknown>}[]}>(`remotes/${id}/backups`)).backups;
+}
+
+/** Whether Home Assistant's c4_remote blueprint is the one Studio was built with (not readable: not there yet). */
+export const remoteBlueprint = signal<BlueprintStatus | null>(null);
+export async function loadRemoteBlueprint(): Promise<void> {
+    try {
+        remoteBlueprint.value = await get<BlueprintStatus>("blueprints/c4_remote");
+    } catch {
+        remoteBlueprint.value = null;
+    }
+}
+
+/** Installs Studio's copy of c4_remote into Home Assistant (an older one is kept as a backup). */
+export async function installRemoteBlueprint(): Promise<string | null> {
+    const r = await post<BlueprintStatus>("blueprints/c4_remote/install", {});
+    if (!r.ok) return r.error;
+    remoteBlueprint.value = r.body;
+    return null;
 }
 
 /** A select input's label for a value (`toggle` -> "Toggle the targets as one group"). */
