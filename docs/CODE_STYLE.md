@@ -106,8 +106,8 @@ Control4 Studio is one npm project at the root:
 - `test/`: Vitest (`npm test`), with fixtures in `test/fixtures/` (excluded from Biome: they are recorded data).
 - `blueprints/`, `packages/`: the Home Assistant blueprints and packages, checked against `contract/control4-z2m.json`.
 - `tools/`: `build.mjs` (the build), the blueprint and package generators (`gen-c4-device.mjs`, `port-zha-*.mjs`) and
-  their test helpers, `sync-contract.mjs`, `privacy-check.mjs`, `release_info.py` (the only Python file) and
-  `base_digest.sh`.
+  their test helpers, `sync-contract.mjs` and `contract-status.mjs` (the contract's copy and where it stands in
+  control4-z2m), `privacy-check.mjs`, `release_info.py` (the only Python file) and `base_digest.sh`.
 
 Generated, copied or committed, and so not linted or formatted by hand (`biome.json` excludes them):
 
@@ -118,7 +118,8 @@ Generated, copied or committed, and so not linted or formatted by hand (`biome.j
 - Generated blueprints and packages say so at the top: change their generator (`tools/gen-c4-device.mjs`,
   `tools/port-zha-blueprints.mjs`, `tools/port-zha-packages.mjs`), never the file; tests fail if they differ. The ZHA
   originals in `tools/zha-blueprints/` are copied, not linted.
-- `contract/control4-z2m.json` comes from control4-z2m, changed only by `npm run sync-contract -- <tag>`.
+- `contract/control4-z2m.json` comes from control4-z2m, changed only by `npm run sync-contract -- <tag>` (or the
+  contract-follow workflow, below).
 
 CI jobs (`.github/workflows/ci.yml`):
 
@@ -127,7 +128,14 @@ CI jobs (`.github/workflows/ci.yml`):
 | `node` | `Node: lint, types, tests, build` | the server, the page and their tests; the committed build must be this build |
 | `addon` | `Add-on: lint, base images` | `control4_studio/` is a Home Assistant add-on |
 | `image` | `Image (amd64)`, `Image (aarch64)` | the add-on image builds and its server starts, for each architecture |
-| `repo` | `Repository: version, lint, workflows, privacy` | `config.yaml` and `package.json` agree and the changelog has the version; Ruff on `tools/release_info.py`; zizmor; the privacy check |
+| `repo` | `Repository: version, lint, workflows, privacy` | `config.yaml` and `package.json` agree and the changelog has the version; Ruff on `tools/release_info.py`; zizmor; the contract copy is control4-z2m's (`tools/contract-status.mjs check`); the privacy check |
+
+Besides the two shared workflows, this repository has a third, `.github/workflows/contract-follow.yml` (hourly, and
+by hand). It keeps the contract copy pinned to where control4-z2m really has it: it re-pins `main` to the control4-z2m
+release or `main` commit with the same contract, opens a pull request when a control4-z2m release changes it, and
+starts CI on what it pushed (`ci.yml` also takes `workflow_dispatch` for this: a push made with `GITHUB_TOKEN` starts
+no workflow). The release workflow refuses to publish unless the contract is pinned to a control4-z2m release tag.
+[docs/blueprints.md](blueprints.md) explains the flow.
 
 Running the checks locally (Node 22 or later; Python through [uv](https://docs.astral.sh/uv/) if it isn't installed; `<ruff>`
 and `<zizmor>` are the versions `.github/ci/requirements.txt` pins):

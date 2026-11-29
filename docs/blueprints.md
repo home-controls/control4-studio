@@ -214,9 +214,23 @@ Rather than importing its code, the tests read a file that describes all of that
 **When a blueprint needs something new from control4-z2m** (a new model, event or `/set` key):
 
 1. Add it in control4-z2m. Its contract file changes, and its pull request says so.
-2. Wait for a control4-z2m release that has it.
-3. Here, run `npm run sync-contract -- <tag>` (for example `v0.4.2`) and commit the two files it changes.
-4. Change the blueprint. The tests now check it against the new contract.
+2. Here, run `npm run sync-contract -- <ref>`: a release tag such as `v0.4.2`, or, while control4-z2m's pull request
+   is still open, its branch. Commit the two files it changes, along with the blueprint change.
+3. Merge the two pull requests **in either order**. CI here checks that the pinned contract really is control4-z2m's,
+   and accepts one still in an open (or merged) control4-z2m pull request, with a warning.
+
+You don't have to tidy up afterwards. Once the contract is on control4-z2m's `main`, or in a release, the
+**contract-follow** workflow (`.github/workflows/contract-follow.yml`, hourly) moves the pin there by itself,
+commits it to `main` and runs CI. It only does that when the contract is byte-for-byte the same, so nothing checked
+against it changes.
+
+**When a control4-z2m release changes the contract**, contract-follow opens a pull request here ("Sync the
+contract to vX") and starts CI on it, so the blueprints and packages are checked against the new contract. If CI
+passes, merge it. If it fails, something here relies on what the release changed: fix it on that branch first.
+
+**A release here needs a control4-z2m release first.** The release workflow refuses to publish unless the contract is
+pinned to a control4-z2m release tag. contract-follow sets that pin as soon as control4-z2m releases the same
+contract.
 
 Never edit the contract copy by hand: a test fails if it doesn't match its source file.
 
@@ -225,6 +239,7 @@ Never edit the contract copy by hand: a test fails if it doesn't match its sourc
 | Tool | What it does |
 |---|---|
 | `tools/sync-contract.mjs <ref>` | Copies control4-z2m's contract at a tag, branch or commit (`npm run sync-contract -- v0.4.2`). |
+| `tools/contract-status.mjs check|release|follow` | Where the pinned contract stands in control4-z2m: for CI, for a release, and for the contract-follow workflow. |
 | `tools/gen-c4-device.mjs` | Regenerates `blueprints/c4_device.yaml`. |
 | `tools/port-zha-blueprints.mjs <dir>` | Regenerates the ported blueprints from the ZHA originals (kept in `tools/zha-blueprints/`). |
 | `tools/port-zha-packages.mjs <dir>` | Regenerates the generated packages. |

@@ -17,9 +17,11 @@ Assistant shows and compares) and `package.json` (what the page shows). The tag 
 
 On a branch from `main`, with the changes themselves:
 
-1. Check that `contract/control4-z2m.source.json` names a control4-z2m **release tag**, not a branch or a commit. If
-   it doesn't, run `npm run sync-contract -- <tag>` and commit the result. The blueprints are only promised to work
-   with a released control4-z2m.
+1. Check that `contract/control4-z2m.source.json` names a control4-z2m **release tag**. The contract-follow workflow
+   pins it to a release as soon as control4-z2m releases the same contract; if control4-z2m's release changed it,
+   contract-follow has opened a pull request that syncs it: merge that first. The release workflow
+   refuses to publish without a release tag, because the blueprints are only promised to work with a released
+   control4-z2m.
 2. Set the version in `control4_studio/config.yaml` and `package.json`.
 3. Add `## x.y.z` to the top of `control4_studio/CHANGELOG.md`: Home Assistant shows it on the add-on's page.
    `python3 tools/release_info.py` checks the versions agree and the entry is there (CI's `repo` job runs it too).
