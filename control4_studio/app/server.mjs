@@ -10560,6 +10560,16 @@ function writeScene(lights) {
   }
   return [{ action: "scene.apply", data: { entities: entities2 } }];
 }
+function holdTargets(config, n) {
+  const b = config.buttons[n - 1];
+  if (!b) return [];
+  return b.mode === "room_off" || b.mode === "room_master" ? [...config.buttons.flatMap((x) => x.targets), ...config.roomExtra] : b.targets;
+}
+function holdWorks(config, n) {
+  const targets = holdTargets(config, n);
+  if (targets.some((e) => e.startsWith("light."))) return "lights";
+  return targets.some((e) => e.startsWith("fan.")) ? "fan" : "nothing";
+}
 function sceneProblems(b) {
   if (b.mode !== "scene") return [];
   const problems = [];
@@ -10665,9 +10675,21 @@ function watchedOff(config) {
   });
 }
 function holdLights(config, n) {
-  const b = config.buttons[n - 1];
-  const targets = b.mode === "room_off" || b.mode === "room_master" ? [...config.buttons.flatMap((x) => x.targets), ...config.roomExtra] : b.targets;
-  return targets.filter((e) => e.startsWith("light."));
+  return holdTargets(config, n).filter((e) => e.startsWith("light."));
+}
+var FAN_SERVICES = /* @__PURE__ */ new Set([
+  "turn_on",
+  "turn_off",
+  "toggle",
+  "increase_speed",
+  "decrease_speed",
+  "set_percentage",
+  "set_preset_mode",
+  "oscillate",
+  "set_direction"
+]);
+function fansIn(body) {
+  return [...new Set([...body.matchAll(/\bfan\.(\w+)/g)].filter((m) => !FAN_SERVICES.has(m[1])).map((m) => m[0]))].sort();
 }
 function planDeviceMove(o) {
   const configs = new Map(o.others.map((a) => [a.entityId, a.config]));
@@ -10679,7 +10701,29 @@ function planDeviceMove(o) {
     const body = bodyOf2(config);
     if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length) {
       if (/\bfan\.(?:increase|decrease)_speed\b/.test(body)) {
-        move.left.push({ automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet" });
+        if (!o.has("fan_hold_tick")) {
+          move.left.push({ automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet" });
+          continue;
+        }
+        const fans = fansIn(body);
+        const ok2 = u.hears.buttons.filter((n) => {
+          const targets = holdTargets(o.config, n);
+          return holdWorks(o.config, n) === "fan" && fans.length > 0 && fans.every((f) => targets.includes(f));
+        });
+        const without2 = u.hears.buttons.filter((n) => !ok2.includes(n));
+        const pending2 = ok2.filter((n) => !o.config.buttons[n - 1].hold);
+        for (const n of pending2) move.buttons.push({ n });
+        if (ok2.length)
+          move.moved.push({
+            automation: u.alias,
+            what: `Hold steps the fan's speed on ${buttonWords(ok2, o.labels)}${pending2.length ? "" : ", set up here already"}`
+          });
+        if (without2.length)
+          move.left.push({
+            automation: u.alias,
+            what: `steps a fan's speed while ${buttonWords(without2, o.labels)} ${without2.length === 1 ? "is" : "are"} held: make that fan ${without2.length === 1 ? "its" : "their"} Targets, with no light, first`
+          });
+        else replace(u);
         continue;
       }
       const smooth = /\bbrightness_move(?:_onoff)?\b/.test(body) && o.has("b1_hold_style");

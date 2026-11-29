@@ -6,7 +6,7 @@
 // both apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
-import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
+import {type ButtonConfig, type DeviceConfig, holdWorks, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
 import {applyMove, type DeviceMove} from "../../src/model/device-move";
 import type {EntityState} from "../../src/model/led-preview";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
@@ -132,6 +132,8 @@ function ButtonEditor({
         });
     const modeInput = cat.inputs[`b${n}_mode`];
     const styleInput = cat.inputs[`b${n}_hold_style`];
+    // a fan's speed steps; lights ramp, in a Hold style
+    const works = holdWorks(draft, n);
     // the blueprint's option labels without their explanation ("Smooth - Zigbee2MQTT ramps …"), which the help gives
     const styles = ((styleInput?.selector.options ?? []) as {label: string; value: string}[]).map((o) => ({v: o.value, label: o.label.split(" - ")[0]}));
     const problems = sceneProblems(b);
@@ -238,9 +240,16 @@ function ButtonEditor({
                 )}
                 <Row label="Hold to dim" help={cat.inputs[`b${n}_hold`]?.description}>
                     <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
+                    {b.hold && works === "fan" && cat.inputs.fan_hold_tick && (
+                        <span class="field-help">
+                            A hold steps the fan's speed: {d.profile.kind === "paddle" ? "the top up, the bottom down" : "up from off or low, down from high"},
+                            one speed every {String(draft.settings.fan_hold_tick ?? cat.inputs.fan_hold_tick.default)} s. Up from off starts at its lowest
+                            speed, and down stops there, never off.
+                        </span>
+                    )}
                     <Elsewhere uses={runs("hold")} lead="Holding it runs" tail=", as well as this hold to dim" warn={b.hold} />
                 </Row>
-                {b.hold && styles.length > 0 && (
+                {b.hold && styles.length > 0 && works !== "fan" && (
                     <Row label="Hold style" help={styleInput?.description}>
                         <Seg value={b.holdStyle} options={styles} onChange={(holdStyle) => setButton({holdStyle})} label="Hold style" />
                     </Row>

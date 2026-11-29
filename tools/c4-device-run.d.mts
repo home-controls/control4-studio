@@ -4,12 +4,25 @@ export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
  * What a run does: nothing; a button's single tap; an early commit (ADR 0002),
  * the run of a sequence's first known tap that owns its single tap, which taps
  * at once toward ON and waits for the fast count toward OFF (Direction decides,
- * in the actions); a hold it owns if one comes; a multi-tap action, by its Tap
- * count, or Room Night Mode on the tap count the button gives it; the LEDs;
- * keeping the device's own load on, once it has been off; or setting the
- * dimmer's own Default On Brightness to the level Night dim wants.
+ * in the actions); a hold it owns if one comes, or a fan hold (Targets with a
+ * fan and no light); a multi-tap action, by its Tap count, or Room Night Mode on
+ * the tap count the button gives it; the LEDs; keeping the device's own load on,
+ * once it has been off; or setting the dimmer's own Default On Brightness to the
+ * level Night dim wants.
  */
-export type Does = "nothing" | "tap" | "early commit" | "hold" | "double" | "triple" | "quadruple" | "room night" | "leds" | "keep load on" | "set on-level";
+export type Does =
+    | "nothing"
+    | "tap"
+    | "early commit"
+    | "hold"
+    | "fan hold"
+    | "double"
+    | "triple"
+    | "quadruple"
+    | "room night"
+    | "leds"
+    | "keep load on"
+    | "set on-level";
 
 export interface Run {
     /** The top-level condition passed. */

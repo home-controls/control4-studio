@@ -7,7 +7,7 @@ import path from "node:path";
 import {describe, expect, it} from "vitest";
 
 import {readCatalogue} from "../src/model/catalogue";
-import {catalogueGaps, type Inputs, readConfig, type SceneLight, sceneProblems, setScene, writeConfig} from "../src/model/device-config";
+import {catalogueGaps, holdWorks, type Inputs, readConfig, type SceneLight, sceneProblems, setScene, writeConfig} from "../src/model/device-config";
 
 const ROOT = path.resolve(__dirname, "..");
 const catalogue = readCatalogue(fs.readFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), "utf8"));
@@ -82,6 +82,21 @@ describe("reading and writing a c4_device automation's inputs", () => {
         expect([catalogue.inputs.get("keep_load_on")?.section, config.settings.keep_load_on]).toEqual(["device_section", false]);
         config.settings.keep_load_on = true;
         expect(writeConfig(config, inputs, catalogue)).toEqual({c4_device: DEVICE, keep_load_on: true});
+    });
+
+    it("says what a button's hold works: its lights, else a fan among its Targets, else nothing; a Room button the room's", () => {
+        const config = readConfig(
+            {
+                c4_device: DEVICE,
+                b1_targets: ["fan.ceiling"],
+                b2_targets: ["fan.ceiling", "light.hall"],
+                b3_targets: ["switch.heater"],
+                b4_mode: "room_off",
+                b5_targets: ["light.porch"],
+            },
+            catalogue,
+        );
+        expect([1, 2, 3, 4, 5, 6].map((n) => holdWorks(config, n))).toEqual(["fan", "lights", "nothing", "lights", "lights", "nothing"]);
     });
 
     it("reads and writes a button's Room Night Mode tap count, No by default", () => {

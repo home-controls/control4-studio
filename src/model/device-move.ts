@@ -6,7 +6,7 @@
  * (none is deleted). What it can't take over is listed with what to do instead. Pure.
  */
 
-import type {DeviceConfig} from "./device-config";
+import {type DeviceConfig, holdTargets, holdWorks} from "./device-config";
 import {buttonWords, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
 
 /** One button's part of a move: hold to dim on, in a style. */
@@ -77,9 +77,25 @@ function watchedOff(config: Record<string, unknown>): string[] {
 
 /** The lights a button's hold ramps: its Targets', or every button's for a Room off / Room master button. */
 function holdLights(config: DeviceConfig, n: number): string[] {
-    const b = config.buttons[n - 1];
-    const targets = b.mode === "room_off" || b.mode === "room_master" ? [...config.buttons.flatMap((x) => x.targets), ...config.roomExtra] : b.targets;
-    return targets.filter((e) => e.startsWith("light."));
+    return holdTargets(config, n).filter((e) => e.startsWith("light."));
+}
+
+/** The fan services, which an automation's text names as fan.<service> beside its fans. */
+const FAN_SERVICES = new Set([
+    "turn_on",
+    "turn_off",
+    "toggle",
+    "increase_speed",
+    "decrease_speed",
+    "set_percentage",
+    "set_preset_mode",
+    "oscillate",
+    "set_direction",
+]);
+
+/** The fans an automation's text names, its fan services left out. */
+function fansIn(body: string): string[] {
+    return [...new Set([...body.matchAll(/\bfan\.(\w+)/g)].filter((m) => !FAN_SERVICES.has(m[1])).map((m) => m[0]))].sort();
 }
 
 /** The move into Studio for a device, or null when no other automation sets up any of it. */
@@ -95,7 +111,30 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
         // a written-out hold: it hears holds only, on buttons it names
         if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length) {
             if (/\bfan\.(?:increase|decrease)_speed\b/.test(body)) {
-                move.left.push({automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet"});
+                if (!o.has("fan_hold_tick")) {
+                    move.left.push({automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet"});
+                    continue;
+                }
+                // c4_device's hold steps a fan's speed on a button whose Targets are the fans it steps, and no light
+                const fans = fansIn(body);
+                const ok = u.hears.buttons.filter((n) => {
+                    const targets = holdTargets(o.config, n);
+                    return holdWorks(o.config, n) === "fan" && fans.length > 0 && fans.every((f) => targets.includes(f));
+                });
+                const without = u.hears.buttons.filter((n) => !ok.includes(n));
+                const pending = ok.filter((n) => !o.config.buttons[n - 1].hold);
+                for (const n of pending) move.buttons.push({n});
+                if (ok.length)
+                    move.moved.push({
+                        automation: u.alias,
+                        what: `Hold steps the fan's speed on ${buttonWords(ok, o.labels)}${pending.length ? "" : ", set up here already"}`,
+                    });
+                if (without.length)
+                    move.left.push({
+                        automation: u.alias,
+                        what: `steps a fan's speed while ${buttonWords(without, o.labels)} ${without.length === 1 ? "is" : "are"} held: make that fan ${without.length === 1 ? "its" : "their"} Targets, with no light, first`,
+                    });
+                else replace(u);
                 continue;
             }
             const smooth = /\bbrightness_move(?:_onoff)?\b/.test(body) && o.has("b1_hold_style");

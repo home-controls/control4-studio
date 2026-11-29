@@ -234,6 +234,23 @@ function writeScene(lights: SceneLight[]): unknown[] {
     return [{action: "scene.apply", data: {entities}}];
 }
 
+/** What button `n`'s hold works on: its Targets, or every button's and the Room extras for a Room off / Room master button. */
+export function holdTargets(config: DeviceConfig, n: number): string[] {
+    const b = config.buttons[n - 1];
+    if (!b) return [];
+    return b.mode === "room_off" || b.mode === "room_master" ? [...config.buttons.flatMap((x) => x.targets), ...config.roomExtra] : b.targets;
+}
+
+/**
+ * What button `n`'s hold does, as c4_device decides it: ramps its lights; else, with a fan among them and no light,
+ * steps the fan's speed; else nothing.
+ */
+export function holdWorks(config: DeviceConfig, n: number): "lights" | "fan" | "nothing" {
+    const targets = holdTargets(config, n);
+    if (targets.some((e) => e.startsWith("light."))) return "lights";
+    return targets.some((e) => e.startsWith("fan.")) ? "fan" : "nothing";
+}
+
 /**
  * `config` with button `n` (1-6) made a Scene of these lights: its Tap action, its Targets (the same lights, so the
  * two can't disagree) and its Tap mode.
