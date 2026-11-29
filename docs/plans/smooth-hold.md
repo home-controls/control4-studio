@@ -5,6 +5,12 @@ level move when the hold starts and a stop on release, next to today's **Stepped
 every Hold tick. Each button picks one, Stepped by default, and Studio's button editor shows the choice. Tracking
 issue: #45.
 
+## Status, 2026-11-29
+
+Built as proposed below in #57 (#46, #47 and #48), not yet merged or released. On a live Home Assistant, the
+`move_to` template gives the house's keypad the same Zigbee2MQTT group topics as its hand-written automation, and
+leaves its Control4 dimmer's load to step. No hold has been tried on real lights yet: that is #49, after the release.
+
 ## Problem
 
 - **The stepped hold is jerky on Zigbee bulbs.** `c4_device` ramps a held button's lights by calling
