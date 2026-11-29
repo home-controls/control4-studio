@@ -30,6 +30,7 @@ npm run check        # lint, typecheck, tests, build
 npm run format       # Biome: format, sort imports and apply its safe fixes
 npm run demo         # build, then serve the demo house on http://127.0.0.1:8099
 npm run dev          # the page with hot reload (http://localhost:5173), against npm run demo
+npm run screenshots  # retake the README's screenshots from the demo house (needs Chrome or Edge)
 ```
 
 The README says where things are, and [docs/CODE_STYLE.md](docs/CODE_STYLE.md) how code is written and checked.
@@ -46,6 +47,8 @@ A few rules keep the repository honest:
   Tests fail if a generated file doesn't match its generator.
 - **Don't edit copies from elsewhere.** `contract/control4-z2m.json` comes from control4-z2m: update it with
   `npm run sync-contract -- <tag>`. `web/src/kit/` comes from the Home Controls UI kit: change it there and sync it.
+- **Retake the screenshots when the page changes.** The README shows the page in `docs/images/`. If your change
+  shows there, run `npm run screenshots` and commit the new images with it.
 - **Test new editor forms first.** Anything new the editor writes into `c4_device`'s inputs gets a test in
   `test/c4-device.test.ts` first, next to the rule that reads it.
 
