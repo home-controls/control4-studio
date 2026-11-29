@@ -212,7 +212,7 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
  */
 export class C4TemplateError extends Error {
     constructor(
-        readonly step: "variable" | "condition" | "led branch" | "hears" | "led step",
+        readonly step: "variable" | "condition" | "led branch" | "hears" | "led step" | "action step",
         /** The variable whose template failed; none for a condition. */
         readonly variable: string | undefined,
         cause: unknown,
