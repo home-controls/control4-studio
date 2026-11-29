@@ -100,14 +100,15 @@ function periodSeconds(d: unknown): number | undefined {
 }
 
 /**
- * A step list that makes the LED calls or the hears check: it publishes, or sets
- * calls or hears, anywhere inside it. (A templated action name says nothing: the
- * buttons option's homeassistant.turn_{{ want }} is one.)
+ * A step list that makes the LED calls or the hears check: it publishes on the
+ * device's set topic, or sets calls or hears, anywhere inside it. (A templated
+ * action name says nothing: the buttons option's homeassistant.turn_{{ want }} is
+ * one. Nor does a publish elsewhere: a Smooth hold's level moves go to Zigbee2MQTT.)
  */
 function definesLedFeedback(node: unknown): boolean {
     if (Array.isArray(node)) return node.some(definesLedFeedback);
     if (!isMapping(node)) return false;
-    if (node.action === "mqtt.publish") return true;
+    if (node.action === "mqtt.publish" && isMapping(node.data) && String(node.data.topic).includes("set_topic")) return true;
     if (isMapping(node.variables) && ("calls" in node.variables || "hears" in node.variables)) return true;
     return Object.values(node).some(definesLedFeedback);
 }

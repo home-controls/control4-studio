@@ -63,7 +63,7 @@ describe("reading and writing a c4_device automation's inputs", () => {
         const config = readConfig(inputs, catalogue);
         expect(config.device).toBe(DEVICE);
         expect(config.buttons).toHaveLength(6);
-        expect(config.buttons[0]).toMatchObject({targets: [], mode: "toggle", hold: true, tap: {kind: "none"}, on: "Green"});
+        expect(config.buttons[0]).toMatchObject({targets: [], mode: "toggle", hold: true, holdStyle: "stepped", tap: {kind: "none"}, on: "Green"});
         expect(config.settings.tap_response).toBe("auto");
         expect(writeConfig(config, inputs, catalogue)).toEqual(inputs);
     });
@@ -87,6 +87,19 @@ describe("reading and writing a c4_device automation's inputs", () => {
         const p = readConfig(present, catalogue);
         p.buttons[0].mode = "toggle";
         expect(writeConfig(p, present, catalogue)).toEqual({c4_device: DEVICE, b1_mode: "toggle"});
+    });
+
+    it("reads and writes a button's Hold style, and the Smooth hold's settings, as their own inputs", () => {
+        const inputs = HOUSE[0];
+        const config = readConfig(inputs, catalogue);
+        expect(config.buttons.map((b) => b.holdStyle)).toEqual(Array(6).fill("stepped"));
+        expect(config.settings).toMatchObject({hold_rate: 25, z2m_base_topic: "zigbee2mqtt"});
+        config.buttons[3].holdStyle = "smooth";
+        config.settings.z2m_base_topic = "zigbee2mqtt_upstairs";
+        const written = writeConfig(config, inputs, catalogue);
+        expect(changedKeys(inputs, written)).toEqual(["b4_hold_style", "z2m_base_topic"]);
+        expect(written).toMatchObject({b4_hold_style: "smooth", z2m_base_topic: "zigbee2mqtt_upstairs"});
+        expect(readConfig(written, catalogue).buttons[3].holdStyle).toBe("smooth");
     });
 
     it("keeps an input the blueprint no longer declares", () => {

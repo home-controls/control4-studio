@@ -10248,13 +10248,29 @@ function endpointFromEnv(env) {
 
 // src/model/device-config.ts
 var BUTTONS = 6;
-var BUTTON_FIELDS = ["targets", "mode", "hold", "action", "double", "triple", "quad", "led", "watch", "on", "off", "night_on", "night_off"];
+var BUTTON_FIELDS = [
+  "targets",
+  "mode",
+  "hold",
+  "hold_style",
+  "action",
+  "double",
+  "triple",
+  "quad",
+  "led",
+  "watch",
+  "on",
+  "off",
+  "night_on",
+  "night_off"
+];
 var DEVICE_INPUTS = ["c4_device", "room_extra"];
 var ACTION_FIELDS = /* @__PURE__ */ new Set(["action", "double", "triple", "quad"]);
 var MODEL_FIELD = {
   targets: "targets",
   mode: "mode",
   hold: "hold",
+  hold_style: "holdStyle",
   action: "tap",
   double: "double",
   triple: "triple",
