@@ -131,9 +131,10 @@ CI jobs (`.github/workflows/ci.yml`):
 | `repo` | `Repository: version, lint, workflows, privacy` | `config.yaml` and `package.json` agree and the changelog has the version; Ruff on `tools/release_info.py`; zizmor; the contract copy is control4-z2m's (`tools/contract-status.mjs check`); the privacy check |
 
 Besides the two shared workflows, this repository has a third, `.github/workflows/contract-follow.yml` (hourly, and
-by hand). It keeps the contract copy pinned to where control4-z2m really has it: it re-pins `main` to the control4-z2m
-release or `main` commit with the same contract, opens a pull request when a control4-z2m release changes it, and
-starts CI on what it pushed (`ci.yml` also takes `workflow_dispatch` for this: a push made with `GITHUB_TOKEN` starts
+by hand). It keeps the contract copy pinned to where control4-z2m really has it: it opens a pull request that re-pins
+`main` to the control4-z2m release or `main` commit with the same contract (one at a time, from `contract-follow/pin`:
+`main` takes changes only through a pull request), opens one that syncs the contract when a control4-z2m release
+changes it, and starts CI on what it pushed (`ci.yml` also takes `workflow_dispatch` for this: a push made with `GITHUB_TOKEN` starts
 no workflow). The release workflow refuses to publish unless the contract is pinned to a control4-z2m release tag.
 [docs/blueprints.md](blueprints.md) explains the flow.
 

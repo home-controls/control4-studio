@@ -1,14 +1,17 @@
 # Keeps main's copy of control4-z2m's contract pinned to where control4-z2m really has it, so a change that spans both
 # repositories needs no merge order and no hand step:
 #   - a pin to a commit that control4-z2m has since merged (squashed or not) or released, with byte-identical contract,
-#     is moved to that release tag (else to control4-z2m's main), committed to main and checked by CI. Only
-#     contract/control4-z2m.source.json changes: the contract and everything checked against it stay the same.
+#     is moved to that release tag (else to control4-z2m's main) in a pull request from the branch contract-follow/pin,
+#     with CI started on it: main takes changes only through a pull request with its checks passed. Only
+#     contract/control4-z2m.source.json changes: the contract and everything checked against it stay the same. One
+#     pull request at a time: a later pin replaces the branch's commit; a run that finds the open pull request already
+#     carrying this pin on this main changes nothing.
 #   - a control4-z2m release that changes the contract opens a pull request that syncs it (npm run sync-contract --
 #     <tag>) and starts CI on it: that's a real update, so CI checks the blueprints and packages against the new
 #     contract and a person merges it. Once per release (branch contract-sync/<tag>).
 #   - a pin that control4-z2m has nowhere (its pull request closed unmerged) opens an issue.
 # Hourly, and by hand (Actions, Follow control4-z2m's contract, Run workflow). Runs on GitHub's hosted runners: it
-# holds a token that can push to main. Opening pull requests needs "Allow GitHub Actions to create and approve pull
+# holds a token that can push branches. Opening pull requests needs "Allow GitHub Actions to create and approve pull
 # requests" (Settings, Actions, General), which is on for this repository.
 name: Follow control4-z2m's contract
 
@@ -28,8 +31,8 @@ jobs:
     name: Follow
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # commit the re-pinned source file to main, and push a sync branch
-      pull-requests: write # open the pull request that syncs a changed contract
+      contents: write # push the re-pin and sync branches
+      pull-requests: write # open the pull requests that re-pin and sync the contract
       actions: write # start CI on those commits (a push or pull request made with GITHUB_TOKEN starts no workflow)
       issues: write # say when the pin is lost
     steps:
@@ -45,20 +48,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node tools/contract-status.mjs follow | tee -a "$GITHUB_OUTPUT"
-      - name: Commit the new pin to main and run CI on it
+      - name: Open or update the pull request that re-pins the contract, and run CI on it
         if: steps.follow.outputs.repinned != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PIN: ${{ steps.follow.outputs.repinned }}
         run: |
+          branch="contract-follow/pin"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "$branch"
           git add contract/control4-z2m.source.json
           git commit -q -m "Contract: pin control4-z2m $PIN" -m "The same contract, byte for byte; only where it comes from moved (contract-follow.yml)."
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin HEAD:main
-          gh workflow run ci.yml --ref main
-          echo "Re-pinned the contract to control4-z2m $PIN; CI started on main." >> "$GITHUB_STEP_SUMMARY"
+          pr=$(gh pr list --state open --head "$branch" --json number --jq '.[0].number')
+          # the open pull request already has this pin on this main: nothing to push, and no CI to run again
+          if [ -n "$pr" ] && git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch -q --depth=2 origin "$branch" &&
+            git diff --quiet FETCH_HEAD HEAD -- contract/control4-z2m.source.json && [ "$(git rev-parse FETCH_HEAD~1)" = "$(git rev-parse HEAD~1)" ]; then
+            echo "Pull request #$pr already re-pins the contract to control4-z2m $PIN." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push -q --force origin "HEAD:refs/heads/$branch"
+          cat > "$RUNNER_TEMP/pin.md" <<EOF
+          Moves the pin of control4-z2m's contract to control4-z2m $PIN. The contract is the same, byte for byte: only \`contract/control4-z2m.source.json\` changes, so nothing checked against it does.
+
+          Merge it once CI passes. A release here needs the contract pinned to a control4-z2m release tag.
+
+          Opened by contract-follow.yml, which updates this pull request if the pin moves again before it is merged.
+          EOF
+          if [ -z "$pr" ]; then
+            gh pr create --base main --head "$branch" --title "Contract: pin control4-z2m $PIN" --body-file "$RUNNER_TEMP/pin.md"
+          else
+            gh pr edit "$pr" --title "Contract: pin control4-z2m $PIN" --body-file "$RUNNER_TEMP/pin.md"
+          fi
+          gh workflow run ci.yml --ref "$branch"
+          echo "Re-pinned the contract to control4-z2m $PIN in a pull request from $branch; CI started on it." >> "$GITHUB_STEP_SUMMARY"
       - name: Open a pull request that syncs a changed contract
         if: steps.follow.outputs.update != ''
         env:

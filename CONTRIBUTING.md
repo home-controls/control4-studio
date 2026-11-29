@@ -54,7 +54,7 @@ A few rules keep the repository honest:
 A blueprint can only use what control4-z2m's contract promises: its models, events and `/set` keys. If you need
 something it doesn't have yet, add it in control4-z2m, then run `npm run sync-contract -- <ref>` here (its branch is
 fine while its pull request is open) and change the blueprint. The two pull requests can merge in either order: the
-contract-follow workflow moves the pin to control4-z2m's `main` or release afterwards, on its own.
+contract-follow workflow opens a pull request afterwards that moves the pin to control4-z2m's `main` or release.
 [docs/blueprints.md](docs/blueprints.md) walks through it.
 
 ## Commits and privacy
