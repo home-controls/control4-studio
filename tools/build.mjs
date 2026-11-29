@@ -1,5 +1,5 @@
 // Builds the add-on's app/ folder, which is committed so Home Assistant builds the add-on without Node tools:
-// the web page (Vite, from web/), the server (esbuild, from src/server/) and the c4_device blueprint it reads.
+// the web page (Vite, from web/), the server (esbuild, from src/server/) and the blueprints it reads.
 //
 //   node tools/build.mjs
 import {execFileSync} from "node:child_process";
@@ -35,5 +35,11 @@ await build({
     },
     logLevel: "warning",
 });
-fs.copyFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), path.join(APP, "c4_device.yaml"));
+for (const blueprint of ["c4_device.yaml", "c4_remote.yaml"]) fs.copyFileSync(path.join(ROOT, "blueprints", blueprint), path.join(APP, blueprint));
+// The older remote blueprints c4_remote replaces: moving a remote reads their defaults when Home Assistant's copy can't be read.
+const OLDER = path.join(APP, "older");
+fs.rmSync(OLDER, {recursive: true, force: true});
+fs.mkdirSync(OLDER);
+for (const blueprint of fs.readdirSync(path.join(ROOT, "blueprints")).filter((f) => /^c4_sr2[56]0_.+\.yaml$/.test(f)))
+    fs.copyFileSync(path.join(ROOT, "blueprints", blueprint), path.join(OLDER, blueprint));
 console.log(`control4_studio/app: Control4 Studio ${version}`);

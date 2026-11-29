@@ -7,9 +7,14 @@
  *   node server.mjs --demo     the demo house, in memory: saves change it until the server stops
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
- * GET api/events: server-sent events, state changes and "the list changed" (live only).
+ * GET api/remote-catalogue, api/remotes, api/remotes/<id>, api/remotes/<id>/backups: the SR250 and SR260 remotes and
+ *     their c4_remote automations. GET api/remotes/<id>/move: a remote's older automations as one c4_remote set-up (a
+ *     save with turnOff then turns them off).
+ * GET api/events: server-sent events, state changes, "the list changed", button and key presses (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
- * POST api/devices/<id>/save, api/z2m/update, with the X-C4S header (a form on another site cannot send one).
+ * GET api/blueprint (c4_device), api/blueprints/c4_remote: Home Assistant's copy against Studio's.
+ * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/c4_remote/install,
+ *     api/z2m/update, with the X-C4S header (a form on another site cannot send one).
  * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
  */
 
@@ -23,6 +28,8 @@ import fixtures from "../../test/fixtures/c4-device-automations.json";
 import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
+import {readRemoteRules} from "../model/remote-config";
+import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
 import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
 import {compareBlueprints} from "./blueprint-check";
@@ -30,8 +37,10 @@ import {DEMO_LOOKS, demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {type LiveStore, liveStore} from "./live";
+import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
+import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
 import {configHash} from "./save";
-import {demoStore, type InstalledBlueprint, type Store, saveDevice} from "./store";
+import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote} from "./store";
 import {demoZ2m} from "./z2m-demo";
 import {githubReleases} from "./z2m-releases";
 import {type Updater, updater} from "./z2m-updater";
@@ -52,12 +61,31 @@ const STATIC = path.join(here, "static");
 const bundledBlueprint = fs.readFileSync(path.join(here, "c4_device.yaml"), "utf8");
 const catalogue = readCatalogue(bundledBlueprint);
 const catalogueJson = JSON.stringify({sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs)});
+const bundledRemote = fs.readFileSync(path.join(here, "c4_remote.yaml"), "utf8");
+const remoteRules = readRemoteRules(bundledRemote);
+const remoteCatalogueJson = JSON.stringify({
+    sections: remoteRules.catalogue.sections,
+    inputs: Object.fromEntries(remoteRules.catalogue.inputs),
+    presets: remoteRules.presets,
+    repeatKeys: remoteRules.repeatKeys,
+    transportKeys: remoteRules.transportKeys,
+    renamed: remoteRules.renamed,
+});
+/** Each blueprint Studio edits, as this release bundles it. */
+const BUNDLED: Record<StudioBlueprint, string> = {c4_device: bundledBlueprint, c4_remote: bundledRemote};
+/** The older remote blueprints, as this release bundles them: their defaults, for moving a remote to c4_remote. */
+const OLDER_BUNDLED: Partial<Record<OlderRemoteBlueprint, string>> = Object.fromEntries(
+    OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
+        const file = path.join(here, "older", `${b}.yaml`);
+        return fs.existsSync(file) ? [[b, fs.readFileSync(file, "utf8")]] : [];
+    }),
+);
 
 const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
 const endpoint = demo ? undefined : endpointFromEnv(process.env);
 const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
-const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint) : undefined;
+const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint, bundledRemote) : undefined;
 const store: Store | undefined = live ?? demoHouse;
 /** The Zigbee2MQTT page: control4-z2m on each instance, and updates (the demo house has made-up instances). */
 function makeUpdater(): Updater | undefined {
@@ -81,8 +109,8 @@ const installedBlueprint: InstalledBlueprint =
         }
     });
 const blueprintBackups = inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups");
-/** Where Home Assistant says the installed blueprint came from: this release's copy. */
-const sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${__VERSION__}/blueprints/c4_device.yaml`;
+/** Where Home Assistant says an installed blueprint came from: this release's copy. */
+const sourceUrl = (blueprint: StudioBlueprint) => `https://github.com/home-controls/control4-studio/blob/v${__VERSION__}/blueprints/${blueprint}.yaml`;
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
 /** Each device's finish and engravings: Studio's own, in /data (memory for the demo). */
 const looks: Appearances = !endpoint
@@ -152,15 +180,25 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (method === "GET" && route === "meta")
         return send(req, res, 200, {version: __VERSION__, mode: store?.mode ?? "none", readOnly: false, configured: !!store});
     if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
+    if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
 
-    if (route === "blueprint" || route === "blueprint/install") {
+    // api/blueprint is c4_device's (as the page has always asked for it); api/blueprints/<name> is either
+    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote))(\/install)?$/.exec(route);
+    if (bp) {
+        const name: StudioBlueprint = (bp[1] as StudioBlueprint | undefined) ?? "c4_device";
+        const install = !!bp[2];
         const snap = await store.snapshot();
-        const at = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
+        const devicePath = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
+        // a c4_remote not installed yet goes beside c4_device
+        const at =
+            name === "c4_device"
+                ? devicePath
+                : ((await store.blueprintPath(snap, "c4_remote")) ?? path.posix.join(path.posix.dirname(devicePath), "c4_remote.yaml"));
         const installed = await installedBlueprint(at);
-        if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, __VERSION__));
-        if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, {error: "Not that way."});
+        if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
+        if (method !== "POST" || !install) return send(req, res, 405, {error: "Not that way."});
         if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Install from Control4 Studio's page."});
         if (!store.installBlueprint) return send(req, res, 501, {error: "This server can't install blueprints."});
         // the replaced blueprint is kept, so it can be put back by hand
@@ -168,8 +206,8 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
             fs.mkdirSync(blueprintBackups, {recursive: true});
             fs.writeFileSync(path.join(blueprintBackups, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(at)}`), installed);
         }
-        await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, __VERSION__));
+        await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
+        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], __VERSION__));
     }
 
     if (route === "z2m" || route === "z2m/update") {
@@ -221,6 +259,14 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
+
+    const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);
+    if (saveR) {
+        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Save from Control4 Studio's page."});
+        const result = await saveRemote(store, remoteRules, saveR[1], await readBody(req), backups);
+        return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
+    }
     if (method !== "GET") return send(req, res, 405, {error: "GET only."});
 
     const snap = await store.snapshot();
@@ -228,7 +274,13 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (route === "entities") {
         const entities = Object.entries(snap.states)
             .filter(([e]) => !UNPICKABLE.test(e))
-            .map(([e, s]) => ({entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness}))
+            .map(([e, s]) => ({
+                entity_id: e,
+                name: String(s.attributes?.friendly_name ?? e),
+                state: s.state,
+                brightness: s.attributes?.brightness,
+                ...(e.startsWith("media_player.") ? {supported_features: s.attributes?.supported_features} : {}),
+            }))
             .sort((a, b) => a.name.localeCompare(b.name));
         return send(req, res, 200, {entities});
     }
@@ -242,6 +294,23 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         // the hash of the config held in memory (kept current from automation_reloaded); a save reads HA's again
         const stored = id ? (store.heldConfig?.(id) ?? (await store.storedConfig(id))) : undefined;
         return send(req, res, 200, {device, baseHash: configHash(stored)});
+    }
+    if (route === "remotes") return send(req, res, 200, {remotes: listRemotes(snap), previews: remotePreviews(snap, remoteRules)});
+    const moving = /^remotes\/([0-9a-f]{32})\/move$/.exec(route);
+    if (moving) {
+        const defaults = await olderDefaults(olderAutomationsOf(snap, moving[1]), installedBlueprint, OLDER_BUNDLED);
+        const r = movePlan(snap, moving[1], remoteRules, defaults);
+        return r.ok ? send(req, res, 200, r.plan) : send(req, res, r.status, {error: r.error});
+    }
+    const remote = /^remotes\/([0-9a-f]{32})(\/backups)?$/.exec(route);
+    if (remote) {
+        const detail = remoteDetail(snap, remote[1], remoteRules);
+        demoHouse?.noteOpened(remote[1]);
+        if (!detail) return send(req, res, 404, {error: "No such Control4 remote."});
+        const id = detail.automation?.id;
+        if (remote[2]) return send(req, res, 200, {backups: id ? backups.list(id).map((b) => ({at: b.at, inputs: b.config.use_blueprint?.input ?? {}})) : []});
+        const stored = id ? (store.heldConfig?.(id) ?? (await store.storedConfig(id))) : undefined;
+        return send(req, res, 200, {remote: detail, baseHash: configHash(stored)});
     }
     send(req, res, 404, {error: "No such API."});
 }

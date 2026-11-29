@@ -96,7 +96,56 @@ Zigbee2MQTT's Home Assistant integration is off.
 
 `c4_device` triggers on `event.received`, so it needs Home Assistant 2026.10 or later.
 
-### SR250 and SR260 remotes
+### `c4_remote`: an SR250 or SR260 remote
+
+One automation per remote: every key, the menus on its screen, and the screen itself. Control4 Studio edits it (a page
+per remote, with the remote drawn), and its form in Home Assistant sets up a remote just as well. No SR250 has been
+tried yet: its tests replay recordings of what an SR250 sends.
+
+- **Remote and player.** The remote (an SR250 or SR260), a **preset** (Apple TV, Android / Google TV, Roku or
+  Custom), the player's `remote.*` entity that key commands go to, and the `media_player` the volume keys go to.
+  **Transport keys** sends Play, Pause, Stop and the skips to a media player instead (`media_play`,
+  `media_next_track`, …).
+- **Keys**, a section per group (arrows and menus, transport, volume / channel / page, colour keys, digits, Room Off
+  / Watch / Listen / List / I / II / III). Each key has a **command**: blank sends the preset's (the table in
+  [guides/sr260-media-player.md](guides/sr260-media-player.md#command-strings)), `none` sends nothing. Each has an
+  **action**, which runs instead of the command when set, once per press. Vol +/− and Mute go to the volume player
+  when they have no command, and Mute only to a player that can mute. Only the arrows, volume, channel, page, rewind
+  and fast forward repeat while held: a held 5 types one 5.
+- **Menus**, up to six. Each has the key that shows it (instead of its command or action), a title (blank: the key's
+  name), and what's in it:
+  - **Items of your own:** up to eight, each a label and an action.
+  - **A media player's sources** (its apps or inputs), opening on the one playing, with some left out (`HDMI 1|Settings`).
+    A player that is asleep and reports none is turned on first.
+  - **Entities**, each line with its state ("On  Lamp", "21°C Temperature", "Heat 20° Hall"; an unavailable one is
+    marked "- " so the lines keep their places). A pick toggles a switch or a light that doesn't dim, runs a scene or
+    script, opens a dimmable light's levels, a fan's speeds and presets, or a thermostat's warmer, cooler and modes.
+    **Follow the room** lists the room the room helper names instead, while it names another one.
+  - **Rooms:** the remote's own room first, then the areas you pick; a pick sets the **room helper** (an `input_text`).
+  A menu nobody picks from closes after **Menu timeout** (60 s), unless the remote sent anything meanwhile (a key
+  press or a pick).
+- **Screen.** Line 1 is the room: the name typed, else the room helper's area, else the remote's area, else the
+  fallback name. Line 2 is the screen player's app while it is on, and after a menu pick shows the pick for a few
+  seconds (**Back to the app after a menu pick**; 0 keeps it). It sends only what the remote would show differently.
+- **Text colour (SR260).** One colour each for playing, paused and idle or off; an alert colour, at full brightness,
+  while any alert entity is on, open or unlocked; and dimmed to a night level (a percentage, or an `input_number`)
+  while the **Dark** entity is on. The remote has 8 levels of red and green and 4 of blue, so not every step shows,
+  and the text never dims to black.
+
+How it works: one automation, run in parallel (up to 30 runs), with no run waiting for the remote. Every list it shows
+goes out with a tag (`menu_2`, or `levels:light.lamp` for a light's levels), and a pick is a run of its own that the
+tag routes. So it needs control4-z2m 0.5.0 or later, which sends the tag back with a pick. Like `c4_device`, it
+triggers on `event.received` (Home Assistant 2026.10 or later).
+
+**Moving to it.** Control4 Studio moves a remote set up with the older blueprints below: every key does what it did, a
+menu dispatcher a key opened becomes that key's menu, the Watch / Listen / List and colour-key menus become menus on
+their keys, and the screen settings come over. It lists what can't move, and after the save it turns the older
+automations off (none is deleted).
+
+### The older SR250 and SR260 remote blueprints
+
+They keep working, and are the way to set up a remote without `c4_remote`: one automation per purpose. Use one or the
+other on a remote, not both.
 
 | Blueprint | What it does | Remotes |
 |---|---|---|
@@ -109,7 +158,8 @@ Zigbee2MQTT's Home Assistant integration is off.
 | `c4_sr260_menu_dispatcher` | A menu of your own, each item running something | SR260 |
 | `c4_sr260_screen` | LCD colour and now playing (below) | SR260 |
 
-To set up an SR260 for a TV or streamer, follow [guides/sr260-media-player.md](guides/sr260-media-player.md).
+To set up an SR260 for a TV or streamer, follow [guides/sr260-media-player.md](guides/sr260-media-player.md): with
+`c4_remote`, or with these.
 
 The menu and media player blueprints listen to the remote's **Control4 events** entity, like `c4_device`. A key on
 another remote, or on a keypad, never starts them.
@@ -135,7 +185,7 @@ Use it instead of `c4_sr250_now_playing` on an SR260, not alongside it.
 
 ### Where the remote and LED blueprints come from
 
-All but `c4_device` and `c4_sr260_screen` are ported from control4-zha-quirks' ZHA blueprints by
+All but `c4_device`, `c4_remote` and `c4_sr260_screen` are ported from control4-zha-quirks' ZHA blueprints by
 `tools/port-zha-blueprints.mjs`. The
 Home Assistant logic is untouched. Only the device side changes: they listen to the Control4 events entity instead of
 ZHA events, and send over MQTT instead of ZHA cluster commands. Two fixes are made during the port, so they survive a
@@ -197,8 +247,19 @@ The tests run on your machine, without Home Assistant, in `npm test`:
   Assistant's Jinja. A test reads like `c4Device({...}).on(knownTap(2)).does`.
 - **The Jinja stand-in is held to the real thing:** `test/fixtures/jinja-conformance.jinja` must render the same in
   the tests and on a live Home Assistant (`tools/ha-validate-blueprints.mjs`).
-- **Generated files must match their generator:** `c4_device.yaml` comes from `tools/gen-c4-device.mjs`, and the
-  ported blueprints from `tools/port-zha-blueprints.mjs`. Change the generator, never the file.
+- **`c4_remote`** is tested the same way, and further: `test/c4-remote.ts` runs its actions too (delays and waits
+  included) and records each service call, for every key of both remotes, the menus and their picks, and the screen,
+  and replays the contract's recorded remote runs. A test reads like
+  `c4Remote({inputs: {preset: "apple_tv", remote_target: "remote.tv"}}).press("select")`,
+  `screenOf(c4Remote({inputs: {screen_player: "media_player.tv"}}).change("media_player.tv", "paused"))`, or
+  `c4Remote({inputs: {menu_1_key: "list", ...}}).pick("Movie", {tag: "menu_1", index: 0})`.
+- **Moving a remote to `c4_remote`** is tested side by side: `remoteAutomation(file, ...)` runs any of the older
+  remote blueprints the same way (a run stops at a `wait_for_trigger`), and `test/remote-migration.test.ts` presses and
+  holds every key on the older automations and on the moved `c4_remote`, and compares what they do and the menus they
+  show. The fixture is a real house's three remote automations, with the names made up.
+- **Generated files must match their generator:** `c4_device.yaml` comes from `tools/gen-c4-device.mjs`,
+  `c4_remote.yaml` from `tools/gen-c4-remote.mjs`, and the ported blueprints from `tools/port-zha-blueprints.mjs`.
+  Change the generator, never the file.
 
 ### What they can rely on from control4-z2m: the contract
 
@@ -243,6 +304,7 @@ Never edit the contract copy by hand: a test fails if it doesn't match its sourc
 | `tools/sync-contract.mjs <ref>` | Copies control4-z2m's contract at a tag, branch or commit (`npm run sync-contract -- v0.4.2`). |
 | `tools/contract-status.mjs check|release|follow` | Where the pinned contract stands in control4-z2m: for CI, for a release, and for the contract-follow workflow. |
 | `tools/gen-c4-device.mjs` | Regenerates `blueprints/c4_device.yaml`. |
+| `tools/gen-c4-remote.mjs` | Regenerates `blueprints/c4_remote.yaml`. |
 | `tools/port-zha-blueprints.mjs <dir>` | Regenerates the ported blueprints from the ZHA originals (kept in `tools/zha-blueprints/`). |
 | `tools/port-zha-packages.mjs <dir>` | Regenerates the generated packages. |
 | `tools/ha-validate-blueprints.mjs` | Checks every blueprint and package against a live Home Assistant. Read-only. |

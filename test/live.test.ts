@@ -7,18 +7,41 @@ import {type LiveDeps, type LiveEvent, liveStore, type Socket} from "../src/serv
 const ep = {rest: "http://ha/api", ws: "ws://ha/websocket", token: "t"};
 const DEVICE = "d".repeat(32);
 const IEEE = "0x000fff0000000abc";
+const REMOTE = "e".repeat(32);
+const REMOTE_IEEE = "0x000fff0000000def";
 
-/** A fake Home Assistant: answers the commands the store sends, and can fire events. */
-function fakeHa() {
+/** A fake Home Assistant: answers the commands the store sends, and can fire events. With `remote`, it has an SR260 too. */
+function fakeHa(o: {remote?: boolean} = {}) {
     const configs: Record<string, unknown> = {
         c4_hall: {id: "c4_hall", alias: "Hall", use_blueprint: {path: "control4/c4_device.yaml", input: {c4_device: DEVICE, b1_mode: "on"}}},
         other: {id: "other", alias: "Other", triggers: []},
+        ...(o.remote
+            ? {
+                  c4_remote_den: {
+                      id: "c4_remote_den",
+                      alias: "Den remote",
+                      use_blueprint: {path: "control4/c4_remote.yaml", input: {remote: REMOTE, preset: "roku"}},
+                  },
+                  den_screen: {id: "den_screen", alias: "Den screen", use_blueprint: {path: "control4/c4_sr260_screen.yaml", input: {remote: REMOTE}}},
+              }
+            : {}),
     };
     const states: Record<string, unknown>[] = [
         {entity_id: "automation.hall", state: "on", attributes: {id: "c4_hall", friendly_name: "Hall"}},
         {entity_id: "automation.other", state: "on", attributes: {id: "other"}},
         {entity_id: "light.hall", state: "off", attributes: {friendly_name: "Hall light"}},
+        ...(o.remote
+            ? [
+                  {entity_id: "automation.c4_remote_den", state: "on", attributes: {id: "c4_remote_den", friendly_name: "Den remote"}},
+                  {entity_id: "automation.den_screen", state: "off", attributes: {id: "den_screen", friendly_name: "Den screen"}},
+              ]
+            : []),
     ];
+    /** The automations HA's search finds for each blueprint. */
+    const related: Record<string, string[]> = {
+        "control4/c4_device.yaml": ["automation.hall"],
+        ...(o.remote ? {"control4/c4_remote.yaml": ["automation.c4_remote_den"], "control4/c4_sr260_screen.yaml": ["automation.den_screen"]} : {}),
+    };
     let socket: (Socket & {sent: Record<string, unknown>[]}) | undefined;
     const subs = new Map<string, number>();
     const mqttSubs = new Map<string, number>();
@@ -54,6 +77,20 @@ function fakeHa() {
                         area_id: null,
                         identifiers: [],
                     },
+                    ...(o.remote
+                        ? [
+                              {
+                                  id: REMOTE,
+                                  name: "Den remote",
+                                  name_by_user: null,
+                                  model: "x",
+                                  model_id: "C4-SR260",
+                                  manufacturer: "Control4",
+                                  area_id: null,
+                                  identifiers: [["mqtt", `zigbee2mqtt_${REMOTE_IEEE}`]],
+                              },
+                          ]
+                        : []),
                 ]);
             case "config/area_registry/list":
                 return reply([]);
@@ -76,6 +113,17 @@ function fakeHa() {
                         disabled_by: null,
                         entity_category: "config",
                     },
+                    ...(o.remote
+                        ? [
+                              {
+                                  entity_id: "event.den_remote_control4_events",
+                                  device_id: REMOTE,
+                                  unique_id: `${REMOTE_IEEE}_control4_event`,
+                                  platform: "mqtt",
+                                  disabled_by: null,
+                              },
+                          ]
+                        : []),
                 ]);
             case "mqtt/subscribe":
                 mqttSubs.set(String(msg.topic), Number(msg.id));
@@ -92,7 +140,7 @@ function fakeHa() {
                 calls.push(`blueprint/save ${msg.path} ${String(msg.yaml).length}`);
                 return reply(null);
             case "call_service": {
-                calls.push(`${msg.domain}.${msg.service}`);
+                calls.push(`${msg.domain}.${msg.service}${msg.target ? ` ${JSON.stringify(msg.target)}` : ""}`);
                 reply({});
                 const data = msg.service_data as {topic?: string; payload?: string};
                 if (msg.domain === "mqtt" && data.topic?.endsWith("/bridge/request/device/options")) {
@@ -111,9 +159,13 @@ function fakeHa() {
             case "get_states":
                 return reply(states);
             case "blueprint/list":
-                return reply({"control4/c4_device.yaml": {}, "other.yaml": {}});
+                return reply({
+                    "control4/c4_device.yaml": {},
+                    "other.yaml": {},
+                    ...(o.remote ? {"control4/c4_remote.yaml": {}, "control4/c4_sr260_screen.yaml": {}} : {}),
+                });
             case "search/related":
-                return reply({automation: ["automation.hall"]});
+                return reply({automation: related[String(msg.item_id)] ?? []});
         }
     };
     const deps: LiveDeps = {
@@ -184,6 +236,39 @@ describe("the live store", () => {
         expect(snap.automations.map((a) => a.id)).toEqual(["c4_hall"]);
         expect(snap.automationIds.sort()).toEqual(["c4_hall", "other"]);
         expect(ha.restCalls).toEqual(["GET c4_hall"]);
+        store.close();
+    });
+
+    it("reads the automations of c4_remote and of the older remote blueprints HA's search finds, apart from c4_device's", async () => {
+        const ha = fakeHa({remote: true});
+        const store = liveStore(ep, ha.deps);
+        const snap = await store.snapshot();
+        expect(snap.automations.map((a) => a.id)).toEqual(["c4_hall"]);
+        expect(snap.remoteAutomations.map((a) => [a.id, a.blueprint, a.enabled])).toEqual([
+            ["c4_remote_den", "c4_remote", true],
+            ["den_screen", "c4_sr260_screen", false],
+        ]);
+        expect(store.heldConfig?.("c4_remote_den")).toEqual(ha.configs.c4_remote_den);
+        expect(await store.blueprintPath(snap, "c4_remote")).toBe("control4/c4_remote.yaml");
+        expect(await store.blueprintPath(snap)).toBe("control4/c4_device.yaml");
+        // with no c4_remote automation yet, where Home Assistant has the blueprint
+        expect(await store.blueprintPath({...snap, remoteAutomations: []}, "c4_remote")).toBe("control4/c4_remote.yaml");
+        store.close();
+    });
+
+    it("says the list changed when a remote automation turns on or off", async () => {
+        const ha = fakeHa({remote: true});
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        ha.fire("state_changed", {
+            entity_id: "automation.den_screen",
+            old_state: {entity_id: "automation.den_screen", state: "off", attributes: {id: "den_screen"}},
+            new_state: {entity_id: "automation.den_screen", state: "on", attributes: {id: "den_screen"}},
+        });
+        expect(events).toEqual([{kind: "inventory"}]);
+        expect((await store.snapshot()).remoteAutomations.find((a) => a.id === "den_screen")?.enabled).toBe(true);
         store.close();
     });
 
@@ -365,12 +450,45 @@ describe("presses, keycaps and the blueprint", () => {
         store.close();
     });
 
+    it("tells pages a key was pressed on a remote, by its own name, only for the press", async () => {
+        const ha = fakeHa({remote: true});
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        const fireEvent = (at: string, attributes: Record<string, unknown>) =>
+            ha.fire("state_changed", {
+                entity_id: "event.den_remote_control4_events",
+                new_state: {entity_id: "event.den_remote_control4_events", state: at, attributes},
+            });
+        fireEvent("2026-11-29T10:00:00", {event_type: "remote_button_short_press", button: "reverse", button_id: 25});
+        fireEvent("2026-11-29T10:00:01", {event_type: "remote_button_long_press", button: "reverse", button_id: 25});
+        fireEvent("2026-11-29T10:00:02", {event_type: "remote_button_short_release", button: "reverse", button_id: 25});
+        fireEvent("2026-11-29T10:00:03", {event_type: "remote_menu_select", list_id: 2, selected_index: 1, item: "Dinner"});
+        // a remote's key 3 is no keypad's Button 3
+        fireEvent("2026-11-29T10:00:04", {event_type: "remote_button_short_press", button: "digit_3", button_id: 40});
+        expect(events).toEqual([
+            {kind: "key", device: REMOTE, button: "reverse", event: "remote_button_short_press"},
+            {kind: "key", device: REMOTE, button: "digit_3", event: "remote_button_short_press"},
+        ]);
+        store.close();
+    });
+
     it("installs a blueprint through HA's blueprint API, then reloads automations", async () => {
         const ha = fakeHa();
         const store = liveStore(ep, ha.deps);
         await store.snapshot();
         await store.installBlueprint?.("control4/c4_device.yaml", "blueprint: {}", "https://example/c4_device.yaml");
         expect(ha.calls).toEqual(["blueprint/save control4/c4_device.yaml 13", "automation.reload"]);
+        store.close();
+    });
+
+    it("turns an automation off through automation.turn_off: it stays", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        await store.turnOffAutomation?.("automation.bedroom_remote_tv");
+        expect(ha.calls).toEqual(['automation.turn_off {"entity_id":"automation.bedroom_remote_tv"}']);
         store.close();
     });
 });

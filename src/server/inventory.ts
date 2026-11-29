@@ -12,6 +12,7 @@ import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
+import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
 export interface DeviceEntry {
@@ -157,6 +158,26 @@ export interface C4Automation {
     inputs: Inputs;
 }
 
+/** The remote blueprints: c4_remote, and the eight older ones (one automation each per purpose). */
+export const REMOTE_BLUEPRINTS = ["c4_remote", ...OLDER_REMOTE_BLUEPRINTS] as const;
+export type RemoteBlueprint = (typeof REMOTE_BLUEPRINTS)[number];
+
+/** Which remote blueprint a path is (`control4-z2m/c4_remote.yaml` is c4_remote), or undefined for any other. */
+export function remoteBlueprintOf(path: string): RemoteBlueprint | undefined {
+    const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path);
+    return m && (REMOTE_BLUEPRINTS as readonly string[]).includes(m[1]) ? (m[1] as RemoteBlueprint) : undefined;
+}
+
+/** The input that picks the remote, in each remote blueprint (all but the menu dispatcher call it `remote`). */
+export function remoteInputOf(blueprint: RemoteBlueprint): string {
+    return blueprint === "c4_sr260_menu_dispatcher" ? "sr260_device" : "remote";
+}
+
+/** An automation that uses one of the remote blueprints, with its stored config. */
+export interface RemoteAutomation extends C4Automation {
+    blueprint: RemoteBlueprint;
+}
+
 /** What the add-on reads from Home Assistant. */
 export interface HaSnapshot {
     devices: DeviceEntry[];
@@ -164,6 +185,8 @@ export interface HaSnapshot {
     entities: EntityEntry[];
     states: Record<string, EntityState>;
     automations: C4Automation[];
+    /** The automations that use c4_remote or one of the older remote blueprints. */
+    remoteAutomations: RemoteAutomation[];
     /** Every automation's config id, c4_device or not (a new automation's id must be none of them). */
     automationIds: string[];
     /** Each Zigbee2MQTT device's options and its instance's base topic, by IEEE (from `<base>/bridge/info`). */
@@ -234,11 +257,24 @@ export function isC4DevicePath(path: string): boolean {
     return /(^|\/)c4_device\.yaml$/.test(path);
 }
 
-const ieeeOf = (d: DeviceEntry) =>
+/** A Zigbee2MQTT device's IEEE, from its zigbee2mqtt_<ieee> identifier; null for any other device. */
+export const ieeeOf = (d: DeviceEntry) =>
     d.identifiers
         .find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1]
         .slice("zigbee2mqtt_".length)
         .toLowerCase() ?? null;
+
+/** A Control4 device's events entity (control4-z2m's ADR 0005), which the blueprints hear it through; null when it has none. */
+export function eventsEntityOf(snap: HaSnapshot, deviceId: string, ieee: string | null): string | null {
+    return (
+        snap.entities.find(
+            (e) => e.device_id === deviceId && !e.disabled_by && e.entity_id.startsWith("event.") && ieee && e.unique_id === `${ieee}_control4_event`,
+        )?.entity_id ?? null
+    );
+}
+
+/** What a device without its events entity needs, in plain words. */
+export const NO_EVENTS = "No Control4 events entity: update the control4-z2m extension, with Zigbee2MQTT's Home Assistant integration on.";
 
 /** Every Control4 device c4_device takes, sorted by area then name. */
 export function listDevices(snap: HaSnapshot): DeviceSummary[] {
@@ -248,14 +284,11 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
         const profile = profileOf(d.model_id);
         if (!profile) continue;
         const ieee = ieeeOf(d);
-        const events =
-            snap.entities.find(
-                (e) => e.device_id === d.id && !e.disabled_by && e.entity_id.startsWith("event.") && ieee && e.unique_id === `${ieee}_control4_event`,
-            )?.entity_id ?? null;
+        const events = eventsEntityOf(snap, d.id, ieee);
         const mine = snap.automations.filter((a) => a.inputs.c4_device === d.id);
         const a = mine[0];
         const problems: string[] = [];
-        if (!events) problems.push("No Control4 events entity: update the control4-z2m extension, with Zigbee2MQTT's Home Assistant integration on.");
+        if (!events) problems.push(NO_EVENTS);
         if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
         out.push({
             id: d.id,
@@ -274,7 +307,7 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
 }
 
 /** Every entity id an automation's inputs name, in any text (targets, watches, actions, templates). */
-function namedEntities(inputs: Inputs): string[] {
+export function namedEntities(inputs: Inputs): string[] {
     const found = new Set<string>();
     const walk = (x: unknown) => {
         if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+.[a-z0-9_]+\b/g)) found.add(m[0]);

@@ -28,12 +28,14 @@ export interface HaEntityEntry {
     labels?: string[];
 }
 
-/** What device_attr / device_entities / states / is_state / state_attr / has_value / area_id / label_entities / now() read. */
+/** What device_attr / device_entities / states / is_state / state_attr / has_value / area_id / area_name / label_entities / now() read. */
 export interface HaWorld {
     devices: Record<string, HaDevice>;
     states: Record<string, HaState>;
     /** The entity registry entries that have an area or labels; none unless given. */
     registry?: Record<string, HaEntityEntry>;
+    /** The area registry: each area's name by its id; none unless given. */
+    areas?: Record<string, string>;
     /** Local time, "HH:MM:SS". */
     time: string;
 }
@@ -156,17 +158,27 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         const device = world.devices[key] ?? Object.values(world.devices).find((d) => d.entities.includes(key));
         return device?.area_id ?? null;
     };
+    // HA's area_name: of an area id, that area's name; of an entity or a device id, the name of its area (as area_id finds it).
+    const areaName = (lookup: unknown) => {
+        const key = String(lookup);
+        if (world.areas && key in world.areas) return world.areas[key];
+        const id = areaId(key);
+        return id ? (world.areas?.[id] ?? null) : null;
+    };
     // HA's label_entities: the entities that carry the label.
     const labelEntities = (label: unknown) =>
         Object.entries(world.registry ?? {})
             .filter(([, entry]) => entry.labels?.includes(String(label)))
             .map(([entity]) => entity);
+    // HA's area_entities: the entities in an area, their own (registry) or their device's, among those that have a state.
+    const areaEntities = (area: unknown) => Object.keys(world.states).filter((e) => areaId(e) === String(area));
     const fns: Record<string, (...args: never[]) => unknown> = {
         device_attr: (dev: unknown, attr: unknown) => (world.devices[String(dev)] as unknown as Record<string, unknown> | undefined)?.[String(attr)] ?? null,
         device_entities: (dev: unknown) => [...(world.devices[String(dev)]?.entities ?? [])],
         states,
         is_state: isState,
         state_attr: (e: unknown, attr: unknown) => state(e)?.attributes[String(attr)] ?? null,
+        is_state_attr: (e: unknown, attr: unknown, want: unknown) => state(e)?.attributes[String(attr)] === want,
         now: () => ({
             strftime: (fmt: string) => fmt.replace("%H", world.time.slice(0, 2)).replace("%M", world.time.slice(3, 5)).replace("%S", world.time.slice(6, 8)),
         }),
@@ -175,10 +187,13 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         is_number: isNumber,
         has_value: hasValue,
         area_id: areaId,
+        area_name: areaName,
+        area_entities: areaEntities,
         label_entities: labelEntities,
     };
     for (const name of Object.keys(fns)) env.addFunction(name, fns[name]);
     env.addFilter("states", states);
+    env.addFilter("state_attr", (e: unknown, attr: unknown) => state(e)?.attributes[String(attr)] ?? null);
     env.addFilter("has_value", hasValue);
     env.addFilter("area_id", areaId);
     env.addFilter("int", toInt);
@@ -187,6 +202,12 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
     env.addFilter("is_number", isNumber);
     env.addFilter("regex_findall", regexFindall);
     env.addFilter("sum", sum);
+    // Python's list.index, which minijinja's pycompat lacks (renderStripped reads `name.index(x)` as this).
+    env.addFilter("py_index", (list: unknown, item: unknown) => {
+        const i = Array.isArray(list) ? list.findIndex((x) => JSON.stringify(x) === JSON.stringify(item)) : -1;
+        if (i < 0) throw new Error(`${JSON.stringify(item)} is not in list`);
+        return i;
+    });
     // HA's to_json with no options: compact, keys in order, as JSON.stringify writes; an undefined value is no JSON there, not a key to drop.
     env.addFilter("to_json", (value: unknown) =>
         JSON.stringify(value, (_key, v: unknown) => {
@@ -212,7 +233,7 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
  */
 export class C4TemplateError extends Error {
     constructor(
-        readonly step: "variable" | "condition" | "led branch" | "hears" | "led step",
+        readonly step: "variable" | "condition" | "led branch" | "hears" | "led step" | "action step",
         /** The variable whose template failed; none for a condition. */
         readonly variable: string | undefined,
         cause: unknown,
@@ -242,9 +263,12 @@ function renderComplex(env: Environment, value: unknown, vars: Record<string, un
     return isTemplate(value) ? haValue(renderStripped(env, value, vars)) : value;
 }
 
-/** A template's text as HA renders it: its source stripped, then its result. */
+/**
+ * A template's text as HA renders it: its source stripped, then its result. Python's `name.index(x)` on a list (the
+ * older remote blueprints use it) is read as the py_index filter, as minijinja has no such method.
+ */
 function renderStripped(env: Environment, source: string, vars: Record<string, unknown>): string {
-    return strip(env.renderStr(strip(source), vars));
+    return strip(env.renderStr(strip(source).replace(/\b([a-z_][a-z0-9_]*)\.index\(/g, "$1 | py_index("), vars));
 }
 
 /** Where a template failed. */

@@ -509,13 +509,13 @@ var require_applyReviver = __commonJS({
               val[i] = v1;
           }
         } else if (val instanceof Map) {
-          for (const k of Array.from(val.keys())) {
-            const v0 = val.get(k);
-            const v1 = applyReviver(reviver, val, k, v0);
+          for (const k2 of Array.from(val.keys())) {
+            const v0 = val.get(k2);
+            const v1 = applyReviver(reviver, val, k2, v0);
             if (v1 === void 0)
-              val.delete(k);
+              val.delete(k2);
             else if (v1 !== v0)
-              val.set(k, v1);
+              val.set(k2, v1);
           }
         } else if (val instanceof Set) {
           for (const v0 of Array.from(val)) {
@@ -528,12 +528,12 @@ var require_applyReviver = __commonJS({
             }
           }
         } else {
-          for (const [k, v0] of Object.entries(val)) {
-            const v1 = applyReviver(reviver, val, k, v0);
+          for (const [k2, v0] of Object.entries(val)) {
+            const v1 = applyReviver(reviver, val, k2, v0);
             if (v1 === void 0)
-              delete val[k];
+              delete val[k2];
             else if (v1 !== v0)
-              val[k] = v1;
+              val[k2] = v1;
           }
         }
       }
@@ -847,13 +847,13 @@ var require_Collection = __commonJS({
     function collectionFromPath(schema, path4, value) {
       let v = value;
       for (let i = path4.length - 1; i >= 0; --i) {
-        const k = path4[i];
-        if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
+        const k2 = path4[i];
+        if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
           const a = [];
-          a[k] = v;
+          a[k2] = v;
           v = a;
         } else {
-          v = /* @__PURE__ */ new Map([[k, v]]);
+          v = /* @__PURE__ */ new Map([[k2, v]]);
         }
       }
       return createNode.createNode(v, void 0, {
@@ -1004,14 +1004,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text2, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text;
+        return text2;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text.length <= endStep)
-        return text;
+      if (text2.length <= endStep)
+        return text2;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1028,14 +1028,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text, i, indent.length);
+        i = consumeMoreIndentedLines(text2, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text[i += 1]; ) {
+      for (let ch; ch = text2[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text[i + 1]) {
+          switch (text2[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1052,12 +1052,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text, i, indent.length);
+            i = consumeMoreIndentedLines(text2, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text[i + 1];
+            const next = text2[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1069,12 +1069,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text[i += 1];
+                ch = text2[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text;
+                return text2;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1089,39 +1089,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text;
+        return text2;
       if (onFold)
         onFold();
-      let res = text.slice(0, folds[0]);
+      let res = text2.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text.length;
+        const end2 = folds[i2 + 1] || text2.length;
         if (fold === 0)
           res = `
-${indent}${text.slice(0, end2)}`;
+${indent}${text2.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text[fold]}\\`;
+            res += `${text2[fold]}\\`;
           res += `
-${indent}${text.slice(fold + 1, end2)}`;
+${indent}${text2.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text, i, indent) {
+    function consumeMoreIndentedLines(text2, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text[start];
+      let ch = text2[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text[++i];
+          ch = text2[++i];
         } else {
           do {
-            ch = text[++i];
+            ch = text2[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text[start];
+          ch = text2[start];
         }
       }
       return end;
@@ -1828,9 +1828,9 @@ var require_Pair = __commonJS({
     var addPairToJSMap = require_addPairToJSMap();
     var identity = require_identity();
     function createPair(key, value, ctx) {
-      const k = createNode.createNode(key, void 0, ctx);
+      const k2 = createNode.createNode(key, void 0, ctx);
       const v = createNode.createNode(value, void 0, ctx);
-      return new Pair(k, v);
+      return new Pair(k2, v);
     }
     var Pair = class _Pair {
       constructor(key, value = null) {
@@ -2021,12 +2021,12 @@ var require_YAMLMap = __commonJS({
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     function findPair(items, key) {
-      const k = identity.isScalar(key) ? key.value : key;
+      const k2 = identity.isScalar(key) ? key.value : key;
       for (const it of items) {
         if (identity.isPair(it)) {
-          if (it.key === key || it.key === k)
+          if (it.key === key || it.key === k2)
             return it;
-          if (identity.isScalar(it.key) && it.key.value === k)
+          if (identity.isScalar(it.key) && it.key.value === k2)
             return it;
         }
       }
@@ -3537,9 +3537,9 @@ var require_Document = __commonJS({
        * recursively wrapping all values as `Scalar` or `Collection` nodes.
        */
       createPair(key, value, options = {}) {
-        const k = this.createNode(key, null, options);
+        const k2 = this.createNode(key, null, options);
         const v = this.createNode(value, null, options);
-        return new Pair.Pair(k, v);
+        return new Pair.Pair(k2, v);
       }
       /**
        * Removes a value from the document.
@@ -7248,7 +7248,7 @@ var require_public_api = __commonJS({
         return docs;
       return Object.assign([], { empty: true }, composer$1.streamInfo());
     }
-    function parseDocument2(source, options = {}) {
+    function parseDocument3(source, options = {}) {
       const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
       const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
       const composer$1 = new composer.Composer(options);
@@ -7274,7 +7274,7 @@ var require_public_api = __commonJS({
       } else if (options === void 0 && reviver && typeof reviver === "object") {
         options = reviver;
       }
-      const doc = parseDocument2(src, options);
+      const doc = parseDocument3(src, options);
       if (!doc)
         return null;
       doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
@@ -7310,7 +7310,7 @@ var require_public_api = __commonJS({
     }
     exports.parse = parse2;
     exports.parseAllDocuments = parseAllDocuments;
-    exports.parseDocument = parseDocument2;
+    exports.parseDocument = parseDocument3;
     exports.stringify = stringify;
   }
 });
@@ -9104,7 +9104,7 @@ function readCatalogue(blueprintYaml) {
   for (const [key, d] of Object.entries(top)) {
     if (d.input && !d.selector) {
       sections.push({ key, name: d.name ?? key, inputs: Object.keys(d.input) });
-      for (const [k, inner] of Object.entries(d.input)) add(k, inner, key);
+      for (const [k2, inner] of Object.entries(d.input)) add(k2, inner, key);
     } else {
       sections.push({ key: "", name: "", inputs: [key] });
       add(key, d, "");
@@ -9175,6 +9175,595 @@ function buttonOfEvent(name) {
   if (named[name]) return named[name];
   const m = /^button_([0-9]+)$/.exec(name);
   return m ? Number(m[1]) : 0;
+}
+
+// src/model/remote-config.ts
+var import_yaml2 = __toESM(require_dist(), 1);
+
+// src/model/profiles.ts
+var PADDLE = ["Top", "Bottom"];
+var PROFILES = {
+  "C4-DIM1-Z": { model: "C4-DIM1-Z", name: "In-wall dimmer", kind: "paddle", buttons: PADDLE, leds: true },
+  "C4-APD120": { model: "C4-APD120", name: "Adaptive phase dimmer", kind: "paddle", buttons: PADDLE, leds: true },
+  "C4-SW120277": { model: "C4-SW120277", name: "Switch", kind: "paddle", buttons: PADDLE, leds: true },
+  "C4-FS1-Z": { model: "C4-FS1-Z", name: "Fireplace switch", kind: "paddle", buttons: PADDLE, leds: false },
+  "C4-KP3-Z": { model: "C4-KP3-Z", name: "3-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
+  "C4-KP6-Z": {
+    model: "C4-KP6-Z",
+    name: "6-button keypad",
+    kind: "keypad",
+    buttons: ["Button 1", "Button 2", "Button 3", "Button 4", "Button 5", "Button 6"],
+    leds: true
+  },
+  "C4-KC120277": { model: "C4-KC120277", name: "Configurable keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
+  "C4-4SF120": {
+    model: "C4-4SF120",
+    name: "Fan controller",
+    kind: "fan",
+    buttons: ["Top", "High", "Medium high", "Medium low", "Low", "Off"],
+    leds: false
+  },
+  "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false }
+};
+function profileOf(modelId) {
+  return modelId ? PROFILES[modelId] : void 0;
+}
+function keypadButtons(profile, usedButtons) {
+  if (profile.model !== "C4-KC120277") return profile.buttons;
+  const n = Math.min(6, Math.max(3, ...usedButtons));
+  return Array.from({ length: n }, (_, i) => `Button ${i + 1}`);
+}
+var k = (key, label, button) => button ? { key, label, button } : { key, label };
+function remoteRows(sr260) {
+  return [
+    [k("room_off", "Room Off"), k("watch", "Watch"), k("control4", "Control4"), k("listen", "Listen"), k("list", "List")],
+    ...sr260 ? [[k("i", "I"), k("ii", "II"), k("iii", "III")]] : [],
+    [k("guide", "Guide"), k("page_up", "Page Up"), k("page_down", "Page Down"), k("prev", "Prev")],
+    [k("volume_up", "Vol +"), k("up", "Up"), k("channel_up", "Ch +")],
+    [k("left", "Left"), k("select", "OK"), k("right", "Right")],
+    [k("volume_down", "Vol \u2212"), k("down", "Down"), k("channel_down", "Ch \u2212")],
+    [sr260 ? k("mute", "Mute", "volume_mute") : k("mute", "Mute"), k("info", "Info"), k("menu", "Menu"), k("cancel", "Cancel")],
+    [
+      sr260 ? k("rewind", "Reverse", "reverse") : k("rewind", "Rewind"),
+      k("dvr", "DVR"),
+      sr260 ? k("fast_forward", "Forward", "forward") : k("fast_forward", "Fast Forward")
+    ],
+    [k("skip_back", "Skip Back"), k("play", "Play"), k("skip_forward", "Skip Forward")],
+    [k("record", "Record"), k("pause", "Pause"), k("stop", "Stop")],
+    [k("red", "Red"), k("green", "Green"), k("yellow", "Yellow"), k("blue", "Blue")],
+    [k("digit_1", "1"), k("digit_2", "2"), k("digit_3", "3")],
+    [k("digit_4", "4"), k("digit_5", "5"), k("digit_6", "6")],
+    [k("digit_7", "7"), k("digit_8", "8"), k("digit_9", "9")],
+    [k("star", "*"), k("digit_0", "0"), k("hash", "#")]
+  ];
+}
+var REMOTE_PROFILES = {
+  "C4-SR250B": { model: "C4-SR250B", name: "SR250 remote", kind: "remote", rows: remoteRows(false), textColour: false },
+  "C4-SR260": { model: "C4-SR260", name: "SR260 remote", kind: "remote", rows: remoteRows(true), textColour: true }
+};
+function remoteProfileOf(modelId) {
+  return modelId && modelId in REMOTE_PROFILES ? REMOTE_PROFILES[modelId] : void 0;
+}
+function remoteKeys(profile) {
+  return profile.rows.flat();
+}
+
+// src/model/remote-config.ts
+var VOLUME_KEYS = { volume_up: "volume_up", volume_down: "volume_down", mute: "volume_mute" };
+var REMOTE_INPUT = "remote";
+var isRecord = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function readRemoteRules(blueprintYaml) {
+  const catalogue2 = readCatalogue(blueprintYaml);
+  const doc = (0, import_yaml2.parseDocument)(blueprintYaml, { customTags: [INPUT_TAG], uniqueKeys: true });
+  const v = doc.toJS().variables ?? {};
+  const table = (name) => {
+    if (!isRecord(v[name])) throw new Error(`c4_remote: no ${name} table in its variables`);
+    return v[name];
+  };
+  const strings = (name, x) => {
+    if (!isRecord(x) || !Object.values(x).every((s) => typeof s === "string")) throw new Error(`c4_remote: ${name} is not a table of text`);
+    return x;
+  };
+  const presets = Object.fromEntries(Object.entries(table("presets")).map(([p, cmds]) => [p, strings(`presets.${p}`, cmds)]));
+  if (!Array.isArray(v.repeat_keys) || !v.repeat_keys.every((x) => typeof x === "string")) throw new Error("c4_remote: repeat_keys is not a list of keys");
+  return {
+    catalogue: catalogue2,
+    presets,
+    repeatKeys: v.repeat_keys,
+    transportKeys: strings("transport_keys", table("transport_keys")),
+    renamed: strings("renamed", table("renamed"))
+  };
+}
+var MENU_FIELDS = {
+  key: "key",
+  title: "title",
+  kind: "kind",
+  player: "player",
+  exclude: "exclude",
+  entities: "entities",
+  follow_room: "followRoom",
+  areas: "areas"
+};
+function menuInput(input) {
+  const m = /^menu_(\d+)_(.+)$/.exec(input);
+  return m ? { n: Number(m[1]), field: m[2] } : void 0;
+}
+function menuShape(catalogue2) {
+  const keys = [...catalogue2.inputs.keys()];
+  return { menus: keys.filter((k2) => /^menu_\d+_key$/.test(k2)).length, items: keys.filter((k2) => /^menu_1_item_\d+$/.test(k2)).length };
+}
+function remoteKeyNames(catalogue2) {
+  return [...catalogue2.inputs.keys()].filter((k2) => k2.endsWith("_command") && catalogue2.inputs.has(`${k2.slice(0, -"_command".length)}_action`)).map((k2) => k2.slice(0, -"_command".length));
+}
+function keyOf(input, keys) {
+  const m = /^(.+)_(command|action)$/.exec(input);
+  return m && keys.has(m[1]) ? m[1] : void 0;
+}
+function effective(inputs, input) {
+  return input.key in inputs ? inputs[input.key] : input.default;
+}
+function readRemoteConfig(inputs, rules) {
+  const { catalogue: catalogue2 } = rules;
+  const value = (key) => {
+    const input = catalogue2.inputs.get(key);
+    return structuredClone(input ? effective(inputs, input) : inputs[key]);
+  };
+  const names = remoteKeyNames(catalogue2);
+  const keySet = new Set(names);
+  const keys = {};
+  for (const key of names) {
+    const command = value(`${key}_command`);
+    const action = value(`${key}_action`);
+    keys[key] = {
+      command: command === void 0 || command === null ? "" : String(command),
+      action: Array.isArray(action) && action.length === 0 ? { kind: "none" } : { kind: "yaml", value: action }
+    };
+  }
+  const shape = menuShape(catalogue2);
+  const menus = Array.from({ length: shape.menus }, (_, i) => {
+    const f = (field) => value(`menu_${i + 1}_${field}`);
+    const list = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
+    return {
+      key: String(f("key") ?? "none"),
+      title: String(f("title") ?? ""),
+      kind: String(f("kind") ?? "custom"),
+      items: Array.from({ length: shape.items }, (_2, j) => {
+        const label = f(`item_${j + 1}`);
+        const action = f(`action_${j + 1}`);
+        return {
+          label: label === void 0 || label === null ? "" : String(label),
+          action: Array.isArray(action) && action.length === 0 ? { kind: "none" } : { kind: "yaml", value: action }
+        };
+      }),
+      player: f("player") ?? [],
+      exclude: String(f("exclude") ?? ""),
+      entities: list(f("entities")),
+      followRoom: f("follow_room") === true,
+      areas: list(f("areas"))
+    };
+  });
+  const settings = {};
+  for (const input of catalogue2.inputs.values())
+    if (input.key !== REMOTE_INPUT && keyOf(input.key, keySet) === void 0 && !menuInput(input.key)) settings[input.key] = value(input.key);
+  return { remote: value(REMOTE_INPUT) ?? null, keys, menus, settings };
+}
+function writeRemoteConfig(config, base, rules) {
+  const { catalogue: catalogue2 } = rules;
+  const out = structuredClone(base);
+  const keySet = new Set(remoteKeyNames(catalogue2));
+  for (const input of catalogue2.inputs.values()) {
+    const was = effective(base, input);
+    const put = (next, unchanged = same(next, was)) => {
+      if (!unchanged) out[input.key] = structuredClone(next);
+    };
+    const key = keyOf(input.key, keySet);
+    const menu = menuInput(input.key);
+    const putText = (next) => put(next, next === (was === void 0 || was === null ? "" : String(was)));
+    if (key !== void 0) {
+      const k2 = config.keys[key];
+      if (!k2) continue;
+      if (input.key.endsWith("_command")) putText(k2.command);
+      else put(k2.action.kind === "none" ? [] : k2.action.value);
+    } else if (menu) {
+      const m = config.menus[menu.n - 1];
+      if (!m) continue;
+      const item = /^(item|action)_(\d+)$/.exec(menu.field);
+      if (item) {
+        const it = m.items[Number(item[2]) - 1];
+        if (!it) continue;
+        if (item[1] === "item") putText(it.label);
+        else put(it.action.kind === "none" ? [] : it.action.value);
+      } else if (menu.field in MENU_FIELDS) {
+        const next = m[MENU_FIELDS[menu.field]];
+        if (typeof next === "string") putText(next);
+        else put(next);
+      }
+    } else if (input.key === REMOTE_INPUT) put(config.remote);
+    else if (input.key in config.settings) put(config.settings[input.key]);
+  }
+  return out;
+}
+function entityOf(value) {
+  return typeof value === "string" ? value : "";
+}
+
+// src/model/remote-migration.ts
+var OLDER_REMOTE_BLUEPRINTS = [
+  "c4_sr250_color_menus",
+  "c4_sr250_media_player",
+  "c4_sr250_menu",
+  "c4_sr250_now_playing",
+  "c4_sr250_room_display",
+  "c4_sr260_media_player",
+  "c4_sr260_menu_dispatcher",
+  "c4_sr260_screen"
+];
+var isRecord2 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var text = (x) => x === void 0 || x === null ? "" : String(x);
+var steps = (x) => Array.isArray(x) ? x : isRecord2(x) ? [x] : [];
+var entities = (x) => [x].flat().filter((e) => typeof e === "string" && e !== "");
+var one = (x) => entities(x)[0] ?? "";
+function durationSeconds(x) {
+  if (typeof x === "number") return x;
+  if (typeof x === "string" && /^\d+(:\d+){0,2}$/.test(x.trim())) return x.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+  if (isRecord2(x)) return Number(x.days ?? 0) * 86400 + Number(x.hours ?? 0) * 3600 + Number(x.minutes ?? 0) * 60 + Number(x.seconds ?? 0);
+  return void 0;
+}
+function targetsAnything(x) {
+  return isRecord2(x) && ["entity_id", "device_id", "area_id", "floor_id", "label_id"].some((k2) => entities(x[k2]).length > 0);
+}
+function triggeredAutomation(action) {
+  const s = steps(action);
+  if (s.length !== 1 || !isRecord2(s[0])) return void 0;
+  const step = s[0];
+  if ((step.action ?? step.service) !== "automation.trigger") return void 0;
+  const ids = entities(isRecord2(step.target) ? step.target.entity_id : isRecord2(step.data) ? step.data.entity_id : step.entity_id);
+  return ids.length === 1 ? ids[0] : void 0;
+}
+function mentions(action, ids) {
+  const json = JSON.stringify(action ?? null);
+  return ids.filter((id) => json.includes(`"${id}"`));
+}
+var commandWant = (command) => text(command).trim() === "" ? { kind: "nothing" } : { kind: "command", command: text(command) };
+var actionWant = (action) => steps(action).length ? { kind: "action", action: steps(action) } : { kind: "nothing" };
+function sr250MediaPlayer(e) {
+  const want = {};
+  for (const key of ["up", "down", "left", "right", "select"]) want[key] = commandWant(e[`${key}_command`]);
+  want.menu = want.cancel = commandWant(e.menu_command);
+  want.control4 = commandWant(e.home_command);
+  want.rewind = commandWant(e.rewind_command);
+  want.fast_forward = commandWant(e.ff_command);
+  const transport = one(e.transport_player);
+  const volume = one(e.volume_player);
+  for (const key of ["play", "pause", "stop", "skip_forward", "skip_back"]) want[key] = transport ? { kind: "player" } : { kind: "nothing" };
+  for (const key of Object.keys(VOLUME_KEYS)) want[key] = volume ? { kind: "player" } : { kind: "nothing" };
+  want.room_off = targetsAnything(e.room_off_targets) ? { kind: "action", action: [{ action: "media_player.turn_off", target: e.room_off_targets }] } : { kind: "nothing" };
+  for (const key of ["watch", "listen", "list", "guide", "info", "dvr", "record", "red", "green", "yellow", "blue", "channel_up", "channel_down"])
+    want[key] = actionWant(e[`on_${key}`]);
+  const settings = { remote_target: one(e.nav_remote), volume_target: volume };
+  if (transport) Object.assign(settings, { transport: "media_player", transport_player: transport });
+  return { want, settings };
+}
+function sr260MediaPlayer(e) {
+  const want = {};
+  const commands = { control4: "home_command" };
+  for (const key of [
+    "up",
+    "down",
+    "left",
+    "right",
+    "select",
+    "play",
+    "pause",
+    "stop",
+    "skip_forward",
+    "skip_back",
+    "rewind",
+    "fast_forward",
+    "record",
+    "cancel",
+    "menu",
+    "info",
+    "guide",
+    "page_up",
+    "page_down",
+    "channel_up",
+    "channel_down",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "star",
+    "hash"
+  ])
+    commands[key] = `${key}_command`;
+  for (const [key, input] of Object.entries(commands)) want[key] = commandWant(e[input]);
+  const digits = text(e.digit_command_template);
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]) want[`digit_${n}`] = commandWant(digits === "" ? "" : digits.replaceAll("{n}", String(n)));
+  const volume = one(e.volume_target);
+  for (const key of Object.keys(VOLUME_KEYS)) want[key] = volume ? { kind: "player" } : { kind: "nothing" };
+  for (const key of ["room_off", "watch", "listen", "list", "i", "ii", "iii", "prev", "dvr"]) want[key] = actionWant(e[`on_${key}`]);
+  return { want, settings: { remote_target: one(e.remote_target), volume_target: volume } };
+}
+function keyInputs(key, want, preset, settings, rules) {
+  const given = preset[key] ?? "";
+  const transport = settings.transport === "media_player" && key in rules.transportKeys;
+  const toPlayer = transport && entityOf(settings.transport_player) !== "" || key in VOLUME_KEYS && entityOf(settings.volume_target) !== "";
+  switch (want.kind) {
+    case "action":
+      return { action: want.action };
+    case "command":
+      return want.command === given && !transport ? {} : { command: want.command };
+    case "player":
+      return given === "" || transport ? {} : void 0;
+    case "nothing":
+      return toPlayer || given !== "" && !transport ? { command: "none" } : {};
+  }
+}
+var SCREEN_FROM = {
+  c4_sr260_screen: {
+    player: "screen_player",
+    playing_color: "playing_color",
+    paused_color: "paused_color",
+    idle_color: "idle_color",
+    dark_entity: "dark_entity",
+    night_level: "night_level",
+    night_level_entity: "night_level_entity",
+    alert_entities: "alert_entities",
+    alert_color: "alert_color",
+    show_app: "show_app",
+    max_length: "max_length",
+    pick_return: "pick_return"
+  },
+  c4_sr250_now_playing: { source_player: "screen_player", max_length: "max_length" },
+  c4_sr250_room_display: { room_helper: "room_helper", room_override: "room_name", fallback_room: "fallback_room", max_length: "max_length" },
+  c4_sr250_color_menus: { room_helper: "room_helper", now_player: "screen_player" }
+};
+var SINGLE_ENTITY = /* @__PURE__ */ new Set(["screen_player", "room_helper", "dark_entity", "night_level_entity", "remote_target", "volume_target", "transport_player"]);
+var SETTING_NAMES = {
+  screen_player: "The screen's player",
+  room_helper: "The room helper",
+  room_name: "The room name",
+  fallback_room: "The fallback room name",
+  max_length: "The longest line",
+  remote_target: "The remote entity",
+  volume_target: "The volume player"
+};
+var HOLD_CHANGE = "Holding a key repeats only the arrows, volume, channel, page, Reverse and Forward. The other keys act once per press, where the SR260 media player repeated them.";
+function planRemoteMove(r) {
+  const { rules } = r;
+  const left = [];
+  const changes = [];
+  const note = (a, what) => left.push({ automation: a.alias, what });
+  const effective3 = (a) => ({ ...structuredClone(r.defaults[a.blueprint] ?? {}), ...structuredClone(a.inputs) });
+  const keys = remoteKeys(REMOTE_PROFILES[r.model]).map((k2) => k2.key);
+  const labelOf = Object.fromEntries(remoteKeys(REMOTE_PROFILES[r.model]).map((k2) => [k2.key, k2.label]));
+  const dispatchers = r.automations.filter((a) => a.blueprint === "c4_sr260_menu_dispatcher");
+  const active = r.automations.filter((a) => a.enabled && a.blueprint !== "c4_sr260_menu_dispatcher");
+  for (const a of r.automations.filter((x) => !x.enabled && x.blueprint !== "c4_sr260_menu_dispatcher")) note(a, "It is turned off, so it isn't moved.");
+  const of = (b) => active.filter((a) => a.blueprint === b);
+  const want = {};
+  const settings = {};
+  const players = [...of("c4_sr260_media_player"), ...of("c4_sr250_media_player")];
+  const player = players[0];
+  for (const extra of players.slice(1)) note(extra, `The remote's keys move from "${player.alias}"; this one's don't.`);
+  if (player) {
+    const e = effective3(player);
+    const got = player.blueprint === "c4_sr260_media_player" ? sr260MediaPlayer(e) : sr250MediaPlayer(e);
+    Object.assign(want, got.want);
+    Object.assign(settings, got.settings);
+    if (player.blueprint === "c4_sr260_media_player") {
+      if (text(e.display_text).trim() !== "")
+        note(player, `Its LCD text ("${text(e.display_text)}") doesn't move: c4_remote's screen shows the room and the player's app.`);
+      const once = keys.filter((k2) => !rules.repeatKeys.includes(k2) && want[k2]?.kind === "command");
+      if (once.length) changes.push(HOLD_CHANGE);
+    } else if (one(e.volume_player)) changes.push("Mute goes only to a volume player that can mute.");
+  }
+  const menus = [];
+  const dispatcherIds = dispatchers.flatMap((d) => d.entityId ? [d.entityId] : []);
+  const shown = /* @__PURE__ */ new Set();
+  const stillRun = /* @__PURE__ */ new Set();
+  for (const key of keys) {
+    const w = want[key];
+    if (w?.kind !== "action") continue;
+    const target = triggeredAutomation(w.action);
+    const d = target && dispatchers.find((x) => x.entityId === target);
+    if (d) {
+      const e = effective3(d);
+      menus.push({
+        key,
+        title: text(e.menu_title),
+        kind: "custom",
+        items: Array.from({ length: 8 }, (_, i) => ({ label: text(e[`item_${i + 1}`]), action: steps(e[`action_${i + 1}`]) })),
+        player: [],
+        exclude: "",
+        entities: [],
+        followRoom: false,
+        areas: [],
+        from: d.alias,
+        timeout: durationSeconds(e.selection_timeout)
+      });
+      want[key] = { kind: "nothing" };
+      shown.add(d.id);
+      if (Number(e.initial_index ?? 0) !== 0) note(d, `Its menu opened on item ${Number(e.initial_index) + 1}; on c4_remote it opens on the first.`);
+      if (JSON.stringify(e.show_trigger) !== JSON.stringify(r.defaults.c4_sr260_menu_dispatcher?.show_trigger))
+        note(d, `Its own trigger doesn't move: ${labelOf[key]} shows the menu now.`);
+    } else
+      for (const id of mentions(w.action, dispatcherIds)) {
+        const x = dispatchers.find((y) => y.entityId === id);
+        stillRun.add(x.id);
+        note(x, `It stays on: ${labelOf[key]}'s action runs it among other steps, and that action moves as it is.`);
+      }
+  }
+  for (const d of dispatchers.filter((x) => !shown.has(x.id) && !stillRun.has(x.id)))
+    note(d, `No key shows its menu (c4_remote shows a menu from a key), so it isn't moved.`);
+  for (const a of of("c4_sr250_menu")) {
+    const e = effective3(a);
+    const timeout = durationSeconds(e.selection_timeout);
+    for (const key of ["watch", "listen"]) {
+      if (!one(e[`${key}_player`])) continue;
+      menus.push({
+        key,
+        title: "",
+        kind: "sources",
+        items: [],
+        player: one(e[`${key}_player`]),
+        exclude: text(e[`${key}_exclude`]),
+        entities: [],
+        followRoom: false,
+        areas: [],
+        from: a.alias,
+        timeout
+      });
+    }
+    if (entities(e.list_entities).length)
+      menus.push({
+        key: "list",
+        title: "",
+        kind: "entities",
+        items: [],
+        player: [],
+        exclude: "",
+        entities: entities(e.list_entities),
+        followRoom: false,
+        areas: [],
+        from: a.alias,
+        timeout
+      });
+  }
+  for (const a of of("c4_sr250_color_menus")) {
+    const e = effective3(a);
+    const timeout = durationSeconds(e.selection_timeout);
+    const follow = one(e.room_helper) !== "";
+    const titles = { red: "Lights", green: "Environment", yellow: "Favorites" };
+    for (const key of ["red", "green", "yellow"]) {
+      const list = entities(e[`${key}_entities`]);
+      if (list.length)
+        menus.push({
+          key,
+          title: titles[key],
+          kind: "entities",
+          items: [],
+          player: [],
+          exclude: "",
+          entities: list,
+          followRoom: follow && key !== "yellow",
+          areas: [],
+          from: a.alias,
+          timeout
+        });
+    }
+    const areas = entities(e.blue_areas);
+    if (areas.length)
+      menus.push({
+        key: "blue",
+        title: "Rooms",
+        kind: "rooms",
+        items: [],
+        player: [],
+        exclude: "",
+        entities: [],
+        followRoom: false,
+        areas,
+        from: a.alias,
+        timeout
+      });
+    if (follow && (entities(e.red_entities).length || entities(e.green_entities).length))
+      changes.push(
+        "Away from the remote's own room, the Red and Green menus list that room's lights, switches, fans, thermostats, scenes and scripts, where they listed lights and scenes (Red) and fans, thermostats and sensors (Green)."
+      );
+    if (entities(e.blue_exclude).length) note(a, `Its "Never show" entities don't move: a menu that follows the room lists all of that room's.`);
+    if (text(e.short_names).trim() !== "") note(a, "Its short names don't move: the menus show each entity's name, without its room.");
+    if (entities(e.red_entities).length + entities(e.green_entities).length + entities(e.yellow_entities).length > 0)
+      changes.push('A menu lists an unavailable entity too, marked "- ", where the colour-key menus left it out.');
+  }
+  const byKey = /* @__PURE__ */ new Map();
+  for (const m of menus) {
+    const first = byKey.get(m.key);
+    if (!first) byKey.set(m.key, m);
+    else left.push({ automation: m.from, what: `Its ${labelOf[m.key]} menu doesn't move: ${labelOf[m.key]} shows "${first.from}"'s menu.` });
+  }
+  const shape = menuShape(rules.catalogue);
+  const kept = [...byKey.values()];
+  for (const m of kept.slice(shape.menus))
+    left.push({ automation: m.from, what: `Its ${labelOf[m.key]} menu doesn't move: c4_remote has ${shape.menus} menus.` });
+  const placed = kept.slice(0, shape.menus);
+  for (const m of placed) {
+    const w = want[m.key];
+    if (w?.kind === "action") {
+      left.push({ automation: player?.alias ?? m.from, what: `${labelOf[m.key]}'s action doesn't move: ${labelOf[m.key]} shows "${m.from}"'s menu.` });
+      want[m.key] = { kind: "nothing" };
+    }
+  }
+  const timeouts = [...new Set(placed.flatMap((m) => m.timeout === void 0 ? [] : [m.timeout]))];
+  const screenFrom = /* @__PURE__ */ new Map();
+  for (const b of ["c4_sr260_screen", "c4_sr250_now_playing", "c4_sr250_room_display", "c4_sr250_color_menus"])
+    for (const a of of(b)) {
+      const e = effective3(a);
+      for (const [from, to] of Object.entries(SCREEN_FROM[b] ?? {})) {
+        const v = SINGLE_ENTITY.has(to) ? one(e[from]) : e[from];
+        if (v === void 0 || v === "" || Array.isArray(v) && v.length === 0) continue;
+        if (!(to in settings) || settings[to] === "") {
+          settings[to] = v;
+          screenFrom.set(to, a.alias);
+        } else if (JSON.stringify(settings[to]) !== JSON.stringify(v))
+          note(
+            a,
+            `${SETTING_NAMES[to] ?? to} here (${JSON.stringify(v)}) doesn't move: "${screenFrom.get(to)}" has ${JSON.stringify(settings[to])}.`
+          );
+      }
+    }
+  if (!of("c4_sr250_room_display").length) changes.push(`Line 1 of the screen shows the remote's room: its area in Home Assistant, else "Home".`);
+  if (r.model === "C4-SR260" && !of("c4_sr260_screen").length)
+    changes.push("c4_remote sets the SR260's text colour: by the screen player's state when it has one, else white.");
+  if (screenFrom.get("screen_player") && !of("c4_sr260_screen").length && !of("c4_sr250_now_playing").length)
+    changes.push("Line 2 shows the player's app all the time, not only after a pick from a colour-key menu.");
+  const base = { remote: r.remote };
+  const config = readRemoteConfig(base, rules);
+  for (const [k2, v] of Object.entries(settings))
+    if (k2 in config.settings) config.settings[k2] = SINGLE_ENTITY.has(k2) ? entityOf(v) === "" ? [] : v : structuredClone(v);
+  if (timeouts.length) {
+    const sel = rules.catalogue.inputs.get("menu_timeout")?.selector;
+    const longest = Math.max(...timeouts);
+    config.settings.menu_timeout = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
+    if (timeouts.length > 1) changes.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
+  }
+  placed.forEach((m, i) => {
+    const items = config.menus[i].items.map((it, j) => {
+      const from = m.items[j];
+      return from ? { label: from.label, action: from.action.length ? { kind: "yaml", value: from.action } : { kind: "none" } } : it;
+    });
+    const { from: _from, timeout: _timeout, ...rest } = m;
+    config.menus[i] = { ...rest, items };
+  });
+  const presets = ["custom", ...Object.keys(rules.presets).filter((p) => p !== "custom")];
+  let best;
+  for (const preset of presets) {
+    const table = rules.presets[preset] ?? {};
+    const out = {};
+    let cost = 0;
+    let ok = true;
+    for (const key of keys) {
+      const got = keyInputs(key, want[key] ?? { kind: "nothing" }, table, config.settings, rules);
+      if (!got) {
+        ok = false;
+        break;
+      }
+      out[key] = got;
+      cost += Object.keys(got).length;
+    }
+    if (ok && (!best || cost < best.cost)) best = { preset, inputs: out, cost };
+  }
+  const chosen = best;
+  config.settings.preset = chosen.preset;
+  for (const [key, got] of Object.entries(chosen.inputs)) {
+    if (!config.keys[key]) continue;
+    if (got.command !== void 0) config.keys[key].command = got.command;
+    if (got.action) config.keys[key].action = { kind: "yaml", value: got.action };
+  }
+  const replaces = r.automations.filter((a) => a.enabled && !stillRun.has(a.id) && (a.blueprint !== "c4_sr260_menu_dispatcher" || shown.has(a.id))).map((a) => a.id);
+  return { inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes)], replaces };
 }
 
 // src/server/appearance.ts
@@ -9265,10 +9854,10 @@ function cleanAppearance(x) {
   if (typeof o.finish === "string" && o.finish in FINISHES && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
   if (o.engravings && typeof o.engravings === "object") {
     const engravings = {};
-    for (const [k, v] of Object.entries(o.engravings)) {
-      if (!/^[1-6]$/.test(k) || typeof v !== "string") continue;
-      const text = v.replace(/\s+/g, " ").trim().slice(0, ENGRAVING_MAX);
-      if (text) engravings[k] = text;
+    for (const [k2, v] of Object.entries(o.engravings)) {
+      if (!/^[1-6]$/.test(k2) || typeof v !== "string") continue;
+      const text2 = v.replace(/\s+/g, " ").trim().slice(0, ENGRAVING_MAX);
+      if (text2) engravings[k2] = text2;
     }
     if (Object.keys(engravings).length) out.engravings = engravings;
   }
@@ -9367,7 +9956,7 @@ function fileBackups(dir) {
 
 // src/server/blueprint-check.ts
 import { createHash } from "node:crypto";
-var sha256 = (text) => createHash("sha256").update(text).digest("hex");
+var sha256 = (text2) => createHash("sha256").update(text2).digest("hex");
 function compareBlueprints(path4, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
   const base = { path: path4, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
@@ -9387,9 +9976,9 @@ function compareBlueprints(path4, installed, bundled, bundledVersion) {
     readable: true,
     same: false,
     installedHash,
-    onlyInstalled: [...theirs.keys()].filter((k) => !ours.has(k)),
-    onlyBundled: [...ours.keys()].filter((k) => !theirs.has(k)),
-    changedDefaults: [...ours.keys()].filter((k) => theirs.has(k) && JSON.stringify(ours.get(k)?.default) !== JSON.stringify(theirs.get(k)?.default))
+    onlyInstalled: [...theirs.keys()].filter((k2) => !ours.has(k2)),
+    onlyBundled: [...ours.keys()].filter((k2) => !theirs.has(k2)),
+    changedDefaults: [...ours.keys()].filter((k2) => theirs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirs.get(k2)?.default))
   };
 }
 
@@ -9404,11 +9993,13 @@ var MODEL_NAMES = {
   "C4-KP6-Z": "Control4 6-button keypad",
   "C4-KC120277": "Control4 Configurable keypad",
   "C4-4SF120": "Control4 Fan controller",
-  "LOZ-5S1-W": "Control4 Switched outlet"
+  "LOZ-5S1-W": "Control4 Switched outlet",
+  "C4-SR250B": "Control4 47-key remote with LCD",
+  "C4-SR260": "Control4 50-key remote with LCD"
 };
-function rand(text) {
+function rand(text2) {
   let h = 2166136261;
-  for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  for (const c of text2) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return (h >>> 0) % 1e4 / 1e4;
 }
 var titled = (e) => {
@@ -9417,7 +10008,7 @@ var titled = (e) => {
 };
 function demoSnapshot(fixtures) {
   const devices = [];
-  const entities = [];
+  const entities2 = [];
   const states = {};
   const automations = [];
   let n = 0;
@@ -9438,16 +10029,16 @@ function demoSnapshot(fixtures) {
     devices.push(d);
     if (events2) {
       const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
-      entities.push({ entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null });
+      entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null });
       states[entity_id] = { state: "unknown", attributes: { friendly_name: `${name} Control4 events` } };
     }
     const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
     const own = model === "C4-4SF120" ? [[`fan.${slug2}`, name]] : model === "LOZ-5S1-W" ? [
       [`switch.${slug2}_1`, `${name} 1`],
       [`switch.${slug2}_2`, `${name} 2`]
-    ] : model === "C4-SW120277" || model === "C4-FS1-Z" ? [[`switch.${slug2}`, name]] : /^C4-K/.test(model) ? [] : [[`light.${slug2}`, name]];
+    ] : model === "C4-SW120277" || model === "C4-FS1-Z" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) ? [] : [[`light.${slug2}`, name]];
     for (const [entity_id, friendly] of own) {
-      entities.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
+      entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
       const r = rand(entity_id);
       const on = r < 0.4;
       states[entity_id] = {
@@ -9457,7 +10048,7 @@ function demoSnapshot(fixtures) {
     }
     if (model === "C4-DIM1-Z") {
       const entity_id = `switch.${slug2}_paddle_local_control`;
-      entities.push({
+      entities2.push({
         entity_id,
         device_id: id,
         unique_id: `${ieee}_switch_paddle_local_control_zigbee2mqtt`,
@@ -9473,7 +10064,7 @@ function demoSnapshot(fixtures) {
         ["bottom", "load_off"]
       ]) {
         const entity_id = `select.${slug2}_${half}_button_behaviour`;
-        entities.push({
+        entities2.push({
           entity_id,
           device_id: id,
           unique_id: `${ieee}_${half}_button_behaviour_zigbee2mqtt`,
@@ -9487,10 +10078,10 @@ function demoSnapshot(fixtures) {
   };
   fixtures.forEach((inputs, i) => {
     const keys = Object.keys(inputs);
-    const model = keys.some((k) => /^b[3-6]_/.test(k)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
+    const model = keys.some((k2) => /^b[3-6]_/.test(k2)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
     const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
     const d = addDevice(model, name);
-    if (model === "C4-DIM1-Z" && keys.some((k) => /^b[12]_targets$/.test(k) && inputs[k].length)) {
+    if (model === "C4-DIM1-Z" && keys.some((k2) => /^b[12]_targets$/.test(k2) && inputs[k2].length)) {
       const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
       states[`switch.${slug2}_paddle_local_control`].state = "off";
       states[`light.${slug2}`] = { state: "on", attributes: { friendly_name: name, brightness: 255 } };
@@ -9507,6 +10098,61 @@ function demoSnapshot(fixtures) {
   for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
     addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
   addDevice("C4-DIM1-Z", "Old extension dimmer", false);
+  const remoteAutomations = [];
+  const addRemote = (model, name, area, screen) => {
+    const d = addDevice(model, name);
+    d.area_id = `area_${area}`;
+    const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
+    const texts = [
+      ["room_name", "LCD room", screen.room],
+      ["active_source", "LCD source", screen.source],
+      ...screen.color ? [["color", "Text colour", screen.color]] : []
+    ];
+    for (const [key, label, state] of texts) {
+      const entity_id = `text.${slug2}_${key}`;
+      entities2.push({ entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config" });
+      states[entity_id] = { state, attributes: { friendly_name: `${name} ${label}` } };
+    }
+    return d;
+  };
+  const remoteAutomation = (blueprint, id, alias, inputs) => remoteAutomations.push({ id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint });
+  const box = "media_player.living_room_tv_box";
+  const tv = "media_player.bedroom_tv";
+  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" });
+  remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
+    remote: sr260.id,
+    preset: "apple_tv",
+    remote_target: "remote.living_room_tv_box",
+    volume_target: box,
+    watch_action: [{ action: "media_player.turn_on", target: { entity_id: box } }],
+    room_off_action: [{ action: "media_player.turn_off", target: { entity_id: box } }],
+    screen_player: box,
+    dark_entity: "binary_sensor.dark_inside",
+    alert_entities: ["lock.front_door"],
+    menu_1_key: "list",
+    menu_1_title: "Lights",
+    menu_1_kind: "entities",
+    menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"]
+  });
+  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" });
+  remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
+    remote: sr250.id,
+    nav_remote: "remote.bedroom_tv",
+    transport_player: tv,
+    volume_player: tv
+  });
+  remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", { remote: sr250.id, watch_player: tv });
+  remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", { remote: sr250.id });
+  for (const [e, name, state, attributes] of [
+    [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
+    ["remote.living_room_tv_box", "Living room TV box", "on", {}],
+    [tv, "Bedroom TV", "off", { supported_features: 4 | 8 | 128 | 256 }],
+    ["remote.bedroom_tv", "Bedroom TV", "off", {}],
+    ["binary_sensor.dark_inside", "Dark inside", "off", {}],
+    ["lock.front_door", "Front door", "locked", {}]
+  ])
+    states[e] = { state, attributes: { friendly_name: name, ...attributes } };
   for (const a of automations)
     for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
       const e = m[0];
@@ -9518,7 +10164,7 @@ function demoSnapshot(fixtures) {
         attributes: { friendly_name: titled(e), ...e.startsWith("light.") && on ? { brightness: Math.round(40 + r * 400) % 256 } : {} }
       };
     }
-  for (const a of automations) states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
+  for (const a of [...automations, ...remoteAutomations]) states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
   for (const [e, name] of [
     ["script.goodnight", "Goodnight"],
     ["script.movie_time", "Movie time"],
@@ -9529,10 +10175,11 @@ function demoSnapshot(fixtures) {
   return {
     devices,
     areas: AREAS.map((name, i) => ({ area_id: `area_${i}`, name })),
-    entities,
+    entities: entities2,
     states,
     automations,
-    automationIds: automations.map((a) => a.id),
+    remoteAutomations,
+    automationIds: [...automations, ...remoteAutomations].map((a) => a.id),
     // the first keypad's keycaps are set (five, the last double height); the others are not
     z2m: Object.fromEntries(
       devices.flatMap((d) => {
@@ -9577,20 +10224,20 @@ var MODEL_FIELD = {
   night_on: "nightOn",
   night_off: "nightOff"
 };
-var isRecord = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-var same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function buttonField(key) {
   const m = /^b(\d+)_(.+)$/.exec(key);
   if (!m) return void 0;
   return BUTTON_FIELDS.includes(m[2]) && Number(m[1]) <= BUTTONS ? m[2] : null;
 }
-function effective(inputs, input) {
+function effective2(inputs, input) {
   return input.key in inputs ? inputs[input.key] : input.default;
 }
 function readConfig(inputs, catalogue2) {
   const value = (key) => {
     const input = catalogue2.inputs.get(key);
-    return structuredClone(input ? effective(inputs, input) : inputs[key]);
+    return structuredClone(input ? effective2(inputs, input) : inputs[key]);
   };
   const buttons = [];
   for (let n = 1; n <= BUTTONS; n++) {
@@ -9609,7 +10256,7 @@ function readConfig(inputs, catalogue2) {
 function writeConfig(config, base, catalogue2) {
   const out = structuredClone(base);
   const put = (input, next) => {
-    if (!same(next, effective(base, input))) out[input.key] = structuredClone(next);
+    if (!same2(next, effective2(base, input))) out[input.key] = structuredClone(next);
   };
   for (const input of catalogue2.inputs.values()) {
     const field = buttonField(input.key);
@@ -9628,7 +10275,7 @@ function writeConfig(config, base, catalogue2) {
 function readAction(value) {
   if (Array.isArray(value) && value.length === 0) return { kind: "none" };
   const lights = readScene(value);
-  if (lights && same(writeScene(lights), value)) return { kind: "scene", lights };
+  if (lights && same2(writeScene(lights), value)) return { kind: "scene", lights };
   return { kind: "yaml", value };
 }
 function writeAction(action) {
@@ -9637,35 +10284,35 @@ function writeAction(action) {
   return action.value;
 }
 function readScene(value) {
-  if (!Array.isArray(value) || value.length !== 1 || !isRecord(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
-  const entities = isRecord(value[0].data) ? value[0].data.entities : void 0;
-  if (!isRecord(entities) || Object.keys(entities).length === 0) return void 0;
+  if (!Array.isArray(value) || value.length !== 1 || !isRecord3(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
+  const entities2 = isRecord3(value[0].data) ? value[0].data.entities : void 0;
+  if (!isRecord3(entities2) || Object.keys(entities2).length === 0) return void 0;
   const stateOf = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
   const lights = [];
-  for (const [entity, spec] of Object.entries(entities)) {
-    const state = stateOf(isRecord(spec) ? spec.state : spec);
+  for (const [entity, spec] of Object.entries(entities2)) {
+    const state = stateOf(isRecord3(spec) ? spec.state : spec);
     if (state === void 0) return void 0;
     const light = { entity, state };
-    if (isRecord(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
-    if (isRecord(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
+    if (isRecord3(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
+    if (isRecord3(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
     lights.push(light);
   }
   return lights;
 }
 function writeScene(lights) {
-  const entities = {};
+  const entities2 = {};
   for (const { entity, state, brightness, brightness_pct } of lights) {
-    if (brightness === void 0 && brightness_pct === void 0) entities[entity] = state;
-    else entities[entity] = { state, ...brightness !== void 0 ? { brightness } : {}, ...brightness_pct !== void 0 ? { brightness_pct } : {} };
+    if (brightness === void 0 && brightness_pct === void 0) entities2[entity] = state;
+    else entities2[entity] = { state, ...brightness !== void 0 ? { brightness } : {}, ...brightness_pct !== void 0 ? { brightness_pct } : {} };
   }
-  return [{ action: "scene.apply", data: { entities } }];
+  return [{ action: "scene.apply", data: { entities: entities2 } }];
 }
 function sceneProblems(b) {
   if (b.mode !== "scene") return [];
   const problems = [];
   const lights = b.tap.kind === "scene" ? b.tap.lights.map((l) => l.entity) : (readScene(b.tap.kind === "yaml" ? b.tap.value : void 0) ?? []).map((l) => l.entity);
   if (lights.length === 0) problems.push("The Tap action is not one scene.apply.");
-  else if (!same([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
+  else if (!same2([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
   if (b.watch.length > 0) problems.push("LED watches is set, so the LED follows those entities, not the Scene.");
   return problems;
 }
@@ -9687,8 +10334,8 @@ function partOf(entity, states, nameOf) {
   const gone = s === void 0 || GONE.has(s.state);
   const on = !gone && ON_STATES.has(s.state);
   const level = on ? percent(s) : void 0;
-  const text = gone ? "Unavailable" : on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
-  return { name: nameOf(entity), on, text, gone, ...level !== void 0 ? { level } : {} };
+  const text2 = gone ? "Unavailable" : on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
+  return { name: nameOf(entity), on, text: text2, gone, ...level !== void 0 ? { level } : {} };
 }
 function loadState(loads, states, nameOf = (e) => e) {
   if (loads.length === 0) return null;
@@ -9697,14 +10344,14 @@ function loadState(loads, states, nameOf = (e) => e) {
   const unavailable = all.filter((p) => p.gone).length;
   const total = loads.length;
   const level = total === 1 ? all[0].level : void 0;
-  let text;
-  if (unavailable === total) text = "Unavailable";
-  else if (total === 1) text = all[0].text;
-  else if (on === 0) text = "All off";
-  else if (on === total) text = "All on";
-  else text = `${on} of ${total} on`;
+  let text2;
+  if (unavailable === total) text2 = "Unavailable";
+  else if (total === 1) text2 = all[0].text;
+  else if (on === 0) text2 = "All off";
+  else if (on === total) text2 = "All on";
+  else text2 = `${on} of ${total} on`;
   const parts = all.map(({ name, on: lit, text: t }) => ({ name, on: lit, text: t }));
-  return { on, total, unavailable, ...level !== void 0 ? { level } : {}, text, parts };
+  return { on, total, unavailable, ...level !== void 0 ? { level } : {}, text: text2, parts };
 }
 function buttonLoad(b, config, states, own = [], nameOf) {
   return loadState(loadsOf(b, config, own), states, nameOf);
@@ -9814,40 +10461,6 @@ function backlightOf(model, config, night) {
   return Number(night && s.night_enabled === true && s.night_backlight === true ? s.night_backlight_level : s.day_backlight_level);
 }
 
-// src/model/profiles.ts
-var PADDLE = ["Top", "Bottom"];
-var PROFILES = {
-  "C4-DIM1-Z": { model: "C4-DIM1-Z", name: "In-wall dimmer", kind: "paddle", buttons: PADDLE, leds: true },
-  "C4-APD120": { model: "C4-APD120", name: "Adaptive phase dimmer", kind: "paddle", buttons: PADDLE, leds: true },
-  "C4-SW120277": { model: "C4-SW120277", name: "Switch", kind: "paddle", buttons: PADDLE, leds: true },
-  "C4-FS1-Z": { model: "C4-FS1-Z", name: "Fireplace switch", kind: "paddle", buttons: PADDLE, leds: false },
-  "C4-KP3-Z": { model: "C4-KP3-Z", name: "3-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
-  "C4-KP6-Z": {
-    model: "C4-KP6-Z",
-    name: "6-button keypad",
-    kind: "keypad",
-    buttons: ["Button 1", "Button 2", "Button 3", "Button 4", "Button 5", "Button 6"],
-    leds: true
-  },
-  "C4-KC120277": { model: "C4-KC120277", name: "Configurable keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
-  "C4-4SF120": {
-    model: "C4-4SF120",
-    name: "Fan controller",
-    kind: "fan",
-    buttons: ["Top", "High", "Medium high", "Medium low", "Low", "Off"],
-    leds: false
-  },
-  "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false }
-};
-function profileOf(modelId) {
-  return modelId ? PROFILES[modelId] : void 0;
-}
-function keypadButtons(profile, usedButtons) {
-  if (profile.model !== "C4-KC120277") return profile.buttons;
-  const n = Math.min(6, Math.max(3, ...usedButtons));
-  return Array.from({ length: n }, (_, i) => `Button ${i + 1}`);
-}
-
 // src/server/inventory.ts
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
@@ -9907,10 +10520,24 @@ function sharedWith(snap, catalogue2, me, mine) {
     return theirs.some((e) => mine.has(e)) ? [{ id: d.id, name: d.name }] : [];
   });
 }
+var REMOTE_BLUEPRINTS = ["c4_remote", ...OLDER_REMOTE_BLUEPRINTS];
+function remoteBlueprintOf(path4) {
+  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path4);
+  return m && REMOTE_BLUEPRINTS.includes(m[1]) ? m[1] : void 0;
+}
+function remoteInputOf(blueprint) {
+  return blueprint === "c4_sr260_menu_dispatcher" ? "sr260_device" : "remote";
+}
 function isC4DevicePath(path4) {
   return /(^|\/)c4_device\.yaml$/.test(path4);
 }
 var ieeeOf = (d) => d.identifiers.find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1].slice("zigbee2mqtt_".length).toLowerCase() ?? null;
+function eventsEntityOf(snap, deviceId, ieee) {
+  return snap.entities.find(
+    (e) => e.device_id === deviceId && !e.disabled_by && e.entity_id.startsWith("event.") && ieee && e.unique_id === `${ieee}_control4_event`
+  )?.entity_id ?? null;
+}
+var NO_EVENTS = "No Control4 events entity: update the control4-z2m extension, with Zigbee2MQTT's Home Assistant integration on.";
 function listDevices(snap) {
   const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
   const out = [];
@@ -9918,13 +10545,11 @@ function listDevices(snap) {
     const profile = profileOf(d.model_id);
     if (!profile) continue;
     const ieee = ieeeOf(d);
-    const events2 = snap.entities.find(
-      (e) => e.device_id === d.id && !e.disabled_by && e.entity_id.startsWith("event.") && ieee && e.unique_id === `${ieee}_control4_event`
-    )?.entity_id ?? null;
+    const events2 = eventsEntityOf(snap, d.id, ieee);
     const mine = snap.automations.filter((a2) => a2.inputs.c4_device === d.id);
     const a = mine[0];
     const problems = [];
-    if (!events2) problems.push("No Control4 events entity: update the control4-z2m extension, with Zigbee2MQTT's Home Assistant integration on.");
+    if (!events2) problems.push(NO_EVENTS);
     if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
     out.push({
       id: d.id,
@@ -9955,8 +10580,8 @@ function setupOf(snap, summary, catalogue2) {
   const profile = profileOf(summary.model);
   const inputs = snap.automations.find((a) => a.id === summary.automation?.id)?.inputs ?? { c4_device: summary.id };
   const config = readConfig(inputs, catalogue2);
-  const used = Object.keys(inputs).flatMap((k) => {
-    const m = /^b([1-6])_/.exec(k);
+  const used = Object.keys(inputs).flatMap((k2) => {
+    const m = /^b([1-6])_/.exec(k2);
     return m ? [Number(m[1])] : [];
   });
   const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : void 0;
@@ -10013,10 +10638,10 @@ function deviceDetail(snap, id, catalogue2, look = null) {
   if (!summary || !profileOf(summary.model)) return void 0;
   const { profile, inputs, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
   const buttons = labels.map((label, i) => ({ number: i + 1, label, problems: sceneProblems(config.buttons[i]) }));
-  const entities = {};
+  const entities2 = {};
   for (const e of [...namedEntities(inputs), ...own]) {
     const s = snap.states[e];
-    if (s) entities[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
+    if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
   const worked = /* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
   return {
@@ -10024,7 +10649,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     profile,
     buttons,
     config,
-    entities,
+    entities: entities2,
     ownLoads: ownByButton,
     paddle: drives,
     sharedWith: sharedWith(snap, catalogue2, summary, worked),
@@ -10043,8 +10668,9 @@ var defaultDeps = {
   log: (line) => console.log(line)
 };
 function liveStore(ep, deps = defaultDeps) {
-  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: [], z2m: {} };
+  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], z2m: {} };
   let blueprintPaths = [];
+  let remotePaths = [];
   let held = /* @__PURE__ */ new Map();
   let referenced = /* @__PURE__ */ new Set();
   let ws;
@@ -10085,41 +10711,48 @@ function liveStore(ep, deps = defaultDeps) {
   const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
   async function readAutomations() {
     const list = await command({ type: "blueprint/list", domain: "automation" });
-    blueprintPaths = Object.keys(list ?? {}).filter(isC4DevicePath);
-    const entities = /* @__PURE__ */ new Set();
-    for (const path4 of blueprintPaths) {
+    const paths = Object.keys(list ?? {});
+    blueprintPaths = paths.filter(isC4DevicePath);
+    remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
+    const entities2 = /* @__PURE__ */ new Set();
+    for (const path4 of paths.filter((p) => isC4DevicePath(p) || remoteBlueprintOf(p))) {
       const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
-      for (const e of related?.automation ?? []) entities.add(e);
+      for (const e of related?.automation ?? []) entities2.add(e);
     }
     const automations = [];
+    const remotes = [];
     const configs = /* @__PURE__ */ new Map();
     await Promise.all(
-      [...entities].map(async (entity) => {
+      [...entities2].map(async (entity) => {
         const id = snap.states[entity]?.attributes?.id;
         if (typeof id !== "string") return;
         const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
         if (!res.ok) return;
         const config = await res.json();
         const path4 = config.use_blueprint?.path;
-        if (!path4 || !isC4DevicePath(path4)) return;
+        const blueprint = path4 ? remoteBlueprintOf(path4) : void 0;
+        if (!path4 || !isC4DevicePath(path4) && !blueprint) return;
         configs.set(id, config);
-        automations.push({
+        const a = {
           id,
           entity_id: entity,
           alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
           enabled: snap.states[entity]?.state === "on",
           path: path4,
           inputs: config.use_blueprint?.input ?? {}
-        });
+        };
+        if (blueprint) remotes.push({ ...a, blueprint });
+        else automations.push(a);
       })
     );
     held = configs;
-    referenced = new Set(automations.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
-    snap = { ...snap, automations: automations.sort((a, b) => a.id.localeCompare(b.id)) };
+    referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+    const byId = (a, b) => a.id.localeCompare(b.id);
+    snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId) };
   }
   const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);
   async function readEverything() {
-    const [devices, areas, entities, states] = await Promise.all([
+    const [devices, areas, entities2, states] = await Promise.all([
       command({ type: "config/device_registry/list" }),
       command({ type: "config/area_registry/list" }),
       command({ type: "config/entity_registry/list" }),
@@ -10127,7 +10760,7 @@ function liveStore(ep, deps = defaultDeps) {
     ]);
     const byId = {};
     for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
-    snap = { devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId), z2m: snap.z2m };
+    snap = { ...snap, devices, areas, entities: entities2, states: byId, automationIds: automationIdsOf(byId) };
     await readAutomations();
   }
   const registryReads = {
@@ -10139,6 +10772,11 @@ function liveStore(ep, deps = defaultDeps) {
     const reg = snap.entities.find((e) => e.entity_id === entity);
     if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
     const event = String(s.attributes?.event_type ?? "");
+    if (remoteProfileOf(snap.devices.find((d) => d.id === reg.device_id)?.model_id)) {
+      const key = s.attributes?.button;
+      if (event === "remote_button_short_press" && typeof key === "string" && key) emit({ kind: "key", device: reg.device_id, button: key, event });
+      return;
+    }
     const button = buttonOfEvent(s.attributes?.button);
     if (button > 0 && !event.startsWith("led_")) emit({ kind: "press", device: reg.device_id, button, event });
   }
@@ -10205,7 +10843,7 @@ function liveStore(ep, deps = defaultDeps) {
         );
         return;
       }
-      const c4 = snap.automations.find((a) => a.entity_id === entity);
+      const c4 = [...snap.automations, ...snap.remoteAutomations].find((a) => a.entity_id === entity);
       if (c4 && before?.state !== next?.state) {
         c4.enabled = next?.state === "on";
         emit({ kind: "inventory" });
@@ -10252,7 +10890,9 @@ function liveStore(ep, deps = defaultDeps) {
         onConnected().then(
           () => {
             backoff = 1e3;
-            deps.log(`Control4 Studio: live: ${snap.automations.length} c4_device automations, ${Object.keys(snap.states).length} entities`);
+            deps.log(
+              `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${Object.keys(snap.states).length} entities`
+            );
             readyGate.open();
           },
           (e) => {
@@ -10311,10 +10951,10 @@ function liveStore(ep, deps = defaultDeps) {
       }
       await reloaded;
     },
-    async blueprintPath(s) {
-      const used = s.automations.map((a) => a.path);
+    async blueprintPath(s, blueprint = "c4_device") {
+      const used = blueprint === "c4_remote" ? s.remoteAutomations.filter((a) => a.blueprint === "c4_remote").map((a) => a.path) : s.automations.map((a) => a.path);
       if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
-      return blueprintPaths[0];
+      return blueprint === "c4_remote" ? remotePaths[0] : blueprintPaths[0];
     },
     async setDeviceOptions(ieee, options) {
       await ready();
@@ -10354,6 +10994,10 @@ function liveStore(ep, deps = defaultDeps) {
       await ready();
       await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, source_url: sourceUrl2, allow_override: true });
       await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
+    },
+    async turnOffAutomation(entityId) {
+      await ready();
+      await command({ type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: { entity_id: entityId } });
     },
     mqtt,
     subscribe(fn) {
@@ -10395,6 +11039,171 @@ function gate() {
   };
 }
 
+// src/model/screen-preview.ts
+var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
+var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
+var GONE2 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
+function roundHalfEven(x) {
+  const floor = Math.floor(x);
+  const diff = x - floor;
+  return diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
+}
+var cut = (text2, n) => [...text2].slice(0, Math.max(0, n)).join("").trim();
+var hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+function rgbOf(value) {
+  return Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === "number") ? value : [255, 255, 255];
+}
+function shownColour(rgb) {
+  const [r, g, b] = [Math.floor(rgb[0] / 32), Math.floor(rgb[1] / 32), Math.floor(rgb[2] / 64)];
+  return hex([Math.round(r * 255 / 7), Math.round(g * 255 / 7), Math.round(b * 255 / 3)]);
+}
+function screenLook(o) {
+  const s = o.settings;
+  const stateOf = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
+  const maxLength = Number(s.max_length ?? 19);
+  let room = String(s.room_name ?? "").trim();
+  const helper = stateOf(entityOf(s.room_helper));
+  if (!room && !GONE2.has(helper)) room = o.areaName(helper) ?? "";
+  if (!room) room = o.area ?? "";
+  if (!room) room = String(s.fallback_room ?? "").trim();
+  const player = entityOf(s.screen_player);
+  const playState = player ? stateOf(player) : "off";
+  const attrs = player ? o.states[player]?.attributes ?? {} : {};
+  const app = OFF.has(playState) ? "" : cut(String(attrs.app_name || attrs.source || ""), maxLength);
+  return { line1: cut(room, maxLength), line2: s.show_app === false ? null : app, colour: o.profile.textColour ? colourOf(o, playState) : null };
+}
+function colourOf(o, playState) {
+  const s = o.settings;
+  const alerts = Array.isArray(s.alert_entities) ? s.alert_entities : [];
+  const alert = alerts.some((e) => ALERT.has(o.states[String(e)]?.state ?? ""));
+  const darkEntity = entityOf(s.dark_entity);
+  const dark = o.dark ?? (darkEntity !== "" && o.states[darkEntity]?.state === "on");
+  const fixed = Number(s.night_level ?? 40);
+  const helper = entityOf(s.night_level_entity);
+  const fromHelper = helper ? Number.parseFloat(o.states[helper]?.state ?? "") : Number.NaN;
+  const level = helper ? Math.min(Math.max(Number.isFinite(fromHelper) ? fromHelper : fixed, 0), 100) : fixed;
+  const base = rgbOf(alert ? s.alert_color : playState === "playing" ? s.playing_color : playState === "paused" ? s.paused_color : s.idle_color);
+  const k2 = dark && !alert ? level / 100 : 1;
+  const rgb = base.map((c, i) => {
+    const v = Math.min(Math.max(roundHalfEven(c * k2), 0), 255);
+    return c > 0 ? Math.max(v, i < 2 ? 32 : 64) : v;
+  });
+  return { sent: hex(rgb), shown: shownColour(rgb) };
+}
+
+// src/server/remotes.ts
+var refOf = (a) => ({ id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled });
+function automationsOf(snap, deviceId) {
+  return snap.remoteAutomations.filter((a) => a.inputs[remoteInputOf(a.blueprint)] === deviceId);
+}
+function listRemotes(snap) {
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const out = [];
+  for (const d of snap.devices) {
+    const profile = remoteProfileOf(d.model_id);
+    if (!profile) continue;
+    const ieee = ieeeOf(d);
+    const events2 = eventsEntityOf(snap, d.id, ieee);
+    const all = automationsOf(snap, d.id);
+    const mine = all.filter((a) => a.blueprint === "c4_remote");
+    const older = all.filter((a) => a.blueprint !== "c4_remote");
+    const olderNames = (list) => [...new Set(list.map((a) => a.blueprint))].join(", ");
+    const olderOn = older.filter((a) => a.enabled);
+    const problems = [];
+    if (!events2) problems.push(NO_EVENTS);
+    if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
+    if (mine.length && olderOn.length)
+      problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
+    else if (!mine.length && older.length)
+      problems.push(`Set up with the older remote blueprints (${olderNames(older)}). Studio edits c4_remote: move the remote over to edit it here.`);
+    out.push({
+      id: d.id,
+      name: d.name_by_user || d.name || profile.name,
+      area: d.area_id && areas.get(d.area_id) || null,
+      model: profile.model,
+      modelName: profile.name,
+      ieee,
+      automation: mine[0] ? refOf(mine[0]) : null,
+      older: older.map((a) => ({ ...refOf(a), blueprint: a.blueprint })),
+      eventsEntity: events2,
+      problems
+    });
+  }
+  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
+  return out.sort((x, y) => key(x).localeCompare(key(y)));
+}
+function setupOf2(snap, summary, rules) {
+  const profile = remoteProfileOf(summary.model);
+  const inputs = snap.remoteAutomations.find((a) => a.id === summary.automation?.id)?.inputs ?? { remote: summary.id };
+  const config = readRemoteConfig(inputs, rules);
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const screen = screenLook({ profile, settings: config.settings, states: snap.states, area: summary.area, areaName: (id) => areas.get(id) ?? null });
+  return { profile, inputs, config, screen };
+}
+function remotePreviews(snap, rules) {
+  return Object.fromEntries(listRemotes(snap).map((r) => [r.id, { screen: setupOf2(snap, r, rules).screen }]));
+}
+function remoteDetail(snap, id, rules) {
+  const summary = listRemotes(snap).find((r) => r.id === id);
+  if (!summary) return void 0;
+  const { profile, inputs, config, screen } = setupOf2(snap, summary, rules);
+  const entities2 = {};
+  for (const e of namedEntities(inputs)) {
+    const s = snap.states[e];
+    if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
+  }
+  return { ...summary, profile, config, entities: entities2, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
+}
+
+// src/server/remote-move.ts
+function olderAutomationsOf(snap, remoteId) {
+  return snap.remoteAutomations.filter((a) => a.blueprint !== "c4_remote" && a.inputs[remoteInputOf(a.blueprint)] === remoteId);
+}
+function defaultsOf(yaml) {
+  if (!yaml) return void 0;
+  try {
+    return Object.fromEntries([...readCatalogue(yaml).inputs.values()].filter((i) => i.default !== void 0).map((i) => [i.key, i.default]));
+  } catch {
+    return void 0;
+  }
+}
+async function olderDefaults(automations, installed, bundled) {
+  const out = {};
+  for (const a of automations) {
+    const b = a.blueprint;
+    if (out[b]) continue;
+    const d = defaultsOf(await installed(a.path).catch(() => void 0)) ?? defaultsOf(bundled[b]);
+    if (d) out[b] = d;
+  }
+  return out;
+}
+function movePlan(snap, remoteId, rules, defaults) {
+  const remote = listRemotes(snap).find((r) => r.id === remoteId);
+  if (!remote) return { ok: false, status: 404, error: "No such Control4 remote." };
+  if (remote.automation) return { ok: false, status: 409, error: "This remote has a c4_remote automation already: edit that one." };
+  const older = olderAutomationsOf(snap, remoteId);
+  if (!older.length) return { ok: false, status: 409, error: "This remote has no automations of the older remote blueprints to move." };
+  const automations = older.map((a) => ({
+    id: a.id,
+    entityId: a.entity_id,
+    alias: a.alias,
+    blueprint: a.blueprint,
+    enabled: a.enabled,
+    inputs: a.inputs
+  }));
+  const move = planRemoteMove({ remote: remoteId, model: remote.model, automations, rules, defaults });
+  const refs = new Map(older.map((a) => [a.id, { id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled }]));
+  return {
+    ok: true,
+    plan: {
+      config: readRemoteConfig(move.inputs, rules),
+      left: move.left,
+      changes: move.changes,
+      replaces: move.replaces.flatMap((id) => refs.get(id) ?? [])
+    }
+  };
+}
+
 // src/server/save.ts
 import { createHash as createHash2 } from "node:crypto";
 function configHash(config) {
@@ -10407,12 +11216,25 @@ function slug(name) {
 function planSave(o) {
   const base = o.existing?.config.use_blueprint?.input ?? { c4_device: o.device.id };
   const input = writeConfig({ ...o.edited, device: o.device.id }, base, o.catalogue);
+  return planWith(
+    o,
+    input,
+    "c4_device",
+    "The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how)."
+  );
+}
+function planRemoteSave(o) {
+  const base = o.existing?.config.use_blueprint?.input ?? { remote: o.device.id };
+  const input = writeRemoteConfig({ ...o.edited, remote: o.device.id }, base, o.rules);
+  return planWith(o, input, "c4_remote", "The c4_remote blueprint is not in Home Assistant: install it from Control4 Studio first.");
+}
+function planWith(o, input, blueprint, missing) {
   if (o.existing) {
     const { config } = o.existing;
     return { id: o.existing.id, created: false, config: { ...config, use_blueprint: { ...config.use_blueprint, input } } };
   }
-  if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how).");
-  const stem = `c4_device_${slug(o.device.name)}`;
+  if (!o.blueprintPath) throw new Error(missing);
+  const stem = `${blueprint}_${slug(o.device.name)}`;
   let id = stem;
   for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
   return { id, created: true, config: { alias: o.device.name, description: "Set up in Control4 Studio.", use_blueprint: { path: o.blueprintPath, input } } };
@@ -10420,7 +11242,7 @@ function planSave(o) {
 function canonical(x) {
   if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
   if (x && typeof x === "object")
-    return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
+    return `{${Object.keys(x).sort().map((k2) => `${JSON.stringify(k2)}:${canonical(x[k2])}`).join(",")}}`;
   return JSON.stringify(x);
 }
 function sameInputs(written, readBack) {
@@ -10428,18 +11250,30 @@ function sameInputs(written, readBack) {
 }
 
 // src/server/store.ts
-function demoStore(make, bundledBlueprint2 = "") {
+function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
   const snap = make();
   const listeners = /* @__PURE__ */ new Set();
-  let installed = bundledBlueprint2.replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "").replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast");
+  const installed = {
+    c4_device: bundledBlueprint2.replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "").replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast"),
+    c4_remote: bundledRemoteBlueprint
+  };
+  const which = (path4) => remoteBlueprintOf(path4) === "c4_remote" ? "c4_remote" : "c4_device";
   let opened;
   setInterval(() => {
     const d = opened && snap.devices.find((x) => x.id === opened);
     if (!d || !listeners.size) return;
+    const remote = remoteProfileOf(d.model_id);
+    if (remote) {
+      const keys = remoteKeys(remote);
+      const k2 = keys[Math.floor(Math.random() * keys.length)];
+      for (const fn of listeners) fn({ kind: "key", device: d.id, button: k2.button ?? k2.key, event: "remote_button_short_press" });
+      return;
+    }
     const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
     const button = 1 + Math.floor(Math.random() * buttons);
     for (const fn of listeners) fn({ kind: "press", device: d.id, button, event: "initial_switch_press" });
   }, 4e3).unref();
+  const all = () => [...snap.automations, ...snap.remoteAutomations];
   return {
     mode: "demo",
     subscribe(fn) {
@@ -10449,9 +11283,17 @@ function demoStore(make, bundledBlueprint2 = "") {
     noteOpened(id) {
       opened = id;
     },
-    installedBlueprint: async () => installed,
-    async installBlueprint(_path, yaml) {
-      installed = yaml;
+    // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
+    installedBlueprint: async (path4) => remoteBlueprintOf(path4) && which(path4) !== "c4_remote" ? void 0 : installed[which(path4)],
+    async installBlueprint(path4, yaml) {
+      installed[which(path4)] = yaml;
+    },
+    async turnOffAutomation(entityId) {
+      const a = all().find((x) => x.entity_id === entityId);
+      if (!a) throw new Error(`No automation ${entityId}.`);
+      a.enabled = false;
+      if (snap.states[entityId]) snap.states[entityId] = { ...snap.states[entityId], state: "off" };
+      for (const fn of listeners) fn({ kind: "inventory" });
     },
     async setDeviceOptions(ieee, options) {
       snap.z2m[ieee] = { base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: { ...snap.z2m[ieee]?.options, ...options } };
@@ -10459,63 +11301,58 @@ function demoStore(make, bundledBlueprint2 = "") {
     },
     snapshot: async () => structuredClone(snap),
     async storedConfig(id) {
-      const a = snap.automations.find((x) => x.id === id);
+      const a = all().find((x) => x.id === id);
       return a ? structuredClone({ id: a.id, alias: a.alias, description: "", use_blueprint: { path: a.path, input: a.inputs } }) : void 0;
     },
     async save(id, config) {
       const input = structuredClone(config.use_blueprint?.input ?? {});
-      const a = snap.automations.find((x) => x.id === id);
+      const a = all().find((x) => x.id === id);
       if (a) {
         a.inputs = input;
         a.alias = config.alias ?? a.alias;
         return;
       }
       const entity = `automation.${id}`;
-      snap.automations.push({
-        id,
-        entity_id: entity,
-        alias: config.alias ?? id,
-        enabled: true,
-        path: config.use_blueprint?.path ?? "control4/c4_device.yaml",
-        inputs: input
-      });
+      const path4 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
+      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path4, inputs: input };
+      const blueprint = remoteBlueprintOf(path4);
+      if (blueprint) snap.remoteAutomations.push({ ...made, blueprint });
+      else snap.automations.push(made);
       snap.automationIds.push(id);
       snap.states[entity] = { state: "on", attributes: { friendly_name: config.alias, id } };
     },
-    blueprintPath: async () => "control4/c4_device.yaml"
+    blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
 }
+var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
   return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra);
 }
-async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBackups) {
-  if (!validRequest(body)) return { ok: false, status: 400, error: "The editor sent a set-up this server can't read." };
-  const snap = await store2.snapshot();
-  const device = listDevices(snap).find((d) => d.id === deviceId);
-  if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
-  const existingId = device.automation?.id;
-  const current = existingId ? await store2.storedConfig(existingId) : void 0;
-  if (configHash(current) !== body.baseHash)
+function validRemoteRequest(body) {
+  if (!isRecord4(body) || typeof body.baseHash !== "string" || !isRecord4(body.config)) return false;
+  if (body.turnOff !== void 0 && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
+  const { keys, menus, settings } = body.config;
+  const action = (a) => isRecord4(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord4(settings) && isRecord4(keys) && Object.values(keys).every((k2) => isRecord4(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord4(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord4(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
+  );
+}
+async function saveSetUp(store2, o, backups2) {
+  const current = o.existingId ? await store2.storedConfig(o.existingId) : void 0;
+  if (configHash(current) !== o.baseHash)
     return {
       ok: false,
       status: 409,
-      error: current ? "This device's automation changed in Home Assistant since you opened it. Reload to see the new version (your edits here are dropped)." : "This device's automation was removed in Home Assistant since you opened it. Reload to start again."
+      error: current ? `This ${o.what}'s automation changed in Home Assistant since you opened it. Reload to see the new version (your edits here are dropped).` : `This ${o.what}'s automation was removed in Home Assistant since you opened it. Reload to start again.`
     };
   let plan2;
   try {
-    plan2 = planSave({
-      device: { id: device.id, name: device.name },
-      existing: existingId && current ? { id: existingId, config: current } : void 0,
-      edited: body.config,
-      catalogue: catalogue2,
-      blueprintPath: await store2.blueprintPath(snap),
-      takenIds: new Set(snap.automationIds)
-    });
+    plan2 = await o.plan(current);
   } catch (e) {
     return { ok: false, status: 400, error: e.message };
   }
-  if (existingId && current) backups2.write(existingId, current);
+  if (o.existingId && current) backups2.write(o.existingId, current);
   try {
     await store2.save(plan2.id, plan2.config);
   } catch (e) {
@@ -10525,6 +11362,70 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
   if (!sameInputs(plan2.config, readBack))
     return { ok: false, status: 502, error: "Home Assistant stored something other than what was saved. Reload and check." };
   return { ok: true, id: plan2.id, created: plan2.created, baseHash: configHash(readBack) };
+}
+async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBackups) {
+  if (!validRequest(body)) return { ok: false, status: 400, error: "The editor sent a set-up this server can't read." };
+  const snap = await store2.snapshot();
+  const device = listDevices(snap).find((d) => d.id === deviceId);
+  if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
+  const existingId = device.automation?.id;
+  return saveSetUp(
+    store2,
+    {
+      existingId,
+      baseHash: body.baseHash,
+      what: "device",
+      plan: async (current) => planSave({
+        device: { id: device.id, name: device.name },
+        existing: existingId && current ? { id: existingId, config: current } : void 0,
+        edited: body.config,
+        catalogue: catalogue2,
+        blueprintPath: await store2.blueprintPath(snap),
+        takenIds: new Set(snap.automationIds)
+      })
+    },
+    backups2
+  );
+}
+async function saveRemote(store2, rules, remoteId, body, backups2 = noBackups) {
+  if (!validRemoteRequest(body)) return { ok: false, status: 400, error: "The editor sent a set-up this server can't read." };
+  const snap = await store2.snapshot();
+  const remote = listRemotes(snap).find((r) => r.id === remoteId);
+  if (!remote) return { ok: false, status: 404, error: "No such Control4 remote." };
+  const older = new Map(remote.older.map((a) => [a.id, a]));
+  const turnOff = body.turnOff ?? [];
+  if (turnOff.some((id) => !older.get(id)?.entityId)) return { ok: false, status: 400, error: "Only this remote's own older automations can be turned off." };
+  if (turnOff.length && !store2.turnOffAutomation) return { ok: false, status: 400, error: "This server can't turn automations off." };
+  const existingId = remote.automation?.id;
+  const saved = await saveSetUp(
+    store2,
+    {
+      existingId,
+      baseHash: body.baseHash,
+      what: "remote",
+      plan: async (current) => planRemoteSave({
+        device: { id: remote.id, name: remote.name },
+        existing: existingId && current ? { id: existingId, config: current } : void 0,
+        edited: body.config,
+        rules,
+        blueprintPath: await store2.blueprintPath(snap, "c4_remote"),
+        takenIds: new Set(snap.automationIds)
+      })
+    },
+    backups2
+  );
+  if (!saved.ok || !turnOff.length) return saved;
+  const turnedOff = [];
+  const stillOn = [];
+  for (const id of turnOff) {
+    try {
+      await store2.turnOffAutomation?.(older.get(id)?.entityId);
+      turnedOff.push(id);
+    } catch (e) {
+      stillOn.push({ id, error: e.message });
+    }
+  }
+  return { ...saved, turnedOff, stillOn };
 }
 
 // src/server/z2m-deploy.ts
@@ -10556,10 +11457,10 @@ var sha2562 = (data) => createHash3("sha256").update(data).digest("hex");
 function buildId(extension, converter) {
   return sha2562(`${sha2562(extension)}:${sha2562(converter)}`).slice(0, 12);
 }
-function parse(text) {
-  if (text === void 0) return void 0;
+function parse(text2) {
+  if (text2 === void 0) return void 0;
   try {
-    return JSON.parse(text);
+    return JSON.parse(text2);
   } catch {
     return void 0;
   }
@@ -10596,7 +11497,7 @@ function plan(retained, build) {
       if (code !== void 0) kept[kind] = code;
     }
     if (SAVE_ORDER.some((kind) => kept[kind] === void 0)) {
-      const missing = SAVE_ORDER.filter((kind) => kept[kind] === void 0).map((k) => `${k} file`);
+      const missing = SAVE_ORDER.filter((kind) => kept[kind] === void 0).map((k2) => `${k2} file`);
       return { ...row, action: "install", reason: `no control4-z2m ${missing.join(" or ")} yet`, kept };
     }
     if (row.before === build) return { ...row, action: "skip", reason: "already on this release", kept };
@@ -10679,7 +11580,7 @@ async function pushInstance(io, target, release, t = TIMEOUTS) {
 async function rollBack(save, remove, answer, io, target, saved, t) {
   const { base, kept } = target;
   let since;
-  for (const kind of SAVE_ORDER.filter((k) => saved.includes(k))) {
+  for (const kind of SAVE_ORDER.filter((k2) => saved.includes(k2))) {
     const code = kept[kind];
     const r = code === void 0 ? await remove(kind) : await save(kind, code);
     since ??= r.since;
@@ -10707,8 +11608,8 @@ var Inbox = class {
   messages = [];
   waiters = /* @__PURE__ */ new Set();
   lastAt = Date.now();
-  add(topic, text) {
-    const m = { topic, text, json: parse(text) };
+  add(topic, text2) {
+    const m = { topic, text: text2, json: parse(text2) };
     this.messages.push(m);
     this.lastAt = Date.now();
     for (const w of [...this.waiters]) w(m);
@@ -10758,7 +11659,7 @@ async function checkTransport(inbox, topic, payloads, ms = 15e3) {
   for (const payload of payloads) {
     const since = inbox.mark();
     await inbox.publish(topic, payload);
-    const back = await inbox.wait(topic, since, ms, (_json, text) => text);
+    const back = await inbox.wait(topic, since, ms, (_json, text2) => text2);
     if (back !== payload) {
       throw new Error(
         back === void 0 ? `the transport check got nothing back on ${topic} within ${ms / 1e3} s` : `Home Assistant changed a payload on its way through MQTT (${payload.length} bytes sent, ${back.length} back): nothing was changed`
@@ -10954,9 +11855,9 @@ function githubReleases(get = fetch) {
     }
   };
 }
-function parseSums(text) {
+function parseSums(text2) {
   const out = /* @__PURE__ */ new Map();
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of text2.split(/\r?\n/)) {
     const m = /^([0-9a-f]{64})\s+\*?(.+?)\s*$/i.exec(line.trim());
     if (m) out.set(m[2].replace(/^.*\//, ""), m[1].toLowerCase());
   }
@@ -10976,9 +11877,9 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
   const emit = () => {
     for (const fn of listeners) fn();
   };
-  const json = (text) => {
+  const json = (text2) => {
     try {
-      return JSON.parse(text);
+      return JSON.parse(text2);
     } catch {
       return void 0;
     }
@@ -11017,8 +11918,8 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
   };
   async function execute(j, tag, bases) {
     const step = (base) => j.steps.find((s) => s.base === base);
-    const phase = (text) => {
-      j.phase = text;
+    const phase = (text2) => {
+      j.phase = text2;
       emit();
     };
     const unsubscribe = [];
@@ -11132,11 +12033,28 @@ var STATIC = path3.join(here, "static");
 var bundledBlueprint = fs3.readFileSync(path3.join(here, "c4_device.yaml"), "utf8");
 var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
+var bundledRemote = fs3.readFileSync(path3.join(here, "c4_remote.yaml"), "utf8");
+var remoteRules = readRemoteRules(bundledRemote);
+var remoteCatalogueJson = JSON.stringify({
+  sections: remoteRules.catalogue.sections,
+  inputs: Object.fromEntries(remoteRules.catalogue.inputs),
+  presets: remoteRules.presets,
+  repeatKeys: remoteRules.repeatKeys,
+  transportKeys: remoteRules.transportKeys,
+  renamed: remoteRules.renamed
+});
+var BUNDLED = { c4_device: bundledBlueprint, c4_remote: bundledRemote };
+var OLDER_BUNDLED = Object.fromEntries(
+  OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
+    const file = path3.join(here, "older", `${b}.yaml`);
+    return fs3.existsSync(file) ? [[b, fs3.readFileSync(file, "utf8")]] : [];
+  })
+);
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
 var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var live = endpoint ? liveStore(endpoint) : void 0;
-var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint) : void 0;
+var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint, bundledRemote) : void 0;
 var store = live ?? demoHouse;
 function makeUpdater() {
   if (live?.mqtt) return updater(live.mqtt, githubReleases());
@@ -11156,7 +12074,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.5.3"}/blueprints/c4_device.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.6.0"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -11215,24 +12133,29 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.5.3", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.6.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
+  if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
-  if (route === "blueprint" || route === "blueprint/install") {
+  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote))(\/install)?$/.exec(route);
+  if (bp) {
+    const name = bp[1] ?? "c4_device";
+    const install = !!bp[2];
     const snap2 = await store.snapshot();
-    const at = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
+    const devicePath = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
+    const at = name === "c4_device" ? devicePath : await store.blueprintPath(snap2, "c4_remote") ?? path3.posix.join(path3.posix.dirname(devicePath), "c4_remote.yaml");
     const installed = await installedBlueprint(at);
-    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.5.3"));
-    if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, { error: "Not that way." });
+    if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.6.0"));
+    if (method !== "POST" || !install) return send(req, res, 405, { error: "Not that way." });
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
     if (installed !== void 0 && !demoHouse) {
       fs3.mkdirSync(blueprintBackups, { recursive: true });
       fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
     }
-    await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.5.3"));
+    await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.6.0"));
   }
   if (route === "z2m" || route === "z2m/update") {
     if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
@@ -11280,12 +12203,25 @@ async function api(method, route, req, res) {
     const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
+  const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);
+  if (saveR) {
+    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Save from Control4 Studio's page." });
+    const result = await saveRemote(store, remoteRules, saveR[1], await readBody(req), backups);
+    return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
+  }
   if (method !== "GET") return send(req, res, 405, { error: "GET only." });
   const snap = await store.snapshot();
   if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
   if (route === "entities") {
-    const entities = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({ entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness })).sort((a, b) => a.name.localeCompare(b.name));
-    return send(req, res, 200, { entities });
+    const entities2 = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({
+      entity_id: e,
+      name: String(s.attributes?.friendly_name ?? e),
+      state: s.state,
+      brightness: s.attributes?.brightness,
+      ...e.startsWith("media_player.") ? { supported_features: s.attributes?.supported_features } : {}
+    })).sort((a, b) => a.name.localeCompare(b.name));
+    return send(req, res, 200, { entities: entities2 });
   }
   const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
   if (detail) {
@@ -11296,6 +12232,23 @@ async function api(method, route, req, res) {
     if (detail[2]) return send(req, res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
     const stored = id ? store.heldConfig?.(id) ?? await store.storedConfig(id) : void 0;
     return send(req, res, 200, { device, baseHash: configHash(stored) });
+  }
+  if (route === "remotes") return send(req, res, 200, { remotes: listRemotes(snap), previews: remotePreviews(snap, remoteRules) });
+  const moving = /^remotes\/([0-9a-f]{32})\/move$/.exec(route);
+  if (moving) {
+    const defaults = await olderDefaults(olderAutomationsOf(snap, moving[1]), installedBlueprint, OLDER_BUNDLED);
+    const r = movePlan(snap, moving[1], remoteRules, defaults);
+    return r.ok ? send(req, res, 200, r.plan) : send(req, res, r.status, { error: r.error });
+  }
+  const remote = /^remotes\/([0-9a-f]{32})(\/backups)?$/.exec(route);
+  if (remote) {
+    const detail2 = remoteDetail(snap, remote[1], remoteRules);
+    demoHouse?.noteOpened(remote[1]);
+    if (!detail2) return send(req, res, 404, { error: "No such Control4 remote." });
+    const id = detail2.automation?.id;
+    if (remote[2]) return send(req, res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
+    const stored = id ? store.heldConfig?.(id) ?? await store.storedConfig(id) : void 0;
+    return send(req, res, 200, { remote: detail2, baseHash: configHash(stored) });
   }
   send(req, res, 404, { error: "No such API." });
 }
@@ -11338,5 +12291,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.5.3"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.6.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

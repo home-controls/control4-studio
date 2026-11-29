@@ -2,7 +2,8 @@
 
 Control4 Studio shows every Control4 wall device that its c4_device blueprint works with, as
 [control4-z2m](https://github.com/home-controls/control4-z2m) brings them to Zigbee2MQTT: keypads, the configurable keypad, dimmers,
-switches, the fireplace switch, the fan controller and the switched outlet.
+switches, the fireplace switch, the fan controller and the switched outlet. It shows the SR250 and SR260 remotes too,
+which its c4_remote blueprint works with (see **Remotes** below).
 
 Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 
@@ -26,6 +27,35 @@ c4_device automation (a new one for a device that has none); it is a normal Home
 opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
 reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 
+## Remotes (SR250 and SR260)
+
+A remote's page draws it with its screen as c4_remote will show it. **Save** writes the remote's c4_remote automation
+(a new one for a remote that has none), with the same stale check and earlier versions as a device.
+
+- **Keys:** click a key to choose what it does: send a command to the player's `remote` entity, run an action (once
+  per press), or nothing. Under **Player**, a **preset** (Apple TV, Android / Google TV, Roku) gives every key its
+  command, so a key left blank sends the preset's; type `none` to send nothing. The volume keys and Mute go to the
+  **volume player** (Mute only to one that can mute), and Play, Pause, Stop and the skips can go to a media player
+  instead of the remote entity (**Transport keys**). Only the arrows, volume, channel, page, rewind and fast forward
+  repeat while held. The editor says what a press does now, with the preset's command where it applies.
+- **Menus:** up to six, each shown by a key (Watch, List, I, a colour key, …). A menu lists items of your own (a label
+  and an action each), a media player's sources (opening on the one playing), entities with their state (a switch
+  toggles, a scene or script runs, a dimmable light opens its levels, a fan its speeds, a thermostat warmer, cooler
+  and its modes), or rooms (a pick switches the remote to that room, kept in an `input_text` helper, and an Entities
+  menu can follow it). Up, Down, OK and Cancel move around a menu; a menu nobody uses closes after **Menu timeout**.
+  A key with a menu shows it instead of its command or action.
+- **Screen:** click the screen for line 1 (the room: typed, from the room helper, else the remote's area), line 2
+  (the player's app, and how long a menu pick shows there), and on an SR260 the text colour: one for playing, paused
+  and idle, an alert colour while an alert entity is on, open or unlocked, and dimmed while a **Dark** entity is on.
+  **Day** and **Night** under the drawing show both.
+- **Find:** press a key on the remote; it flashes on the drawing, and with **Find** on the editor jumps to it.
+- **Moving from the older remote blueprints:** a remote set up with them (`c4_sr260_media_player`, a menu dispatcher,
+  `c4_sr260_screen`, the SR250 ones) shows **Move to c4_remote**. It brings their set-up in as unsaved changes: every
+  key does what it did (the preset is the one that needs the fewest commands typed), a menu a key opened becomes that
+  key's menu, and the screen settings come over. A panel lists what doesn't move and what works differently. Check it,
+  change what you like, and save: the c4_remote automation is made, then the older automations are turned off. None
+  is deleted, so turning them back on undoes the move.
+
 ## Releases and pre-releases
 
 Home Assistant installs Control4 Studio from a branch of its repository: add
@@ -35,12 +65,14 @@ Assistant counts them as two add-ons, so the new one starts without the old one'
 
 ## What it needs
 
-- The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device hears a
-  device's buttons through its **Control4 events** entity, and Control4 Studio says when a device has none.
-- The `c4_device` blueprint in Home Assistant. Studio ships it and offers to install it (see **Blueprint** below).
+- The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device and
+  c4_remote hear a device's buttons and a remote's keys through its **Control4 events** entity, and Control4 Studio
+  says when one has none. Remote menus need control4-z2m 0.5.0 or later.
+- The `c4_device` and `c4_remote` blueprints in Home Assistant. Studio ships them and offers to install them (see
+  **Blueprint** below).
 
-The other Control4 blueprints (for the SR250 and SR260 remotes, keypad LEDs) and the packages come from the same
-repository, but Studio doesn't install them. To use them, see
+The other Control4 blueprints (the older SR250 and SR260 remote blueprints, keypad LEDs) and the packages come from
+the same repository, but Studio doesn't install them. To use them, see
 [docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md).
 
 ## Phase 4: buttons, keycaps and the blueprint
@@ -51,8 +83,8 @@ repository, but Studio doesn't install them. To use them, see
   and writes it to Zigbee2MQTT (`button_layout`, numbered by keycap); button numbers can change, so check each
   button after (**Check buttons**). The split up/down pair's halves are drawn left = position 6, right = 7; which
   is up is not confirmed on this model.
-- **Blueprint:** if Home Assistant's c4_device blueprint differs from Studio's copy, a banner says what differs and
-  can install Studio's copy. The replaced file is kept in the add-on's `/data/blueprint-backups`.
+- **Blueprint:** if Home Assistant's c4_device or c4_remote blueprint differs from Studio's copy, or isn't there, a
+  banner says so and can install Studio's copy. The replaced file is kept in the add-on's `/data/blueprint-backups`.
 
 ## Zigbee2MQTT: keeping control4-z2m up to date
 
@@ -77,3 +109,5 @@ many instances are behind.
 - The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are
   not drawn.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
+- No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are
+  laid out from their key codes and product photos.

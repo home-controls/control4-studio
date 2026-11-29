@@ -1,13 +1,15 @@
 /**
- * What saving a device's set-up writes to Home Assistant: the automation's config with the edited inputs, its id (a
- * new `c4_device_<name>` one when the device has none), and a hash of a stored config, which the editor sends back so
- * a save stops when someone changed the automation since the editor read it. Pure: the store does the I/O.
+ * What saving a device's or a remote's set-up writes to Home Assistant: the automation's config with the edited
+ * inputs, its id (a new `c4_device_<name>` or `c4_remote_<name>` one when it has none), and a hash of a stored config,
+ * which the editor sends back so a save stops when someone changed the automation since the editor read it. Pure: the
+ * store does the I/O.
  */
 
 import {createHash} from "node:crypto";
 
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, writeConfig} from "../model/device-config";
+import {type RemoteConfig, type RemoteRules, writeRemoteConfig} from "../model/remote-config";
 
 /** An automation's stored config, as Home Assistant's config API gives and takes it (the fields used here). */
 export interface StoredConfig {
@@ -59,12 +61,45 @@ export function planSave(o: {
 }): SavePlan {
     const base: Inputs = o.existing?.config.use_blueprint?.input ?? {c4_device: o.device.id};
     const input = writeConfig({...o.edited, device: o.device.id}, base, o.catalogue);
+    return planWith(
+        o,
+        input,
+        "c4_device",
+        "The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how).",
+    );
+}
+
+/** The automation to write for a remote after the edits in `edited`: as planSave, with c4_remote's inputs and a `c4_remote_<name>` id. */
+export function planRemoteSave(o: {
+    device: {id: string; name: string};
+    existing: {id: string; config: StoredConfig} | undefined;
+    edited: RemoteConfig;
+    rules: RemoteRules;
+    /** The c4_remote blueprint's path as Home Assistant knows it, for a new automation. */
+    blueprintPath: string | undefined;
+    takenIds: ReadonlySet<string>;
+}): SavePlan {
+    const base: Inputs = o.existing?.config.use_blueprint?.input ?? {remote: o.device.id};
+    const input = writeRemoteConfig({...o.edited, remote: o.device.id}, base, o.rules);
+    return planWith(o, input, "c4_remote", "The c4_remote blueprint is not in Home Assistant: install it from Control4 Studio first.");
+}
+
+/**
+ * The automation to write with these inputs: an existing automation keeps everything but its inputs; a new one gets
+ * the device's name, the blueprint path, and an id no other automation has (`<blueprint>_<name>`).
+ */
+function planWith(
+    o: {device: {name: string}; existing: {id: string; config: StoredConfig} | undefined; blueprintPath: string | undefined; takenIds: ReadonlySet<string>},
+    input: Inputs,
+    blueprint: "c4_device" | "c4_remote",
+    missing: string,
+): SavePlan {
     if (o.existing) {
         const {config} = o.existing;
         return {id: o.existing.id, created: false, config: {...config, use_blueprint: {...config.use_blueprint, input}}};
     }
-    if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how).");
-    const stem = `c4_device_${slug(o.device.name)}`;
+    if (!o.blueprintPath) throw new Error(missing);
+    const stem = `${blueprint}_${slug(o.device.name)}`;
     let id = stem;
     for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
     return {id, created: true, config: {alias: o.device.name, description: "Set up in Control4 Studio.", use_blueprint: {path: o.blueprintPath, input}}};

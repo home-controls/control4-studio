@@ -23,6 +23,8 @@ const HEIGHT = 820;
 const device = (n) => n.toString(16).padStart(32, "0");
 /** The black configurable keypad with engravings: the device page and the day/night drawings. */
 const KEYPAD = `#/device/${device(0x09)}`;
+/** The demo's SR260 remote, set up with c4_remote: the remote page. */
+const REMOTE = `#/remote/${device(0x2b)}`;
 /** One drawing of each kind of device, for the row of cut-outs. */
 const MODELS = {dimmer: 0x05, "keypad-6": 0x24, "configurable-almond": 0x01, "configurable-black": 0x09, fan: 0x26, outlet: 0x27};
 
@@ -201,6 +203,10 @@ async function shoot({send, evaluate}) {
             await sleep(800);
             await save(`drawing-night-${t}`, await drawingCard());
             await viewport(WIDTH, HEIGHT, 1);
+        }
+        if (wanted("remote-page")) {
+            await open(REMOTE, ".drawing-card");
+            await save(`remote-page-${t}`);
         }
         if (wanted("zigbee2mqtt")) {
             await open("#/zigbee2mqtt", "main table");

@@ -72,6 +72,7 @@ describe("blueprints", () => {
             [
                 "c4_device.yaml",
                 "c4_kp_led_notify.yaml",
+                "c4_remote.yaml",
                 "c4_sr250_color_menus.yaml",
                 "c4_sr250_media_player.yaml",
                 "c4_sr250_menu.yaml",
@@ -518,6 +519,7 @@ describe("blueprints", () => {
         type Any = any;
         /** The blueprints that hear a remote's events, and the input that picks the remote. */
         const HEARS: Record<string, string> = {
+            "c4_remote.yaml": "remote",
             "c4_sr250_menu.yaml": "remote",
             "c4_sr250_color_menus.yaml": "remote",
             "c4_sr250_media_player.yaml": "remote",
@@ -565,7 +567,14 @@ describe("blueprints", () => {
         });
 
         it.each(hearing)("%s listens only for event types the extension declares for every remote its picker offers", (file) => {
-            const picker = (load(file).blueprint as {input: Record<string, {selector: {device: {filter: {model_id: string}[]}}}>}).input[HEARS[file]];
+            type Picker = {selector: {device: {filter: {model_id: string}[]}}};
+            // The input that picks the remote, at the top or in a section.
+            const find = (node: Record<string, unknown>): Picker | undefined =>
+                (node[HEARS[file]] as Picker | undefined) ??
+                Object.values(node)
+                    .map((v) => (v && typeof v === "object" && "input" in v ? find((v as {input: Record<string, unknown>}).input) : undefined))
+                    .find(Boolean);
+            const picker = find((load(file).blueprint as {input: Record<string, unknown>}).input) as Picker;
             const models = picker.selector.device.filter.map((f) => f.model_id);
             expect(models.length).toBeGreaterThan(0);
             for (const model of models) {
@@ -978,6 +987,14 @@ describe("blueprints", () => {
         const tmp = path.join(require("node:os").tmpdir(), `c4_device_${process.pid}.yaml`);
         execFileSync(process.execPath, [path.resolve(__dirname, "..", "tools", "gen-c4-device.mjs"), tmp]);
         expect(fs.readFileSync(tmp, "utf8")).toBe(fs.readFileSync(path.join(DIR, "c4_device.yaml"), "utf8"));
+        fs.rmSync(tmp);
+    });
+
+    it("the generated c4_remote matches its generator", async () => {
+        const {execFileSync} = await import("node:child_process");
+        const tmp = path.join(require("node:os").tmpdir(), `c4_remote_${process.pid}.yaml`);
+        execFileSync(process.execPath, [path.resolve(__dirname, "..", "tools", "gen-c4-remote.mjs"), tmp]);
+        expect(fs.readFileSync(tmp, "utf8")).toBe(fs.readFileSync(path.join(DIR, "c4_remote.yaml"), "utf8"));
         fs.rmSync(tmp);
     });
 });

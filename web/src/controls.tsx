@@ -382,12 +382,46 @@ export function SettingControl({input, value, onChange}: {input: CatalogueInput;
         const multiple = (sel as {multiple?: boolean}).multiple === true;
         const domain = (sel as {domain?: string | string[]}).domain;
         const list = Array.isArray(value) ? (value as string[]) : value ? [String(value)] : [];
+        // a single entity left empty goes back to the input's own empty value ([] in the remote blueprints, else "")
+        const empty = Array.isArray(input.default) ? [] : "";
         return (
             <EntityPicker
                 value={list}
                 multiple={multiple}
                 domains={domain ? ([] as string[]).concat(domain) : undefined}
-                onChange={(v) => onChange(multiple ? v : (v[0] ?? ""))}
+                onChange={(v) => onChange(multiple ? v : (v[0] ?? empty))}
+            />
+        );
+    }
+    if (input.selectorKind === "text")
+        return (
+            <input
+                class="text-input"
+                type="text"
+                aria-label={input.name}
+                value={String(value ?? "")}
+                onChange={(e) => onChange((e.target as HTMLInputElement).value)}
+            />
+        );
+    if (input.selectorKind === "color_rgb") {
+        const rgb = Array.isArray(value) && value.length === 3 ? (value as number[]) : [255, 255, 255];
+        const hex = `#${rgb
+            .map((c) =>
+                Math.max(0, Math.min(255, Math.round(c)))
+                    .toString(16)
+                    .padStart(2, "0"),
+            )
+            .join("")}`;
+        return (
+            <input
+                class="colour-input"
+                type="color"
+                aria-label={input.name}
+                value={hex}
+                onChange={(e) => {
+                    const h = (e.target as HTMLInputElement).value;
+                    onChange([1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16)));
+                }}
             />
         );
     }

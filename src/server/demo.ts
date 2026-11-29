@@ -1,13 +1,14 @@
 /**
  * A made-up house for the demo (`npm run demo`) and the tests: the 35 anonymized c4_device automations of
  * test/fixtures, each on a device of the model its inputs suggest, plus one device of every other model without an
- * automation, and one without its events entity. Names, areas and states are invented.
+ * automation, and one without its events entity; and two remotes, an SR260 set up with c4_remote and an SR250 still on
+ * the older remote blueprints. Names, areas and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
 import type {Inputs} from "../model/device-config";
 import type {EntityState} from "../model/led-preview";
-import type {C4Automation, DeviceEntry, EntityEntry, HaSnapshot} from "./inventory";
+import type {C4Automation, DeviceEntry, EntityEntry, HaSnapshot, RemoteAutomation} from "./inventory";
 
 const AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
 
@@ -21,6 +22,8 @@ const MODEL_NAMES: Record<string, string> = {
     "C4-KC120277": "Control4 Configurable keypad",
     "C4-4SF120": "Control4 Fan controller",
     "LOZ-5S1-W": "Control4 Switched outlet",
+    "C4-SR250B": "Control4 47-key remote with LCD",
+    "C4-SR260": "Control4 50-key remote with LCD",
 };
 
 /** A stable pseudo-random number in [0, 1) for a text. */
@@ -75,7 +78,7 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                     ]
                   : model === "C4-SW120277" || model === "C4-FS1-Z"
                     ? [[`switch.${slug}`, name]]
-                    : /^C4-K/.test(model)
+                    : /^C4-(K|SR)/.test(model)
                       ? []
                       : [[`light.${slug}`, name]];
         for (const [entity_id, friendly] of own) {
@@ -143,6 +146,66 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
         addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
     addDevice("C4-DIM1-Z", "Old extension dimmer", false);
+
+    // Two remotes, with their screens' text entities as control4-z2m exposes them (only an SR260 has a text colour),
+    // and the players they drive: an SR260 set up with c4_remote, an SR250 still on the older remote blueprints.
+    const remoteAutomations: RemoteAutomation[] = [];
+    const addRemote = (model: "C4-SR250B" | "C4-SR260", name: string, area: number, screen: {room: string; source: string; color?: string}) => {
+        const d = addDevice(model, name);
+        d.area_id = `area_${area}`;
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
+        const texts: [string, string, string][] = [
+            ["room_name", "LCD room", screen.room],
+            ["active_source", "LCD source", screen.source],
+            ...(screen.color ? [["color", "Text colour", screen.color] as [string, string, string]] : []),
+        ];
+        for (const [key, label, state] of texts) {
+            const entity_id = `text.${slug}_${key}`;
+            entities.push({entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config"});
+            states[entity_id] = {state, attributes: {friendly_name: `${name} ${label}`}};
+        }
+        return d;
+    };
+    const remoteAutomation = (blueprint: RemoteAutomation["blueprint"], id: string, alias: string, inputs: Inputs) =>
+        remoteAutomations.push({id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint});
+    const box = "media_player.living_room_tv_box";
+    const tv = "media_player.bedroom_tv";
+    const sr260 = addRemote("C4-SR260", "Living room remote", 2, {room: "Living room", source: "YouTube", color: "#00ff00"});
+    remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
+        remote: sr260.id,
+        preset: "apple_tv",
+        remote_target: "remote.living_room_tv_box",
+        volume_target: box,
+        watch_action: [{action: "media_player.turn_on", target: {entity_id: box}}],
+        room_off_action: [{action: "media_player.turn_off", target: {entity_id: box}}],
+        screen_player: box,
+        dark_entity: "binary_sensor.dark_inside",
+        alert_entities: ["lock.front_door"],
+        menu_1_key: "list",
+        menu_1_title: "Lights",
+        menu_1_kind: "entities",
+        menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"],
+    });
+    const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, {room: "Bedroom 1", source: ""});
+    remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
+        remote: sr250.id,
+        nav_remote: "remote.bedroom_tv",
+        transport_player: tv,
+        volume_player: tv,
+    });
+    remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", {remote: sr250.id, watch_player: tv});
+    remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", {remote: sr250.id});
+    for (const [e, name, state, attributes] of [
+        [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
+        ["remote.living_room_tv_box", "Living room TV box", "on", {}],
+        [tv, "Bedroom TV", "off", {supported_features: 4 | 8 | 128 | 256}],
+        ["remote.bedroom_tv", "Bedroom TV", "off", {}],
+        ["binary_sensor.dark_inside", "Dark inside", "off", {}],
+        ["lock.front_door", "Front door", "locked", {}],
+    ] as [string, string, string, Record<string, unknown>][])
+        states[e] = {state, attributes: {friendly_name: name, ...attributes}};
+
     // States for every entity the automations name: lights at a level, the rest on or off.
     for (const a of automations)
         for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
@@ -156,7 +219,7 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: titled(e), ...(e.startsWith("light.") && on ? {brightness: Math.round(40 + r * 400) % 256} : {})},
             };
         }
-    for (const a of automations) states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
+    for (const a of [...automations, ...remoteAutomations]) states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
     // Scripts and scenes for the editor's pickers.
     for (const [e, name] of [
         ["script.goodnight", "Goodnight"],
@@ -171,7 +234,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         entities,
         states,
         automations,
-        automationIds: automations.map((a) => a.id),
+        remoteAutomations,
+        automationIds: [...automations, ...remoteAutomations].map((a) => a.id),
         // the first keypad's keycaps are set (five, the last double height); the others are not
         z2m: Object.fromEntries(
             devices.flatMap((d) => {

@@ -1,6 +1,6 @@
 /**
- * The committed c4_device blueprint, as Home Assistant loads it: its inputs
- * and their defaults, and the automation with every `!input` substituted.
+ * A committed blueprint (c4_device, c4_remote), as Home Assistant loads it: its
+ * inputs and their defaults, and the automation with every `!input` substituted.
  */
 
 import fs from "node:fs";
@@ -12,6 +12,8 @@ export interface InputDeclaration {
     default: unknown;
     /** An entity selector: the entities it names exist in the world. */
     entity: boolean;
+    /** A device selector: the input that picks the remote. */
+    device: boolean;
     /** A device selector's filter: the model_ids it offers. */
     models: string[];
     /** A time selector: it takes a time of day as cv.time reads it. */
@@ -24,15 +26,26 @@ export interface Blueprint {
     automation: Record<string, unknown>;
 }
 
-const FILE = path.resolve(__dirname, "..", "..", "blueprints", "c4_device.yaml");
+const DIR = path.resolve(__dirname, "..", "..", "blueprints");
 
 /** HA's !input tag for the yaml package: keep the referenced name, as {__input: name}. */
 export const inputTag = {tag: "!input", resolve: (value: string) => ({__input: value}), identify: () => false};
 
-let loaded: Blueprint | undefined;
+const loaded = new Map<string, Blueprint>();
 
 export function c4DeviceBlueprint(): Blueprint {
-    if (loaded) return loaded;
+    return committedBlueprint("c4_device.yaml");
+}
+
+export function c4RemoteBlueprint(): Blueprint {
+    return committedBlueprint("c4_remote.yaml");
+}
+
+/** A blueprint in blueprints/, by its file name. */
+export function committedBlueprint(file: string): Blueprint {
+    const cached = loaded.get(file);
+    if (cached) return cached;
+    const FILE = path.join(DIR, file);
     const doc = parseDocument(fs.readFileSync(FILE, "utf8"), {customTags: [inputTag as never], uniqueKeys: true});
     if (doc.errors.length) throw new Error(`${FILE}: ${doc.errors.map((e) => e.message).join("; ")}`);
     const {blueprint, ...automation} = doc.toJS() as {blueprint: {input: Record<string, unknown>}} & Record<string, unknown>;
@@ -47,13 +60,20 @@ export function c4DeviceBlueprint(): Blueprint {
             if (d.input && !d.selector) walk(d.input);
             else {
                 const models = (d.selector?.device?.filter ?? []).flatMap((f) => (f.model_id ? [f.model_id] : []));
-                inputs.set(name, {default: d.default, entity: !!d.selector && "entity" in d.selector, models, time: !!d.selector && "time" in d.selector});
+                inputs.set(name, {
+                    default: d.default,
+                    entity: !!d.selector && "entity" in d.selector,
+                    device: !!d.selector && "device" in d.selector,
+                    models,
+                    time: !!d.selector && "time" in d.selector,
+                });
             }
         }
     };
     walk(blueprint.input);
-    loaded = {inputs, automation};
-    return loaded;
+    const bp = {inputs, automation};
+    loaded.set(file, bp);
+    return bp;
 }
 
 /** A trigger's platform, written trigger: (as the automation editor writes it) or platform:. */
@@ -69,7 +89,7 @@ export function substitute(node: unknown, inputs: Record<string, unknown>): unkn
     if (node && typeof node === "object") {
         if ("__input" in node) {
             const name = (node as {__input: string}).__input;
-            if (!(name in inputs)) throw new Error(`c4_device: no value for input ${name}`);
+            if (!(name in inputs)) throw new Error(`blueprint: no value for input ${name}`);
             return structuredClone(inputs[name]);
         }
         return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, substitute(v, inputs)]));
