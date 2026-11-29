@@ -1,15 +1,16 @@
 # Control4 Studio
 
-**Set up your Control4 keypads, dimmers and switches in Home Assistant by clicking on a picture of them.**
+**Set up your Control4 keypads, dimmers, switches and remotes in Home Assistant by clicking on a picture of them.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/device-page-dark.png">
   <img src="docs/images/device-page-light.png" alt="Control4 Studio's device page: a black three-button keypad drawn with its engravings and lit LEDs, beside the editor for its first button.">
 </picture>
 
-If your Control4 wall devices now run on Zigbee2MQTT, Control4 Studio is the easy way to decide what every button
-does. It's a Home Assistant add-on that draws each device as it looks on your wall, in its finish, with its
-engravings, and with its LEDs lit the way they are right now. Click a button, pick what it should do, and save.
+If your Control4 wall devices and SR250 / SR260 remotes now run on Zigbee2MQTT, Control4 Studio is the easy way to
+decide what every button does. It's a Home Assistant add-on that draws each device as it looks on your wall, in its
+finish, with its engravings, and with its LEDs lit the way they are right now, and each remote with its screen as it
+will look. Click a button or a key, pick what it should do, and save.
 
 Nothing is locked in. Studio saves an ordinary Home Assistant automation, so you can still open it in Home
 Assistant's own automation editor, and Studio picks up changes you make there.
@@ -78,6 +79,29 @@ A few things that help:
 The LEDs follow your lights as they change. Switch to **Night** to see how the device looks after dark, with its
 night colours. Under the drawing, each button says what it controls and whether that's on right now.
 
+### Set up a remote
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/remote-page-dark.png">
+  <img src="docs/images/remote-page-light.png" alt="An SR260 remote's page: the remote drawn with its screen showing the room and the app playing, beside the settings for its screen.">
+</picture>
+
+The SR250 and SR260 remotes have pages of their own. Click a key on the drawing and choose what it does:
+
+- **Send it to your TV or streamer.** Pick a preset (Apple TV, Android / Google TV or Roku) and every key sends the
+  right command without typing any. You can still change any key's command.
+- **Run an action** instead, once per press.
+- **Show a menu** on the remote's screen. A menu lists items of your own (each running an action), a player's apps or
+  inputs, lights, fans and thermostats (pick a dimmable light to set its level), or the rooms the remote can switch to.
+
+Click the screen to choose what it shows: the room on line 1, the app playing on line 2, and on an SR260 the text
+colour, which follows the player, dims at night and turns red for an alert. Only the arrows, volume, channel, page,
+rewind and fast forward repeat while you hold them.
+
+**Already set up with the older remote blueprints?** Open the remote and click **Move to c4_remote**. Studio brings
+every key, menu and screen setting over as it is, lists anything that can't move, and lets you check it before you
+save. Saving turns the old automations off; it never deletes them.
+
 ### Keep control4-z2m up to date
 
 <picture>
@@ -93,9 +117,9 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 
 - **Configurable keypads (C4-KC120277):** the keypad can't report which keycaps are fitted, so Studio lets you pick
   the layout, sends it to Zigbee2MQTT, and draws the real keycaps.
-- **Blueprint check:** Studio edits automations made from its `c4_device` blueprint. If the copy in Home Assistant
-  differs from the one Studio ships, a banner says what differs and offers to install Studio's copy (it keeps a
-  backup of the old one).
+- **Blueprint check:** Studio edits automations made from its `c4_device` and `c4_remote` blueprints. If the copy in
+  Home Assistant differs from the one Studio ships, or isn't there yet, a banner says so and offers to install
+  Studio's copy (it keeps a backup of the old one).
 
 [control4_studio/DOCS.md](control4_studio/DOCS.md) is the full guide to the add-on.
 
@@ -112,6 +136,8 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 | C4-KC120277 | Configurable keypad |
 | C4-4SF120 | Fan controller |
 | LOZ-5S1-W | Switched outlet |
+| C4-SR260 | SR260 remote |
+| C4-SR250B | SR250 remote (not yet tried on a real one) |
 
 ## What you need
 
@@ -119,7 +145,7 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 - **Your Control4 devices paired to Zigbee2MQTT**, with Zigbee2MQTT's Home Assistant integration turned on.
 - **[control4-z2m](https://github.com/home-controls/control4-z2m) on every Zigbee2MQTT instance.** It's what lets
   Zigbee2MQTT talk to Control4 devices, and it gives each device the **Control4 events** entity that Studio's
-  automations listen to.
+  automations listen to. Remote menus need control4-z2m 0.5.0 or later.
 - **For the Zigbee2MQTT tab:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and
   `advanced.enable_external_js` turned on in each instance's settings.
 
@@ -154,13 +180,15 @@ Don't add the bare repository URL: `main` is work in progress. To run a build of
 - The LED colours are a preview worked out from your current states. LED follow, Night Dim, and the pressed and
   fault colours aren't drawn.
 - A configurable keypad whose keycaps haven't been set in Zigbee2MQTT shows only the buttons its automation uses.
-- The device drawings are drawn from photos of each model, not copied from them.
+- The device drawings are drawn from photos of each model, not copied from them. The remotes' keys are laid out from
+  their key codes and product photos.
+- No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends.
 
 ## Blueprints and packages (with or without Studio)
 
-This repository is also home to the Control4 **blueprints** and **packages** for Home Assistant: the `c4_device`
-blueprint that Studio edits, blueprints for the SR250 and SR260 remotes and for keypad LEDs, and ready-made
-packages. You can use them without Studio. [docs/blueprints.md](docs/blueprints.md) explains each one and how to
+This repository is also home to the Control4 **blueprints** and **packages** for Home Assistant: the `c4_device` and
+`c4_remote` blueprints that Studio edits, the older blueprints for the SR250 and SR260 remotes, a blueprint for keypad
+LEDs, and ready-made packages. You can use them without Studio. [docs/blueprints.md](docs/blueprints.md) explains each one and how to
 install it.
 
 ## How it fits with control4-z2m
@@ -197,13 +225,13 @@ Where things are:
 
 | Folder | What's in it |
 | --- | --- |
-| `src/model/` | The model of a `c4_device` automation, the device profiles and the LED preview. No I/O. |
-| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`), the device inventory, the demo house, the API. |
+| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, and moving a remote from the older blueprints. No I/O. |
+| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API. |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
 | `control4_studio/` | The add-on. Its `app/` is the build, committed so Home Assistant needs no Node tools. CI fails if it's stale. |
 | `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |
 | `contract/` | The pinned copy of control4-z2m's contract, and where it came from. Change it only with `npm run sync-contract`. |
-| `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`). |
+| `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`, `test/c4-remote.ts`). |
 | `tools/` | The build, the contract sync, the blueprint generators, the screenshots, and the live Home Assistant tools. |
 | `docs/` | The guides, the plans, and the README's screenshots (`docs/images/`). |
 

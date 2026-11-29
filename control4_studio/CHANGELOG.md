@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+- **SR250 and SR260 remotes.** Each remote is on the Devices page, in its room, with its screen as it shows now, and
+  has a page of its own: the remote drawn (Day and Night on an SR260), its keys, its screen and its menus. **Find**
+  works as on a keypad: press a key and it flashes on the drawing.
+- **Keys:** click a key to send a command to the player's remote entity, run an action, or do nothing. A preset
+  (Apple TV, Android / Google TV, Roku) gives every key its command, so most remotes need none typed. The volume keys
+  go to a volume player (Mute only to one that can mute), and Play, Pause, Stop and the skips can go to a media
+  player. Only the arrows, volume, channel, page, rewind and fast forward repeat while held.
+- **Menus on the remote's screen:** up to six, each on a key: items of your own, a player's apps or inputs, entities
+  with their state (a dimmable light opens its levels, a fan its speeds, a thermostat its modes), or rooms. They need
+  control4-z2m 0.5.0 or later.
+- **The screen:** the room on line 1, the player's app on line 2, and on an SR260 the text colour by what the player is
+  doing, dimmed at night, with an alert colour.
+- **The c4_remote blueprint:** one automation per remote for all of this. Studio saves it, keeps earlier versions,
+  checks Home Assistant's copy and offers to install its own, as for c4_device. Its form in Home Assistant sets up a
+  remote without Studio.
+- **Move to c4_remote:** a remote set up with the older remote blueprints moves to one c4_remote automation from its
+  page. Every key, menu and screen setting comes over as unsaved changes, anything that can't move is listed, and
+  saving turns the older automations off (none is deleted).
+- No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends.
+
 ## 0.5.3
 
 - Hovering a live state ("1 of 2 on", "All off", "On · 45%") lists each load it counts and what that one is doing
