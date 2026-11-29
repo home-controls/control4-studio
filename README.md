@@ -52,6 +52,9 @@ A few things that help:
 - **Changed your mind?** Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 - **Edited in two places?** If someone changed the automation in Home Assistant after you opened it, Studio stops
   and asks you to reload instead of overwriting their change.
+- **Some buttons set up somewhere else?** Studio only edits the device's own automation. If another automation also
+  uses the device, such as a hold-to-dim you wrote yourself or one that sets its LEDs, it's listed under the drawing,
+  and the button's setting says so: "Holding it runs “…”". Click the name to open that automation in Home Assistant.
 
 ### Preview it by day and by night
 
