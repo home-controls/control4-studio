@@ -45,7 +45,7 @@ When the RC is good, tag the same commit `vx.y.z` the same way.
 
 While `control4_studio/config.yaml` names no `image:`, Home Assistant builds the add-on from this repository's files,
 and a release has no images. To publish images, add `image: ghcr.io/home-controls/{arch}-control4-studio` to
-`config.yaml` in the release PR: the workflow then builds both architectures (aarch64 under QEMU), pushes them to
+`config.yaml` in the release PR: the workflow then builds both architectures, each on its own runner, pushes them to
 GitHub's registry with signed build provenance, and checks they can be pulled without signing in (make the packages
 public once, after the first push).
 

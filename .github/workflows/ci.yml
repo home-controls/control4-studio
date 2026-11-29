@@ -11,7 +11,7 @@
 # they go to GitHub's hosted runners, never the self-hosted one; fork runs also wait for the maintainer's approval
 # (repository setting). The release workflow passes runner "ubuntu-24.04", so a release is always checked on GitHub's
 # clean runners. The add-on and image jobs always run hosted: they need Docker, which the TrueNAS runner doesn't have.
-# The aarch64 image is built under QEMU on an x86 runner (Arm runners aren't free for private repositories).
+# Each architecture's image is built on its own runner (ubuntu-24.04-arm for aarch64).
 name: CI
 
 on:
@@ -98,21 +98,19 @@ jobs:
 
   image:
     name: Image (${{ matrix.arch }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { arch: amd64, platform: linux/amd64 }
-          - { arch: aarch64, platform: linux/arm64 }
+          - { arch: amd64, runner: ubuntu-24.04, platform: linux/amd64 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, platform: linux/arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.arch != 'amd64'
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - name: Build
         env:
           ARCH: ${{ matrix.arch }}
