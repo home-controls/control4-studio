@@ -87,11 +87,36 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: friendly, ...(on && entity_id.startsWith("light.") ? {brightness: Math.round(30 + r * 500) % 256} : {})},
             };
         }
+        // the paddle's setting: a DIM1-Z's "Paddle controls local load" (on until an automation with Targets turns it
+        // off below), an APD120's or SW120277's button behaviour per half
         if (model === "C4-DIM1-Z") {
-            const entity_id = `switch.${slug}_paddle_controls_local_load`;
-            entities.push({entity_id, device_id: id, unique_id: `${ieee}_local_load`, platform: "mqtt", disabled_by: null, entity_category: "config"});
+            const entity_id = `switch.${slug}_paddle_local_control`;
+            entities.push({
+                entity_id,
+                device_id: id,
+                unique_id: `${ieee}_switch_paddle_local_control_zigbee2mqtt`,
+                platform: "mqtt",
+                disabled_by: null,
+                entity_category: "config",
+            });
             states[entity_id] = {state: "on", attributes: {friendly_name: `${name} Paddle controls local load`}};
         }
+        if (model === "C4-APD120" || model === "C4-SW120277")
+            for (const [half, value] of [
+                ["top", "load_on"],
+                ["bottom", "load_off"],
+            ]) {
+                const entity_id = `select.${slug}_${half}_button_behaviour`;
+                entities.push({
+                    entity_id,
+                    device_id: id,
+                    unique_id: `${ieee}_${half}_button_behaviour_zigbee2mqtt`,
+                    platform: "mqtt",
+                    disabled_by: null,
+                    entity_category: "config",
+                });
+                states[entity_id] = {state: value, attributes: {friendly_name: `${name} ${half} button behaviour`}};
+            }
         return d;
     };
     fixtures.forEach((inputs, i) => {
@@ -99,6 +124,13 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         const model = keys.some((k) => /^b[3-6]_/.test(k)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
         const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
         const d = addDevice(model, name);
+        // a dimmer whose paddles have Targets is a pseudo 3-way or a keypad, as in the house: local control off, and
+        // its load (smart bulbs, or nothing) kept on
+        if (model === "C4-DIM1-Z" && keys.some((k) => /^b[12]_targets$/.test(k) && (inputs[k] as unknown[]).length)) {
+            const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+            states[`switch.${slug}_paddle_local_control`].state = "off";
+            states[`light.${slug}`] = {state: "on", attributes: {friendly_name: name, brightness: 255}};
+        }
         automations.push({
             id: `c4_device_demo_${i + 1}`,
             entity_id: `automation.demo_${i + 1}`,

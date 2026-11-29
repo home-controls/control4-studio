@@ -9,7 +9,7 @@ import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
-import {deviceLoad, type LoadState} from "../model/live-state";
+import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 
@@ -42,6 +42,11 @@ export interface EntityEntry {
     entity_category?: string | null;
 }
 
+/** A DIM1-Z's "Paddle controls local load" switch, as Zigbee2MQTT names it in Home Assistant. */
+const LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
+/** An APD120's or SW120277's per-half "button behaviour" select (event_only, load_on, load_off, toggle, momentary). */
+const behaviourOf = (half: "top" | "bottom") => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
+
 /** The domains a wall device's own load is in: a dimmer's light, a switch's or outlet's switch, a fan. */
 const OWN_LOAD = /^(light|switch|fan)\./;
 
@@ -56,19 +61,87 @@ export function ownLoads(snap: HaSnapshot, deviceId: string): string[] {
         .sort();
 }
 
-/** Every Control4 device's own loads: a change to one changes the device list's live state. */
+/**
+ * Every Control4 device's own loads and paddle settings ("Paddle controls local load", button behaviour): a change to
+ * one changes the device list's live state.
+ */
 export function control4OwnLoads(snap: HaSnapshot): Set<string> {
-    return new Set(snap.devices.filter((d) => profileOf(d.model_id)).flatMap((d) => ownLoads(snap, d.id)));
+    const c4 = new Set(snap.devices.filter((d) => profileOf(d.model_id)).map((d) => d.id));
+    const settings = snap.entities.filter(
+        (e) =>
+            e.device_id &&
+            c4.has(e.device_id) &&
+            (LOCAL_CONTROL.test(e.unique_id) || behaviourOf("top").test(e.unique_id) || behaviourOf("bottom").test(e.unique_id)),
+    );
+    return new Set([...[...c4].flatMap((id) => ownLoads(snap, id)), ...settings.map((e) => e.entity_id)]);
 }
 
 /**
- * Each button's own loads, for a button with no Targets: a paddle half or a fan key the device's own load, an outlet's
+ * Each button's own loads, before its setting is read: a paddle half or a fan key the device's own load, an outlet's
  * receptacle its own switch when there is one per receptacle (else both), a keypad's key none.
  */
 function ownLoadsByButton(profile: Profile, labels: string[], own: string[]): string[][] {
     if (profile.kind === "keypad" || own.length === 0) return labels.map(() => []);
     if (profile.kind === "outlet" && own.length === labels.length) return own.map((e) => [e]);
     return labels.map(() => own);
+}
+
+/**
+ * Whether each paddle half drives the device's own load, read the way the c4_device blueprint reads it (drives_load):
+ * a DIM1-Z's halves follow its "Paddle controls local load" switch; an APD120's or SW120277's halves each drive the load
+ * unless their button behaviour select reads event_only, and one the device doesn't have yet counts as its factory
+ * load_on / load_off. Not driving it, the paddle only reports taps: the switch is a pseudo 3-way's far end or a keypad,
+ * and its load (often smart bulbs kept powered, or nothing) isn't what it switches. Null where Home Assistant can't say
+ * (a DIM1-Z without the switch, or a setting unavailable) and for other models.
+ */
+export function paddleDrives(snap: HaSnapshot, deviceId: string, model: string, buttons: number): (boolean | null)[] {
+    const mine = snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by);
+    /** A setting's state: undefined when the device has no such entity, null when it is unavailable. */
+    const stateOf = (re: RegExp) => {
+        const e = mine.find((x) => re.test(x.unique_id) || re.test(x.entity_id));
+        if (!e) return undefined;
+        const s = snap.states[e.entity_id]?.state;
+        return s === undefined || s === "unavailable" || s === "unknown" ? null : s;
+    };
+    const per = (fn: (i: number) => boolean | null) => Array.from({length: buttons}, (_, i) => fn(i));
+    if (model === "C4-APD120" || model === "C4-SW120277") {
+        const halves = (["top", "bottom"] as const).map((h) => stateOf(behaviourOf(h)));
+        return per((i) => {
+            if (i > 1) return null;
+            const s = halves[i];
+            return s === undefined ? true : s === null ? null : s !== "event_only";
+        });
+    }
+    if (model === "C4-DIM1-Z") {
+        const local = stateOf(LOCAL_CONTROL);
+        return per(() => (local === undefined || local === null ? null : local === "on"));
+    }
+    return per(() => null);
+}
+
+/**
+ * Each button's own load as it really is: a half whose setting says it drives the load gets it, one whose setting says
+ * it doesn't gets none, and where there is no setting the own load counts only while no button has Targets
+ * (usesOwnLoad: with Targets the device is a pseudo 3-way or a keypad).
+ */
+function resolvedOwn(byButton: string[][], drives: (boolean | null)[], config: DeviceConfig): string[][] {
+    const fallback = usesOwnLoad(config);
+    return byButton.map((own, i) => (drives[i] === true ? own : drives[i] === false ? [] : fallback ? own : []));
+}
+
+/** The other Control4 devices whose automations work a light this one's Targets or own load are: a 3-way's partners. */
+function sharedWith(snap: HaSnapshot, catalogue: Catalogue, me: DeviceSummary, mine: Set<string>): {id: string; name: string}[] {
+    if (mine.size === 0) return [];
+    return listDevices(snap).flatMap((d) => {
+        if (d.id === me.id || !d.automation) return [];
+        const inputs = snap.automations.find((a) => a.id === d.automation?.id)?.inputs;
+        if (!inputs) return [];
+        const theirs = readConfig(inputs, catalogue).buttons.flatMap((b) => [
+            ...b.targets,
+            ...(b.tap.kind === "scene" ? b.tap.lights.map((l) => l.entity) : []),
+        ]);
+        return theirs.some((e) => mine.has(e)) ? [{id: d.id, name: d.name}] : [];
+    });
 }
 
 /** An automation that uses the c4_device blueprint, with its stored config. */
@@ -148,8 +221,12 @@ export interface DeviceDetail extends DeviceSummary {
     keycaps?: Keycaps;
     /** Its finish and engravings as Studio keeps them; null when none are set. */
     appearance: Appearance | null;
-    /** Each button's own loads (ownLoads), by Button order: what it drives with no Targets. */
+    /** Each button's own load as it really is (its paddle setting read), by Button order. */
     ownLoads: string[][];
+    /** Whether each paddle half drives the device's own load (paddleDrives); null where there is no setting. */
+    paddle: (boolean | null)[];
+    /** Other Control4 devices working a light this one works: a 3-way's partners. */
+    sharedWith: {id: string; name: string}[];
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -200,7 +277,7 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
 function namedEntities(inputs: Inputs): string[] {
     const found = new Set<string>();
     const walk = (x: unknown) => {
-        if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)) found.add(m[0]);
+        if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+.[a-z0-9_]+\b/g)) found.add(m[0]);
         else if (Array.isArray(x)) x.forEach(walk);
         else if (x && typeof x === "object") Object.values(x).forEach(walk);
     };
@@ -227,7 +304,8 @@ function setupOf(snap: HaSnapshot, summary: DeviceSummary, catalogue: Catalogue)
           ? keypadButtons(profile, used)
           : profile.buttons;
     const own = ownLoads(snap, summary.id);
-    return {profile, inputs, config, labels, keycaps, own, ownByButton: ownLoadsByButton(profile, labels, own)};
+    const drives = paddleDrives(snap, summary.id, summary.model, labels.length);
+    return {profile, inputs, config, labels, keycaps, own, drives, ownByButton: resolvedOwn(ownLoadsByButton(profile, labels, own), drives, config)};
 }
 
 /** A KC120277's keycaps from its Zigbee2MQTT options. */
@@ -263,15 +341,25 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
     const out: Record<string, DevicePreview> = {};
     for (const summary of listDevices(snap)) {
-        const {profile, config, labels, keycaps, own, ownByButton} = setupOf(snap, summary, catalogue);
+        const {profile, config, labels, keycaps, drives, ownByButton} = setupOf(snap, summary, catalogue);
         const look = looks[summary.id];
         out[summary.id] = {
-            buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings, own: ownByButton}),
+            buttons: drawnButtons({
+                profile,
+                labels,
+                config,
+                states: snap.states,
+                night: false,
+                nameOf,
+                engravings: look?.engravings,
+                own: ownByButton,
+                paddle: drives,
+            }),
             backlight: backlightOf(summary.model, config, false),
             caps: keycaps?.caps ?? null,
             finish: look?.finish ?? null,
-            // its own load shows even before it is set up (no automation: no Targets): that is what the device drives
-            load: deviceLoad(config, snap.states, nameOf, own),
+            // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
+            load: deviceLoad(config, snap.states, nameOf, ownByButton),
         };
     }
     return out;
@@ -280,12 +368,24 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
 export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue, look: Appearance | null = null): DeviceDetail | undefined {
     const summary = listDevices(snap).find((d) => d.id === id);
     if (!summary || !profileOf(summary.model)) return undefined;
-    const {profile, inputs, config, labels, keycaps, own, ownByButton} = setupOf(snap, summary, catalogue);
+    const {profile, inputs, config, labels, keycaps, own, drives, ownByButton} = setupOf(snap, summary, catalogue);
     const buttons = labels.map((label, i) => ({number: i + 1, label, problems: sceneProblems(config.buttons[i])}));
     const entities: DeviceDetail["entities"] = {};
     for (const e of [...namedEntities(inputs), ...own]) {
         const s = snap.states[e];
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
-    return {...summary, profile, buttons, config, entities, ownLoads: ownByButton, ...(keycaps ? {keycaps} : {}), appearance: look};
+    const worked = new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
+    return {
+        ...summary,
+        profile,
+        buttons,
+        config,
+        entities,
+        ownLoads: ownByButton,
+        paddle: drives,
+        sharedWith: sharedWith(snap, catalogue, summary, worked),
+        ...(keycaps ? {keycaps} : {}),
+        appearance: look,
+    };
 }

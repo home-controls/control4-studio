@@ -5,7 +5,7 @@
 import {useState} from "preact/hooks";
 import {type DeviceSummary, devices, lastPress, type Preview, prefetchDevice, previews} from "./api";
 import {Drawing} from "./Drawing";
-import {LoadPill} from "./device-parts";
+import {LoadPill, loadTitle} from "./device-parts";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
 
 type Filter = "all" | "on" | "unset" | "problems";
@@ -42,7 +42,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
                 <b class="device-name">{d.name}</b>
                 <small class="t-small">{d.modelName}</small>
                 {/* every card has both rows, so cards side by side are as tall as each other */}
-                <span class="device-load t-small" title={p?.load?.name ? `${p.load.name}: ${p.load.text}` : undefined}>
+                <span class="device-load t-small" title={p?.load ? loadTitle(p.load) : undefined}>
                     {p?.load ? (
                         <>
                             <LoadPill load={p.load} />
