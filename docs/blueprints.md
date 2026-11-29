@@ -100,7 +100,7 @@ Zigbee2MQTT's Home Assistant integration is off.
 
 | Blueprint | What it does | Remotes |
 |---|---|---|
-| `c4_remote` | One automation per remote: what every key does (being built: menus and the screen come next) | SR250, SR260 |
+| `c4_remote` | One automation per remote: every key, and the screen (being built: menus come next) | SR250, SR260 |
 | `c4_sr250_room_display` | Shows the room name on the LCD | SR250, SR260 |
 | `c4_sr250_now_playing` | Shows what a media player is playing | SR250, SR260 |
 | `c4_sr250_menu` | List menus, such as Watch | SR250, SR260 |
@@ -198,9 +198,11 @@ The tests run on your machine, without Home Assistant, in `npm test`:
   Assistant's Jinja. A test reads like `c4Device({...}).on(knownTap(2)).does`.
 - **The Jinja stand-in is held to the real thing:** `test/fixtures/jinja-conformance.jinja` must render the same in
   the tests and on a live Home Assistant (`tools/ha-validate-blueprints.mjs`).
-- **`c4_remote`'s keys** are tested the same way, and further: `test/c4-remote.ts` runs its actions too and records
-  each service call, for every key of both remotes, and replays the contract's recorded remote runs. A test reads like
-  `c4Remote({inputs: {preset: "apple_tv", remote_target: "remote.tv"}}).press("select")`.
+- **`c4_remote`** is tested the same way, and further: `test/c4-remote.ts` runs its actions too (delays and waits
+  included) and records each service call, for every key of both remotes and for the screen, and replays the
+  contract's recorded remote runs. A test reads like
+  `c4Remote({inputs: {preset: "apple_tv", remote_target: "remote.tv"}}).press("select")`, or
+  `screenOf(c4Remote({inputs: {screen_player: "media_player.tv"}}).change("media_player.tv", "paused"))`.
 - **Generated files must match their generator:** `c4_device.yaml` comes from `tools/gen-c4-device.mjs`,
   `c4_remote.yaml` from `tools/gen-c4-remote.mjs`, and the ported blueprints from `tools/port-zha-blueprints.mjs`.
   Change the generator, never the file.

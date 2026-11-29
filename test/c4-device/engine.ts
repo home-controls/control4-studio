@@ -28,12 +28,14 @@ export interface HaEntityEntry {
     labels?: string[];
 }
 
-/** What device_attr / device_entities / states / is_state / state_attr / has_value / area_id / label_entities / now() read. */
+/** What device_attr / device_entities / states / is_state / state_attr / has_value / area_id / area_name / label_entities / now() read. */
 export interface HaWorld {
     devices: Record<string, HaDevice>;
     states: Record<string, HaState>;
     /** The entity registry entries that have an area or labels; none unless given. */
     registry?: Record<string, HaEntityEntry>;
+    /** The area registry: each area's name by its id; none unless given. */
+    areas?: Record<string, string>;
     /** Local time, "HH:MM:SS". */
     time: string;
 }
@@ -156,6 +158,13 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         const device = world.devices[key] ?? Object.values(world.devices).find((d) => d.entities.includes(key));
         return device?.area_id ?? null;
     };
+    // HA's area_name: of an area id, that area's name; of an entity or a device id, the name of its area (as area_id finds it).
+    const areaName = (lookup: unknown) => {
+        const key = String(lookup);
+        if (world.areas && key in world.areas) return world.areas[key];
+        const id = areaId(key);
+        return id ? (world.areas?.[id] ?? null) : null;
+    };
     // HA's label_entities: the entities that carry the label.
     const labelEntities = (label: unknown) =>
         Object.entries(world.registry ?? {})
@@ -175,6 +184,7 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         is_number: isNumber,
         has_value: hasValue,
         area_id: areaId,
+        area_name: areaName,
         label_entities: labelEntities,
     };
     for (const name of Object.keys(fns)) env.addFunction(name, fns[name]);

@@ -225,7 +225,7 @@ describe("c4_remote", () => {
     });
 
     describe("transport keys on the media player", () => {
-        const r = () => withPreset("apple_tv", "C4-SR260", {transport: "media_player", media_player: PLAYER});
+        const r = () => withPreset("apple_tv", "C4-SR260", {transport: "media_player", transport_player: PLAYER});
 
         it.each([
             ["play", "media_player.media_play"],
@@ -245,7 +245,7 @@ describe("c4_remote", () => {
 
         it("a transport key's own command goes to the remote entity instead; none sends nothing", () => {
             const t = c4Remote({
-                inputs: {transport: "media_player", media_player: PLAYER, remote_target: NAV},
+                inputs: {transport: "media_player", transport_player: PLAYER, remote_target: NAV},
                 keys: {play: {command: "PLAY"}, stop: {command: "none"}},
             });
             expect(t.press("play")).toEqual([send("PLAY")]);

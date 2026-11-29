@@ -2,9 +2,10 @@
 //
 //   node tools/gen-c4-remote.mjs [out]      (default: blueprints/c4_remote.yaml)
 //
-// docs/plans/remotes.md is the design. This part is the remote, its player and every key (#28); menus and the screen
-// follow (#29, #30). The automation runs in parallel mode and no run waits: a press, and each repeat of a held key, is a
-// run of its own that sends one command or runs one action and ends.
+// docs/plans/remotes.md is the design. Built so far: the remote, its player and every key (#28), and the screen (#30);
+// menus follow (#29). The automation runs in parallel mode: a press, and each repeat of a held key, is a run of its own
+// that sends one command or runs one action and ends. A screen run works out the whole screen and sends what differs;
+// only the run after a menu pick waits, to put the app back on line 2.
 //
 // Every key has a command and an action. The action, when set, runs instead of the command, once per press. A blank
 // command is the preset's; `none` sends nothing. The volume keys go to the volume player when they have no command, and
@@ -246,6 +247,126 @@ const keySections = SECTIONS.map(
 ${s.keys.map(([key, label]) => keyInputs(key, label)).join("\n")}`,
 ).join("\n");
 
+/** A colour input (an [r, g, b] list), as c4_sr260_screen has it. */
+const colourInput = (key, name, rgb) => `        ${key}:
+          name: ${name}
+          default: [${rgb.join(", ")}]
+          selector:
+            color_rgb: {}`;
+
+/** The screen's inputs: the room name and line 2 on both remotes, the text colour on an SR260. */
+const SCREEN_INPUTS = `    screen_section:
+      name: Screen
+      icon: mdi:card-text-outline
+      collapsed: true
+      input:
+        room_name:
+          name: Room name (line 1)
+          description: Leave empty for the remote's Home Assistant area.
+          default: ""
+          selector:
+            text: {}
+        fallback_room:
+          name: Room name when the remote has no area
+          default: Home
+          selector:
+            text: {}
+        room_helper:
+          name: Current room helper
+          description: >-
+            An input_text naming an area. While it names one, line 1 shows that
+            room instead (the Rooms menu sets it).
+          default: []
+          selector:
+            entity:
+              domain: input_text
+        screen_player:
+          name: Now playing from
+          description: >-
+            The media_player whose app line 2 shows. On an SR260 its playing or
+            paused state also picks the text colour. Leave empty for no app (and
+            the idle colour).
+          default: []
+          selector:
+            entity:
+              domain: media_player
+        show_app:
+          name: Show the player's app on line 2
+          default: true
+          selector:
+            boolean: {}
+        pick_return:
+          name: Back to the app after a menu pick
+          description: >-
+            A pick in one of the remote's menus shows on line 2; after this long
+            the app comes back. 0 keeps the pick.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 120
+              unit_of_measurement: s
+              mode: box
+        max_length:
+          name: Maximum characters
+          description: >-
+            Both lines are cut to this length. Measured on a C4-SR250B, a line
+            shows 19 characters, and a 26-character one leaves it blank.
+          default: 19
+          selector:
+            number:
+              min: 4
+              max: 40
+              mode: box
+    text_colour_section:
+      name: Text colour (SR260)
+      icon: mdi:format-color-text
+      collapsed: true
+      input:
+${colourInput("playing_color", "Playing", [0, 255, 0])}
+${colourInput("paused_color", "Paused", [255, 192, 0])}
+${colourInput("idle_color", "Idle or off", [255, 255, 255])}
+        alert_entities:
+          name: Alert entities
+          description: >-
+            While any of these is on, open or unlocked (a door left unlocked at
+            night, a leak), the text shows the alert colour at full brightness.
+          default: []
+          selector:
+            entity:
+              multiple: true
+${colourInput("alert_color", "Alert colour", [255, 0, 0])}
+        dark_entity:
+          name: Dark
+          description: >-
+            While this is on (a "dark inside" binary sensor, a night mode
+            toggle), the colours dim to the night level. Leave empty to never dim.
+          default: []
+          selector:
+            entity:
+              domain:
+                - binary_sensor
+                - input_boolean
+                - switch
+        night_level:
+          name: Night level
+          description: How bright the text is while it is dark, in percent of the colour.
+          default: 40
+          selector:
+            number:
+              min: 10
+              max: 100
+              step: 5
+              unit_of_measurement: "%"
+        night_level_entity:
+          name: Night level helper
+          description: An input_number (0-100) that sets the night level instead of the number above, to tune it from a dashboard.
+          default: []
+          selector:
+            entity:
+              domain: input_number
+`;
+
 const DESC = `  name: Control4 Remote (SR250 / SR260) - Zigbee2MQTT
   description: >-
     ONE automation per Control4 SR250 or SR260 remote on Zigbee2MQTT
@@ -267,6 +388,16 @@ const DESC = `  name: Control4 Remote (SR250 / SR260) - Zigbee2MQTT
     player instead of the remote entity (Transport keys). Only the arrows,
     Volume, Channel, Page, Rewind and Fast forward repeat while held; every
     other key acts once per press.
+
+
+    SCREEN. Line 1 shows the room: the name typed in, else the room a room
+    helper names, else the remote's Home Assistant area. Line 2 shows the app
+    of the player it follows; after a pick in one of the remote's menus it
+    shows the pick for a few seconds, then the app again. On an SR260 the text
+    colour follows that player too (playing, paused, idle or off), dims while a
+    Dark entity is on, and turns the alert colour while an alert entity is on,
+    open or unlocked. Only what the remote would show differently is sent; the
+    extension keeps each line and sends it again when the remote wakes.
 
 
     The SR260 calls Rewind, Fast forward and Mute Reverse, Forward and Mute
@@ -329,8 +460,8 @@ ${Object.entries(PRESETS)
                   value: remote
                 - label: Play, pause, stop and skip on the media player
                   value: media_player
-        media_player:
-          name: Media player
+        transport_player:
+          name: Transport player
           description: The media_player that Play, Pause, Stop and the skips go to when Transport keys go to the media player.
           default: []
           selector:
@@ -346,7 +477,7 @@ ${Object.entries(PRESETS)
             entity:
               domain: media_player
 ${keySections}
-`;
+${SCREEN_INPUTS}`;
 
 const GLOBALS = `mode: parallel
 max: 30
@@ -369,6 +500,54 @@ const TRIGGERS = `trigger:
       event_type:
         - remote_button_long_press
     id: hold
+  # The screen: line 1 when the room may have changed, line 2 and the text colour when what picks them changes.
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: event
+    event_type: device_registry_updated
+    event_data:
+      action: update
+      device_id: !input remote
+    id: room
+  - trigger: event
+    event_type: area_registry_updated
+    id: room
+  - trigger: state
+    entity_id: !input room_helper
+    id: room
+  - trigger: state
+    entity_id: !input screen_player
+    to: ~
+    id: screen
+  - trigger: state
+    entity_id: !input screen_player
+    attribute: app_name
+    id: screen
+  - trigger: state
+    entity_id: !input screen_player
+    attribute: source
+    id: screen
+  - trigger: state
+    entity_id: !input alert_entities
+    to: ~
+    id: screen
+  - trigger: state
+    entity_id: !input dark_entity
+    to: ~
+    id: screen
+  - trigger: state
+    entity_id: !input night_level_entity
+    to: ~
+    id: screen
+  # A pick in one of the remote's menus, which the extension shows on line 2.
+  - trigger: event.received
+    target:
+      device_id: !input remote
+    options:
+      event_type:
+        - remote_menu_select
+    id: pick
 `;
 
 const keyVars = KEYS.map((k) => `    ${k}:\n      command: !input ${k}_command\n      action: !input ${k}_action`).join("\n");
@@ -388,12 +567,31 @@ const VARIABLES = `variables:
   transport: !input transport
   given:
     remote_target: !input remote_target
-    media_player: !input media_player
+    transport_player: !input transport_player
     volume_target: !input volume_target
+    room_helper: !input room_helper
+    screen_player: !input screen_player
+    dark_entity: !input dark_entity
+    night_level_entity: !input night_level_entity
   # An entity input left empty is [].
   remote_target: "{{ given.remote_target if given.remote_target is string else '' }}"
-  media_player: "{{ given.media_player if given.media_player is string else '' }}"
+  transport_player: "{{ given.transport_player if given.transport_player is string else '' }}"
   volume_target: "{{ given.volume_target if given.volume_target is string else '' }}"
+  room_helper: "{{ given.room_helper if given.room_helper is string else '' }}"
+  screen_player: "{{ given.screen_player if given.screen_player is string else '' }}"
+  dark_entity: "{{ given.dark_entity if given.dark_entity is string else '' }}"
+  night_level_entity: "{{ given.night_level_entity if given.night_level_entity is string else '' }}"
+  room_name: !input room_name
+  fallback_room: !input fallback_room
+  show_app: !input show_app
+  pick_return: !input pick_return
+  max_length: !input max_length
+  playing_color: !input playing_color
+  paused_color: !input paused_color
+  idle_color: !input idle_color
+  alert_entities: !input alert_entities
+  alert_color: !input alert_color
+  night_level: !input night_level
   # Each key's command and action, by c4_remote's name for the key.
   keys:
 ${keyVars}
@@ -424,16 +622,15 @@ condition:
 const actionBranches = KEYS.map((k) => `      - conditions: "{{ key == '${k}' and has_action }}"\n        sequence: !input ${k}_action`).join("\n");
 const transportBranches = Object.entries(TRANSPORT)
     .map(
-        ([k, action]) => `      - conditions: "{{ media_transport and key == '${k}' and not silenced and media_player != '' }}"
+        ([k, action]) => `      - conditions: "{{ media_transport and key == '${k}' and not silenced and transport_player != '' }}"
         sequence:
           - action: media_player.${action}
             target:
-              entity_id: "{{ media_player }}"`,
+              entity_id: "{{ transport_player }}"`,
     )
     .join("\n");
 
-const ACTIONS = `action:
-  - choose:
+const KEY_ACTIONS = `  - choose:
       # A key's action runs instead of its command.
 ${actionBranches}
       - conditions: "{{ command | string != '' and remote_target != '' }}"
@@ -464,6 +661,144 @@ ${actionBranches}
             data:
               is_volume_muted: "{{ not (state_attr(volume_target, 'is_volume_muted') == true) }}"
 ${transportBranches}
+`;
+
+// The screen, from c4_sr250_room_display (line 1), c4_sr250_now_playing and c4_sr260_screen (line 2, the SR260's text
+// colour). Each screen run works out the whole screen and sends only what differs from the remote's own text entities.
+const SCREEN_ACTIONS = String.raw`  # At Home Assistant start the remote may not be known yet: wait until its entities are.
+  - if: "{{ trigger.id == 'start' }}"
+    then:
+      - wait_template: >-
+          {{ device_entities(remote) | map('states') | reject('in', ['unavailable']) | list | count > 0 }}
+        timeout: "00:10:00"
+        continue_on_timeout: false
+  # After a menu pick, line 2 shows the pick for pick_return seconds (0 keeps it). A newer pick that is the remote's
+  # last event by then keeps line 2 for itself.
+  - if: "{{ trigger.id == 'pick' }}"
+    then:
+      - if: "{{ pick_return | int(0) <= 0 }}"
+        then:
+          - stop: The pick stays on line 2
+      - delay:
+          seconds: "{{ pick_return | int(0) }}"
+      - if: >-
+          {{ states(trigger.entity_id) != trigger.to_state.state
+             and state_attr(trigger.entity_id, 'event_type') == 'remote_menu_select' }}
+        then:
+          - stop: A newer pick is on line 2
+  - variables:
+      # Zigbee2MQTT names the HA device zigbee2mqtt_<ieee>; the extension takes the screen on control4/<ieee>/set.
+      ieee: >-
+        {{ ((device_attr(remote, 'identifiers') or []) | map('last') | select('search', '^zigbee2mqtt_0x')
+            | first | default('')) | replace('zigbee2mqtt_', '') }}
+      sr260: "{{ device_attr(remote, 'model_id') == 'C4-SR260' }}"
+      # The remote's own entities, which say what it shows now.
+      room_entity: >-
+        {{ device_entities(remote) | select('search', '^text\.\w*room_name$') | first | default('') }}
+      source_entity: >-
+        {{ device_entities(remote) | select('search', '^text\.\w*active_source$') | first | default('') }}
+      color_entity: >-
+        {{ device_entities(remote) | select('search', '^text\.\w*colou?r$') | first | default('') }}
+      room_now: >-
+        {% set t = states(room_entity) if room_entity else '' %}{{ '' if t in ['unknown', 'unavailable'] else t | trim }}
+      line2_now: >-
+        {% set t = states(source_entity) if source_entity else '' %}{{ '' if t in ['unknown', 'unavailable'] else t | trim }}
+      # Line 1: the name typed in, else the room the helper names, else the remote's area, else the fallback.
+      room_title: >-
+        {% set r = room_name | string | trim %}
+        {% set h = states(room_helper) if room_helper else '' %}
+        {% if not r and h not in ['', 'unknown', 'unavailable'] %}{% set r = area_name(h) or '' %}{% endif %}
+        {% if not r %}{% set r = area_name(remote) or '' %}{% endif %}
+        {% if not r %}{% set r = fallback_room | string | trim %}{% endif %}
+        {{ r[:max_length | int] | trim }}
+      play_state: "{{ states(screen_player) if screen_player else 'off' }}"
+      # Line 2: the player's app (or input source) while it is on.
+      app_text: >-
+        {% if play_state in ['off', 'standby', 'unavailable', 'unknown'] %}
+        {% else %}
+          {{ ((state_attr(screen_player, 'app_name') or state_attr(screen_player, 'source') or '') | string)[:max_length | int] | trim }}
+        {% endif %}
+      alert: >-
+        {{ alert_entities | map('states') | select('in', ['on', 'open', 'unlocked']) | list | count > 0 }}
+      dark: "{{ dark_entity != '' and is_state(dark_entity, 'on') }}"
+      level: >-
+        {% if night_level_entity %}
+          {{ [[states(night_level_entity) | float(night_level), 0] | max, 100] | min }}
+        {% else %}
+          {{ night_level }}
+        {% endif %}
+      # The colour before dimming: alert first, then the player's state.
+      base_color: >-
+        {% if alert %}{{ alert_color }}
+        {% elif play_state == 'playing' %}{{ playing_color }}
+        {% elif play_state == 'paused' %}{{ paused_color }}
+        {% else %}{{ idle_color }}{% endif %}
+      # Dimmed while dark (never an alert), with each lit channel kept at least at the remote's lowest step (red and
+      # green 0x20, blue 0x40), so the text never goes black.
+      rgb: >-
+        {% set k = (level | float(40)) / 100 if dark and not alert else 1 %}
+        {% set ns = namespace(out=[]) %}
+        {% for c in base_color %}
+          {% set v = [[(c | float(0) * k) | round | int, 0] | max, 255] | min %}
+          {% if c | int(0) > 0 %}{% set v = [v, 32 if loop.index < 3 else 64] | max %}{% endif %}
+          {% set ns.out = ns.out + [v] %}
+        {% endfor %}
+        {{ ns.out }}
+      color_hex: >-
+        {% set hx = '0123456789abcdef' %}
+        #{% for v in rgb %}{{ hx[v // 16] ~ hx[v % 16] }}{% endfor %}
+      # The byte the remote stores (RGB332): red bits 7-5, green 4-2, blue 1-0.
+      color_byte: "{{ (rgb[0] // 32) * 32 + (rgb[1] // 32) * 4 + rgb[2] // 64 }}"
+      # The remote's colour now, as that byte: its entity holds "#rrggbb" or the byte; -1 when unknown.
+      current_byte: >-
+        {% set t = (states(color_entity) if color_entity else '') | trim %}
+        {% if t is match('^#?[0-9a-fA-F]{6}$') %}
+          {% set h = t[-6:] %}
+          {{ ((h[0:2] | int(0, base=16)) // 32) * 32 + ((h[2:4] | int(0, base=16)) // 32) * 4 + (h[4:6] | int(0, base=16)) // 64 }}
+        {% elif t is match('^[0-9]{1,3}$') %}
+          {{ t | int }}
+        {% else %}
+          -1
+        {% endif %}
+  - if: "{{ ieee == '' }}"
+    then:
+      - stop: The remote has no Zigbee2MQTT address
+  - if: "{{ room_now | string != room_title | string }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "control4/{{ ieee }}/set/room_name"
+          payload: "{{ room_title }}"
+  - if: "{{ sr260 and current_byte | int(-1) != color_byte | int }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "control4/{{ ieee }}/set/text_color"
+          payload: "{{ color_hex }}"
+  - if: "{{ show_app and line2_now | string != app_text | string }}"
+    then:
+      - action: mqtt.publish
+        data:
+          topic: "control4/{{ ieee }}/set/active_source"
+          payload: "{{ app_text }}"
+`;
+
+/** `text` with every line indented by `n` spaces. */
+const indent = (text, n) =>
+    text
+        .split("\n")
+        .map((l) => (l ? " ".repeat(n) + l : l))
+        .join("\n");
+
+const ACTIONS = `action:
+  # A key: its action, or its command.
+  - if: "{{ trigger.id in ['press', 'hold'] }}"
+    then:
+${indent(KEY_ACTIONS.trimEnd(), 4)}
+  # The screen, brought in line with what it should show.
+  - if: "{{ trigger.id in ['start', 'room', 'screen', 'pick'] }}"
+    then:
+${indent(SCREEN_ACTIONS.trimEnd(), 4)}
 `;
 
 const HEADER = `# Generated by tools/gen-c4-remote.mjs: change the generator, not this file.
