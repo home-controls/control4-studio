@@ -509,13 +509,13 @@ var require_applyReviver = __commonJS({
               val[i] = v1;
           }
         } else if (val instanceof Map) {
-          for (const k of Array.from(val.keys())) {
-            const v0 = val.get(k);
-            const v1 = applyReviver(reviver, val, k, v0);
+          for (const k2 of Array.from(val.keys())) {
+            const v0 = val.get(k2);
+            const v1 = applyReviver(reviver, val, k2, v0);
             if (v1 === void 0)
-              val.delete(k);
+              val.delete(k2);
             else if (v1 !== v0)
-              val.set(k, v1);
+              val.set(k2, v1);
           }
         } else if (val instanceof Set) {
           for (const v0 of Array.from(val)) {
@@ -528,12 +528,12 @@ var require_applyReviver = __commonJS({
             }
           }
         } else {
-          for (const [k, v0] of Object.entries(val)) {
-            const v1 = applyReviver(reviver, val, k, v0);
+          for (const [k2, v0] of Object.entries(val)) {
+            const v1 = applyReviver(reviver, val, k2, v0);
             if (v1 === void 0)
-              delete val[k];
+              delete val[k2];
             else if (v1 !== v0)
-              val[k] = v1;
+              val[k2] = v1;
           }
         }
       }
@@ -847,13 +847,13 @@ var require_Collection = __commonJS({
     function collectionFromPath(schema, path4, value) {
       let v = value;
       for (let i = path4.length - 1; i >= 0; --i) {
-        const k = path4[i];
-        if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
+        const k2 = path4[i];
+        if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
           const a = [];
-          a[k] = v;
+          a[k2] = v;
           v = a;
         } else {
-          v = /* @__PURE__ */ new Map([[k, v]]);
+          v = /* @__PURE__ */ new Map([[k2, v]]);
         }
       }
       return createNode.createNode(v, void 0, {
@@ -1828,9 +1828,9 @@ var require_Pair = __commonJS({
     var addPairToJSMap = require_addPairToJSMap();
     var identity = require_identity();
     function createPair(key, value, ctx) {
-      const k = createNode.createNode(key, void 0, ctx);
+      const k2 = createNode.createNode(key, void 0, ctx);
       const v = createNode.createNode(value, void 0, ctx);
-      return new Pair(k, v);
+      return new Pair(k2, v);
     }
     var Pair = class _Pair {
       constructor(key, value = null) {
@@ -2021,12 +2021,12 @@ var require_YAMLMap = __commonJS({
     var Pair = require_Pair();
     var Scalar = require_Scalar();
     function findPair(items, key) {
-      const k = identity.isScalar(key) ? key.value : key;
+      const k2 = identity.isScalar(key) ? key.value : key;
       for (const it of items) {
         if (identity.isPair(it)) {
-          if (it.key === key || it.key === k)
+          if (it.key === key || it.key === k2)
             return it;
-          if (identity.isScalar(it.key) && it.key.value === k)
+          if (identity.isScalar(it.key) && it.key.value === k2)
             return it;
         }
       }
@@ -3537,9 +3537,9 @@ var require_Document = __commonJS({
        * recursively wrapping all values as `Scalar` or `Collection` nodes.
        */
       createPair(key, value, options = {}) {
-        const k = this.createNode(key, null, options);
+        const k2 = this.createNode(key, null, options);
         const v = this.createNode(value, null, options);
-        return new Pair.Pair(k, v);
+        return new Pair.Pair(k2, v);
       }
       /**
        * Removes a value from the document.
@@ -9104,7 +9104,7 @@ function readCatalogue(blueprintYaml) {
   for (const [key, d] of Object.entries(top)) {
     if (d.input && !d.selector) {
       sections.push({ key, name: d.name ?? key, inputs: Object.keys(d.input) });
-      for (const [k, inner] of Object.entries(d.input)) add(k, inner, key);
+      for (const [k2, inner] of Object.entries(d.input)) add(k2, inner, key);
     } else {
       sections.push({ key: "", name: "", inputs: [key] });
       add(key, d, "");
@@ -9265,10 +9265,10 @@ function cleanAppearance(x) {
   if (typeof o.finish === "string" && o.finish in FINISHES && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
   if (o.engravings && typeof o.engravings === "object") {
     const engravings = {};
-    for (const [k, v] of Object.entries(o.engravings)) {
-      if (!/^[1-6]$/.test(k) || typeof v !== "string") continue;
+    for (const [k2, v] of Object.entries(o.engravings)) {
+      if (!/^[1-6]$/.test(k2) || typeof v !== "string") continue;
       const text = v.replace(/\s+/g, " ").trim().slice(0, ENGRAVING_MAX);
-      if (text) engravings[k] = text;
+      if (text) engravings[k2] = text;
     }
     if (Object.keys(engravings).length) out.engravings = engravings;
   }
@@ -9387,9 +9387,9 @@ function compareBlueprints(path4, installed, bundled, bundledVersion) {
     readable: true,
     same: false,
     installedHash,
-    onlyInstalled: [...theirs.keys()].filter((k) => !ours.has(k)),
-    onlyBundled: [...ours.keys()].filter((k) => !theirs.has(k)),
-    changedDefaults: [...ours.keys()].filter((k) => theirs.has(k) && JSON.stringify(ours.get(k)?.default) !== JSON.stringify(theirs.get(k)?.default))
+    onlyInstalled: [...theirs.keys()].filter((k2) => !ours.has(k2)),
+    onlyBundled: [...ours.keys()].filter((k2) => !theirs.has(k2)),
+    changedDefaults: [...ours.keys()].filter((k2) => theirs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirs.get(k2)?.default))
   };
 }
 
@@ -9487,10 +9487,10 @@ function demoSnapshot(fixtures) {
   };
   fixtures.forEach((inputs, i) => {
     const keys = Object.keys(inputs);
-    const model = keys.some((k) => /^b[3-6]_/.test(k)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
+    const model = keys.some((k2) => /^b[3-6]_/.test(k2)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
     const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
     const d = addDevice(model, name);
-    if (model === "C4-DIM1-Z" && keys.some((k) => /^b[12]_targets$/.test(k) && inputs[k].length)) {
+    if (model === "C4-DIM1-Z" && keys.some((k2) => /^b[12]_targets$/.test(k2) && inputs[k2].length)) {
       const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
       states[`switch.${slug2}_paddle_local_control`].state = "off";
       states[`light.${slug2}`] = { state: "on", attributes: { friendly_name: name, brightness: 255 } };
@@ -9847,6 +9847,34 @@ function keypadButtons(profile, usedButtons) {
   const n = Math.min(6, Math.max(3, ...usedButtons));
   return Array.from({ length: n }, (_, i) => `Button ${i + 1}`);
 }
+var k = (key, label, button) => button ? { key, label, button } : { key, label };
+function remoteRows(sr260) {
+  return [
+    [k("room_off", "Room Off"), k("watch", "Watch"), k("control4", "Control4"), k("listen", "Listen"), k("list", "List")],
+    ...sr260 ? [[k("i", "I"), k("ii", "II"), k("iii", "III")]] : [],
+    [k("guide", "Guide"), k("page_up", "Page Up"), k("page_down", "Page Down"), k("prev", "Prev")],
+    [k("volume_up", "Vol +"), k("up", "Up"), k("channel_up", "Ch +")],
+    [k("left", "Left"), k("select", "OK"), k("right", "Right")],
+    [k("volume_down", "Vol \u2212"), k("down", "Down"), k("channel_down", "Ch \u2212")],
+    [sr260 ? k("mute", "Mute", "volume_mute") : k("mute", "Mute"), k("info", "Info"), k("menu", "Menu"), k("cancel", "Cancel")],
+    [
+      sr260 ? k("rewind", "Reverse", "reverse") : k("rewind", "Rewind"),
+      k("dvr", "DVR"),
+      sr260 ? k("fast_forward", "Forward", "forward") : k("fast_forward", "Fast Forward")
+    ],
+    [k("skip_back", "Skip Back"), k("play", "Play"), k("skip_forward", "Skip Forward")],
+    [k("record", "Record"), k("pause", "Pause"), k("stop", "Stop")],
+    [k("red", "Red"), k("green", "Green"), k("yellow", "Yellow"), k("blue", "Blue")],
+    [k("digit_1", "1"), k("digit_2", "2"), k("digit_3", "3")],
+    [k("digit_4", "4"), k("digit_5", "5"), k("digit_6", "6")],
+    [k("digit_7", "7"), k("digit_8", "8"), k("digit_9", "9")],
+    [k("star", "*"), k("digit_0", "0"), k("hash", "#")]
+  ];
+}
+var REMOTE_PROFILES = {
+  "C4-SR250B": { model: "C4-SR250B", name: "SR250 remote", kind: "remote", rows: remoteRows(false), textColour: false },
+  "C4-SR260": { model: "C4-SR260", name: "SR260 remote", kind: "remote", rows: remoteRows(true), textColour: true }
+};
 
 // src/server/inventory.ts
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
@@ -9955,8 +9983,8 @@ function setupOf(snap, summary, catalogue2) {
   const profile = profileOf(summary.model);
   const inputs = snap.automations.find((a) => a.id === summary.automation?.id)?.inputs ?? { c4_device: summary.id };
   const config = readConfig(inputs, catalogue2);
-  const used = Object.keys(inputs).flatMap((k) => {
-    const m = /^b([1-6])_/.exec(k);
+  const used = Object.keys(inputs).flatMap((k2) => {
+    const m = /^b([1-6])_/.exec(k2);
     return m ? [Number(m[1])] : [];
   });
   const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : void 0;
@@ -10420,7 +10448,7 @@ function planSave(o) {
 function canonical(x) {
   if (Array.isArray(x)) return `[${x.map(canonical).join(",")}]`;
   if (x && typeof x === "object")
-    return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${canonical(x[k])}`).join(",")}}`;
+    return `{${Object.keys(x).sort().map((k2) => `${JSON.stringify(k2)}:${canonical(x[k2])}`).join(",")}}`;
   return JSON.stringify(x);
 }
 function sameInputs(written, readBack) {
@@ -10596,7 +10624,7 @@ function plan(retained, build) {
       if (code !== void 0) kept[kind] = code;
     }
     if (SAVE_ORDER.some((kind) => kept[kind] === void 0)) {
-      const missing = SAVE_ORDER.filter((kind) => kept[kind] === void 0).map((k) => `${k} file`);
+      const missing = SAVE_ORDER.filter((kind) => kept[kind] === void 0).map((k2) => `${k2} file`);
       return { ...row, action: "install", reason: `no control4-z2m ${missing.join(" or ")} yet`, kept };
     }
     if (row.before === build) return { ...row, action: "skip", reason: "already on this release", kept };
@@ -10679,7 +10707,7 @@ async function pushInstance(io, target, release, t = TIMEOUTS) {
 async function rollBack(save, remove, answer, io, target, saved, t) {
   const { base, kept } = target;
   let since;
-  for (const kind of SAVE_ORDER.filter((k) => saved.includes(k))) {
+  for (const kind of SAVE_ORDER.filter((k2) => saved.includes(k2))) {
     const code = kept[kind];
     const r = code === void 0 ? await remove(kind) : await save(kind, code);
     since ??= r.since;

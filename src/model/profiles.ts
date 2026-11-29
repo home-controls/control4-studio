@@ -62,6 +62,79 @@ export function keypadButtons(profile: Profile, usedButtons: number[]): string[]
     return Array.from({length: n}, (_, i) => `Button ${i + 1}`);
 }
 
+/** A remote c4_remote takes, by the model_id Home Assistant shows. */
+export type RemoteModel = "C4-SR250B" | "C4-SR260";
+
+/** One key of a remote. */
+export interface RemoteKey {
+    /** c4_remote's name for it: its inputs are `<key>_command` and `<key>_action`. */
+    key: string;
+    /** What the key is called on this remote. */
+    label: string;
+    /** The remote's own name for it (control4-z2m's button), where it differs from c4_remote's. */
+    button?: string;
+}
+
+/** A remote c4_remote takes. */
+export interface RemoteProfile {
+    model: RemoteModel;
+    /** What it is, in a few words. */
+    name: string;
+    kind: "remote";
+    /** Its keys, row by row from the top (under the screen), left to right: what the drawing lays out. */
+    rows: readonly (readonly RemoteKey[])[];
+    /** Whether its text colour can be set: an SR260's can, an SR250's can't. */
+    textColour: boolean;
+}
+
+const k = (key: string, label: string, button?: string): RemoteKey => (button ? {key, label, button} : {key, label});
+
+/** A remote's rows of keys: an SR260 has I, II and III, and its own names for Reverse, Forward and Mute. */
+function remoteRows(sr260: boolean): RemoteKey[][] {
+    return [
+        [k("room_off", "Room Off"), k("watch", "Watch"), k("control4", "Control4"), k("listen", "Listen"), k("list", "List")],
+        ...(sr260 ? [[k("i", "I"), k("ii", "II"), k("iii", "III")]] : []),
+        [k("guide", "Guide"), k("page_up", "Page Up"), k("page_down", "Page Down"), k("prev", "Prev")],
+        [k("volume_up", "Vol +"), k("up", "Up"), k("channel_up", "Ch +")],
+        [k("left", "Left"), k("select", "OK"), k("right", "Right")],
+        [k("volume_down", "Vol −"), k("down", "Down"), k("channel_down", "Ch −")],
+        [sr260 ? k("mute", "Mute", "volume_mute") : k("mute", "Mute"), k("info", "Info"), k("menu", "Menu"), k("cancel", "Cancel")],
+        [
+            sr260 ? k("rewind", "Reverse", "reverse") : k("rewind", "Rewind"),
+            k("dvr", "DVR"),
+            sr260 ? k("fast_forward", "Forward", "forward") : k("fast_forward", "Fast Forward"),
+        ],
+        [k("skip_back", "Skip Back"), k("play", "Play"), k("skip_forward", "Skip Forward")],
+        [k("record", "Record"), k("pause", "Pause"), k("stop", "Stop")],
+        [k("red", "Red"), k("green", "Green"), k("yellow", "Yellow"), k("blue", "Blue")],
+        [k("digit_1", "1"), k("digit_2", "2"), k("digit_3", "3")],
+        [k("digit_4", "4"), k("digit_5", "5"), k("digit_6", "6")],
+        [k("digit_7", "7"), k("digit_8", "8"), k("digit_9", "9")],
+        [k("star", "*"), k("digit_0", "0"), k("hash", "#")],
+    ];
+}
+
+/**
+ * The remotes c4_remote's picker offers, by model_id. The SR260's rows follow its key codes, which run in reading order
+ * (control4-z2m's SR260_BUTTONS, 0x00-0x31); where one row ends and the next starts is inferred, and is checked
+ * against a real SR260 when it is drawn. The SR250's layout is taken to be the SR260's without I, II and III: its key
+ * codes don't follow its layout, and no SR250 has been checked.
+ */
+export const REMOTE_PROFILES: Readonly<Record<RemoteModel, RemoteProfile>> = {
+    "C4-SR250B": {model: "C4-SR250B", name: "SR250 remote", kind: "remote", rows: remoteRows(false), textColour: false},
+    "C4-SR260": {model: "C4-SR260", name: "SR260 remote", kind: "remote", rows: remoteRows(true), textColour: true},
+};
+
+/** The profile of a remote's model_id, or undefined for a model c4_remote doesn't take. */
+export function remoteProfileOf(modelId: string | null | undefined): RemoteProfile | undefined {
+    return modelId && modelId in REMOTE_PROFILES ? REMOTE_PROFILES[modelId as RemoteModel] : undefined;
+}
+
+/** A remote's keys, in its rows' order. */
+export function remoteKeys(profile: RemoteProfile): RemoteKey[] {
+    return profile.rows.flat();
+}
+
 /** The LED colours c4_device offers, by the name its inputs use, as the extension sends them (PALETTE_HEX there). */
 export const PALETTE: Readonly<Record<string, string>> = {
     Off: "#000000",
