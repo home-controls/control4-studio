@@ -1,62 +1,167 @@
-/* Control4 Studio's own styles, after the kit's tokens.css and base.css. */
+/* Control4 Studio's own styles, after the kit's tokens.css and base.css. Spacing, radii, shadows and control heights
+   are the kit's tokens; type sizes come from its .t-* classes in the markup. The drawings keep their own colours: they
+   are the devices' white plastic and LEDs, the same in every theme. */
 
+/* ---------------------------------------------------------------- the device list: cards with a live drawing */
+
+/* rooms pack side by side, each as wide as its devices, so a house of small rooms needs little scrolling */
+.areas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1\.5) var(--space-5);
+    align-items: flex-start;
+}
 .area {
-    margin-bottom: 16px;
+    margin-bottom: var(--space-5);
 }
-.area-name {
-    padding: 12px 12px 4px;
-    font-size: 13px;
+.areas > .area {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+.area > .area-name {
+    padding: 0 var(--space-0\.5) var(--space-2);
     color: var(--muted);
+}
+.device-grid-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+}
+.device-grid-list > .device-card {
+    width: 168px;
+}
+@media (max-width: 520px) {
+    .areas > .area {
+        flex-basis: 100%;
+    }
+    .device-grid-list > .device-card {
+        width: calc(50% - var(--space-3) / 2);
+    }
+}
+/* a kit .card that is a link */
+.device-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    color: var(--text);
+    text-decoration: none;
+    transition:
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        border-color 0.18s ease;
+}
+.device-card:hover {
+    text-decoration: none;
+    transform: translateY(-2px);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-tip);
+}
+.device-card:active {
+    transform: translateY(0) scale(0.99);
+}
+.device-card:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.device-pic {
+    display: block;
+    height: 150px;
+}
+.device-pic .drawing {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+}
+.pic-blank {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+}
+.device-meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-0\.5);
+    min-width: 0;
+}
+.device-name {
     font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
-tr.clickable {
-    cursor: pointer;
+.device-meta small {
+    color: var(--muted);
 }
-/* Every area is its own table: fixed columns keep them lined up. */
-.area table.devices {
-    table-layout: fixed;
+.status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    margin-top: var(--space-1);
+    color: var(--muted);
 }
-.area .devices td:nth-child(1) {
-    width: 50%;
+.device-card.has-problem .status {
+    color: var(--bad);
 }
-.area .devices td:nth-child(2) {
-    width: 18%;
-}
-.devices td .chip + .chip {
-    margin-left: 4px;
+.drawing.mini {
+    pointer-events: none;
 }
 
+/* ---------------------------------------------------------------- the device page */
+
+.page.editing {
+    padding-bottom: calc(var(--space-12) * 2);
+}
 .back {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: 13px;
-    margin-bottom: 6px;
+    gap: var(--space-1);
+    margin-bottom: var(--space-1\.5);
 }
 .head-chips {
-    margin: -6px 0 16px;
+    margin: calc(-1 * var(--space-1\.5)) 0 var(--space-4);
 }
 .section-title {
-    margin: 8px 0 12px;
+    margin: var(--space-2) 0 var(--space-3);
 }
 
 .device-grid {
     display: grid;
     grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-4);
     align-items: start;
-    margin-bottom: 16px;
+    margin-bottom: var(--space-4);
+}
+.drawing-card {
+    position: sticky;
+    top: var(--space-3);
+}
+.drawing-card .card-head {
+    gap: var(--space-2);
+    margin-bottom: var(--space-1);
+}
+.drawing-card .card-head h2 {
+    margin-right: auto;
+}
+.drawing-card p {
+    margin: var(--space-2) 0 0;
 }
 @media (max-width: 760px) {
     .device-grid {
         grid-template-columns: 1fr;
     }
+    .drawing-card {
+        position: static;
+    }
+    .device-pic {
+        height: 120px;
+    }
 }
-.drawing-card .card-head {
-    margin-bottom: 4px;
-}
-.drawing-card p {
-    margin: 8px 0 0;
+.find-hint {
+    justify-content: center;
+    text-align: center;
+    animation: fold-in 0.18s ease-out;
 }
 
 /* The drawing: a white Control4 plate by day; at night the room goes dark and only LEDs and backlight show. */
@@ -131,35 +236,6 @@ tr.clickable {
 .drawing .led-unlit {
     fill: #b9b5ac;
 }
-.drawing .hit {
-    cursor: pointer;
-    outline: none;
-}
-.drawing .hit-area {
-    fill: transparent;
-    stroke: transparent;
-    stroke-width: 2.5;
-    transition:
-        stroke 0.12s,
-        fill 0.12s;
-}
-.drawing .hit:hover .hit-area {
-    fill: rgb(0 0 0 / 0.035);
-}
-.drawing .hit:focus-visible .hit-area {
-    stroke: var(--accent);
-    stroke-dasharray: 3 2;
-}
-.drawing .hit.selected .hit-area {
-    stroke: var(--accent);
-}
-.drawing .hit.problem .hit-area {
-    stroke: var(--bad);
-    stroke-dasharray: 4 3;
-}
-.drawing .hit.selected.problem .hit-area {
-    stroke-dasharray: none;
-}
 .drawing .module {
     stroke: #d6d2c9;
     stroke-width: 1;
@@ -182,7 +258,87 @@ tr.clickable {
 .drawing .slot {
     fill: #3b3a37;
 }
+/* a key moves under a click, as the real one does */
+.drawing .hit {
+    cursor: pointer;
+    outline: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.12s ease;
+}
+.drawing .hit:active {
+    transform: scale(0.985) translateY(0.6px);
+}
+.drawing .hit-area {
+    fill: transparent;
+    stroke: transparent;
+    stroke-width: 2.5;
+    transition:
+        stroke 0.18s ease,
+        fill 0.18s ease,
+        stroke-width 0.18s ease;
+}
+.drawing .hit:hover .hit-area {
+    fill: rgb(0 0 0 / 0.035);
+}
+.drawing .hit:focus-visible .hit-area {
+    stroke: var(--accent);
+    stroke-dasharray: 3 2;
+}
+.drawing .hit.selected .hit-area {
+    stroke: var(--accent);
+    stroke-width: 2.5;
+}
+.drawing .hit.problem .hit-area {
+    stroke: var(--bad);
+    stroke-dasharray: 4 3;
+}
+.drawing .hit.selected.problem .hit-area {
+    stroke-dasharray: none;
+}
 /* Night: the room is dark, so the device's own surfaces go nearly black; LEDs, backlit engraving and the selection don't. */
+.drawing
+    :is(
+        .plate,
+        .opening,
+        .cap,
+        .cap-edge,
+        .cap-lip,
+        .strip,
+        .window,
+        .module,
+        .module-top,
+        .module-button,
+        .receptacle,
+        .slot,
+        .led-well,
+        .led-unlit,
+        .paddle-label,
+        .engraving
+    ) {
+    transition: filter 0.5s ease;
+}
+.drawing.day
+    :is(
+        .plate,
+        .opening,
+        .cap,
+        .cap-edge,
+        .cap-lip,
+        .strip,
+        .window,
+        .module,
+        .module-top,
+        .module-button,
+        .receptacle,
+        .slot,
+        .led-well,
+        .led-unlit,
+        .paddle-label,
+        .engraving
+    ) {
+    filter: brightness(1);
+}
 .drawing.night
     :is(
         .plate,
@@ -211,683 +367,9 @@ tr.clickable {
 .drawing.night .hit:hover .hit-area {
     fill: rgb(255 255 255 / 0.04);
 }
-
-.names {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 10px;
+.drawing .backlight {
+    transition: opacity 0.5s ease;
 }
-.name small.state {
-    margin-left: 4px;
-    color: var(--muted);
-    font-size: 11.5px;
-}
-.name small.s-on {
-    color: var(--on);
-}
-.swatches {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-.swatch {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-right: 6px;
-}
-.swatch .dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    display: inline-block;
-}
-.problems {
-    margin: 0 0 12px;
-}
-.yaml summary {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-}
-.yaml pre {
-    margin: 6px 0 0;
-    padding: 8px 10px;
-    background: var(--surface-2);
-    border-radius: 8px;
-    overflow-x: auto;
-    max-height: 280px;
-}
-.settings .kv dd span[title] {
-    cursor: help;
-}
-
-/* ---------------------------------------------------------------- the editor */
-
-.page.editing {
-    padding-bottom: 96px;
-}
-.edit-row {
-    display: grid;
-    grid-template-columns: 130px minmax(0, 1fr);
-    gap: 6px 14px;
-    align-items: start;
-    padding: 8px 0;
-    border-top: 1px solid var(--border);
-}
-.edit-row:first-of-type {
-    border-top: 0;
-}
-.edit-label {
-    color: var(--muted);
-    font-size: 13px;
-    padding-top: 7px;
-}
-.edit-label[title] {
-    cursor: help;
-    text-decoration: underline dotted var(--border);
-    text-underline-offset: 3px;
-}
-.edit-value {
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-.setting.changed .edit-label {
-    color: var(--text);
-}
-@media (max-width: 520px) {
-    .edit-row {
-        grid-template-columns: 1fr;
-    }
-    .edit-label {
-        padding-top: 0;
-    }
-}
-.select.wide {
-    width: 100%;
-}
-
-.picker {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    align-items: center;
-    min-height: 34px;
-    padding: 3px 6px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface-2);
-}
-.picker:focus-within {
-    border-color: var(--accent);
-}
-.pick-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 2px 4px 2px 9px;
-    border-radius: 12px;
-    background: var(--accent-soft);
-    color: var(--text);
-    font-size: 12.5px;
-    max-width: 100%;
-}
-.pick-x {
-    border: 0;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    padding: 2px;
-    border-radius: 50%;
-    display: inline-flex;
-}
-.pick-x:hover {
-    color: var(--bad);
-}
-.pick-input {
-    flex: 1;
-    min-width: 120px;
-    border: 0;
-    outline: 0;
-    background: transparent;
-    height: 26px;
-    color: var(--text);
-    font-size: 13px;
-}
-.pick-menu {
-    position: absolute;
-    z-index: 20;
-    left: 0;
-    right: 0;
-    top: calc(100% + 4px);
-    max-height: 260px;
-    overflow-y: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.25));
-    padding: 4px;
-}
-.pick-option {
-    display: flex;
-    width: 100%;
-    justify-content: space-between;
-    gap: 10px;
-    border: 0;
-    background: none;
-    padding: 7px 9px;
-    border-radius: 7px;
-    cursor: pointer;
-    text-align: left;
-    color: var(--text);
-}
-.pick-option:hover,
-.pick-option:focus-visible {
-    background: var(--surface-2);
-}
-.pick-option small {
-    color: var(--muted);
-    font-size: 11.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.colours {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    color: var(--muted);
-    font-size: 13px;
-}
-.colour {
-    position: relative;
-    display: inline-block;
-}
-.colour-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 30px;
-    padding: 0 10px;
-    border-radius: 15px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    cursor: pointer;
-    font-size: 13px;
-}
-.colour-btn:hover {
-    border-color: var(--accent);
-}
-.colour-btn .dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-}
-.colour-menu {
-    position: absolute;
-    z-index: 20;
-    top: calc(100% + 4px);
-    left: 0;
-    display: grid;
-    grid-template-columns: repeat(5, 26px);
-    gap: 6px;
-    padding: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.25));
-}
-.swatch-btn {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    background: var(--surface-2);
-    color: var(--muted);
-}
-.swatch-btn.current {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
-.action-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-.action-editor > .select {
-    align-self: flex-start;
-}
-.yaml-input {
-    width: 100%;
-    font: 12.5px / 1.5 var(--mono);
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--surface-2);
-    color: var(--text);
-    resize: vertical;
-}
-.yaml-input:focus {
-    outline: 0;
-    border-color: var(--accent);
-}
-.field-error {
-    color: var(--bad);
-    font-size: 12.5px;
-}
-.field-help {
-    color: var(--muted);
-    font-size: 12.5px;
-}
-.number-input {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-}
-.time-input {
-    width: 120px;
-}
-
-.scene-editor {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-.scene-row {
-    display: grid;
-    grid-template-columns: minmax(80px, 1fr) auto minmax(120px, 1.4fr) auto;
-    gap: 10px;
-    align-items: center;
-    padding: 4px 0;
-    border-bottom: 1px solid var(--border);
-}
-.scene-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.scene-row .slider {
-    padding: 0;
-}
-.scene-add {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    flex-wrap: wrap;
-    padding-top: 4px;
-}
-.scene-add .picker {
-    flex: 1;
-    min-width: 200px;
-}
-
-.save-bar {
-    position: fixed;
-    z-index: 30;
-    left: 50%;
-    bottom: 20px;
-    transform: translateX(-50%);
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px 10px 18px;
-    border-radius: 28px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-lg, 0 8px 28px rgb(0 0 0 / 0.3));
-    max-width: calc(100vw - 32px);
-}
-.save-bar.failed {
-    border-color: var(--bad);
-}
-.save-bar .save-text {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 500;
-}
-.save-bar.failed .save-text {
-    color: var(--bad);
-}
-
-/* ---------------------------------------------------------------- the device list: cards with a live drawing */
-
-.area {
-    margin-bottom: 22px;
-}
-.area > .area-name {
-    padding: 0 2px 10px;
-    font-size: 13px;
-    color: var(--muted);
-    font-weight: 500;
-    letter-spacing: 0.02em;
-}
-/* rooms pack side by side, each as wide as its devices, so a house of small rooms needs little scrolling */
-.areas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 22px;
-    align-items: flex-start;
-}
-.areas > .area {
-    flex: 0 1 auto;
-    min-width: 0;
-}
-.device-grid-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px;
-}
-.device-grid-list > .device-card {
-    width: 168px;
-}
-@media (max-width: 520px) {
-    .areas > .area {
-        flex-basis: 100%;
-    }
-    .device-grid-list > .device-card {
-        width: calc(50% - 7px);
-    }
-}
-.device-card {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 14px 14px 12px;
-    border-radius: var(--radius-lg, 12px);
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text);
-    text-decoration: none;
-    box-shadow: var(--shadow);
-    transition:
-        transform 0.18s ease,
-        box-shadow 0.18s ease,
-        border-color 0.18s ease;
-}
-.device-card:hover {
-    text-decoration: none;
-    transform: translateY(-2px);
-    border-color: var(--accent);
-    box-shadow: 0 10px 26px rgb(0 0 0 / 0.18);
-}
-.device-card:active {
-    transform: translateY(0) scale(0.99);
-}
-.device-card:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-.device-pic {
-    display: block;
-    height: 150px;
-}
-.device-pic .drawing {
-    height: 100%;
-    width: auto;
-    max-width: 100%;
-}
-.pic-blank {
-    display: block;
-    height: 100%;
-    border-radius: 10px;
-    background: var(--surface-2);
-}
-.device-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
-.device-name {
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.device-meta small {
-    color: var(--muted);
-    font-size: 12px;
-}
-.status {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    margin-top: 4px;
-    color: var(--muted);
-}
-.status .dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--muted);
-}
-.status-ok .dot {
-    background: var(--ok);
-}
-.status-off .dot {
-    background: var(--warn);
-}
-.device-card.has-problem .status {
-    color: var(--bad);
-}
-.device-card.has-problem .status .dot {
-    background: var(--bad);
-}
-.drawing.mini {
-    pointer-events: none;
-}
-
-/* ---------------------------------------------------------------- the device page */
-
-.drawing-card {
-    position: sticky;
-    top: 12px;
-}
-@media (max-width: 760px) {
-    .drawing-card {
-        position: static;
-    }
-    .device-pic {
-        height: 120px;
-    }
-}
-.button-editor .card-head h2 {
-    font-size: 17px;
-}
-.stepper {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.stepper .icon-btn:disabled {
-    opacity: 0.35;
-    cursor: default;
-}
-.icon-btn.flip svg {
-    transform: rotate(180deg);
-}
-.edit-group {
-    padding-top: 6px;
-}
-.edit-group + .edit-group {
-    margin-top: 10px;
-    border-top: 1px solid var(--border);
-    padding-top: 12px;
-}
-.group-title {
-    margin: 0 0 2px;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-}
-.edit-group .edit-row:first-of-type {
-    border-top: 0;
-}
-details.more {
-    margin-top: 12px;
-    border-top: 1px solid var(--border);
-    padding-top: 8px;
-}
-details.more > summary,
-.setting-group > summary {
-    cursor: pointer;
-    list-style: none;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-weight: 500;
-    user-select: none;
-}
-details.more > summary {
-    font-size: 13px;
-    color: var(--muted);
-    padding: 4px 0;
-}
-details > summary::-webkit-details-marker {
-    display: none;
-}
-details.more > summary::before,
-.setting-group > summary::before {
-    content: "";
-    width: 7px;
-    height: 7px;
-    border-right: 2px solid currentColor;
-    border-bottom: 2px solid currentColor;
-    transform: rotate(-45deg);
-    transition: transform 0.2s ease;
-    margin-right: 4px;
-    opacity: 0.7;
-}
-details[open].more > summary::before,
-details[open].setting-group > summary::before {
-    transform: rotate(45deg);
-}
-.settings {
-    columns: 360px auto;
-    column-gap: 16px;
-}
-.setting-group {
-    break-inside: avoid;
-    margin-bottom: 16px;
-    display: block;
-}
-.setting-group > summary {
-    padding: 2px 0;
-    font-size: 15px;
-}
-.setting-group[open] > summary {
-    margin-bottom: 8px;
-}
-.setting-group > summary .chip {
-    font-size: 11.5px;
-}
-.save-bar .save-text {
-    font-variant-numeric: tabular-nums;
-}
-
-/* skeleton while a page is first read */
-.skel {
-    display: block;
-    border-radius: 8px;
-    background: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--surface-2) 60%, var(--text) 8%) 50%, var(--surface-2) 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.3s linear infinite;
-}
-.skel-line {
-    height: 12px;
-    margin: 6px 0;
-}
-.skel-title {
-    height: 26px;
-    width: 260px;
-    margin: 8px 0;
-}
-.skel-drawing {
-    height: 380px;
-    max-width: 300px;
-    margin: 0 auto;
-    border-radius: 14px;
-}
-.skel-row {
-    height: 34px;
-    margin: 10px 0;
-}
-@keyframes shimmer {
-    to {
-        background-position: -200% 0;
-    }
-}
-
-/* ---------------------------------------------------------------- motion */
-
-.route {
-    animation: route-in 0.22s ease-out both;
-}
-@keyframes route-in {
-    from {
-        opacity: 0;
-        transform: translateY(6px);
-    }
-}
-.button-editor {
-    animation: panel-in 0.2s ease-out both;
-}
-@keyframes panel-in {
-    from {
-        opacity: 0;
-        transform: translateX(8px);
-    }
-}
-.save-bar {
-    animation: bar-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-}
-@keyframes bar-in {
-    from {
-        opacity: 0;
-        transform: translate(-50%, 16px);
-    }
-}
-.setting-group[open] > :not(summary),
-details.more[open] > :not(summary) {
-    animation: fold-in 0.18s ease-out both;
-}
-@keyframes fold-in {
-    from {
-        opacity: 0;
-        transform: translateY(-4px);
-    }
-}
-.colour-menu,
-.pick-menu {
-    animation: pop-in 0.14s ease-out both;
-    transform-origin: top left;
-}
-@keyframes pop-in {
-    from {
-        opacity: 0;
-        transform: scale(0.96) translateY(-2px);
-    }
-}
-
 /* LEDs fade between colours and states; the room fades into night */
 .drawing .led-halo,
 .drawing .led-core {
@@ -899,85 +381,6 @@ details.more[open] > :not(summary) {
     fill: #fff;
     transition: opacity 0.45s ease;
 }
-.drawing.day
-    :is(
-        .plate,
-        .opening,
-        .cap,
-        .cap-edge,
-        .cap-lip,
-        .strip,
-        .window,
-        .module,
-        .module-top,
-        .module-button,
-        .receptacle,
-        .slot,
-        .led-well,
-        .led-unlit,
-        .paddle-label,
-        .engraving
-    ) {
-    filter: brightness(1);
-}
-.drawing
-    :is(
-        .plate,
-        .opening,
-        .cap,
-        .cap-edge,
-        .cap-lip,
-        .strip,
-        .window,
-        .module,
-        .module-top,
-        .module-button,
-        .receptacle,
-        .slot,
-        .led-well,
-        .led-unlit,
-        .paddle-label,
-        .engraving
-    ) {
-    transition: filter 0.5s ease;
-}
-.drawing .backlight {
-    transition: opacity 0.5s ease;
-}
-/* a key moves under a click, as the real one does */
-.drawing .hit {
-    transform-box: fill-box;
-    transform-origin: center;
-    transition: transform 0.12s ease;
-}
-.drawing .hit:active {
-    transform: scale(0.985) translateY(0.6px);
-}
-.drawing .hit-area {
-    transition:
-        stroke 0.18s ease,
-        fill 0.18s ease,
-        stroke-width 0.18s ease;
-}
-.drawing .hit.selected .hit-area {
-    stroke-width: 2.5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-        animation-duration: 0.001ms !important;
-        animation-iteration-count: 1 !important;
-        transition-duration: 0.001ms !important;
-    }
-    .device-card:hover {
-        transform: none;
-    }
-}
-
-/* ---------------------------------------------------------------- phase 4: find a button, keycaps, blueprint */
-
 /* a key just pressed on the wall: a ring that fades out */
 .drawing .hit.flash .hit-area {
     animation: press-flash 0.9s ease-out;
@@ -1007,99 +410,65 @@ details.more[open] > :not(summary) {
         fill: transparent;
     }
 }
-.drawing-card .card-head {
-    gap: 8px;
-}
-.drawing-card .card-head h2 {
-    margin-right: auto;
-}
-.btn.find.on {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-}
-.find-hint {
-    margin: 8px 0 0;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 13px;
-    text-align: center;
-    animation: fold-in 0.18s ease-out;
-}
+
+/* ---------------------------------------------------------------- keycaps */
 
 .keycaps {
-    margin-top: 10px;
-    padding-top: 10px;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
     border-top: 1px solid var(--border);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1\.5);
 }
 .keycaps-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-2);
     flex-wrap: wrap;
 }
 .keycaps p {
     margin: 0;
 }
 .keycap-check {
-    padding: 10px;
-    border-radius: 10px;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
     background: var(--surface-2);
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-1\.5);
     align-items: flex-start;
     animation: fold-in 0.18s ease-out;
 }
 .keycap-check .chips {
     margin: 0;
 }
-
-.sheet-back {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: rgb(0 0 0 / 0.5);
-    display: grid;
-    place-items: center;
-    padding: 16px;
-    animation: fade-in 0.15s ease-out;
-}
-@keyframes fade-in {
-    from {
-        opacity: 0;
-    }
-}
-.sheet {
+/* the layout picker: a wide kit dialog over the page */
+.dialog.sheet {
     width: min(900px, 100%);
-    max-height: 86vh;
+    max-height: calc(90vh - var(--space-4));
     overflow-y: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 18px;
-    box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
-    animation: pop-in 0.18s ease-out;
+    margin-top: 0;
+}
+.sheet .card-head {
+    margin-bottom: 0;
+}
+.sheet p {
+    margin: 0;
 }
 .layouts {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
-    gap: 10px;
-    margin-top: 12px;
+    gap: var(--space-3);
 }
 .layout {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
-    padding: 8px 6px;
-    border-radius: 10px;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-1\.5);
+    border-radius: var(--radius-md);
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--text);
@@ -1122,8 +491,430 @@ details.more[open] > :not(summary) {
 }
 .layout small {
     color: var(--muted);
-    font-size: 11.5px;
 }
+
+/* ---------------------------------------------------------------- the editor */
+
+.button-editor {
+    animation: panel-in 0.2s ease-out both;
+}
+.problems {
+    margin: 0 0 var(--space-3);
+}
+.stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.stepper .icon-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.icon-btn.flip svg {
+    transform: rotate(180deg);
+}
+.edit-group {
+    padding-top: var(--space-1\.5);
+}
+.edit-group + .edit-group {
+    margin-top: var(--space-3);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-3);
+}
+.group-title {
+    margin: 0 0 var(--space-0\.5);
+}
+.edit-row {
+    display: grid;
+    grid-template-columns: 130px minmax(0, 1fr);
+    gap: var(--space-1\.5) var(--space-3);
+    align-items: start;
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border);
+}
+.edit-row:first-of-type,
+.edit-group .edit-row:first-of-type {
+    border-top: 0;
+}
+.edit-label {
+    color: var(--muted);
+    padding-top: var(--space-1\.5);
+}
+.edit-label[title] {
+    cursor: help;
+    text-decoration: underline dotted var(--border);
+    text-underline-offset: 3px;
+}
+.edit-value {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1\.5);
+}
+.setting.changed .edit-label {
+    color: var(--text);
+}
+@media (max-width: 520px) {
+    .edit-row {
+        grid-template-columns: 1fr;
+    }
+    .edit-label {
+        padding-top: 0;
+    }
+}
+.select.wide {
+    width: 100%;
+}
+
+details.more {
+    margin-top: var(--space-3);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-2);
+}
+details.more > summary,
+.setting-group > summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: 500;
+    user-select: none;
+}
+details.more > summary {
+    color: var(--muted);
+    padding: var(--space-1) 0;
+}
+details > summary::-webkit-details-marker {
+    display: none;
+}
+details.more > summary::before,
+.setting-group > summary::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+    margin-right: var(--space-1);
+    opacity: 0.7;
+}
+details[open].more > summary::before,
+details[open].setting-group > summary::before {
+    transform: rotate(45deg);
+}
+.settings {
+    columns: 360px auto;
+    column-gap: var(--space-4);
+}
+.setting-group {
+    break-inside: avoid;
+    margin-bottom: var(--space-4);
+    display: block;
+}
+.setting-group > summary {
+    padding: var(--space-0\.5) 0;
+}
+.setting-group[open] > summary {
+    margin-bottom: var(--space-2);
+}
+.setting-group[open] > :not(summary),
+details.more[open] > :not(summary) {
+    animation: fold-in 0.18s ease-out both;
+}
+
+/* the entity picker: chips for the chosen, a search for more */
+.picker {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    align-items: center;
+    min-height: var(--control-h);
+    padding: var(--space-1) var(--space-1\.5);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-2);
+}
+.picker:focus-within {
+    border-color: var(--accent);
+}
+.pick-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-0\.5);
+    padding: var(--space-0\.5) var(--space-1) var(--space-0\.5) var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--text);
+    max-width: 100%;
+}
+.pick-x {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: var(--space-0\.5);
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+}
+.pick-x:hover {
+    color: var(--bad);
+}
+.pick-input {
+    flex: 1;
+    min-width: 120px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    height: var(--control-h-sm);
+    color: var(--text);
+}
+.pick-menu {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    right: 0;
+    top: calc(100% + var(--space-1));
+    max-height: 260px;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-menu);
+    padding: var(--space-1);
+}
+.pick-option {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    gap: var(--space-3);
+    border: 0;
+    background: none;
+    padding: var(--space-1\.5) var(--space-2);
+    border-radius: var(--radius-xs);
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+}
+.pick-option:hover,
+.pick-option:focus-visible {
+    background: var(--surface-2);
+}
+.pick-option small {
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* the LED colour picker */
+.colours {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+    color: var(--muted);
+}
+.colour {
+    position: relative;
+    display: inline-block;
+}
+.colour-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    height: var(--control-h-sm);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    cursor: pointer;
+}
+.colour-btn:hover {
+    border-color: var(--accent);
+}
+.colour-btn .dot {
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--border);
+}
+.colour-menu {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + var(--space-1));
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, var(--control-h-sm));
+    gap: var(--space-1\.5);
+    padding: var(--space-2);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-menu);
+}
+.swatch-btn {
+    width: var(--control-h-sm);
+    height: var(--control-h-sm);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    color: var(--muted);
+}
+.swatch-btn.current {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.colour-menu,
+.pick-menu {
+    animation: pop-in 0.14s ease-out both;
+    transform-origin: top left;
+}
+
+/* actions: a form, a Scene or YAML */
+.action-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1\.5);
+}
+.action-editor > .select {
+    align-self: flex-start;
+}
+.yaml-input {
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    resize: vertical;
+}
+.yaml-input:focus {
+    outline: 0;
+    border-color: var(--accent);
+}
+.field-error {
+    color: var(--bad);
+}
+.number-input {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+}
+.time-input {
+    width: 120px;
+}
+
+.scene-editor {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.scene-row {
+    display: grid;
+    grid-template-columns: minmax(80px, 1fr) auto minmax(120px, 1.4fr) auto;
+    gap: var(--space-3);
+    align-items: center;
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--border);
+}
+.scene-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.scene-row .slider {
+    padding: 0;
+}
+.scene-add {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    flex-wrap: wrap;
+    padding-top: var(--space-1);
+}
+.scene-add .picker {
+    flex: 1;
+    min-width: 200px;
+}
+
+/* the save bar: floats while there are unsaved changes */
+.save-bar {
+    position: fixed;
+    z-index: 30;
+    left: 50%;
+    bottom: var(--space-5);
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-toast);
+    max-width: calc(100vw - var(--space-8));
+    animation: bar-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.save-bar.failed {
+    border-color: var(--bad);
+}
+.save-bar .save-text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    font-variant-numeric: tabular-nums;
+}
+.save-bar.failed .save-text {
+    color: var(--bad);
+}
+
+/* ---------------------------------------------------------------- skeleton while a page is first read */
+
+.skel {
+    display: block;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 50%, var(--surface-2) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.3s linear infinite;
+}
+.skel-line {
+    height: 12px;
+    margin: var(--space-1\.5) 0;
+}
+.skel-back {
+    width: 70px;
+}
+.skel-lede {
+    width: 220px;
+}
+.skel-title {
+    height: 26px;
+    width: 260px;
+    margin: var(--space-2) 0;
+}
+.skel-drawing {
+    height: 380px;
+    max-width: 300px;
+    margin: 0 auto;
+    border-radius: var(--radius-xl);
+}
+.skel-row {
+    height: var(--control-h);
+    margin: var(--space-3) 0;
+}
+@keyframes shimmer {
+    to {
+        background-position: -200% 0;
+    }
+}
+
+/* ---------------------------------------------------------------- the blueprint banner */
 
 .blueprint-banner {
     flex-wrap: wrap;
@@ -1131,9 +922,59 @@ details.more[open] > :not(summary) {
 }
 .blueprint-banner ul {
     flex-basis: 100%;
-    margin: 4px 0;
+    margin: var(--space-1) 0;
 }
+/* the kit has warn and bad banners; this one only informs */
 .banner.info {
     background: var(--info-soft);
     color: var(--info);
+}
+
+/* ---------------------------------------------------------------- motion */
+
+.route {
+    animation: route-in 0.22s ease-out both;
+}
+@keyframes route-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+@keyframes panel-in {
+    from {
+        opacity: 0;
+        transform: translateX(8px);
+    }
+}
+@keyframes bar-in {
+    from {
+        opacity: 0;
+        transform: translate(-50%, 16px);
+    }
+}
+@keyframes fold-in {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+}
+@keyframes pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96) translateY(-2px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+    }
+    .device-card:hover {
+        transform: none;
+    }
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.2
+
+- The page is on Home Controls UI 2.2.0: the app menu calls the bridge Stick Bridge, with its own mark.
+- The page looks like the rest of the family throughout: its spacing, corners, shadows and type are the kit's, and the
+  device cards, status dots, the Find button, the keycap picker and the find hint are the kit's card, dot, button,
+  dialog and note. Nothing it does has changed.
+
 ## 0.4.1
 
 - The first release of these changes: 0.4.0 was a test build, installed on one Home Assistant before its release

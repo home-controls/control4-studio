@@ -10211,7 +10211,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.4.1", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.4.2", mode: store?.mode ?? "none", blueprint: blueprintSource, readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
@@ -10308,5 +10308,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.4.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.4.2"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });
