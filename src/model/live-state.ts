@@ -126,8 +126,17 @@ export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kin
 }
 
 /**
- * The whole device at a glance, for the device list: everything its buttons control and the load it drives itself
- * (`own`), how much of it is on, and the one load's name when there is one.
+ * Whether the device is driving its own load: none of its buttons has Targets, Scene lights or Room extras. A switch
+ * with Targets is a pseudo 3-way (its paddle works a light another switch drives) or a keypad, and its own load, often
+ * wired to nothing, is beside the point.
+ */
+export function usesOwnLoad(config: DeviceConfig): boolean {
+    return config.roomExtra.length === 0 && config.buttons.every((b) => loadsOf(b, config).length === 0);
+}
+
+/**
+ * The whole device at a glance, for the device list: what its buttons control, or the load it drives itself (`own`)
+ * when they control nothing (usesOwnLoad); how much of it is on, and the one load's name when there is one.
  */
 export function deviceLoad(
     config: DeviceConfig,
@@ -136,7 +145,7 @@ export function deviceLoad(
     own: string[] = [],
 ): LoadState | null {
     const targets = config.buttons.flatMap((b) => (b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)));
-    const loads = [...new Set([...own, ...targets])];
+    const loads = usesOwnLoad(config) ? own : [...new Set(targets)];
     const s = loadState(loads, states, nameOf);
     return s && loads.length === 1 ? {...s, name: nameOf(loads[0])} : s;
 }

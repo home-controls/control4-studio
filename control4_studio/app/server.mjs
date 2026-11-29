@@ -9706,9 +9706,12 @@ function tapText(b, nameOf, kind, own = []) {
   if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
   return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
 }
+function usesOwnLoad(config) {
+  return config.roomExtra.length === 0 && config.buttons.every((b) => loadsOf(b, config).length === 0);
+}
 function deviceLoad(config, states, nameOf, own = []) {
   const targets = config.buttons.flatMap((b) => b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config));
-  const loads = [.../* @__PURE__ */ new Set([...own, ...targets])];
+  const loads = usesOwnLoad(config) ? own : [...new Set(targets)];
   const s = loadState(loads, states, nameOf);
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
 }
@@ -9758,6 +9761,7 @@ function captionOf(profile, b, label, nameOf, engraving) {
   return b.tap.kind === "none" ? "" : "Action";
 }
 function drawnButtons(o) {
+  const own = usesOwnLoad(o.config) ? o.own : void 0;
   return o.labels.map((label, i) => {
     const b = o.config.buttons[i];
     const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : void 0;
@@ -9768,8 +9772,9 @@ function drawnButtons(o) {
       ...engraving ? { engraved: true } : {},
       led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
       problem: sceneProblems(b).length > 0,
-      does: tapText(b, o.nameOf, o.profile.kind, o.own?.[i]),
-      load: buttonLoad(b, o.config, o.states, o.own?.[i], o.nameOf)
+      // "its own load only" is for a device driving its own load; a 3-way's or keypad's other half has "No Targets"
+      does: tapText(b, o.nameOf, own ? o.profile.kind : void 0, own?.[i]),
+      load: buttonLoad(b, o.config, o.states, own?.[i], o.nameOf)
     };
   });
 }

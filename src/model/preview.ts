@@ -6,7 +6,7 @@
 
 import {type ButtonConfig, type DeviceConfig, sceneProblems} from "./device-config";
 import {type EntityState, ledLook} from "./led-preview";
-import {buttonLoad, type LoadState, tapText} from "./live-state";
+import {buttonLoad, type LoadState, tapText, usesOwnLoad} from "./live-state";
 import type {Profile} from "./profiles";
 
 /** One button as drawn. */
@@ -58,6 +58,8 @@ export function drawnButtons(o: {
     /** Each button's own loads, by Button order: what it drives with no Targets (the server's ownLoads). */
     own?: readonly string[][];
 }): DrawnButton[] {
+    // its own load only while no button has Targets: with them it is a pseudo 3-way or a keypad (usesOwnLoad)
+    const own = usesOwnLoad(o.config) ? o.own : undefined;
     return o.labels.map((label, i) => {
         const b = o.config.buttons[i];
         const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : undefined;
@@ -68,8 +70,9 @@ export function drawnButtons(o: {
             ...(engraving ? {engraved: true} : {}),
             led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
             problem: sceneProblems(b).length > 0,
-            does: tapText(b, o.nameOf, o.profile.kind, o.own?.[i]),
-            load: buttonLoad(b, o.config, o.states, o.own?.[i], o.nameOf),
+            // "its own load only" is for a device driving its own load; a 3-way's or keypad's other half has "No Targets"
+            does: tapText(b, o.nameOf, own ? o.profile.kind : undefined, own?.[i]),
+            load: buttonLoad(b, o.config, o.states, own?.[i], o.nameOf),
         };
     });
 }

@@ -5,6 +5,9 @@
 - Hovering a live state ("1 of 2 on", "All off", "On · 45%") lists each load it counts and what that one is doing
   ("Craft Room: Off", "Craft Lamp: On · 40%"), on the device cards, in the button list and in the editor's title. A
   pill that counts several loads shows a help cursor.
+- A switch's own load counts only while none of its buttons has Targets. A switch with Targets is a pseudo 3-way
+  (its paddle works a light another switch drives) or a keypad, and its own load, often wired to nothing, made it
+  say "1 of 2 on"; it now shows just what its Targets are doing, and a paddle half without Targets says so.
 
 ## 0.5.2
 
