@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- **Smooth hold to dim.** Each button's hold either steps the lights' brightness, as before (**Stepped**, still the
+  default), or has Zigbee2MQTT ramp them by themselves until you let go (**Smooth**). Smooth sends one level move when
+  the hold starts and a stop on release, so a Zigbee2MQTT group's bulbs ramp together. The button editor shows the
+  choice under **Hold to dim**, and the Dimming settings have **Smooth hold speed** and **Zigbee2MQTT base topic**.
+- Smooth works with lights on Zigbee2MQTT that take a level move: bulbs, and Zigbee2MQTT groups on any instance
+  (their base topic is read from Home Assistant). Light groups are looked through. Lights that can't take a move (not
+  on Zigbee2MQTT, a Control4 dimmer's own load, on/off lights) keep stepping, also on a Smooth button.
+- The c4_device blueprint has new inputs for this. Install Studio's copy when Studio offers it.
+
 ## 0.6.0
 
 - **SR250 and SR260 remotes.** Each remote is on the Devices page, in its room, with its screen as it shows now, and
