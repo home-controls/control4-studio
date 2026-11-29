@@ -1,16 +1,22 @@
 /**
  * Where the add-on reads and writes automations: Home Assistant (live.ts), or the demo house in memory, so the editor
- * can be tried without touching a real one. Saving is `saveDevice`: the stale check, the backup, the write and the
- * read-back, the same for both.
+ * can be tried without touching a real one. Saving is `saveDevice` (a c4_device automation) and `saveRemote` (a
+ * c4_remote one): the stale check, the backup, the write and the read-back, the same for both, and for both stores.
  */
 
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
+import {remoteKeys, remoteProfileOf} from "../model/profiles";
+import type {RemoteConfig, RemoteRules} from "../model/remote-config";
 import {type Backups, noBackups} from "./backups";
-import {type HaSnapshot, listDevices} from "./inventory";
+import {type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
-import {configHash, planSave, type StoredConfig, sameInputs} from "./save";
+import {listRemotes} from "./remotes";
+import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
 import type {MqttLink} from "./z2m-updater";
+
+/** The blueprints Studio edits automations of. */
+export type StudioBlueprint = "c4_device" | "c4_remote";
 
 /** Reads and writes automations. */
 export interface Store {
@@ -22,9 +28,9 @@ export interface Store {
     /** The stored config held in memory, when the store keeps them (live): what a page shows; a save reads it again. */
     heldConfig?(id: string): StoredConfig | undefined;
     save(id: string, config: StoredConfig): Promise<void>;
-    /** The path of the c4_device blueprint Home Assistant has, for a new automation. */
-    blueprintPath(snap: HaSnapshot): Promise<string | undefined>;
-    /** What happens in the house: state changes, list changes, button presses. */
+    /** The path of a blueprint Home Assistant has (c4_device unless named), for a new automation; undefined when it has none. */
+    blueprintPath(snap: HaSnapshot, blueprint?: StudioBlueprint): Promise<string | undefined>;
+    /** What happens in the house: state changes, list changes, button and key presses. */
     subscribe?(fn: (e: LiveEvent) => void): () => void;
     /** Sets a Zigbee2MQTT device's options (a KC120277's keycaps), and waits for Zigbee2MQTT to take them. */
     setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
@@ -34,28 +40,44 @@ export interface Store {
     mqtt?: MqttLink;
 }
 
-/** Reads the installed c4_device blueprint's text; undefined when the store can't see it. */
+/** Reads an installed blueprint's text; undefined when the store can't see it. */
 export type InstalledBlueprint = (path: string) => Promise<string | undefined>;
 
 /**
- * The demo house, in memory: saves change it until the server stops. Its blueprint is an older copy of Studio's (one
- * input fewer, one default different) until "installed"; the device last opened gets a simulated press every few
- * seconds, so finding a button can be tried.
+ * The demo house, in memory: saves change it until the server stops. Its c4_device blueprint is an older copy of
+ * Studio's (one input fewer, one default different) until "installed"; its c4_remote is Studio's own. The device or
+ * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried.
  */
-export function demoStore(make: () => HaSnapshot, bundledBlueprint = ""): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
+export function demoStore(
+    make: () => HaSnapshot,
+    bundledBlueprint = "",
+    bundledRemoteBlueprint = "",
+): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
-    let installed: string | undefined = bundledBlueprint
-        .replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "")
-        .replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast");
+    const installed: Record<StudioBlueprint, string | undefined> = {
+        c4_device: bundledBlueprint
+            .replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "")
+            .replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast"),
+        c4_remote: bundledRemoteBlueprint,
+    };
+    const which = (path: string): StudioBlueprint => (remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : "c4_device");
     let opened: string | undefined;
     setInterval(() => {
         const d = opened && snap.devices.find((x) => x.id === opened);
         if (!d || !listeners.size) return;
+        const remote = remoteProfileOf(d.model_id);
+        if (remote) {
+            const keys = remoteKeys(remote);
+            const k = keys[Math.floor(Math.random() * keys.length)];
+            for (const fn of listeners) fn({kind: "key", device: d.id, button: k.button ?? k.key, event: "remote_button_short_press"});
+            return;
+        }
         const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
         const button = 1 + Math.floor(Math.random() * buttons);
         for (const fn of listeners) fn({kind: "press", device: d.id, button, event: "initial_switch_press"});
     }, 4_000).unref();
+    const all = () => [...snap.automations, ...snap.remoteAutomations];
     return {
         mode: "demo",
         subscribe(fn) {
@@ -65,9 +87,9 @@ export function demoStore(make: () => HaSnapshot, bundledBlueprint = ""): Store 
         noteOpened(id) {
             opened = id;
         },
-        installedBlueprint: async () => installed,
-        async installBlueprint(_path, yaml) {
-            installed = yaml;
+        installedBlueprint: async (path) => installed[which(path)],
+        async installBlueprint(path, yaml) {
+            installed[which(path)] = yaml;
         },
         async setDeviceOptions(ieee, options) {
             snap.z2m[ieee] = {base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: {...snap.z2m[ieee]?.options, ...options}};
@@ -75,30 +97,27 @@ export function demoStore(make: () => HaSnapshot, bundledBlueprint = ""): Store 
         },
         snapshot: async () => structuredClone(snap),
         async storedConfig(id) {
-            const a = snap.automations.find((x) => x.id === id);
+            const a = all().find((x) => x.id === id);
             return a ? structuredClone({id: a.id, alias: a.alias, description: "", use_blueprint: {path: a.path, input: a.inputs}}) : undefined;
         },
         async save(id, config) {
             const input = structuredClone(config.use_blueprint?.input ?? {});
-            const a = snap.automations.find((x) => x.id === id);
+            const a = all().find((x) => x.id === id);
             if (a) {
                 a.inputs = input;
                 a.alias = config.alias ?? a.alias;
                 return;
             }
             const entity = `automation.${id}`;
-            snap.automations.push({
-                id,
-                entity_id: entity,
-                alias: config.alias ?? id,
-                enabled: true,
-                path: config.use_blueprint?.path ?? "control4/c4_device.yaml",
-                inputs: input,
-            });
+            const path = config.use_blueprint?.path ?? "control4/c4_device.yaml";
+            const made = {id, entity_id: entity, alias: config.alias ?? id, enabled: true, path, inputs: input};
+            const blueprint = remoteBlueprintOf(path);
+            if (blueprint) snap.remoteAutomations.push({...made, blueprint});
+            else snap.automations.push(made);
             snap.automationIds.push(id);
             snap.states[entity] = {state: "on", attributes: {friendly_name: config.alias, id}};
         },
-        blueprintPath: async () => "control4/c4_device.yaml",
+        blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`,
     };
 }
 
@@ -109,8 +128,17 @@ export interface SaveRequest {
     baseHash: string;
 }
 
+/** What a remote's save request sends. */
+export interface RemoteSaveRequest {
+    config: RemoteConfig;
+    /** The hash of the stored config the editor started from ("none" for a remote that had no c4_remote automation). */
+    baseHash: string;
+}
+
 /** What a save answers. */
 export type SaveResult = {ok: true; id: string; created: boolean; baseHash: string} | {ok: false; status: 400 | 404 | 409 | 502; error: string};
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
 function validRequest(body: unknown): body is SaveRequest {
     const b = body as SaveRequest | null;
@@ -125,39 +153,43 @@ function validRequest(body: unknown): body is SaveRequest {
     );
 }
 
+function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
+    if (!isRecord(body) || typeof body.baseHash !== "string" || !isRecord(body.config)) return false;
+    const {keys, settings} = body.config;
+    return (
+        isRecord(settings) &&
+        isRecord(keys) &&
+        Object.values(keys).every(
+            (k) => isRecord(k) && typeof k.command === "string" && isRecord(k.action) && (k.action.kind === "none" || k.action.kind === "yaml"),
+        )
+    );
+}
+
 /**
- * Saves a device's set-up: stops if its automation changed since the editor read it, keeps a backup of the old one,
- * writes the new one (a new automation when it had none), and reads it back.
+ * Saves a set-up: stops if its automation changed since the editor read it, keeps a backup of the old one, writes the
+ * new one (a new automation when it had none), and reads it back.
  */
-export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: string, body: unknown, backups: Backups = noBackups): Promise<SaveResult> {
-    if (!validRequest(body)) return {ok: false, status: 400, error: "The editor sent a set-up this server can't read."};
-    const snap = await store.snapshot();
-    const device = listDevices(snap).find((d) => d.id === deviceId);
-    if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
-    const existingId = device.automation?.id;
-    const current = existingId ? await store.storedConfig(existingId) : undefined;
-    if (configHash(current) !== body.baseHash)
+async function saveSetUp(
+    store: Store,
+    o: {existingId: string | undefined; baseHash: string; what: string; plan: (current: StoredConfig | undefined) => Promise<SavePlan>},
+    backups: Backups,
+): Promise<SaveResult> {
+    const current = o.existingId ? await store.storedConfig(o.existingId) : undefined;
+    if (configHash(current) !== o.baseHash)
         return {
             ok: false,
             status: 409,
             error: current
-                ? "This device's automation changed in Home Assistant since you opened it. Reload to see the new version (your edits here are dropped)."
-                : "This device's automation was removed in Home Assistant since you opened it. Reload to start again.",
+                ? `This ${o.what}'s automation changed in Home Assistant since you opened it. Reload to see the new version (your edits here are dropped).`
+                : `This ${o.what}'s automation was removed in Home Assistant since you opened it. Reload to start again.`,
         };
-    let plan: ReturnType<typeof planSave>;
+    let plan: SavePlan;
     try {
-        plan = planSave({
-            device: {id: device.id, name: device.name},
-            existing: existingId && current ? {id: existingId, config: current} : undefined,
-            edited: body.config,
-            catalogue,
-            blueprintPath: await store.blueprintPath(snap),
-            takenIds: new Set(snap.automationIds),
-        });
+        plan = await o.plan(current);
     } catch (e) {
         return {ok: false, status: 400, error: (e as Error).message};
     }
-    if (existingId && current) backups.write(existingId, current);
+    if (o.existingId && current) backups.write(o.existingId, current);
     try {
         await store.save(plan.id, plan.config);
     } catch (e) {
@@ -167,4 +199,58 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
     if (!sameInputs(plan.config, readBack))
         return {ok: false, status: 502, error: "Home Assistant stored something other than what was saved. Reload and check."};
     return {ok: true, id: plan.id, created: plan.created, baseHash: configHash(readBack)};
+}
+
+/** Saves a device's set-up, its c4_device automation (saveSetUp). */
+export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: string, body: unknown, backups: Backups = noBackups): Promise<SaveResult> {
+    if (!validRequest(body)) return {ok: false, status: 400, error: "The editor sent a set-up this server can't read."};
+    const snap = await store.snapshot();
+    const device = listDevices(snap).find((d) => d.id === deviceId);
+    if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
+    const existingId = device.automation?.id;
+    return saveSetUp(
+        store,
+        {
+            existingId,
+            baseHash: body.baseHash,
+            what: "device",
+            plan: async (current) =>
+                planSave({
+                    device: {id: device.id, name: device.name},
+                    existing: existingId && current ? {id: existingId, config: current} : undefined,
+                    edited: body.config,
+                    catalogue,
+                    blueprintPath: await store.blueprintPath(snap),
+                    takenIds: new Set(snap.automationIds),
+                }),
+        },
+        backups,
+    );
+}
+
+/** Saves a remote's set-up, its c4_remote automation (saveSetUp). */
+export async function saveRemote(store: Store, rules: RemoteRules, remoteId: string, body: unknown, backups: Backups = noBackups): Promise<SaveResult> {
+    if (!validRemoteRequest(body)) return {ok: false, status: 400, error: "The editor sent a set-up this server can't read."};
+    const snap = await store.snapshot();
+    const remote = listRemotes(snap).find((r) => r.id === remoteId);
+    if (!remote) return {ok: false, status: 404, error: "No such Control4 remote."};
+    const existingId = remote.automation?.id;
+    return saveSetUp(
+        store,
+        {
+            existingId,
+            baseHash: body.baseHash,
+            what: "remote",
+            plan: async (current) =>
+                planRemoteSave({
+                    device: {id: remote.id, name: remote.name},
+                    existing: existingId && current ? {id: existingId, config: current} : undefined,
+                    edited: body.config,
+                    rules,
+                    blueprintPath: await store.blueprintPath(snap, "c4_remote"),
+                    takenIds: new Set(snap.automationIds),
+                }),
+        },
+        backups,
+    );
 }

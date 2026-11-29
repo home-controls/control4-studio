@@ -35,5 +35,5 @@ await build({
     },
     logLevel: "warning",
 });
-fs.copyFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), path.join(APP, "c4_device.yaml"));
+for (const blueprint of ["c4_device.yaml", "c4_remote.yaml"]) fs.copyFileSync(path.join(ROOT, "blueprints", blueprint), path.join(APP, blueprint));
 console.log(`control4_studio/app: Control4 Studio ${version}`);

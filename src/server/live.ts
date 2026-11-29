@@ -1,18 +1,30 @@
 /**
  * Home Assistant, live: one WebSocket connection kept open, with the registries and every entity's state held in
- * memory and kept current from HA's events, and the configs of the automations that use the c4_device blueprint
- * (found with HA's search, not by reading every automation in the house). Every read is then served from memory.
+ * memory and kept current from HA's events, and the configs of the automations that use the c4_device blueprint or a
+ * remote blueprint (c4_remote, or the older ones), found with HA's search, not by reading every automation in the
+ * house. Every read is then served from memory.
  *
  * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe).
- * - `automation_reloaded` (after any automation is saved or reloaded) reads the c4_device automations again.
+ * - `automation_reloaded` (after any automation is saved or reloaded) reads those automations again.
  * - A registry's `*_registry_updated` reads that registry again.
  * - A dropped connection reconnects, with a growing pause, and reads everything again.
  */
 
 import {buttonOfEvent} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
+import {remoteProfileOf} from "../model/profiles";
 import type {HaEndpoint} from "./ha";
-import {type AreaEntry, type C4Automation, control4OwnLoads, type DeviceEntry, type EntityEntry, type HaSnapshot, isC4DevicePath} from "./inventory";
+import {
+    type AreaEntry,
+    type C4Automation,
+    control4OwnLoads,
+    type DeviceEntry,
+    type EntityEntry,
+    type HaSnapshot,
+    isC4DevicePath,
+    type RemoteAutomation,
+    remoteBlueprintOf,
+} from "./inventory";
 import type {StoredConfig} from "./save";
 import type {Store} from "./store";
 
@@ -27,6 +39,8 @@ export type LiveEvent =
     | {kind: "inventory"}
     /** A button was pressed on a Control4 device: its device id and Button number, as its events entity said. */
     | {kind: "press"; device: string; button: number; event: string}
+    /** A key was pressed on a remote: its device id and the key, by the remote's own name for it (control4-z2m's button). */
+    | {kind: "key"; device: string; button: string; event: string}
     /** A Zigbee2MQTT instance or a control4-z2m update changed: read api/z2m again. */
     | {kind: "z2m"};
 
@@ -70,9 +84,11 @@ const defaultDeps: LiveDeps = {
 
 /** A live store over `ep`. It connects at once. */
 export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveStore {
-    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], automationIds: [], z2m: {}};
+    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], z2m: {}};
+    /** Where Home Assistant has the c4_device blueprint, and where it has c4_remote. */
     let blueprintPaths: string[] = [];
-    /** The c4_device automations' stored configs, by id, as HA's config API last gave them. */
+    let remotePaths: string[] = [];
+    /** The c4_device and remote automations' stored configs, by id, as HA's config API last gave them. */
     let held = new Map<string, StoredConfig>();
     /** Every entity id a c4_device automation names (targets, watches, Scenes, actions). */
     let referenced = new Set<string>();
@@ -119,15 +135,19 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         deps.fetch(`${ep.rest}${path}`, {...init, headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers}});
 
     /** The c4_device automations and their configs, read again. */
+    /** The automations of the c4_device and remote blueprints, and their configs, read again. */
     async function readAutomations(): Promise<void> {
         const list = (await command({type: "blueprint/list", domain: "automation"})) as Record<string, unknown>;
-        blueprintPaths = Object.keys(list ?? {}).filter(isC4DevicePath);
+        const paths = Object.keys(list ?? {});
+        blueprintPaths = paths.filter(isC4DevicePath);
+        remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
         const entities = new Set<string>();
-        for (const path of blueprintPaths) {
+        for (const path of paths.filter((p) => isC4DevicePath(p) || remoteBlueprintOf(p))) {
             const related = (await command({type: "search/related", item_type: "automation_blueprint", item_id: path})) as {automation?: string[]};
             for (const e of related?.automation ?? []) entities.add(e);
         }
         const automations: C4Automation[] = [];
+        const remotes: RemoteAutomation[] = [];
         const configs = new Map<string, StoredConfig>();
         await Promise.all(
             [...entities].map(async (entity) => {
@@ -137,21 +157,25 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 if (!res.ok) return;
                 const config = (await res.json()) as StoredConfig;
                 const path = config.use_blueprint?.path;
-                if (!path || !isC4DevicePath(path)) return;
+                const blueprint = path ? remoteBlueprintOf(path) : undefined;
+                if (!path || (!isC4DevicePath(path) && !blueprint)) return;
                 configs.set(id, config);
-                automations.push({
+                const a: C4Automation = {
                     id,
                     entity_id: entity,
                     alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
                     enabled: snap.states[entity]?.state === "on",
                     path,
                     inputs: config.use_blueprint?.input ?? {},
-                });
+                };
+                if (blueprint) remotes.push({...a, blueprint});
+                else automations.push(a);
             }),
         );
         held = configs;
-        referenced = new Set(automations.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
-        snap = {...snap, automations: automations.sort((a, b) => a.id.localeCompare(b.id))};
+        referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+        const byId = (a: C4Automation, b: C4Automation) => a.id.localeCompare(b.id);
+        snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId)};
     }
 
     const automationIdsOf = (states: Record<string, EntityState>) =>
@@ -166,7 +190,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         ])) as [DeviceEntry[], AreaEntry[], EntityEntry[], ({entity_id: string} & EntityState)[]];
         const byId: Record<string, EntityState> = {};
         for (const s of states) byId[s.entity_id] = {state: s.state, attributes: s.attributes};
-        snap = {devices, areas, entities, states: byId, automations: snap.automations, automationIds: automationIdsOf(byId), z2m: snap.z2m};
+        snap = {...snap, devices, areas, entities, states: byId, automationIds: automationIdsOf(byId)};
         await readAutomations();
     }
 
@@ -181,6 +205,12 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         const reg = snap.entities.find((e) => e.entity_id === entity);
         if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
         const event = String(s.attributes?.event_type ?? "");
+        // a remote's key, by its own name; only the press, not each tick of a held key or the let-go
+        if (remoteProfileOf(snap.devices.find((d) => d.id === reg.device_id)?.model_id)) {
+            const key = s.attributes?.button;
+            if (event === "remote_button_short_press" && typeof key === "string" && key) emit({kind: "key", device: reg.device_id, button: key, event});
+            return;
+        }
         const button = buttonOfEvent(s.attributes?.button);
         if (button > 0 && !event.startsWith("led_")) emit({kind: "press", device: reg.device_id, button, event});
     }
@@ -257,7 +287,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 return;
             }
             // every automation's state changes each time it runs (last_triggered); only a c4_device one turned on or off matters
-            const c4 = snap.automations.find((a) => a.entity_id === entity);
+            const c4 = [...snap.automations, ...snap.remoteAutomations].find((a) => a.entity_id === entity);
             if (c4 && before?.state !== next?.state) {
                 c4.enabled = next?.state === "on";
                 emit({kind: "inventory"});
@@ -312,7 +342,9 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 onConnected().then(
                     () => {
                         backoff = 1_000;
-                        deps.log(`Control4 Studio: live: ${snap.automations.length} c4_device automations, ${Object.keys(snap.states).length} entities`);
+                        deps.log(
+                            `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${Object.keys(snap.states).length} entities`,
+                        );
                         readyGate.open();
                     },
                     (e: Error) => {
@@ -372,10 +404,14 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             }
             await reloaded;
         },
-        async blueprintPath(s) {
-            const used = s.automations.map((a) => a.path);
+        async blueprintPath(s, blueprint = "c4_device") {
+            // the path the house's automations use most, else where Home Assistant has the blueprint
+            const used =
+                blueprint === "c4_remote"
+                    ? s.remoteAutomations.filter((a) => a.blueprint === "c4_remote").map((a) => a.path)
+                    : s.automations.map((a) => a.path);
             if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
-            return blueprintPaths[0];
+            return blueprint === "c4_remote" ? remotePaths[0] : blueprintPaths[0];
         },
         async setDeviceOptions(ieee, options) {
             await ready();
