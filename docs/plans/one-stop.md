@@ -22,7 +22,7 @@ to the 0.7.0 milestone. Each piece went into `feature-one-stop` in its own pull 
 | #54 Night follows an entity | #69 |
 | #55 Night dim sets a dimmer's own on-level | #71 |
 | #56 Room Night Mode as a tap choice | #73 |
-| #52 A hold steps a fan's speed | FANHOLD_PR |
+| #52 A hold steps a fan's speed | #74 |
 
 Where it differs from the design below, or settles it:
 
@@ -31,8 +31,8 @@ Where it differs from the design below, or settles it:
   keeps a backup); **Take off** leaves a shared one on its other devices.
 - **Room Night Mode** is a per-button choice of tap count (`b<N>_room_night`: double, triple or quadruple), done
   instead of that tap's action.
-- **Move into Studio** moves written-out holds (Smooth when they sent Zigbee level moves, a fan's speed once the fan
-  hold is in) and an automation that keeps smart-bulb loads on (it stays on until the last of its devices has moved).
+- **Move into Studio** moves written-out holds (Smooth when they sent Zigbee level moves, a fan's speed on buttons whose
+  Targets are that fan) and an automation that keeps smart-bulb loads on (it stays on until the last of its devices has moved).
   An LED look, an LED alert or a written-out tap is listed with what to do instead.
 - **Device settings** are drawn from the device's config entities and grouped by name; one c4_device writes itself
   (a keypad's backlight while Dim the backlight at night is on, a dimmer's Default On under Night dim) is shown with

@@ -28,6 +28,7 @@ import {sequences} from "../tools/c4-scenarios.mjs";
 import {c4DeviceBlueprint, kindOf, substitute} from "./c4-device/blueprint";
 import {checkTime, fires, later, parseTime} from "./c4-device/clock";
 import {conditionPasses, type HaDevice, type HaEntityEntry, type HaState, type HaWorld, haEnvironment, renderVariables} from "./c4-device/engine";
+import {type FanHold, fanHoldSteps} from "./c4-device/fan-hold";
 import {holdRamp, type Ramp} from "./c4-device/hold";
 import {ledFeedback, type NumberWrite} from "./c4-device/led-feedback";
 import {type LoadCall, ownLoadSteps} from "./c4-device/own-load";
@@ -36,6 +37,7 @@ import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract"
 
 export type {Does, LedCall, LedLook, Run} from "../tools/c4-device-run.mjs";
 export {C4TemplateError} from "./c4-device/engine";
+export type {FanHold} from "./c4-device/fan-hold";
 export type {Ramp} from "./c4-device/hold";
 export type {LoadCall} from "./c4-device/own-load";
 export type {RoomNight} from "./c4-device/room-night";
@@ -128,6 +130,8 @@ export type DeviceRun = Run & {
     ramp?: Ramp;
     /** A Room Night Mode tap: what it does. */
     roomNight?: RoomNight;
+    /** A fan hold run: what it does once it is known to be a hold. */
+    fanHold?: FanHold;
     /** The calls it makes on the device's own load (Keep its own load on), when it makes any. */
     loads?: LoadCall[];
     /** Seconds after the happening the run starts, when its trigger waits (a template trigger's for:). */
@@ -151,6 +155,8 @@ export interface Reaction {
     ramp?: Ramp;
     /** A Room Night Mode tap: what it does. */
     roomNight?: RoomNight;
+    /** A hold on a fan: what it does once it is known to be one. */
+    fanHold?: FanHold;
     /** The calls it makes on the device's own load (Keep its own load on); [] when none. */
     loads: LoadCall[];
     /** Every run it started, in trigger order. */
@@ -316,6 +322,8 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
     const written = chooseOf(bp.automation as unknown as Automation);
     const hold = holdSteps(automation.action);
     const roomNight = branchSteps(automation.action, "{{ night_tap }}");
+    // The fan hold's steps once its hold is known: its if's then.
+    const fanHold = ((branchSteps(automation.action, "{{ fan_hold }}").find((s) => "if" in s && "then" in s)?.then as Step[] | undefined) ?? []) as Step[];
 
     /** One run for one trigger variable, in a world: its top-level variables, its condition, and the LED feedback it reaches. */
     const run = (world: HaWorld, trigger: Record<string, unknown>): DeviceRun => {
@@ -331,6 +339,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         const read = readRun(variables, passes);
         if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
         if (read.does === "room night") return {...read, leds: [], roomNight: roomNightSteps(env, roomNight, vars, ieee)};
+        if (read.does === "fan hold") return {...read, leds: [], fanHold: fanHoldSteps(env, world, fanHold, vars)};
         if (!passes) return {...read, leds: []};
         const led = ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written});
         const own = ownLoadSteps(env, world, afterChoose, vars);
@@ -502,6 +511,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             numbers: one?.numbers ?? [],
             ...(one?.ramp ? {ramp: one.ramp} : {}),
             ...(one?.roomNight ? {roomNight: one.roomNight} : {}),
+            ...(one?.fanHold ? {fanHold: one.fanHold} : {}),
             loads: one?.loads ?? [],
             runs: all,
         };

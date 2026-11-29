@@ -212,8 +212,9 @@ describe("blueprints", () => {
             const all = waits(bp().action);
             // hold: the hold event or the tap release; ramp: the hold release, stepping or (Smooth only)
             // not; early commit: a tap toward OFF waits for its counts or a hold (9), then for a fast
-            // count after the device's (5)
-            expect(all.length).toBe(4 + 9 + 5);
+            // count after the device's (5); fan hold: the hold event or the tap release, then the hold
+            // release after starting a fan, and between steps (4)
+            expect(all.length).toBe(4 + 9 + 5 + 4);
             for (const w of all) expect(w).toMatchObject({platform: "mqtt", topic: "control4/{{ ieee }}/event"});
         });
 

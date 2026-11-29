@@ -36,6 +36,7 @@ export function readRun(variables, passes) {
         variables.is_tap === true && "tap",
         variables.early === true && "early commit",
         variables.hold_candidate === true && "hold",
+        variables.fan_hold === true && "fan hold",
         // A tap count the button gives Room Night Mode does that instead of its action.
         Object.hasOwn(MULTI_TAPS, variables.gesture) && (variables.night_tap === true ? "room night" : MULTI_TAPS[variables.gesture]),
     ].filter(Boolean);

@@ -40,6 +40,10 @@ set up there too.
   instead of an action: it toggles the room's `room_night` switches (the device's area and its lights' areas), turns the
   button's lights off, has the rooms' devices repaint and blinks to confirm (blue into night, green back, red with no
   switch). Studio offers it on the tap's row as **Room Night Mode**, so the triple tap needs no script call in YAML.
+- **A hold steps a fan's speed.** A button whose Targets are a fan (and no light) steps its speed while held, one
+  speed every **Fan hold step** (0.8 s): a paddle's top up and bottom down, a keypad button up from off or low and down
+  from high, never down to off. Studio's Hold row says so, and **Move into Studio** takes over a written-out fan-speed
+  hold on buttons whose Targets are that fan.
 - **More action forms.** A double, triple or quadruple tap (or a Tap action) can be set up without YAML for lights on
   at a level with a fade, a fan at a set speed or the speed a helper remembers, firing an event with data, and a script
   with variables. An action nobody touched keeps its exact YAML.

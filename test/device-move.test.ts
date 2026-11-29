@@ -113,10 +113,42 @@ describe("a written-out hold", () => {
         expect(m?.left[0].what).toMatch(/^holds Button 3, which have no lights here to dim/);
     });
 
-    it("doesn't move a hold that steps a fan's speed", () => {
-        const m = plan([hold("Fan hold", ["button_1", "button_2"], [{action: "fan.increase_speed", target: {entity_id: "fan.ceiling"}}])]);
-        expect(m?.buttons).toEqual([]);
-        expect(m?.left).toEqual([{automation: "Fan hold", what: "steps a fan's speed while held, which c4_device's hold can't do yet"}]);
+    describe("that steps a fan's speed", () => {
+        const fanHold = hold(
+            "Fan hold",
+            ["button_1", "button_2"],
+            [
+                {action: "fan.increase_speed", target: {entity_id: "fan.ceiling"}},
+                {delay: {milliseconds: "{{ (state_attr('fan.ceiling', 'percentage_step') | float) * 48 }}"}},
+            ],
+        );
+        const fanButtons = (targets: string[][]) => {
+            const config = keypad();
+            for (const [i, t] of targets.entries()) config.buttons[i].targets = t;
+            return config;
+        };
+
+        it("becomes c4_device's fan hold on the buttons whose Targets are that fan, and is turned off when saved", () => {
+            const m = plan([fanHold], {config: fanButtons([["fan.ceiling"], ["fan.ceiling"]])});
+            expect(m?.buttons).toEqual([{n: 1}, {n: 2}]);
+            expect(m?.moved).toEqual([{automation: "Fan hold", what: "Hold steps the fan's speed on Buttons 1 and 2"}]);
+            expect(m?.replaces.map((a) => a.alias)).toEqual(["Fan hold"]);
+        });
+
+        it("stays on, and says so, while a button it holds has another fan, or a light, among its Targets", () => {
+            const m = plan([fanHold], {config: fanButtons([["fan.ceiling"], ["fan.ceiling", "light.cans"]])});
+            expect(m?.buttons).toEqual([{n: 1}]);
+            expect(m?.replaces).toEqual([]);
+            expect(m?.left).toEqual([
+                {automation: "Fan hold", what: "steps a fan's speed while Button 2 is held: make that fan its Targets, with no light, first"},
+            ]);
+            expect(plan([fanHold], {config: fanButtons([["fan.desk"], ["fan.desk"]])})?.buttons).toEqual([]);
+        });
+
+        it("isn't moved by a blueprint with no fan hold", () => {
+            const m = plan([fanHold], {config: fanButtons([["fan.ceiling"], ["fan.ceiling"]]), has: (k) => k !== "fan_hold_tick" && catalogue.inputs.has(k)});
+            expect(m?.left).toEqual([{automation: "Fan hold", what: "steps a fan's speed while held, which c4_device's hold can't do yet"}]);
+        });
     });
 });
 

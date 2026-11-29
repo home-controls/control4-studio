@@ -194,6 +194,68 @@ describe("hold to dim", () => {
     });
 });
 
+// #52: a hold on a button whose Targets are a fan steps the fan's speed.
+describe("a hold on a fan", () => {
+    const FAN = "fan.ceiling";
+    /** A fan off, or on at a speed (%), with six speeds unless `step` says otherwise. */
+    const fan = (speed: "off" | number, step: number | null = 100 / 6): StateSpec => ({
+        state: speed === "off" ? "off" : "on",
+        attributes: {percentage: speed === "off" ? 0 : speed, ...(step === null ? {} : {percentage_step: step})},
+    });
+    const dim = (speed: "off" | number, setup: DeviceSetup = {}) =>
+        c4Device({model: "C4-DIM1-Z", paddleLocal: false, buttons: {1: {targets: [FAN]}, 2: {targets: [FAN]}}, states: {[FAN]: fan(speed)}, ...setup});
+    const up = (fans: string[] = [FAN]) => ({action: "fan.increase_speed", fans});
+    const down = (fans: string[] = [FAN]) => ({action: "fan.decrease_speed", fans});
+
+    it("a DIM1-Z's top steps it up one speed every 0.8 s, from its lowest speed when it is off", () => {
+        const r = dim("off").on(hold(1));
+        expect([r.does, r.button]).toEqual(["fan hold", 1]);
+        expect(r.fanHold).toEqual({holds: true, dir: 1, fans: [FAN], startsAt: {[FAN]: 17}, first: up(), steps: 6, tick: 0.8});
+    });
+
+    it("its bottom steps it down, but never below its lowest speed, and never turns it on", () => {
+        expect(dim(67).on(hold(2)).fanHold).toMatchObject({holds: true, dir: -1, startsAt: {}, first: down()});
+        expect(dim(17).on(hold(2)).fanHold).toMatchObject({holds: true, dir: -1, first: null});
+        expect(dim("off").on(hold(2)).fanHold).toMatchObject({holds: false});
+    });
+
+    it("up at full has nothing to step", () => {
+        expect(dim(100).on(hold(1)).fanHold).toMatchObject({holds: true, dir: 1, first: null});
+    });
+
+    it("a keypad button steps up from off or low, down from high", () => {
+        const kp = (speed: "off" | number) => c4Device({buttons: {1: {targets: [FAN]}}, states: {[FAN]: fan(speed)}}).on(press(1)).fanHold?.dir;
+        expect([kp("off"), kp(33), kp(50), kp(67), kp(100)]).toEqual([1, 1, 1, -1, -1]);
+    });
+
+    it("takes no more steps than the fan has speeds, at the Fan hold step", () => {
+        const three = c4Device({buttons: {1: {targets: [FAN]}}, states: {[FAN]: fan("off", 100 / 3)}, inputs: {fan_hold_tick: 1.2}});
+        expect(three.on(press(1)).fanHold).toMatchObject({startsAt: {[FAN]: 33}, steps: 3, tick: 1.2});
+    });
+
+    it("steps every fan among Targets together, each from its own lowest speed", () => {
+        const two = c4Device({
+            buttons: {1: {targets: [FAN, "fan.desk"]}},
+            states: {[FAN]: fan("off"), "fan.desk": fan(50, 25)},
+        }).on(press(1));
+        expect(two.fanHold).toMatchObject({fans: [FAN, "fan.desk"], startsAt: {[FAN]: 17}, first: up([FAN, "fan.desk"]), steps: 6});
+    });
+
+    it("leaves a fan with no speeds alone", () => {
+        expect(c4Device({buttons: {1: {targets: [FAN]}}, states: {[FAN]: fan("off", null)}}).on(press(1)).fanHold).toMatchObject({holds: false, fans: []});
+    });
+
+    it("never with Hold to dim off, nor on a half that drives its own load", () => {
+        expect(dim("off", {buttons: {1: {targets: [FAN], hold: false}}}).on(hold(1)).does).toBe("nothing");
+        expect(dim("off", {paddleLocal: true}).on(hold(1)).does).toBe("nothing");
+    });
+
+    it("leaves a button with lights among its Targets to ramp the lights, as before", () => {
+        const r = c4Device({buttons: {1: {targets: ["light.hall", FAN]}}, states: {[FAN]: fan(50)}}).on(press(1));
+        expect([r.does, r.fanHold, r.ramp?.steps]).toEqual(["hold", undefined, {"light.hall": 0}]);
+    });
+});
+
 describe("a Smooth hold", () => {
     const BULB = "0x00158d0001a2b3c4";
     const devices: Record<string, OtherDevice> = {
