@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- **Keep its own load on.** A DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs (or a fan) can keep that
+  load on: while its paddle doesn't drive the load, c4_device turns the load back on (a dimmer's at 100 %) 5 s after it
+  goes off, and checks again when Home Assistant starts. Studio shows the setting under the drawing, beside what the
+  paddle does. An automation that kept such loads on can be turned off.
+
 ## 0.7.0
 
 - **Smooth hold to dim.** Each button's hold either steps the lights' brightness, as before (**Stepped**, still the

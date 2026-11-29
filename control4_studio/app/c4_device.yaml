@@ -40,6 +40,15 @@ blueprint:
     like a keypad's: Targets, a Scene, hold-to-dim and its LED.
 
 
+    OWN LOAD. Optional (Keep its own load on): a DIM1-Z, APD120 or SW120277
+    whose load only powers smart bulbs (or a fan) keeps that load on. While
+    its setting says the paddle doesn't drive the load ("Paddle controls
+    local load" off on a DIM1-Z, both halves event_only on an APD120 or
+    SW120277), the load is turned back on (a dimmer's at 100 %) once it has
+    been off 5 s, whatever turned it off, and checked again 90 s after Home
+    Assistant starts and when automations are reloaded.
+
+
     SCENE. A Scene button's Tap action is one scene.apply giving each of its
     lights a state and a brightness (0-255), and Targets lists the same
     lights. A tap applies it, also while it is already Active, and Night Dim
@@ -193,6 +202,19 @@ blueprint:
             entity:
               multiple: true
               domain: [light, switch, fan, input_boolean, media_player, humidifier, siren, remote]
+        keep_load_on:
+          name: Keep its own load on
+          description: >-
+            For a DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs
+            (or a fan). While its setting says the paddle doesn't drive the load
+            ("Paddle controls local load" off on a DIM1-Z, both halves'
+            button behaviour event_only on an APD120 or SW120277), the load is
+            turned back on (a dimmer's at 100 %) once it has been off 5 s, and
+            checked again 90 s after Home Assistant starts and when automations
+            are reloaded. Other models: nothing.
+          default: false
+          selector:
+            boolean: {}
     b1_section:
       name: Button 1 (top paddle; fan top; outlet 1)
       icon: mdi:numeric-1-box
@@ -1749,6 +1771,7 @@ variables:
   dim_level: !input night_dim_level
   dim_level_from: !input night_dim_level_from
   dim_day: !input night_dim_day_level
+  keep_on: !input keep_load_on
   buttons:
     - targets: !input b1_targets
       mode: !input b1_mode
@@ -1989,7 +2012,7 @@ variables:
 # Drop every run that has nothing to do before it starts.
 condition:
   - >-
-    {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first)
+    {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first) or (tid == 'keep_on' and keep_on)
        or (tid == 'led_bri' and (follow or trigger.entity_id in scene_lights) and led_first)
        or is_tap or early or hold_candidate
        or (btn is not none and gesture in ['double', 'triple', 'quad']) }}
@@ -1998,6 +2021,10 @@ mode: parallel
 max: 30
 max_exceeded: silent
 
+# What the template trigger reads besides the world: a trigger's template sees no other input.
+trigger_variables:
+  device_input: !input c4_device
+  keep_on_input: !input keep_load_on
 trigger:
   # This device's Control4 events, from its Control4 events entity (ADR 0005).
   - trigger: event.received
@@ -2145,11 +2172,28 @@ trigger:
   - platform: time_pattern
     minutes: !input led_resync
     id: led
+  # Keep its own load on: the load has been off 5 s while its paddle doesn't
+  # drive it (also once the paddle stops driving a load that is off).
+  - platform: template
+    value_template: >-
+      {% set m = device_attr(device_input, 'model_id') %}
+      {% set es = device_entities(device_input) %}
+      {% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+      {% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                     | select('is_state', 'event_only') | list | count == 2)
+           if m in ['C4-APD120', 'C4-SW120277'] else
+           (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
+      {% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
+           | select('is_state', 'off') | list if kind and free else [] %}
+      {{ keep_on_input and keep_off | count > 0 }}
+    for:
+      seconds: 5
+    id: keep_on
 
 action:
   - choose:
       # ============================ BUTTONS ============================
-      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri'] }}"
+      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on'] }}"
         sequence:
           # ---- EARLY COMMIT: this run owns its tap sequence's single tap (ADR 0002) ----
           # Toward ON, the tap runs now and the sequence's fast_single is ignored.
@@ -2763,3 +2807,34 @@ action:
                     Update the control4-z2m extension on the Zigbee2MQTT
                     instance that has the device, and keep Zigbee2MQTT's
                     Home Assistant integration on there.
+
+  # ========================= ITS OWN LOAD =========================
+  # Keep its own load on: once the load has been off 5 s, and on a start or a
+  # reload after the LED feedback above (which waits 90 s after a start).
+  - if: "{{ tid in ['keep_on', 'boot', 'reload'] and keep_on }}"
+    then:
+      - variables:
+          keep_off: >-
+            {% set m = device_attr(dev, 'model_id') %}
+            {% set es = device_entities(dev) %}
+            {% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+            {% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                           | select('is_state', 'event_only') | list | count == 2)
+                 if m in ['C4-APD120', 'C4-SW120277'] else
+                 (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
+            {% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
+                 | select('is_state', 'off') | list if kind and free else [] %}
+            {{ keep_off }}
+      - if: "{{ keep_off | count > 0 }}"
+        then:
+          - if: "{{ model == 'C4-SW120277' }}"
+            then:
+              - action: switch.turn_on
+                target:
+                  entity_id: "{{ keep_off }}"
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id: "{{ keep_off }}"
+                data:
+                  brightness_pct: 100

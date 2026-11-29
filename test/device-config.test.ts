@@ -76,6 +76,14 @@ describe("reading and writing a c4_device automation's inputs", () => {
         expect(changedKeys(inputs, writeConfig(config, inputs, catalogue))).toEqual(["b2_mode", "night_brightness"]);
     });
 
+    it('reads and writes "Keep its own load on" as a setting, though the Device section declares it', () => {
+        const inputs = {c4_device: DEVICE};
+        const config = readConfig(inputs, catalogue);
+        expect([catalogue.inputs.get("keep_load_on")?.section, config.settings.keep_load_on]).toEqual(["device_section", false]);
+        config.settings.keep_load_on = true;
+        expect(writeConfig(config, inputs, catalogue)).toEqual({c4_device: DEVICE, keep_load_on: true});
+    });
+
     it("writes a value set back to its default only if the automation already had that input", () => {
         const absent = {c4_device: DEVICE};
         const a = readConfig(absent, catalogue);

@@ -34,11 +34,12 @@ shown but not edited here: change it in the automation's settings.
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
 and quadruple taps, hold to dim, and its LED. A hold either steps the lights' brightness (**Stepped**) or has
 Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
-[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). Its
-automation's settings are below. **Save** writes the device's c4_device automation (a new one for a device that has
-none); it is a normal Home Assistant automation, which still opens in Home Assistant's own editor. If someone changed
-it there since you opened it, Save stops and asks you to reload. Each save keeps the version it replaced (the last
-10), under **Earlier versions**.
+[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). On a dimmer or
+switch whose load only powers smart bulbs (or a fan), **Keep its own load on**, under the drawing, turns the load back
+on if it goes off while the paddle doesn't drive it. Its automation's settings are below. **Save** writes the device's
+c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
+opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
+reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 
 **Other automations.** Studio edits a device's c4_device automation and its LED alerts, but a house often has others
 that use the same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its
