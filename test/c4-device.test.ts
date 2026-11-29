@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {describe, expect, it} from "vitest";
+import {KEEPS_OWN_LOAD} from "../src/model/profiles";
 import {readRun} from "../tools/c4-device-run.mjs";
 import {sequences} from "../tools/c4-scenarios.mjs";
 import {
@@ -24,6 +25,8 @@ import {
     knownTap,
     ledRefresh,
     type OtherDevice,
+    ownLoadOf,
+    PADDLE_SWITCH,
     press,
     release,
     reload,
@@ -342,6 +345,84 @@ describe("paddles", () => {
     it.each(["C4-APD120", "C4-SW120277", "C4-DIM1-Z", "C4-FS1-Z"])("a %s has no Button 3", (model) => {
         expect(() => c4Device({model, buttons: {3: {targets: ["light.a"]}}})).toThrow(/Button 3/);
         expect(() => c4Device({model}).on(knownTap(3))).toThrow(/Button 3/);
+    });
+});
+
+// #53: a dimmer or switch whose load only powers smart bulbs (or a fan) keeps that load on.
+describe("keep its own load on", () => {
+    const LIGHT = ownLoadOf("C4-DIM1-Z");
+    const lightOn = (entity: string) => ({action: "light.turn_on", entity_id: [entity], data: {brightness_pct: 100}});
+    const switchOn = (entity: string) => ({action: "switch.turn_on", entity_id: [entity]});
+    const dim = (setup: DeviceSetup = {}) => c4Device({model: "C4-DIM1-Z", inputs: {keep_load_on: true}, paddleLocal: false, ownLoad: 255, ...setup});
+
+    it("turns a DIM1-Z's load back on at 100 % once it has been off 5 s, while its paddle doesn't drive it", () => {
+        const r = dim().on(change(LIGHT, "off"));
+        expect([r.does, r.loads]).toEqual(["keep load on", [lightOn(LIGHT)]]);
+        expect(r.runs.map((x) => x.after)).toEqual([5]);
+    });
+
+    it("never while the paddle drives the load, nor while its setting can't say", () => {
+        expect(dim({paddleLocal: true}).runs(change(LIGHT, "off"))).toEqual([]);
+        expect(dim({paddleLocal: undefined}).runs(change(LIGHT, "off"))).toEqual([]);
+        expect(dim({states: {[PADDLE_SWITCH]: "unavailable"}}).runs(change(LIGHT, "off"))).toEqual([]);
+    });
+
+    it("turns it on once the paddle stops driving it, when the load is off by then", () => {
+        expect(dim({paddleLocal: true, ownLoad: "off"}).on(change(PADDLE_SWITCH, "off")).loads).toEqual([lightOn(LIGHT)]);
+        expect(dim({paddleLocal: true}).runs(change(PADDLE_SWITCH, "off"))).toEqual([]);
+    });
+
+    it("leaves a load that goes unavailable alone, and turns it on once it is back and off", () => {
+        expect(dim().runs(change(LIGHT, "unavailable"))).toEqual([]);
+        expect(dim({ownLoad: "unavailable"}).on(change(LIGHT, "off")).loads).toEqual([lightOn(LIGHT)]);
+    });
+
+    it("checks again when Home Assistant starts and when automations are reloaded", () => {
+        const off = dim({ownLoad: "off"});
+        expect([off.on(boot()).loads, off.on(reload()).loads]).toEqual([[lightOn(LIGHT)], [lightOn(LIGHT)]]);
+        expect([dim().on(boot()).loads, dim({paddleLocal: true, ownLoad: "off"}).on(reload()).loads]).toEqual([[], []]);
+    });
+
+    it("is off by default: the load is left as it is", () => {
+        expect(dim({inputs: {}}).runs(change(LIGHT, "off"))).toEqual([]);
+        expect(dim({inputs: {}, ownLoad: "off"}).on(boot()).loads).toEqual([]);
+    });
+
+    describe.each(["C4-APD120", "C4-SW120277"])("on a %s", (model) => {
+        const load = ownLoadOf(model);
+        const on = model === "C4-APD120" ? lightOn(load) : switchOn(load);
+        const dev = (buttonBehaviour: DeviceSetup["buttonBehaviour"], setup: DeviceSetup = {}) =>
+            c4Device({model, inputs: {keep_load_on: true}, buttonBehaviour, ownLoad: 255, ...setup});
+
+        it("turns its load on (a dimmer's at 100 %) while both halves are event_only", () => {
+            expect(dev({top: "event_only", bottom: "event_only"}).on(change(load, "off")).loads).toEqual([on]);
+        });
+
+        it("never while a half drives the load, or has no behaviour select yet", () => {
+            expect(dev({top: "event_only", bottom: "load_off"}).runs(change(load, "off"))).toEqual([]);
+            expect(dev({top: "event_only"}).runs(change(load, "off"))).toEqual([]);
+        });
+
+        it('never takes its "Paddle controls local load" switch for its load, nor reads it', () => {
+            const both = {top: "event_only", bottom: "event_only"};
+            expect(dev(both, {paddleLocal: true, ownLoad: "off"}).on(boot()).loads).toEqual([on]);
+            expect(dev(both, {paddleLocal: true}).runs(change(PADDLE_SWITCH, "off"))).toEqual([]);
+        });
+    });
+
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("a %s never keeps its own load on", (model) => {
+        expect(c4Device({model, inputs: {keep_load_on: true}, paddleLocal: false, ownLoad: "off"}).on(boot()).loads).toEqual([]);
+    });
+
+    it("keeps on the load of each model Studio offers it for, and of no other", () => {
+        const models = c4DeviceBlueprint().inputs.get("c4_device")?.models ?? [];
+        // Every model with its paddle free, were it one, and its own load off, were it to have one.
+        const free = {paddleLocal: false, buttonBehaviour: {top: "event_only", bottom: "event_only"}};
+        const keeps = models.filter((model) => {
+            const own = ["C4-KP3-Z", "C4-KP6-Z", "C4-KC120277"].includes(model) ? {} : {ownLoad: "off" as const};
+            return c4Device({model, inputs: {keep_load_on: true}, ...free, ...own}).on(boot()).loads.length > 0;
+        });
+        expect(keeps.sort()).toEqual([...KEEPS_OWN_LOAD].sort());
     });
 });
 

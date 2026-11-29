@@ -1508,6 +1508,19 @@ div.simple-fields > .seg {
     vertical-align: -2px;
     margin-right: var(--space-1);
 }
+/* "Keep its own load on", beside what the paddle does */
+.keep-load {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    line-height: 1.45;
+}
+.keep-load .toggle {
+    flex: none;
+}
+.keep-load-name {
+    color: var(--text);
+}
 
 /* the other automations that use a device, under its drawing, and a note under a button row that one of them handles */
 .other-automations {

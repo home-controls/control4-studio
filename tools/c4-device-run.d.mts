@@ -5,16 +5,16 @@ export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
  * the run of a sequence's first known tap that owns its single tap, which taps
  * at once toward ON and waits for the fast count toward OFF (Direction decides,
  * in the actions); a hold it owns if one comes; a multi-tap action, by its Tap
- * count; or the LEDs.
+ * count; the LEDs; or keeping the device's own load on, once it has been off.
  */
-export type Does = "nothing" | "tap" | "early commit" | "hold" | "double" | "triple" | "quadruple" | "leds";
+export type Does = "nothing" | "tap" | "early commit" | "hold" | "double" | "triple" | "quadruple" | "leds" | "keep load on";
 
 export interface Run {
     /** The top-level condition passed. */
     passes: boolean;
     /** "nothing" unless it passes. */
     does: Does;
-    /** The blueprint's trigger id for it (`tid`): known, fast_tap, fast_double, tap, press, hold, led, led_bri, boot, reload, ... */
+    /** The blueprint's trigger id for it (`tid`): known, fast_tap, fast_double, tap, press, hold, led, led_bri, boot, reload, keep_on, ... */
     trigger: string;
     /** The Button number (`bi` + 1); null for a run that is not a button's. */
     button: ButtonNumber | null;

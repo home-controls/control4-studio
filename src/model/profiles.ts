@@ -46,6 +46,12 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
     "LOZ-5S1-W": {model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false},
 };
 
+/**
+ * The models whose own load c4_device's "Keep its own load on" keeps on, for the smart bulbs (or fan) it powers: the
+ * dimmers' light and the switch's relay, while the paddle doesn't drive them.
+ */
+export const KEEPS_OWN_LOAD: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-SW120277"]);
+
 /** The profile of a model_id, or undefined for a model c4_device doesn't take. */
 export function profileOf(modelId: string | null | undefined): Profile | undefined {
     return modelId ? PROFILES[modelId] : undefined;

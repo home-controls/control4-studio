@@ -11,6 +11,7 @@ import {applyMove, type DeviceMove} from "../../src/model/device-move";
 import type {EntityState} from "../../src/model/led-preview";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
+import {KEEPS_OWN_LOAD} from "../../src/model/profiles";
 import {
     type CatalogueJson,
     catalogue,
@@ -801,7 +802,24 @@ export function DevicePage({id}: {id: string}) {
                         highlight={pointed}
                     />
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
-                    <PaddleMode paddle={d.paddle ?? []} labels={d.buttons.map((b) => b.label)} sharedWith={d.sharedWith ?? []} />
+                    <PaddleMode
+                        paddle={d.paddle ?? []}
+                        labels={d.buttons.map((b) => b.label)}
+                        sharedWith={d.sharedWith ?? []}
+                        keepLoad={
+                            KEEPS_OWN_LOAD.has(d.model) && cat.inputs.keep_load_on
+                                ? {
+                                      input: cat.inputs.keep_load_on,
+                                      value: draft.settings.keep_load_on,
+                                      onChange: (v) =>
+                                          edit((c) => {
+                                              c.settings.keep_load_on = v;
+                                              return undefined;
+                                          }),
+                                  }
+                                : undefined
+                        }
+                    />
                     <OtherAutomations uses={shown.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />

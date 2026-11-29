@@ -76,6 +76,12 @@ fan controller and the LOZ-5S1-W outlet. Each press wakes only its own device's 
     held. The SW120277 is a relay, so nothing ramps.
   - A half that drives its load gets no hold-to-dim from `c4_device`.
 
+**Keep its own load on.** A DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs (or a fan) can keep that
+load on. While the device's setting says the paddle doesn't drive the load (**Paddle controls local load** off on a
+DIM1-Z, both halves `event_only` on an APD120 or SW120277), `c4_device` turns the load back on (a dimmer's at 100 %)
+once it has been off for 5 s, whatever turned it off. It checks again 90 s after Home Assistant starts and when
+automations are reloaded.
+
 **Holding a button** ramps its lights until you let go. On a keypad, fan or outlet button: bright lights go down, dim
 lights go up. On a paddle: the top half brightens, the bottom half dims. Each button's **Hold style** says how:
 

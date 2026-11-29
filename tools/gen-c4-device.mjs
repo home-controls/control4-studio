@@ -211,6 +211,15 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     like a keypad's: Targets, a Scene, hold-to-dim and its LED.
 
 
+    OWN LOAD. Optional (Keep its own load on): a DIM1-Z, APD120 or SW120277
+    whose load only powers smart bulbs (or a fan) keeps that load on. While
+    its setting says the paddle doesn't drive the load ("Paddle controls
+    local load" off on a DIM1-Z, both halves event_only on an APD120 or
+    SW120277), the load is turned back on (a dimmer's at 100 %) once it has
+    been off 5 s, whatever turned it off, and checked again 90 s after Home
+    Assistant starts and when automations are reloaded.
+
+
     SCENE. A Scene button's Tap action is one scene.apply giving each of its
     lights a state and a brightness (0-255), and Targets lists the same
     lights. A tap applies it, also while it is already Active, and Night Dim
@@ -338,6 +347,19 @@ ${PICKER_MODELS.map((m) => `                - integration: mqtt\n               
             entity:
               multiple: true
               domain: ${DOMAINS}
+        keep_load_on:
+          name: Keep its own load on
+          description: >-
+            For a DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs
+            (or a fan). While its setting says the paddle doesn't drive the load
+            ("Paddle controls local load" off on a DIM1-Z, both halves'
+            button behaviour event_only on an APD120 or SW120277), the load is
+            turned back on (a dimmer's at 100 %) once it has been off 5 s, and
+            checked again 90 s after Home Assistant starts and when automations
+            are reloaded. Other models: nothing.
+          default: false
+          selector:
+            boolean: {}
 `;
 
 const GLOBALS = `    response_section:
@@ -640,7 +662,31 @@ LED_TRIGGERS.push({id: "led", input: "room_extra"}, {id: "led", input: "room_lig
 // trigger.idx of LED_TRIGGERS[0]: the event trigger comes first.
 const LED_TRIGGER_IDX = 1;
 
-let TRIGGERS = `trigger:
+/** `text`'s lines after the first indented by `n` spaces, to sit inside a YAML block scalar. */
+const indented = (text, n) => text.replace(/\n/g, `\n${" ".repeat(n)}`);
+
+/**
+ * Jinja that sets keep_off: the device's own load, when Keep its own load on should turn it back on. That is a
+ * DIM1-Z's or APD120's light, or an SW120277's switch (never a "Paddle controls local load" switch), that is off while
+ * the device's setting says its paddle doesn't drive it: a DIM1-Z's "Paddle controls local load" off, an APD120's or
+ * SW120277's two halves both event_only; a setting it doesn't have, or can't read, doesn't say so. `dev` names the
+ * device id. The same rule wakes the run (the template trigger) and decides it (the own-load step).
+ */
+const keepOff = (dev) => String.raw`{% set m = device_attr(${dev}, 'model_id') %}
+{% set es = device_entities(${dev}) %}
+{% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+{% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+               | select('is_state', 'event_only') | list | count == 2)
+     if m in ['C4-APD120', 'C4-SW120277'] else
+     (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
+{% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
+     | select('is_state', 'off') | list if kind and free else [] %}`;
+
+let TRIGGERS = String.raw`# What the template trigger reads besides the world: a trigger's template sees no other input.
+trigger_variables:
+  device_input: !input c4_device
+  keep_on_input: !input keep_load_on
+trigger:
   # This device's Control4 events, from its Control4 events entity (ADR 0005).
   - trigger: event.received
     target:
@@ -679,6 +725,15 @@ TRIGGERS += `  - platform: time
   - platform: time_pattern
     minutes: !input led_resync
     id: led
+  # Keep its own load on: the load has been off 5 s while its paddle doesn't
+  # drive it (also once the paddle stops driving a load that is off).
+  - platform: template
+    value_template: >-
+      ${indented(keepOff("device_input"), 6)}
+      {{ keep_on_input and keep_off | count > 0 }}
+    for:
+      seconds: 5
+    id: keep_on
 `;
 
 const LED_TRIGGER_VARS = LED_TRIGGERS.map((t) => `    - id: ${t.id}\n      entities: !input ${t.input}\n`).join("");
@@ -735,6 +790,7 @@ const VARIABLES =
   dim_level: !input night_dim_level
   dim_level_from: !input night_dim_level_from
   dim_day: !input night_dim_day_level
+  keep_on: !input keep_load_on
   buttons:
 ` +
     BTN_VARS +
@@ -843,7 +899,7 @@ const VARIABLES =
 # Drop every run that has nothing to do before it starts.
 condition:
   - >-
-    {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first)
+    {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first) or (tid == 'keep_on' and keep_on)
        or (tid == 'led_bri' and (follow or trigger.entity_id in scene_lights) and led_first)
        or is_tap or early or hold_candidate
        or (btn is not none and gesture in ['double', 'triple', 'quad']) }}
@@ -936,7 +992,7 @@ const ACTIONS =
     String.raw`action:
   - choose:
       # ============================ BUTTONS ============================
-      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri'] }}"
+      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on'] }}"
         sequence:
           # ---- EARLY COMMIT: this run owns its tap sequence's single tap (ADR 0002) ----
           # Toward ON, the tap runs now and the sequence's fast_single is ignored.
@@ -1393,7 +1449,30 @@ ${noEventsCheck(14)}          - variables:
         sequence:
           - delay:
               seconds: "{{ 90 if tid == 'boot' else 0 }}"
-${noEventsCheck(10)}`;
+${noEventsCheck(10)}
+  # ========================= ITS OWN LOAD =========================
+  # Keep its own load on: once the load has been off 5 s, and on a start or a
+  # reload after the LED feedback above (which waits 90 s after a start).
+  - if: "{{ tid in ['keep_on', 'boot', 'reload'] and keep_on }}"
+    then:
+      - variables:
+          keep_off: >-
+            ${indented(keepOff("dev"), 12)}
+            {{ keep_off }}
+      - if: "{{ keep_off | count > 0 }}"
+        then:
+          - if: "{{ model == 'C4-SW120277' }}"
+            then:
+              - action: switch.turn_on
+                target:
+                  entity_id: "{{ keep_off }}"
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id: "{{ keep_off }}"
+                data:
+                  brightness_pct: 100
+`;
 
 const doc = `blueprint:\n${DESC}${Array.from({length: N}, (_, i) => buttonSection(i + 1)).join("\n")}\n\n${GLOBALS}\n${VARIABLES}\n${TRIGGERS}\n${ACTIONS}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

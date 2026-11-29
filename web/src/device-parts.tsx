@@ -3,10 +3,12 @@
 // automations that use the device.
 import {useEffect, useState} from "preact/hooks";
 import {DEFAULT_FINISH, ENGRAVING_MAX, FINISHES} from "../../src/model/appearance";
+import type {CatalogueInput} from "../../src/model/catalogue";
 import type {LoadState} from "../../src/model/live-state";
 import {type OtherUse, useSummary} from "../../src/model/other-automations";
 import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
+import {SettingControl} from "./controls";
 import {Icon} from "./kit/icons";
 
 /** Each load and what it is doing, a line each ("Kitchen: Off"): what "1 of 2 on" is made of. */
@@ -198,9 +200,20 @@ export function EngravingField({value, placeholder, onSave}: {value: string; pla
 
 /**
  * What the paddle does, read from the switch's own setting ("Paddle controls local load", or each half's button
- * behaviour), and the other switches that work the same light: a pseudo 3-way's partners.
+ * behaviour), and the other switches that work the same light: a pseudo 3-way's partners. On a model that switches a
+ * load, `keepLoad` is its "Keep its own load on" setting, shown here.
  */
-export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (boolean | null)[]; labels: string[]; sharedWith: {id: string; name: string}[]}) {
+export function PaddleMode({
+    paddle,
+    labels,
+    sharedWith,
+    keepLoad,
+}: {
+    paddle: readonly (boolean | null)[];
+    labels: string[];
+    sharedWith: {id: string; name: string}[];
+    keepLoad?: KeepLoadSetting;
+}) {
     const known = paddle.filter((x) => x !== null);
     const all = (v: boolean) => known.length === paddle.length && known.every((x) => x === v);
     const text = all(true)
@@ -214,7 +227,7 @@ export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (bool
                   .join("; ")
                   .concat(".")
             : null;
-    if (!text && sharedWith.length === 0) return null;
+    if (!text && sharedWith.length === 0 && !keepLoad) return null;
     return (
         <div class="paddle-mode t-small">
             {text && (
@@ -234,6 +247,34 @@ export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (bool
                     .
                 </p>
             )}
+            {keepLoad && <KeepLoadOn {...keepLoad} free={all(false)} />}
+        </div>
+    );
+}
+
+/** c4_device's "Keep its own load on" (a boolean input), drawn from its selector. */
+export interface KeepLoadSetting {
+    input: CatalogueInput;
+    value: unknown;
+    onChange: (v: unknown) => void;
+}
+
+/**
+ * "Keep its own load on", beside what the paddle does: for a dimmer or switch whose load only powers smart bulbs (or a
+ * fan). It acts only while the paddle doesn't switch the load (`free`), which it says when the paddle does.
+ */
+function KeepLoadOn({input, value, onChange, free}: KeepLoadSetting & {free: boolean}) {
+    const note = !free
+        ? "Only while the paddle doesn't switch its own load."
+        : value === true
+          ? "If the load goes off, it is turned back on after 5 s, for the smart bulbs on it."
+          : "For a load that only powers smart bulbs (or a fan): turned back on if it goes off.";
+    return (
+        <div class="keep-load" title={input.description}>
+            <SettingControl input={input} value={value} onChange={onChange} />
+            <span>
+                <span class="keep-load-name">{input.name}</span> <span class="muted">{note}</span>
+            </span>
         </div>
     );
 }
