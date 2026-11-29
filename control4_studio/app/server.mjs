@@ -9441,6 +9441,25 @@ function demoSnapshot(fixtures) {
       entities.push({ entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null });
       states[entity_id] = { state: "unknown", attributes: { friendly_name: `${name} Control4 events` } };
     }
+    const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const own = model === "C4-4SF120" ? [[`fan.${slug2}`, name]] : model === "LOZ-5S1-W" ? [
+      [`switch.${slug2}_1`, `${name} 1`],
+      [`switch.${slug2}_2`, `${name} 2`]
+    ] : model === "C4-SW120277" || model === "C4-FS1-Z" ? [[`switch.${slug2}`, name]] : /^C4-K/.test(model) ? [] : [[`light.${slug2}`, name]];
+    for (const [entity_id, friendly] of own) {
+      entities.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
+      const r = rand(entity_id);
+      const on = r < 0.4;
+      states[entity_id] = {
+        state: on ? "on" : "off",
+        attributes: { friendly_name: friendly, ...on && entity_id.startsWith("light.") ? { brightness: Math.round(30 + r * 500) % 256 } : {} }
+      };
+    }
+    if (model === "C4-DIM1-Z") {
+      const entity_id = `switch.${slug2}_paddle_controls_local_load`;
+      entities.push({ entity_id, device_id: id, unique_id: `${ieee}_local_load`, platform: "mqtt", disabled_by: null, entity_category: "config" });
+      states[entity_id] = { state: "on", attributes: { friendly_name: `${name} Paddle controls local load` } };
+    }
     return d;
   };
   fixtures.forEach((inputs, i) => {
@@ -9626,10 +9645,10 @@ function sceneProblems(b) {
 // src/model/live-state.ts
 var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 var GONE = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
-function loadsOf(b, config) {
+function loadsOf(b, config, own = []) {
   if (b.mode === "room_off" || b.mode === "room_master") return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
   if (b.mode === "scene" && b.tap.kind === "scene") return b.tap.lights.map((l) => l.entity);
-  return b.targets;
+  return b.targets.length ? b.targets : own;
 }
 function percent(s) {
   const b = s?.attributes?.brightness;
@@ -9654,8 +9673,8 @@ function loadState(loads, states) {
   else text = `${on} of ${total} on`;
   return { on, total, unavailable, ...level !== void 0 ? { level } : {}, text };
 }
-function buttonLoad(b, config, states) {
-  return loadState(loadsOf(b, config), states);
+function buttonLoad(b, config, states, own = []) {
+  return loadState(loadsOf(b, config, own), states);
 }
 var MODE_VERB = {
   toggle: "Toggles",
@@ -9670,7 +9689,7 @@ function namesText(names) {
   return `${names[0]} + ${names.length - 1} more`;
 }
 var blank = (b) => b.targets.length === 0 && b.watch.length === 0 && b.led.length === 0 && [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none");
-function tapText(b, nameOf, kind) {
+function tapText(b, nameOf, kind, own = []) {
   if (b.mode === "room_off") return "Turns the room off";
   if (b.mode === "room_master") return "Room master: off, or all on";
   if (b.mode === "scene") {
@@ -9678,14 +9697,15 @@ function tapText(b, nameOf, kind) {
     return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
   }
   if (b.tap.kind !== "none") return "Runs its own tap action";
+  if (b.targets.length === 0 && own.length) return `Its own load: ${namesText(own.map(nameOf))}`;
   if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
   return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
 }
-function deviceLoad(config, states, nameOf) {
-  const loads = [...new Set(config.buttons.flatMap((b) => b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)))];
+function deviceLoad(config, states, nameOf, own = []) {
+  const targets = config.buttons.flatMap((b) => b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config));
+  const loads = [.../* @__PURE__ */ new Set([...own, ...targets])];
   const s = loadState(loads, states);
-  if (!s || loads.length !== 1) return s;
-  return { ...s, text: `${nameOf(loads[0])} \xB7 ${s.text}` };
+  return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
 }
 
 // src/model/led-preview.ts
@@ -9743,8 +9763,8 @@ function drawnButtons(o) {
       ...engraving ? { engraved: true } : {},
       led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
       problem: sceneProblems(b).length > 0,
-      does: tapText(b, o.nameOf, o.profile.kind),
-      load: buttonLoad(b, o.config, o.states)
+      does: tapText(b, o.nameOf, o.profile.kind, o.own?.[i]),
+      load: buttonLoad(b, o.config, o.states, o.own?.[i])
     };
   });
 }
@@ -9789,6 +9809,18 @@ function keypadButtons(profile, usedButtons) {
 }
 
 // src/server/inventory.ts
+var OWN_LOAD = /^(light|switch|fan)\./;
+function ownLoads(snap, deviceId) {
+  return snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by && !e.entity_category && OWN_LOAD.test(e.entity_id)).map((e) => e.entity_id).sort();
+}
+function control4OwnLoads(snap) {
+  return new Set(snap.devices.filter((d) => profileOf(d.model_id)).flatMap((d) => ownLoads(snap, d.id)));
+}
+function ownLoadsByButton(profile, labels, own) {
+  if (profile.kind === "keypad" || own.length === 0) return labels.map(() => []);
+  if (profile.kind === "outlet" && own.length === labels.length) return own.map((e) => [e]);
+  return labels.map(() => own);
+}
 function isC4DevicePath(path4) {
   return /(^|\/)c4_device\.yaml$/.test(path4);
 }
@@ -9844,7 +9876,8 @@ function setupOf(snap, summary, catalogue2) {
   const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : void 0;
   const capped = keycaps?.caps ? [...new Set(keycaps.caps.map((c) => c.button))].filter((n) => n >= 1 && n <= 6).sort((a, b) => a - b) : void 0;
   const labels = capped ? Array.from({ length: Math.max(...capped) }, (_, i) => `Button ${i + 1}`) : profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
-  return { profile, inputs, config, labels, keycaps };
+  const own = ownLoads(snap, summary.id);
+  return { profile, inputs, config, labels, keycaps, own, ownByButton: ownLoadsByButton(profile, labels, own) };
 }
 function keycapsOf(snap, ieee) {
   const entry = ieee ? snap.z2m[ieee] : void 0;
@@ -9865,14 +9898,15 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   for (const summary of listDevices(snap)) {
-    const { profile, config, labels, keycaps } = setupOf(snap, summary, catalogue2);
+    const { profile, config, labels, keycaps, own, ownByButton } = setupOf(snap, summary, catalogue2);
     const look = looks2[summary.id];
     out[summary.id] = {
-      buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings }),
+      buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings, own: ownByButton }),
       backlight: backlightOf(summary.model, config, false),
       caps: keycaps?.caps ?? null,
       finish: look?.finish ?? null,
-      load: summary.automation ? deviceLoad(config, snap.states, nameOf) : null
+      // its own load shows even before it is set up (no automation: no Targets): that is what the device drives
+      load: deviceLoad(config, snap.states, nameOf, own)
     };
   }
   return out;
@@ -9880,14 +9914,14 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
 function deviceDetail(snap, id, catalogue2, look = null) {
   const summary = listDevices(snap).find((d) => d.id === id);
   if (!summary || !profileOf(summary.model)) return void 0;
-  const { profile, inputs, config, labels, keycaps } = setupOf(snap, summary, catalogue2);
+  const { profile, inputs, config, labels, keycaps, own, ownByButton } = setupOf(snap, summary, catalogue2);
   const buttons = labels.map((label, i) => ({ number: i + 1, label, problems: sceneProblems(config.buttons[i]) }));
   const entities = {};
-  for (const e of namedEntities(inputs)) {
+  for (const e of [...namedEntities(inputs), ...own]) {
     const s = snap.states[e];
     if (s) entities[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
-  return { ...summary, profile, buttons, config, entities, ...keycaps ? { keycaps } : {}, appearance: look };
+  return { ...summary, profile, buttons, config, entities, ownLoads: ownByButton, ...keycaps ? { keycaps } : {}, appearance: look };
 }
 
 // src/server/live.ts
@@ -9924,7 +9958,8 @@ function liveStore(ep, deps = defaultDeps) {
       pushTimer = void 0;
       const states = queued;
       queued = {};
-      emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e)) });
+      const own = control4OwnLoads(snap);
+      emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e)) });
     }, PUSH_EVERY);
   };
   const command = (msg) => new Promise((resolve, reject) => {
@@ -11012,7 +11047,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.5.1"}/blueprints/c4_device.yaml`;
+var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.5.2"}/blueprints/c4_device.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -11071,7 +11106,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.5.1", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.5.2", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
@@ -11079,7 +11114,7 @@ async function api(method, route, req, res) {
     const snap2 = await store.snapshot();
     const at = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
     const installed = await installedBlueprint(at);
-    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.5.1"));
+    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.5.2"));
     if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, { error: "Not that way." });
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
@@ -11088,7 +11123,7 @@ async function api(method, route, req, res) {
       fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
     }
     await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.5.1"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.5.2"));
   }
   if (route === "z2m" || route === "z2m/update") {
     if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
@@ -11194,5 +11229,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.5.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.5.2"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

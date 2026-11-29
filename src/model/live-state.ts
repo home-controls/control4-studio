@@ -1,7 +1,8 @@
 /**
  * What a device's buttons control, and whether it is on right now: the live state the drawings and the button list
  * show next to the LEDs. A button's loads are its Targets, a Scene's lights, or for the Room modes every button's
- * Targets and the Room extras (as c4_device's Room modes read them). Pure: the states come from Home Assistant.
+ * Targets and the Room extras (as c4_device's Room modes read them); a button with no Targets on a dimmer, switch, fan
+ * or outlet, the load the device drives itself (its own light, switch or fan). Pure: the states come from Home Assistant.
  */
 
 import type {ButtonConfig, DeviceConfig} from "./device-config";
@@ -19,16 +20,18 @@ export interface LoadState {
     level?: number;
     /** In a few words: "On · 45%", "Off", "2 of 3 on", "Unavailable". */
     text: string;
+    /** The one load's name, when there is one (deviceLoad). */
+    name?: string;
 }
 
 const ON_STATES = new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 const GONE = new Set(["unavailable", "unknown"]);
 
-/** The entities a button turns on and off. */
-export function loadsOf(b: ButtonConfig, config: DeviceConfig): string[] {
+/** The entities a button turns on and off; `own` is what the device drives itself, for a button with no Targets. */
+export function loadsOf(b: ButtonConfig, config: DeviceConfig, own: string[] = []): string[] {
     if (b.mode === "room_off" || b.mode === "room_master") return [...new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
     if (b.mode === "scene" && b.tap.kind === "scene") return b.tap.lights.map((l) => l.entity);
-    return b.targets;
+    return b.targets.length ? b.targets : own;
 }
 
 /** A light's brightness (0-255) as a percentage, or undefined when it has none. */
@@ -59,8 +62,8 @@ export function loadState(loads: string[], states: Readonly<Record<string, Entit
 }
 
 /** What button `b`'s loads are doing now; null when it controls nothing. */
-export function buttonLoad(b: ButtonConfig, config: DeviceConfig, states: Readonly<Record<string, EntityState>>): LoadState | null {
-    return loadState(loadsOf(b, config), states);
+export function buttonLoad(b: ButtonConfig, config: DeviceConfig, states: Readonly<Record<string, EntityState>>, own: string[] = []): LoadState | null {
+    return loadState(loadsOf(b, config, own), states);
 }
 
 const MODE_VERB: Record<string, string> = {
@@ -87,7 +90,7 @@ const blank = (b: ButtonConfig) =>
  * paddle half may still drive the load wired to it (a Zigbee2MQTT setting the automation doesn't name), so it says so;
  * "Not set up" is only for a button with nothing set at all.
  */
-export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kind?: DeviceKind): string {
+export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kind?: DeviceKind, own: string[] = []): string {
     if (b.mode === "room_off") return "Turns the room off";
     if (b.mode === "room_master") return "Room master: off, or all on";
     if (b.mode === "scene") {
@@ -95,15 +98,23 @@ export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kin
         return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
     }
     if (b.tap.kind !== "none") return "Runs its own tap action";
+    if (b.targets.length === 0 && own.length) return `Its own load: ${namesText(own.map(nameOf))}`;
     if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
     return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
 }
 
-/** The whole device at a glance, for the device list: what its buttons control and how much of it is on. */
-export function deviceLoad(config: DeviceConfig, states: Readonly<Record<string, EntityState>>, nameOf: (entity: string) => string): LoadState | null {
-    const loads = [...new Set(config.buttons.flatMap((b) => (b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config))))];
+/**
+ * The whole device at a glance, for the device list: everything its buttons control and the load it drives itself
+ * (`own`), how much of it is on, and the one load's name when there is one.
+ */
+export function deviceLoad(
+    config: DeviceConfig,
+    states: Readonly<Record<string, EntityState>>,
+    nameOf: (entity: string) => string,
+    own: string[] = [],
+): LoadState | null {
+    const targets = config.buttons.flatMap((b) => (b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)));
+    const loads = [...new Set([...own, ...targets])];
     const s = loadState(loads, states);
-    if (!s || loads.length !== 1) return s;
-    // one load: name it ("Kitchen · On 45%")
-    return {...s, text: `${nameOf(loads[0])} · ${s.text}`};
+    return s && loads.length === 1 ? {...s, name: nameOf(loads[0])} : s;
 }

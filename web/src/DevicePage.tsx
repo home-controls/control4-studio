@@ -557,6 +557,7 @@ export function DevicePage({id}: {id: string}) {
         night,
         nameOf: entityName,
         engravings: d.appearance?.engravings,
+        own: d.ownLoads,
     });
     const nightOff = night && draft.settings.night_enabled !== true;
     const changes = dirty ? changeCount(draft, d.config) : 0;

@@ -55,6 +55,8 @@ export function drawnButtons(o: {
     nameOf: (entity: string) => string;
     /** The engravings set in Studio, by Button number. */
     engravings?: Readonly<Record<string, string>>;
+    /** Each button's own loads, by Button order: what it drives with no Targets (the server's ownLoads). */
+    own?: readonly string[][];
 }): DrawnButton[] {
     return o.labels.map((label, i) => {
         const b = o.config.buttons[i];
@@ -66,8 +68,8 @@ export function drawnButtons(o: {
             ...(engraving ? {engraved: true} : {}),
             led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
             problem: sceneProblems(b).length > 0,
-            does: tapText(b, o.nameOf, o.profile.kind),
-            load: buttonLoad(b, o.config, o.states),
+            does: tapText(b, o.nameOf, o.profile.kind, o.own?.[i]),
+            load: buttonLoad(b, o.config, o.states, o.own?.[i]),
         };
     });
 }

@@ -62,6 +62,36 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             entities.push({entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null});
             states[entity_id] = {state: "unknown", attributes: {friendly_name: `${name} Control4 events`}};
         }
+        // the load it drives itself (a keypad drives none), and a dimmer's "paddle controls local load" setting, which
+        // Zigbee2MQTT exposes as a switch: a setting, not a load
+        const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+        const own: [string, string][] =
+            model === "C4-4SF120"
+                ? [[`fan.${slug}`, name]]
+                : model === "LOZ-5S1-W"
+                  ? [
+                        [`switch.${slug}_1`, `${name} 1`],
+                        [`switch.${slug}_2`, `${name} 2`],
+                    ]
+                  : model === "C4-SW120277" || model === "C4-FS1-Z"
+                    ? [[`switch.${slug}`, name]]
+                    : /^C4-K/.test(model)
+                      ? []
+                      : [[`light.${slug}`, name]];
+        for (const [entity_id, friendly] of own) {
+            entities.push({entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null});
+            const r = rand(entity_id);
+            const on = r < 0.4;
+            states[entity_id] = {
+                state: on ? "on" : "off",
+                attributes: {friendly_name: friendly, ...(on && entity_id.startsWith("light.") ? {brightness: Math.round(30 + r * 500) % 256} : {})},
+            };
+        }
+        if (model === "C4-DIM1-Z") {
+            const entity_id = `switch.${slug}_paddle_controls_local_load`;
+            entities.push({entity_id, device_id: id, unique_id: `${ieee}_local_load`, platform: "mqtt", disabled_by: null, entity_category: "config"});
+            states[entity_id] = {state: "on", attributes: {friendly_name: `${name} Paddle controls local load`}};
+        }
         return d;
     };
     fixtures.forEach((inputs, i) => {

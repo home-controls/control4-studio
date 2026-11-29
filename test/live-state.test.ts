@@ -84,10 +84,22 @@ describe("what a button controls, now", () => {
 
     it("sums up a device for the list, naming its one load", () => {
         const one = readConfig({c4_device: DEVICE, b1_targets: ["light.kitchen"], b2_targets: ["light.kitchen"]}, catalogue);
-        expect(deviceLoad(one, STATES, nameOf)?.text).toBe("Kitchen · On · 45%");
+        expect(deviceLoad(one, STATES, nameOf)).toMatchObject({text: "On · 45%", name: "Kitchen"});
         const two = readConfig({c4_device: DEVICE, b1_targets: ["light.kitchen"], b2_targets: ["light.hall"], b3_mode: "room_off"}, catalogue);
         expect(deviceLoad(two, STATES, nameOf)?.text).toBe("1 of 2 on");
         expect(deviceLoad(readConfig({c4_device: DEVICE}, catalogue), STATES, nameOf)).toBeNull();
+    });
+
+    it("counts the load a dimmer drives itself: for a button with no Targets, and in the device's summary", () => {
+        const config = readConfig({c4_device: DEVICE, b2_targets: ["light.hall"]}, catalogue);
+        const [top, bottom] = config.buttons;
+        expect(buttonLoad(top, config, STATES, ["light.kitchen"])).toMatchObject({text: "On · 45%", level: 45});
+        expect(tapText(top, nameOf, "paddle", ["light.kitchen"])).toBe("Its own load: Kitchen");
+        // Targets win over the own load
+        expect(buttonLoad(bottom, config, STATES, ["light.kitchen"])?.text).toBe("Off");
+        expect(deviceLoad(config, STATES, nameOf, ["light.kitchen"])?.text).toBe("1 of 2 on");
+        const unset = readConfig({c4_device: DEVICE}, catalogue);
+        expect(deviceLoad(unset, STATES, nameOf, ["light.kitchen"])).toMatchObject({text: "On · 45%", name: "Kitchen"});
     });
 });
 

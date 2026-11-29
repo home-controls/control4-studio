@@ -41,22 +41,21 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             <span class="device-meta">
                 <b class="device-name">{d.name}</b>
                 <small class="t-small">{d.modelName}</small>
-                {p?.load ? (
-                    <span class="device-load">
-                        <LoadPill load={p.load} />
-                    </span>
-                ) : (
-                    <span class="status t-small" title={d.problems.join(" ") || undefined}>
-                        <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
-                        {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
-                    </span>
-                )}
-                {p?.load && (d.problems.length > 0 || status !== "ok") && (
-                    <span class="status t-small" title={d.problems.join(" ") || undefined}>
-                        <span class={`dot ${d.problems.length ? "bad" : "warn"}`} />
-                        {d.problems.length ? "Needs attention" : "Turned off"}
-                    </span>
-                )}
+                {/* every card has both rows, so cards side by side are as tall as each other */}
+                <span class="device-load t-small" title={p?.load?.name ? `${p.load.name}: ${p.load.text}` : undefined}>
+                    {p?.load ? (
+                        <>
+                            <LoadPill load={p.load} />
+                            {p.load.name && <span class="load-name">{p.load.name}</span>}
+                        </>
+                    ) : (
+                        <span class="load-none">Controls nothing yet</span>
+                    )}
+                </span>
+                <span class="status t-small" title={d.problems.join(" ") || undefined}>
+                    <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
+                    {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                </span>
             </span>
         </a>
     );

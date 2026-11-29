@@ -11,7 +11,7 @@ import {readCatalogue} from "../src/model/catalogue";
 import type {Inputs} from "../src/model/device-config";
 import {fileAppearances, memoryAppearances} from "../src/server/appearance";
 import {demoSnapshot} from "../src/server/demo";
-import {deviceDetail, devicePreviews, listDevices} from "../src/server/inventory";
+import {control4OwnLoads, deviceDetail, devicePreviews, listDevices, ownLoads} from "../src/server/inventory";
 
 const ROOT = path.resolve(__dirname, "..");
 const catalogue = readCatalogue(fs.readFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), "utf8"));
@@ -86,9 +86,42 @@ describe("the list and the page", () => {
         expect(deviceDetail(snap, kp.id, catalogue)?.appearance).toBeNull();
     });
 
-    it("say nothing about loads for a device that isn't set up", () => {
+    it("show a device's own load before it is set up, and nothing for a keypad that controls nothing yet", () => {
         const snap = demoSnapshot(fixtures);
-        const unset = listDevices(snap).find((d) => !d.automation);
-        expect(unset && devicePreviews(snap, catalogue)[unset.id].load).toBeNull();
+        const previews = devicePreviews(snap, catalogue);
+        const list = listDevices(snap);
+        const keypad = list.find((d) => !d.automation && d.model === "C4-KP3-Z");
+        const fan = list.find((d) => !d.automation && d.model === "C4-4SF120");
+        if (!keypad || !fan) throw new Error("the demo house has an unset keypad and fan");
+        expect(previews[keypad.id].load).toBeNull();
+        expect(previews[fan.id].load).toMatchObject({total: 1, name: fan.name});
+    });
+});
+
+describe("a device's own loads", () => {
+    it("are its enabled lights, switches and fans, not a setting Zigbee2MQTT exposes as a switch", () => {
+        const snap = demoSnapshot(fixtures);
+        const dimmer = listDevices(snap).find((d) => d.model === "C4-DIM1-Z");
+        if (!dimmer) throw new Error("the demo house has a dimmer");
+        const own = ownLoads(snap, dimmer.id);
+        expect(own).toHaveLength(1);
+        expect(own[0]).toMatch(/^light\./);
+        expect(snap.entities.some((e) => e.device_id === dimmer.id && e.entity_category === "config" && e.entity_id.startsWith("switch."))).toBe(true);
+        snap.entities = snap.entities.map((e) => (e.entity_id === own[0] ? {...e, disabled_by: "user"} : e));
+        expect(ownLoads(snap, dimmer.id)).toEqual([]);
+    });
+
+    it("go to each paddle half with no Targets, and one switch to each of an outlet's receptacles", () => {
+        const snap = demoSnapshot(fixtures);
+        const list = listDevices(snap);
+        const outlet = list.find((d) => d.model === "LOZ-5S1-W");
+        const keypad = list.find((d) => d.model === "C4-KP6-Z");
+        const paddle = list.find((d) => d.model === "C4-DIM1-Z" && d.automation);
+        if (!outlet || !keypad || !paddle) throw new Error("the demo house has these");
+        const o = deviceDetail(snap, outlet.id, catalogue);
+        expect(o?.ownLoads.map((x) => x.length)).toEqual([1, 1]);
+        expect(o?.ownLoads[0][0]).not.toBe(o?.ownLoads[1][0]);
+        expect(deviceDetail(snap, keypad.id, catalogue)?.ownLoads.every((x) => x.length === 0)).toBe(true);
+        expect(control4OwnLoads(snap).has(ownLoads(snap, paddle.id)[0])).toBe(true);
     });
 });

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2
+
+- A dimmer, switch, fan controller or outlet shows what it drives itself: the device list, the button list and the
+  editor read its own light, switch or fan from Home Assistant ("Craft Room · Off", "Its own load: Craft Room"),
+  where they said only "Set up" or "Its own load only" when its buttons have no Targets. A device shows it before it
+  is set up, too, and the list follows it live. Settings Zigbee2MQTT exposes as switches don't count.
+- Each device card has the same two lines, its live state and whether it is set up, so cards line up; the state
+  (On, Off, 45%) stays whole and a long load name is cut instead.
+
 ## 0.5.1
 
 - The first release of these changes: 0.5.0 went out only as release candidates (rc1 to rc3), and an install that
