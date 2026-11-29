@@ -51,9 +51,21 @@ plan it was built from.
 
 ## Install
 
-1. Copy the `control4_studio/` folder to `/addons/` on the Home Assistant host.
-2. In **Settings → Apps → App store**, check for updates.
-3. Install **Control4 Studio** from Local apps, start it, and turn on **Show in sidebar**.
+1. In Home Assistant, open **Settings → Apps → App store**, then **⋮ → Repositories**, and add one of these:
+
+   | Channel | Add | You get |
+   | --- | --- | --- |
+   | Releases | `https://github.com/home-controls/control4-studio#stable` | each release, once it has been tried as a release candidate |
+   | Pre-releases | `https://github.com/home-controls/control4-studio#prerelease` | each release candidate as well (`0.5.0-rc3`), then the release; shown as **Control4 Studio (pre-releases)** |
+
+2. Install **Control4 Studio** from that repository, start it, and turn on **Show in sidebar**. Home Assistant offers
+   each new version on its channel as an update.
+
+To move between channels, remove one repository and add the other, then install the add-on from it. Home Assistant
+counts the two as different add-ons, so the new one starts without the old one's finishes and engravings
+(`/data/appearance.json`) or its backups. The branches are made by the release workflow; `main` itself is work in
+progress, so don't add the bare URL. For a build of your own, copy the `control4_studio/` folder to `/addons/` on the
+Home Assistant host and install it from Local apps.
 
 ## Development
 
