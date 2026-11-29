@@ -41,6 +41,93 @@ const titled = (e: string) => {
     return object.replace(/^([a-z]+)_(\d+)$/, (_, w: string, n: string) => `${w[0].toUpperCase()}${w.slice(1).replace(/_/g, " ")} ${n}`) || domain;
 };
 
+/** A setting as the demo has it: its Zigbee2MQTT property, its name, its state, and a select's options or a number's range. */
+type DemoSetting = [key: string, name: string, state: string, attributes: Record<string, unknown>];
+
+const COLOURS = ["off", "white", "warm_white", "red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "purple", "magenta", "pink"];
+const settingRange = (min: number, max: number, step: number, unit: string) => ({min, max, step, mode: "auto", unit_of_measurement: unit});
+const PCT = settingRange(0, 100, 1, "%");
+
+/** A dimmer's own: its fades, levels, ramps and cold start. */
+const DIMMING: DemoSetting[] = [
+    ["on_transition", "Turn-on fade", "0.5", settingRange(0, 60, 0.1, "s")],
+    ["off_transition", "Turn-off fade", "0.5", settingRange(0, 60, 0.1, "s")],
+    ["min_brightness", "Min brightness", "10", PCT],
+    ["max_brightness", "Max brightness", "100", PCT],
+    ["default_on_brightness", "Default on brightness", "100", PCT],
+    ["hold_ramp_up", "Hold ramp up", "5000", settingRange(0, 10_000, 100, "ms")],
+    ["hold_ramp_down", "Hold ramp down", "5000", settingRange(0, 10_000, 100, "ms")],
+    ["cold_start_level", "Cold start level", "0", PCT],
+    ["cold_start_time", "Cold start time", "0", settingRange(0, 10_000, 100, "ms")],
+];
+/** A paddle's two LEDs: their on and off colours, and their modes where the model has them. */
+const paddleLeds = (modes: boolean): DemoSetting[] =>
+    (["Top", "Bottom"] as const).flatMap((half): DemoSetting[] => {
+        const h = half.toLowerCase();
+        return [
+            [`led_${h}_on_color`, `${half} LED on colour`, "white", {options: COLOURS}],
+            [`led_${h}_off_color`, `${half} LED off colour`, "off", {options: COLOURS}],
+            ...(modes ? [[`led_${h}_mode`, `${half} LED mode`, "follow_load", {options: ["programmed", "follow_load", "push_release"]}] as DemoSetting] : []),
+        ];
+    });
+const ledLevels = (transition: boolean): DemoSetting[] => [
+    ["led_brightness", "LED brightness", "15", settingRange(1, 100, 1, "%")],
+    ...(transition ? [["led_transition", "LED transition", "0", settingRange(0, 10, 0.5, "s")] as DemoSetting] : []),
+];
+const MULTICLICK: DemoSetting[] = [417, 1000, 1667].map((ms, i) => [
+    `multiclick_time_${i + 1}`,
+    `Multi-click time ${i + 1}`,
+    String(ms),
+    settingRange(50, 5000, 10, "ms"),
+]);
+const TX_POWER: DemoSetting = ["tx_power", "TX power", "0", settingRange(-8, 2, 1, "dBm")];
+const BEHAVIOUR: DemoSetting[] = [
+    ["top_button_behaviour", "Top button behaviour", "load_on", {options: ["load_on", "load_off", "toggle", "momentary", "event_only"]}],
+    ["bottom_button_behaviour", "Bottom button behaviour", "load_off", {options: ["load_on", "load_off", "toggle", "momentary", "event_only"]}],
+];
+const PADDLE_LOCAL_CONTROL: DemoSetting = ["paddle_local_control", "Paddle controls local load", "on", {}];
+/** A keypad's LEDs, by button: an idle and a pressed colour each (a KC120277's also a mode). */
+const keypadLeds = (n: number, kc: boolean): DemoSetting[] =>
+    Array.from({length: n}, (_, i): DemoSetting[] => {
+        const k = kc ? `led_${i + 1}` : `button_${i + 1}`;
+        const label = kc ? `LED ${i + 1}` : `Button ${i + 1}`;
+        return [
+            [`${k}_idle_color`, `${label} idle colour`, "off", {options: COLOURS}],
+            [`${k}_pressed_color`, `${label} pressed colour`, "white", {options: COLOURS}],
+            ...(kc ? [[`${k}_mode`, `${label} mode`, "programmed", {options: ["programmed", "follow_load", "push_release"]}] as DemoSetting] : []),
+        ];
+    }).flat();
+
+/**
+ * A model's own settings, as a real one has them in Home Assistant (control4-z2m's set keys, with the ranges and
+ * options Zigbee2MQTT gives): a switch for "Paddle controls local load", selects for options, numbers for the rest.
+ */
+function demoSettings(model: string): DemoSetting[] {
+    switch (model) {
+        case "C4-DIM1-Z":
+            return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
+        case "C4-APD120":
+            return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+        case "C4-SW120277":
+            return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+        case "C4-KC120277":
+            return [
+                ...ledLevels(true),
+                ...keypadLeds(7, true),
+                ["backlight_color", "Backlight colour", "blue", {options: COLOURS}],
+                ["backlight_brightness", "Backlight brightness", "100", PCT],
+                ...MULTICLICK,
+                TX_POWER,
+            ];
+        case "C4-KP3-Z":
+            return [...ledLevels(true), ...keypadLeds(3, false)];
+        case "C4-KP6-Z":
+            return [...ledLevels(true), ...keypadLeds(6, false)];
+        default:
+            return [];
+    }
+}
+
 /** The demo house, from the fixture automations' inputs. */
 export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     const devices: DeviceEntry[] = [];
@@ -93,36 +180,22 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: friendly, ...(on && entity_id.startsWith("light.") ? {brightness: Math.round(30 + r * 500) % 256} : {})},
             };
         }
-        // the paddle's setting: a DIM1-Z's "Paddle controls local load" (on until an automation with Targets turns it
-        // off below), an APD120's or SW120277's button behaviour per half
-        if (model === "C4-DIM1-Z") {
-            const entity_id = `switch.${slug}_paddle_local_control`;
+        // its own settings, as Zigbee2MQTT exposes them for its model: a DIM1-Z's "Paddle controls local load" is on
+        // until an automation with Targets turns it off below; an APD120's or SW120277's halves load_on / load_off
+        for (const [key, label, state, attributes] of demoSettings(model)) {
+            const domain = attributes.options ? "select" : key === "paddle_local_control" ? "switch" : "number";
+            const entity_id = `${domain}.${slug}_${key}`;
             entities.push({
                 entity_id,
                 device_id: id,
-                unique_id: `${ieee}_switch_paddle_local_control_zigbee2mqtt`,
+                unique_id: `${ieee}_${domain === "switch" ? "switch_" : ""}${key}_zigbee2mqtt`,
                 platform: "mqtt",
                 disabled_by: null,
                 entity_category: "config",
+                original_name: label,
             });
-            states[entity_id] = {state: "on", attributes: {friendly_name: `${name} Paddle controls local load`}};
+            states[entity_id] = {state, attributes: {...attributes, friendly_name: `${name} ${label}`}};
         }
-        if (model === "C4-APD120" || model === "C4-SW120277")
-            for (const [half, value] of [
-                ["top", "load_on"],
-                ["bottom", "load_off"],
-            ]) {
-                const entity_id = `select.${slug}_${half}_button_behaviour`;
-                entities.push({
-                    entity_id,
-                    device_id: id,
-                    unique_id: `${ieee}_${half}_button_behaviour_zigbee2mqtt`,
-                    platform: "mqtt",
-                    disabled_by: null,
-                    entity_category: "config",
-                });
-                states[entity_id] = {state: value, attributes: {friendly_name: `${name} ${half} button behaviour`}};
-            }
         return d;
     };
     fixtures.forEach((inputs, i) => {

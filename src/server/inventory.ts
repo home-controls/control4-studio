@@ -7,6 +7,7 @@
 import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
+import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
@@ -14,6 +15,7 @@ import {type OtherAutomation, type OtherUse, usesOf} from "../model/other-automa
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
+import {deviceSettings} from "./device-settings";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
 export interface DeviceEntry {
@@ -42,6 +44,10 @@ export interface EntityEntry {
     disabled_by: string | null;
     /** "config" or "diagnostic" for a setting or reading (Zigbee2MQTT exposes some settings as switches); else none. */
     entity_category?: string | null;
+    /** The name it was given in Home Assistant; null while it has its integration's (original_name). */
+    name?: string | null;
+    /** Its integration's name for it ("Turn-on fade"), without the device's. */
+    original_name?: string | null;
 }
 
 /** A DIM1-Z's "Paddle controls local load" switch, as Zigbee2MQTT names it in Home Assistant. */
@@ -255,6 +261,8 @@ export interface DeviceDetail extends DeviceSummary {
     paddle: (boolean | null)[];
     /** Other Control4 devices working a light this one works: a 3-way's partners. */
     sharedWith: {id: string; name: string}[];
+    /** Its own settings, the config entities Zigbee2MQTT exposes for it, which the page sets live (device-settings.ts). */
+    settings: DeviceSetting[];
     /** The other automations that use it: ones that hear its buttons, set or flash its LEDs, or name it. */
     others: OtherUse[];
 }
@@ -434,6 +442,8 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         ownLoads: ownByButton,
         paddle: drives,
         sharedWith: sharedWith(snap, catalogue, summary, worked),
+        // what its automation writes is marked only while the automation is on
+        settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
         others: usesOf(refs, snap.others),
         ...(keycaps ? {keycaps} : {}),
         appearance: look,

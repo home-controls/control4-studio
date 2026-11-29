@@ -10048,6 +10048,78 @@ var titled = (e) => {
   const [domain, object] = e.split(".");
   return object.replace(/^([a-z]+)_(\d+)$/, (_, w, n) => `${w[0].toUpperCase()}${w.slice(1).replace(/_/g, " ")} ${n}`) || domain;
 };
+var COLOURS = ["off", "white", "warm_white", "red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "purple", "magenta", "pink"];
+var settingRange = (min, max, step, unit) => ({ min, max, step, mode: "auto", unit_of_measurement: unit });
+var PCT = settingRange(0, 100, 1, "%");
+var DIMMING = [
+  ["on_transition", "Turn-on fade", "0.5", settingRange(0, 60, 0.1, "s")],
+  ["off_transition", "Turn-off fade", "0.5", settingRange(0, 60, 0.1, "s")],
+  ["min_brightness", "Min brightness", "10", PCT],
+  ["max_brightness", "Max brightness", "100", PCT],
+  ["default_on_brightness", "Default on brightness", "100", PCT],
+  ["hold_ramp_up", "Hold ramp up", "5000", settingRange(0, 1e4, 100, "ms")],
+  ["hold_ramp_down", "Hold ramp down", "5000", settingRange(0, 1e4, 100, "ms")],
+  ["cold_start_level", "Cold start level", "0", PCT],
+  ["cold_start_time", "Cold start time", "0", settingRange(0, 1e4, 100, "ms")]
+];
+var paddleLeds = (modes) => ["Top", "Bottom"].flatMap((half) => {
+  const h = half.toLowerCase();
+  return [
+    [`led_${h}_on_color`, `${half} LED on colour`, "white", { options: COLOURS }],
+    [`led_${h}_off_color`, `${half} LED off colour`, "off", { options: COLOURS }],
+    ...modes ? [[`led_${h}_mode`, `${half} LED mode`, "follow_load", { options: ["programmed", "follow_load", "push_release"] }]] : []
+  ];
+});
+var ledLevels = (transition) => [
+  ["led_brightness", "LED brightness", "15", settingRange(1, 100, 1, "%")],
+  ...transition ? [["led_transition", "LED transition", "0", settingRange(0, 10, 0.5, "s")]] : []
+];
+var MULTICLICK = [417, 1e3, 1667].map((ms, i) => [
+  `multiclick_time_${i + 1}`,
+  `Multi-click time ${i + 1}`,
+  String(ms),
+  settingRange(50, 5e3, 10, "ms")
+]);
+var TX_POWER = ["tx_power", "TX power", "0", settingRange(-8, 2, 1, "dBm")];
+var BEHAVIOUR = [
+  ["top_button_behaviour", "Top button behaviour", "load_on", { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }],
+  ["bottom_button_behaviour", "Bottom button behaviour", "load_off", { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }]
+];
+var PADDLE_LOCAL_CONTROL = ["paddle_local_control", "Paddle controls local load", "on", {}];
+var keypadLeds = (n, kc) => Array.from({ length: n }, (_, i) => {
+  const k2 = kc ? `led_${i + 1}` : `button_${i + 1}`;
+  const label = kc ? `LED ${i + 1}` : `Button ${i + 1}`;
+  return [
+    [`${k2}_idle_color`, `${label} idle colour`, "off", { options: COLOURS }],
+    [`${k2}_pressed_color`, `${label} pressed colour`, "white", { options: COLOURS }],
+    ...kc ? [[`${k2}_mode`, `${label} mode`, "programmed", { options: ["programmed", "follow_load", "push_release"] }]] : []
+  ];
+}).flat();
+function demoSettings(model) {
+  switch (model) {
+    case "C4-DIM1-Z":
+      return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
+    case "C4-APD120":
+      return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+    case "C4-SW120277":
+      return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+    case "C4-KC120277":
+      return [
+        ...ledLevels(true),
+        ...keypadLeds(7, true),
+        ["backlight_color", "Backlight colour", "blue", { options: COLOURS }],
+        ["backlight_brightness", "Backlight brightness", "100", PCT],
+        ...MULTICLICK,
+        TX_POWER
+      ];
+    case "C4-KP3-Z":
+      return [...ledLevels(true), ...keypadLeds(3, false)];
+    case "C4-KP6-Z":
+      return [...ledLevels(true), ...keypadLeds(6, false)];
+    default:
+      return [];
+  }
+}
 function demoSnapshot(fixtures) {
   const devices = [];
   const entities2 = [];
@@ -10088,34 +10160,20 @@ function demoSnapshot(fixtures) {
         attributes: { friendly_name: friendly, ...on && entity_id.startsWith("light.") ? { brightness: Math.round(30 + r * 500) % 256 } : {} }
       };
     }
-    if (model === "C4-DIM1-Z") {
-      const entity_id = `switch.${slug2}_paddle_local_control`;
+    for (const [key, label, state, attributes] of demoSettings(model)) {
+      const domain = attributes.options ? "select" : key === "paddle_local_control" ? "switch" : "number";
+      const entity_id = `${domain}.${slug2}_${key}`;
       entities2.push({
         entity_id,
         device_id: id,
-        unique_id: `${ieee}_switch_paddle_local_control_zigbee2mqtt`,
+        unique_id: `${ieee}_${domain === "switch" ? "switch_" : ""}${key}_zigbee2mqtt`,
         platform: "mqtt",
         disabled_by: null,
-        entity_category: "config"
+        entity_category: "config",
+        original_name: label
       });
-      states[entity_id] = { state: "on", attributes: { friendly_name: `${name} Paddle controls local load` } };
+      states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
     }
-    if (model === "C4-APD120" || model === "C4-SW120277")
-      for (const [half, value] of [
-        ["top", "load_on"],
-        ["bottom", "load_off"]
-      ]) {
-        const entity_id = `select.${slug2}_${half}_button_behaviour`;
-        entities2.push({
-          entity_id,
-          device_id: id,
-          unique_id: `${ieee}_${half}_button_behaviour_zigbee2mqtt`,
-          platform: "mqtt",
-          disabled_by: null,
-          entity_category: "config"
-        });
-        states[entity_id] = { state: value, attributes: { friendly_name: `${name} ${half} button behaviour` } };
-      }
     return d;
   };
   fixtures.forEach((inputs, i) => {
@@ -10726,6 +10784,133 @@ function backlightOf(model, config, night) {
   return Number(night && s.night_enabled === true && s.night_backlight === true ? s.night_backlight_level : s.day_backlight_level);
 }
 
+// src/model/device-settings.ts
+var SETTING_GROUPS = [
+  { key: "paddle", name: "Paddle and load" },
+  { key: "dimming", name: "Dimming" },
+  { key: "leds", name: "LEDs" },
+  { key: "timing", name: "Timing" },
+  { key: "other", name: "Other" }
+];
+var GROUP_RULES = [
+  ["paddle", /local_control|button_behaviou?r|button_position_\d+_behaviou?r/],
+  ["leds", /(^|_)(led|backlight)(_|$)|^button_\d+_(idle|pressed)_colou?r$/],
+  ["timing", /multi_?click|multi_?tap|_tap_|click_time|press_time/],
+  ["dimming", /brightness|transition|ramp|fade|cold_start|level/]
+];
+function settingGroupOf(key) {
+  return GROUP_RULES.find(([, re]) => re.test(key))?.[0] ?? "other";
+}
+var ORDER = {
+  paddle: [/local_control/, /^top_/, /^bottom_/, /button_position/],
+  dimming: [
+    /default_on/,
+    /min_brightness/,
+    /max_brightness/,
+    /^on_transition/,
+    /^off_transition/,
+    /ramp_up/,
+    /ramp_down/,
+    /cold_start_level/,
+    /cold_start_time/
+  ],
+  // the LEDs' shared settings first; then each LED, top before bottom, 1 before 2
+  leds: [/^led_brightness/, /^led_transition/, /^backlight_colou?r/, /^backlight_brightness/],
+  timing: [],
+  other: []
+};
+function ledSlot(key) {
+  const m = /^(?:led|button)_(top|bottom|\d+)_(.+)$/.exec(key);
+  if (!m) return void 0;
+  const slot = m[1] === "top" ? 0 : m[1] === "bottom" ? 1 : Number(m[1]) + 1;
+  const parts = [/mode/, /on_colou?r|idle_colou?r/, /off_colou?r|pressed_colou?r/];
+  const part = parts.findIndex((re) => re.test(m[2]));
+  return [slot, part === -1 ? parts.length : part];
+}
+function sortSettings(list2) {
+  const groupIndex = (s) => SETTING_GROUPS.findIndex((g) => g.key === s.group);
+  const rank = (s) => {
+    const order = ORDER[s.group];
+    const i = order.findIndex((re) => re.test(s.key));
+    return i === -1 ? order.length : i;
+  };
+  const slot = (s) => ledSlot(s.key) ?? [-1, -1];
+  return [...list2].sort(
+    (a, b) => groupIndex(a) - groupIndex(b) || rank(a) - rank(b) || slot(a)[0] - slot(b)[0] || slot(a)[1] - slot(b)[1] || a.key.localeCompare(b.key, "en", { numeric: true })
+  );
+}
+var WRITTEN_BY_C4_DEVICE = [
+  {
+    key: /(^|_)backlight_brightness$/,
+    input: "night_backlight",
+    note: "Its automation sets the backlight by day and at night (Dim the backlight at night, in Automation settings)."
+  }
+];
+function writtenBy(key, settings) {
+  return WRITTEN_BY_C4_DEVICE.find((w) => w.key.test(key) && settings[w.input] === true)?.note;
+}
+function settingService(entity, value) {
+  const domain = entity.split(".")[0];
+  if (domain === "switch" && typeof value === "boolean") return { domain, service: value ? "turn_on" : "turn_off", data: {} };
+  if (domain === "select" && typeof value === "string") return { domain, service: "select_option", data: { option: value } };
+  if (domain === "number" && typeof value === "number") return { domain, service: "set_value", data: { value } };
+  return void 0;
+}
+function isSetTo(kind, value, state) {
+  if (state === null || state === void 0) return false;
+  if (kind === "switch") return state === (value ? "on" : "off");
+  if (kind === "number") return Number(state) === value;
+  return state === value;
+}
+
+// src/server/device-settings.ts
+var SETTABLE = /^(switch|select|number)\./;
+function settingKey(e, kind) {
+  const m = /^0x[0-9a-f]{16}_(.+?)(?:_zigbee2mqtt)?$/i.exec(e.unique_id);
+  const key = m ? m[1] : e.entity_id.slice(e.entity_id.indexOf(".") + 1);
+  return kind === "switch" ? key.replace(/^switch_/, "") : key;
+}
+function settingName(e, friendly, device, key) {
+  if (e.name) return e.name;
+  if (e.original_name) return e.original_name;
+  if (typeof friendly === "string" && friendly) {
+    const rest = friendly.startsWith(`${device} `) ? friendly.slice(device.length + 1) : friendly;
+    return rest[0].toUpperCase() + rest.slice(1);
+  }
+  const words = key.replace(/_/g, " ");
+  return words[0].toUpperCase() + words.slice(1);
+}
+var finiteNumber = (x) => typeof x === "number" && Number.isFinite(x) ? x : void 0;
+function deviceSettings(snap, deviceId, deviceName, automation) {
+  const out = [];
+  for (const e of snap.entities) {
+    if (e.device_id !== deviceId || e.disabled_by || e.entity_category !== "config" || !SETTABLE.test(e.entity_id)) continue;
+    const kind = e.entity_id.split(".")[0];
+    const s = snap.states[e.entity_id];
+    if (!s) continue;
+    const a = s.attributes ?? {};
+    const key = settingKey(e, kind);
+    const setBy = automation ? writtenBy(key, automation) : void 0;
+    out.push({
+      entity: e.entity_id,
+      key,
+      kind,
+      name: settingName(e, a.friendly_name, deviceName, key),
+      group: settingGroupOf(key),
+      state: s.state === "unavailable" || s.state === "unknown" ? null : s.state,
+      ...kind === "number" ? {
+        min: finiteNumber(a.min),
+        max: finiteNumber(a.max),
+        step: finiteNumber(a.step),
+        ...typeof a.unit_of_measurement === "string" ? { unit: a.unit_of_measurement } : {}
+      } : {},
+      ...kind === "select" ? { options: Array.isArray(a.options) ? a.options.map(String) : [] } : {},
+      ...setBy ? { setBy } : {}
+    });
+  }
+  return sortSettings(out);
+}
+
 // src/server/inventory.ts
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
@@ -10926,6 +11111,8 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     ownLoads: ownByButton,
     paddle: drives,
     sharedWith: sharedWith(snap, catalogue2, summary, worked),
+    // what its automation writes is marked only while the automation is on
+    settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
     others: usesOf(refs, snap.others),
     ...keycaps ? { keycaps } : {},
     appearance: look
@@ -11220,6 +11407,17 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
       snap.z2m[ieee] = { base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: { ...snap.z2m[ieee]?.options, ...options } };
       for (const fn of listeners) fn({ kind: "inventory" });
     },
+    // as a device does: the call is taken at once, and the new state follows a moment later
+    async setSetting(entity, value) {
+      const s = snap.states[entity];
+      if (!s || !settingService(entity, value)) throw new Error(`Home Assistant can't set ${entity} to ${JSON.stringify(value)}.`);
+      const state = typeof value === "boolean" ? value ? "on" : "off" : String(value);
+      setTimeout(() => {
+        snap.states[entity] = { ...snap.states[entity], state };
+        const list2 = control4OwnLoads(snap).has(entity);
+        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list: list2 });
+      }, 150).unref();
+    },
     snapshot: async () => structuredClone(snap),
     async storedConfig(id) {
       const a = all().find((x) => x.id === id);
@@ -11358,6 +11556,56 @@ async function saveRemote(store2, rules, remoteId, body, backups2 = noBackups) {
   }
   return { ...saved, turnedOff, stillOn };
 }
+var SETTLE_MS = 5e3;
+function valueProblem(s, value) {
+  if (s.kind === "switch") return typeof value === "boolean" ? void 0 : `${s.name} is on or off.`;
+  if (s.kind === "select")
+    return typeof value === "string" && (s.options ?? []).includes(value) ? void 0 : `${JSON.stringify(value)} is not one of ${s.name}'s options.`;
+  if (typeof value !== "number" || !Number.isFinite(value)) return `${s.name} is a number.`;
+  if (s.min !== void 0 && value < s.min || s.max !== void 0 && value > s.max)
+    return `${s.name} takes ${s.min ?? "any"} to ${s.max ?? "any"}${s.unit ? ` ${s.unit}` : ""}.`;
+  return void 0;
+}
+async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = SETTLE_MS) {
+  const b = isRecord5(body) ? body : {};
+  const value = b.value;
+  if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
+    return { ok: false, status: 400, error: "The page sent a setting this server can't read." };
+  if (!store2.setSetting) return { ok: false, status: 501, error: "This server can't set a device's settings." };
+  const device = deviceDetail(await store2.snapshot(), deviceId, catalogue2);
+  if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
+  const setting = device.settings.find((s) => s.entity === b.entity);
+  if (!setting) return { ok: false, status: 404, error: "That is not one of this device's settings." };
+  if (setting.setBy) return { ok: false, status: 409, error: setting.setBy };
+  const problem = valueProblem(setting, value);
+  if (problem) return { ok: false, status: 400, error: problem };
+  let timer;
+  let off = () => {
+  };
+  const reported = new Promise((resolve) => {
+    if (!store2.subscribe) return resolve(null);
+    timer = setTimeout(() => resolve(null), settleMs);
+    off = store2.subscribe((e) => {
+      const s = e.kind === "states" ? e.states[setting.entity] : void 0;
+      if (s && isSetTo(setting.kind, value, s.state)) resolve(s.state);
+    });
+  });
+  const stop = () => {
+    clearTimeout(timer);
+    off();
+  };
+  try {
+    await store2.setSetting(setting.entity, value);
+  } catch (e) {
+    stop();
+    return { ok: false, status: 502, error: `Home Assistant didn't set ${setting.name}: ${e.message}` };
+  }
+  const state = isSetTo(setting.kind, value, setting.state) ? setting.state : await reported;
+  stop();
+  if (state !== null) return { ok: true, entity: setting.entity, state, confirmed: true };
+  const now = (await store2.snapshot()).states[setting.entity]?.state ?? null;
+  return { ok: true, entity: setting.entity, state: now, confirmed: isSetTo(setting.kind, value, now) };
+}
 
 // src/server/led-alerts.ts
 var devicesOf = (a, catalogue2) => readAlert(a.inputs, catalogue2).devices;
@@ -11489,7 +11737,7 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
 }
 
 // src/server/live.ts
-var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|scene|script)\./;
+var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 var READY_TIMEOUT = 2e4;
 var PUSH_EVERY = 250;
 var defaultDeps = {
@@ -11879,6 +12127,12 @@ function liveStore(ep, deps = defaultDeps) {
     async turnOffAutomation(entityId) {
       await ready();
       await command({ type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: { entity_id: entityId } });
+    },
+    async setSetting(entity, value) {
+      const call = settingService(entity, value);
+      if (!call) throw new Error(`Studio doesn't set ${entity} to ${JSON.stringify(value)}.`);
+      await ready();
+      await command({ type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: { entity_id: entity } });
     },
     mqtt,
     subscribe(fn) {
@@ -12754,6 +13008,13 @@ async function api(method, route, req, res) {
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change LED alerts from Control4 Studio's page." });
     const body = await readBody(req);
     const result = alert[2] ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups) : await saveAlert(store, alertCatalogue, alert[1], body, backups);
+    return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
+  }
+  const setting = /^devices\/([0-9a-f]{32})\/setting$/.exec(route);
+  if (setting) {
+    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change a device's settings from Control4 Studio's page." });
+    const result = await setDeviceSetting(store, catalogue, setting[1], await readBody(req));
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
   const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);

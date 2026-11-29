@@ -1,8 +1,13 @@
 // The live store (src/server/live.ts) against a fake Home Assistant: it reads once, serves from memory, follows
-// state changes and automation reloads, and reconnects.
+// state changes and automation reloads, reconnects, and sets a device's own settings.
+import fs from "node:fs";
+import path from "node:path";
+
 import {afterEach, describe, expect, it, vi} from "vitest";
 
+import {readCatalogue} from "../src/model/catalogue";
 import {type LiveDeps, type LiveEvent, liveStore, type Socket} from "../src/server/live";
+import {setDeviceSetting} from "../src/server/store";
 
 const ep = {rest: "http://ha/api", ws: "ws://ha/websocket", token: "t"};
 const DEVICE = "d".repeat(32);
@@ -84,6 +89,10 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
     const mqttSubs = new Map<string, number>();
     const published: Record<string, unknown>[] = [];
     const calls: string[] = [];
+    /** Every service call in full: its domain, service, data and target. */
+    const services: Record<string, unknown>[] = [];
+    /** A service call Home Assistant refuses, with this message, when set. */
+    let refuse: string | undefined;
     const configReads: string[] = [];
     let z2mAnswer: "ok" | "error" | "silent" = "ok";
     const send = (msg: unknown) => queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify(msg)}));
@@ -179,7 +188,22 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
                 return reply(null);
             case "call_service": {
                 calls.push(`${msg.domain}.${msg.service}${msg.target ? ` ${JSON.stringify(msg.target)}` : ""}`);
+                services.push({domain: msg.domain, service: msg.service, service_data: msg.service_data, target: msg.target});
+                if (refuse)
+                    return queueMicrotask(() =>
+                        socket?.onmessage?.({
+                            data: JSON.stringify({type: "result", id: msg.id, success: false, error: {code: "service_validation_error", message: refuse}}),
+                        }),
+                    );
                 reply({});
+                // a device's setting: the device reports its new value a moment later, as Zigbee2MQTT's entities do
+                const target = (msg.target as {entity_id?: string} | undefined)?.entity_id;
+                const sd = msg.service_data as {option?: string; value?: number};
+                const reported = {turn_on: "on", turn_off: "off", select_option: sd.option, set_value: sd.value === undefined ? undefined : String(sd.value)}[
+                    String(msg.service)
+                ];
+                if (target && /^(switch|select|number)\./.test(target) && reported !== undefined)
+                    setTimeout(() => fire("state_changed", {entity_id: target, new_state: {entity_id: target, state: reported, attributes: {}}}), 20);
                 const data = msg.service_data as {topic?: string; payload?: string};
                 if (msg.domain === "mqtt" && data.topic?.endsWith("/bridge/request/device/options")) {
                     const req = JSON.parse(String(data.payload));
@@ -262,6 +286,10 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
         fire,
         published,
         calls,
+        services,
+        set refuse(message: string | undefined) {
+            refuse = message;
+        },
         configReads,
         get mqttTopics() {
             return [...mqttSubs.keys()];
@@ -601,6 +629,62 @@ describe("presses, keycaps and the blueprint", () => {
         await store.snapshot();
         await store.turnOffAutomation?.("automation.bedroom_remote_tv");
         expect(ha.calls).toEqual(['automation.turn_off {"entity_id":"automation.bedroom_remote_tv"}']);
+        store.close();
+    });
+});
+
+describe("a device's own settings, live", () => {
+    it("sets one through the service its domain takes, aimed at that entity alone", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        await store.setSetting?.("select.hall_top_button_behaviour", "event_only");
+        await store.setSetting?.("number.hall_on_transition", 1.5);
+        await store.setSetting?.("switch.hall_setting", true);
+        await store.setSetting?.("switch.hall_setting", false);
+        expect(ha.services).toEqual([
+            {domain: "select", service: "select_option", service_data: {option: "event_only"}, target: {entity_id: "select.hall_top_button_behaviour"}},
+            {domain: "number", service: "set_value", service_data: {value: 1.5}, target: {entity_id: "number.hall_on_transition"}},
+            {domain: "switch", service: "turn_on", service_data: {}, target: {entity_id: "switch.hall_setting"}},
+            {domain: "switch", service: "turn_off", service_data: {}, target: {entity_id: "switch.hall_setting"}},
+        ]);
+        store.close();
+    });
+
+    it("sends nothing for a value its domain doesn't take, and passes Home Assistant's refusal on", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        await expect(store.setSetting?.("number.hall_on_transition", "fast")).rejects.toThrow(/doesn't set number.hall_on_transition/);
+        await expect(store.setSetting?.("light.hall", true)).rejects.toThrow();
+        expect(ha.services).toEqual([]);
+        ha.refuse = "Option chartreuse is not valid for select.hall_led_top_on_color";
+        await expect(store.setSetting?.("select.hall_led_top_on_color", "chartreuse")).rejects.toThrow(/Option chartreuse is not valid/);
+        store.close();
+    });
+
+    it("tells pages when a number setting changes, as it does a switch or a select", async () => {
+        vi.useFakeTimers();
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await vi.waitFor(() => store.snapshot());
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        ha.fire("state_changed", {entity_id: "number.hall_on_transition", new_state: {entity_id: "number.hall_on_transition", state: "2", attributes: {}}});
+        await vi.advanceTimersByTimeAsync(300);
+        expect(events).toEqual([{kind: "states", states: {"number.hall_on_transition": {state: "2"}}, list: false}]);
+        store.close();
+    });
+
+    it("answers a page's change once the device reports the new value", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        ha.fire("state_changed", {entity_id: "switch.hall_setting", new_state: {entity_id: "switch.hall_setting", state: "off", attributes: {}}});
+        const catalogue = readCatalogue(fs.readFileSync(path.resolve(__dirname, "..", "blueprints", "c4_device.yaml"), "utf8"));
+        const r = await setDeviceSetting(store, catalogue, DEVICE, {entity: "switch.hall_setting", value: true});
+        expect(r).toEqual({ok: true, entity: "switch.hall_setting", state: "on", confirmed: true});
+        expect(ha.calls).toEqual(['switch.turn_on {"entity_id":"switch.hall_setting"}']);
         store.close();
     });
 });

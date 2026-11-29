@@ -6,6 +6,7 @@ import type {Appearance} from "../../src/model/appearance";
 import type {BlueprintStatus} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
+import type {DeviceSetting} from "../../src/model/device-settings";
 import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {RemoteConfig} from "../../src/model/remote-config";
 import type {ScreenLook} from "../../src/model/screen-preview";
@@ -17,6 +18,7 @@ import type {RemoteDetail, RemoteSummary} from "../../src/server/remotes";
 export type {
     Appearance,
     DeviceDetail,
+    DeviceSetting,
     DeviceSummary,
     InstanceView,
     JobView,
@@ -143,8 +145,16 @@ export function prefetchRemote(id: string): void {
 
 /** One device page, read now; the copy kept for opening it again is replaced. */
 export async function loadDevice(id: string): Promise<Loaded> {
+    const asked = Date.now();
     const r = await get<Loaded>(`devices/${id}`);
     details.value = {...details.value, [id]: r};
+    // its settings' states are as fresh as the page now, unless one changed since it was asked for
+    const stale = (r.device.settings ?? []).filter((s) => (liveStates.value[s.entity]?.at ?? Number.POSITIVE_INFINITY) < asked);
+    if (stale.length) {
+        const next = {...liveStates.value};
+        for (const s of stale) delete next[s.entity];
+        liveStates.value = next;
+    }
     return r;
 }
 
@@ -213,8 +223,31 @@ function applyStates(changed: Record<string, {state: string; brightness?: number
         }
         entities.value = next;
     }
+    noteStates(Object.fromEntries(Object.entries(changed).flatMap(([e, s]) => (s ? [[e, s.state]] : []))));
     // only a change to an entity a c4_device automation names changes the list's drawings
     if (list) refreshListSoon();
+}
+
+/**
+ * States the live events (or a setting's answer) gave since the page was read, and when: a device's own settings show
+ * them over what the page was read with, so a change made in Home Assistant, by the device or by its automation shows.
+ */
+export const liveStates = signal<Record<string, {state: string; at: number}>>({});
+function noteStates(states: Record<string, string>): void {
+    if (Object.keys(states).length === 0) return;
+    const at = Date.now();
+    liveStates.value = {...liveStates.value, ...Object.fromEntries(Object.entries(states).map(([e, state]) => [e, {state, at}]))};
+}
+
+/** What setting one of a device's own settings answered: the state the device reported, and whether it is the value set. */
+export type SettingAnswer = {ok: true; state: string | null; confirmed: boolean} | {ok: false; error: string};
+
+/** Sets one of a device's own settings in Home Assistant, at once (no Save). */
+export async function setSetting(id: string, entity: string, value: boolean | number | string): Promise<SettingAnswer> {
+    const r = await post<{state: string | null; confirmed: boolean}>(`devices/${id}/setting`, {entity, value});
+    if (!r.ok) return r;
+    if (r.body.state !== null) noteStates({[entity]: r.body.state});
+    return {ok: true, state: r.body.state, confirmed: r.body.confirmed};
 }
 
 /** Listens to the server's live events (live mode); the browser reconnects by itself when they drop. */
