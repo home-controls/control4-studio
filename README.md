@@ -38,11 +38,12 @@ Open a device and click a button on the drawing. Then choose:
 
 - **What a tap does:** toggle lights, always turn them on or off, brighten, dim, turn the whole room off, or set a
   scene.
-- **What a double, triple or quadruple tap does**, and whether holding the button dims: in steps, or smoothly on
+- **What a double, triple or quadruple tap does**: lights at a level, a fan at a speed, a script, a scene, an event,
+  the room's Night Mode, or anything else as YAML. And whether holding the button dims: in steps, or smoothly on
   Zigbee2MQTT lights.
 - **What its LED shows**, by day and at night.
 
-The device's own settings are further down the page. Press **Save** when you're done.
+The automation's settings are further down the page. Press **Save** when you're done.
 
 A few things that help:
 
@@ -53,6 +54,18 @@ A few things that help:
 - **Changed your mind?** Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 - **Edited in two places?** If someone changed the automation in Home Assistant after you opened it, Studio stops
   and asks you to reload instead of overwriting their change.
+### Everything else about the device, in the same place
+
+- **Its LED alerts:** while something is in a state (the garage open after dark, the washer finished), an effect in a
+  colour on the LEDs you pick, until it clears. Add, edit and remove them on the device's page.
+- **Its own settings:** "Paddle controls local load", each half's button behaviour, the on, minimum and maximum
+  levels, ramp times, LED modes. Each is set the moment you change it, as in Home Assistant's device page.
+- **Night:** the night look can follow your house's Night Mode instead of a clock, and a dimmer can come on dim at
+  night by itself. A dimmer whose load only powers smart bulbs can keep that load on.
+- **What else uses it:** another automation that uses the device, such as a hold-to-dim you wrote yourself or one
+  that sets its LEDs, is listed under the drawing, and the button's setting says so: "Holding it runs “…”". Where
+  Studio can do the same itself, **Move into Studio** brings it in and turns the old automation off when you save (it's
+  never deleted).
 
 ### Preview it by day and by night
 

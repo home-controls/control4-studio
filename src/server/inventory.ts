@@ -7,12 +7,16 @@
 import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
+import {type DeviceMove, planDeviceMove} from "../model/device-move";
+import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
+import {type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
+import {deviceSettings} from "./device-settings";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
 export interface DeviceEntry {
@@ -41,6 +45,10 @@ export interface EntityEntry {
     disabled_by: string | null;
     /** "config" or "diagnostic" for a setting or reading (Zigbee2MQTT exposes some settings as switches); else none. */
     entity_category?: string | null;
+    /** The name it was given in Home Assistant; null while it has its integration's (original_name). */
+    name?: string | null;
+    /** Its integration's name for it ("Turn-on fade"), without the device's. */
+    original_name?: string | null;
 }
 
 /** A DIM1-Z's "Paddle controls local load" switch, as Zigbee2MQTT names it in Home Assistant. */
@@ -145,7 +153,7 @@ function sharedWith(snap: HaSnapshot, catalogue: Catalogue, me: DeviceSummary, m
     });
 }
 
-/** An automation that uses the c4_device blueprint, with its stored config. */
+/** An automation that uses the c4_device blueprint (or c4_kp_led_notify, for an LED alert), with its stored config. */
 export interface C4Automation {
     /** Its config id (`c4_device_<slug>`). */
     id: string;
@@ -187,8 +195,12 @@ export interface HaSnapshot {
     automations: C4Automation[];
     /** The automations that use c4_remote or one of the older remote blueprints. */
     remoteAutomations: RemoteAutomation[];
+    /** The LED alerts: the automations that use c4_kp_led_notify (src/server/led-alerts.ts). */
+    ledAlerts: C4Automation[];
     /** Every automation's config id, c4_device or not (a new automation's id must be none of them). */
     automationIds: string[];
+    /** Every other automation (not c4_device's or a remote blueprint's), with its config: where else a device is used. */
+    others: OtherAutomation[];
     /** Each Zigbee2MQTT device's options and its instance's base topic, by IEEE (from `<base>/bridge/info`). */
     z2m: Record<string, {base: string; options: Record<string, unknown>}>;
 }
@@ -250,6 +262,12 @@ export interface DeviceDetail extends DeviceSummary {
     paddle: (boolean | null)[];
     /** Other Control4 devices working a light this one works: a 3-way's partners. */
     sharedWith: {id: string; name: string}[];
+    /** Its own settings, the config entities Zigbee2MQTT exposes for it, which the page sets live (device-settings.ts). */
+    settings: DeviceSetting[];
+    /** The other automations that use it: ones that hear its buttons, set or flash its LEDs, or name it. */
+    others: OtherUse[];
+    /** What of its set-up in other automations its c4_device automation can take over (device-move.ts); null when none. */
+    move: DeviceMove | null;
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -398,6 +416,15 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
     return out;
 }
 
+/** The own loads of the other Control4 devices whose c4_device automation keeps its load on (keep_load_on). */
+function keptOnElsewhere(snap: HaSnapshot, deviceId: string): Set<string> {
+    return new Set(
+        snap.automations
+            .filter((a) => a.inputs.keep_load_on === true && typeof a.inputs.c4_device === "string" && a.inputs.c4_device !== deviceId)
+            .flatMap((a) => ownLoads(snap, a.inputs.c4_device as string)),
+    );
+}
+
 export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue, look: Appearance | null = null): DeviceDetail | undefined {
     const summary = listDevices(snap).find((d) => d.id === id);
     if (!summary || !profileOf(summary.model)) return undefined;
@@ -409,6 +436,16 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
     const worked = new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
+    // its own loads are left out: many automations work a light without having anything to do with the switch
+    const loads = new Set(own);
+    const refs = {
+        id: summary.id,
+        ieee: summary.ieee,
+        eventsEntity: summary.eventsEntity,
+        entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
+        buttons: labels.length,
+    };
+    const others = usesOf(refs, snap.others);
     return {
         ...summary,
         profile,
@@ -418,6 +455,19 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         ownLoads: ownByButton,
         paddle: drives,
         sharedWith: sharedWith(snap, catalogue, summary, worked),
+        // what its automation writes is marked only while the automation is on
+        settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
+        others,
+        move: planDeviceMove({
+            uses: others,
+            others: snap.others,
+            config,
+            labels,
+            ownLoads: own,
+            paddle: drives,
+            keptOn: keptOnElsewhere(snap, summary.id),
+            has: (key) => catalogue.inputs.has(key),
+        }),
         ...(keycaps ? {keycaps} : {}),
         appearance: look,
     };

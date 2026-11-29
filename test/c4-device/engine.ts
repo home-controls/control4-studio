@@ -256,6 +256,8 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
     env.addTest("has_value", hasValue);
     env.addTest("search", (value: unknown, find = "") => new RegExp(find).test(String(value)));
     env.addTest("match", (value: unknown, find = "") => new RegExp(`^(?:${find})`).test(String(value)));
+    // HA's `is list` (helpers/template): a list or a tuple, not a string.
+    env.addTest("list", (value: unknown) => Array.isArray(value));
     return env;
 }
 

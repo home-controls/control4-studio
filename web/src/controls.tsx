@@ -6,7 +6,17 @@ import type {CatalogueInput} from "../../src/model/catalogue";
 import type {Action, SceneLight} from "../../src/model/device-config";
 import {SAME_AS_DAY} from "../../src/model/led-preview";
 import {PALETTE} from "../../src/model/profiles";
-import {readSimple, SIMPLE_DOMAINS, SIMPLE_LABELS, type SimpleKind, writeSimple} from "../../src/model/simple-actions";
+import {
+    type PlainValue,
+    readSimple,
+    SIMPLE_DOMAINS,
+    SIMPLE_LABELS,
+    SIMPLE_START,
+    type SimpleAction,
+    type SimpleKind,
+    simpleReady,
+    writeSimple,
+} from "../../src/model/simple-actions";
 import {type EntityInfo, entities} from "./api";
 import {Icon} from "./kit/icons";
 import {Seg, Slider, Toggle} from "./kit/ui";
@@ -278,55 +288,237 @@ function YamlBox({value, onChange}: {value: unknown; onChange: (v: unknown[]) =>
     );
 }
 
+/** A number field with its unit; a value left empty or out of range keeps the one it had (or, if optional, none). */
+function NumberField({
+    value,
+    onChange,
+    label,
+    unit,
+    min,
+    max,
+    step = 1,
+    optional = false,
+}: {
+    value: number | undefined;
+    onChange: (v: number | undefined) => void;
+    label: string;
+    unit: string;
+    min: number;
+    max: number;
+    step?: number;
+    /** Whether it may be left empty (undefined). */
+    optional?: boolean;
+}) {
+    return (
+        <span class="number-input">
+            <input
+                class="small-input"
+                type="number"
+                aria-label={label}
+                min={min}
+                max={max}
+                step={step}
+                value={value === undefined ? "" : String(value)}
+                placeholder={optional ? "none" : undefined}
+                onChange={(e) => {
+                    const t = (e.target as HTMLInputElement).value.trim();
+                    if (t === "" && optional) return onChange(undefined);
+                    const v = Number(t);
+                    if (t !== "" && Number.isFinite(v) && v >= min && v <= max) onChange(v);
+                }}
+            />
+            <span class="muted">{unit}</span>
+        </span>
+    );
+}
+
+/** A typed value back to a plain value: a number or true / false as such, anything else as text. */
+function plainOf(text: string): PlainValue {
+    if (/^-?\d+(\.\d+)?$/.test(text.trim())) return Number(text);
+    if (text === "true" || text === "false") return text === "true";
+    return text;
+}
+
+/** An event's data or a script's variables: a name and a plain value per row. */
+function DataRows({value, onChange, label}: {value: Record<string, PlainValue> | undefined; onChange: (v: Record<string, PlainValue>) => void; label: string}) {
+    // the rows are kept here, so a row whose name is still empty isn't lost before it can be written
+    const [rows, setRows] = useState<[string, string][]>(() => Object.entries(value ?? {}).map(([k, v]) => [k, String(v)]));
+    const put = (next: [string, string][]) => {
+        setRows(next);
+        onChange(Object.fromEntries(next.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), plainOf(v)])));
+    };
+    return (
+        <div class="data-rows">
+            <span class="field-help">{label}</span>
+            {rows.map(([k, v], i) => (
+                <span class="data-row">
+                    <input
+                        class="small-input"
+                        type="text"
+                        aria-label={`${label}: name ${i + 1}`}
+                        placeholder="name"
+                        value={k}
+                        onChange={(e) => put(rows.map((r, j) => (j === i ? [(e.target as HTMLInputElement).value, r[1]] : r)))}
+                    />
+                    <input
+                        class="text-input"
+                        type="text"
+                        aria-label={`${label}: value ${i + 1}`}
+                        placeholder="value"
+                        value={v}
+                        onChange={(e) => put(rows.map((r, j) => (j === i ? [r[0], (e.target as HTMLInputElement).value] : r)))}
+                    />
+                    <button type="button" class="icon-btn" aria-label={`Remove ${k || "this row"}`} onClick={() => put(rows.filter((_, j) => j !== i))}>
+                        <Icon name="x" size={14} />
+                    </button>
+                </span>
+            ))}
+            <button type="button" class="btn small" onClick={() => setRows([...rows, ["", ""]])}>
+                <Icon name="plus" size={14} /> Add
+            </button>
+        </div>
+    );
+}
+
+/** What a simple form takes besides its entities: a level and a fade, a fan's speed, an event's type and data, a script's variables. */
+function SimpleFields({a, put}: {a: SimpleAction; put: (a: SimpleAction) => void}) {
+    if (a.kind === "light_level")
+        return (
+            <span class="simple-fields t-small">
+                Level <NumberField label="Level" unit="%" min={1} max={100} value={a.level} onChange={(level) => put({...a, level: level ?? a.level})} />
+                Fade <NumberField label="Fade" unit="s" min={0} max={300} step={0.5} optional value={a.fade} onChange={(fade) => put({...a, fade})} />
+            </span>
+        );
+    if (a.kind === "fan_speed") {
+        const from = a.speedFrom !== undefined;
+        return (
+            <div class="simple-fields t-small">
+                <Seg
+                    label="Speed"
+                    value={from ? "from" : "fixed"}
+                    onChange={(v) => put(v === "from" ? {...a, speedFrom: a.speedFrom ?? ""} : {...a, speedFrom: undefined})}
+                    options={[
+                        {v: "fixed", label: "A set speed"},
+                        {v: "from", label: "From a helper"},
+                    ]}
+                />
+                {from && (
+                    <EntityPicker
+                        value={a.speedFrom ? [a.speedFrom] : []}
+                        multiple={false}
+                        domains={["input_number", "number"]}
+                        placeholder="The helper whose value is the speed…"
+                        onChange={(v) => put({...a, speedFrom: v[0] ?? ""})}
+                    />
+                )}
+                <span>
+                    {from ? "Until it has a value " : "Speed "}
+                    <NumberField label="Speed" unit="%" min={1} max={100} value={a.speed} onChange={(speed) => put({...a, speed: speed ?? a.speed})} />
+                </span>
+            </div>
+        );
+    }
+    if (a.kind === "event")
+        return (
+            <div class="simple-fields t-small">
+                <input
+                    class="text-input"
+                    type="text"
+                    aria-label="Event type"
+                    placeholder="Event type, e.g. bath_fan_manual"
+                    value={a.event ?? ""}
+                    onChange={(e) => put({...a, event: (e.target as HTMLInputElement).value.trim()})}
+                />
+                <DataRows label="Its data (optional)" value={a.data} onChange={(data) => put({...a, data})} />
+            </div>
+        );
+    if (a.kind === "script") return <DataRows label="Variables for the script (optional)" value={a.data} onChange={(data) => put({...a, data})} />;
+    return null;
+}
+
 /** An action input: none, one of the simple forms, a Scene of levels, or YAML. */
-export function ActionEditor({action, onChange, allowScene = true}: {action: Action; onChange: (a: Action) => void; allowScene?: boolean}) {
-    // A simple form chosen before any entity is picked writes nothing yet, so it is remembered here.
-    const [pending, setPending] = useState<SimpleKind | null>(null);
+export function ActionEditor({
+    action,
+    onChange,
+    allowScene = true,
+    roomNight,
+}: {
+    action: Action;
+    onChange: (a: Action) => void;
+    allowScene?: boolean;
+    /** A tap count's row: c4_device's Room Night Mode is offered too, which replaces the action while it is chosen. */
+    roomNight?: {on: boolean; set: (on: boolean) => void};
+}) {
+    // A simple form not filled in enough to write anything yet (no entity, no event type) is remembered here.
+    const [pending, setPending] = useState<SimpleAction | null>(null);
     const read = action.kind === "yaml" ? readSimple(action.value) : undefined;
-    const simple = read ?? (pending && action.kind === "none" ? {kind: pending, entities: [] as string[]} : undefined);
-    const form = simple && !read ? simple.kind : formOf(action);
-    const options: [ActionForm, string][] = [
+    const simple = roomNight?.on ? undefined : (read ?? (pending && action.kind === "none" ? pending : undefined));
+    const form: ActionForm | "room_night" = roomNight?.on ? "room_night" : simple ? simple.kind : formOf(action);
+    const options: [ActionForm | "room_night", string][] = [
         ["none", "Nothing"],
+        ...(roomNight ? ([["room_night", "Room Night Mode"]] as [ActionForm | "room_night", string][]) : []),
         ...(Object.entries(SIMPLE_LABELS) as [SimpleKind, string][]),
         ...(allowScene ? ([["scene_levels", "A Scene: lights at levels"]] as [ActionForm, string][]) : []),
         ["yaml", "Something else (YAML)"],
     ];
-    const switchTo = (f: ActionForm) => {
-        setPending(null);
-        if (f === "none") onChange({kind: "none"});
-        else if (f === "scene_levels") onChange({kind: "scene", lights: []});
-        else if (f === "yaml") onChange({kind: "yaml", value: action.kind === "yaml" ? action.value : []});
-        else if (simple?.entities.length) onChange({kind: "yaml", value: writeSimple({kind: f, entities: simple.entities})});
-        else {
-            setPending(f);
+    const put = (a: SimpleAction) => {
+        if (simpleReady(a)) {
+            setPending(null);
+            onChange({kind: "yaml", value: writeSimple(a)});
+        } else {
+            setPending(a);
             onChange({kind: "none"});
         }
     };
+    const switchTo = (f: ActionForm | "room_night") => {
+        setPending(null);
+        if (f === "room_night") {
+            // Room Night Mode replaces the action: none is kept behind it
+            onChange({kind: "none"});
+            roomNight?.set(true);
+            return;
+        }
+        if (roomNight?.on) roomNight.set(false);
+        if (f === "none") onChange({kind: "none"});
+        else if (f === "scene_levels") onChange({kind: "scene", lights: []});
+        else if (f === "yaml") onChange({kind: "yaml", value: action.kind === "yaml" ? action.value : []});
+        else {
+            // the entities picked so far come along where the new form takes them
+            const domains = SIMPLE_DOMAINS[f];
+            const kept = (simple?.entities ?? []).filter((e) => domains === undefined || domains.some((d) => e.startsWith(`${d}.`)));
+            put({kind: f, entities: kept, ...SIMPLE_START[f]});
+        }
+    };
+    const domains = simple ? SIMPLE_DOMAINS[simple.kind] : undefined;
     return (
         <div class="action-editor">
-            <select class="select" value={form} aria-label="What it does" onChange={(e) => switchTo((e.target as HTMLSelectElement).value as ActionForm)}>
+            <select
+                class="select"
+                value={form}
+                aria-label="What it does"
+                onChange={(e) => switchTo((e.target as HTMLSelectElement).value as ActionForm | "room_night")}
+            >
                 {options.map(([v, label]) => (
                     <option value={v}>{label}</option>
                 ))}
             </select>
+            {form === "room_night" && (
+                <span class="field-help">
+                    Toggles the room's Night Mode (its room_night switches, and those of this button's lights' rooms), turns this button's lights off and blinks
+                    to confirm: blue into night, green back to normal, red with no switch.
+                </span>
+            )}
             {form === "scene_levels" && action.kind === "scene" && (
                 <SceneEditor lights={action.lights} onChange={(lights) => onChange({kind: "scene", lights})} />
             )}
-            {simple && form !== "yaml" && form !== "none" && form !== "scene_levels" && (
-                <EntityPicker
-                    value={simple.entities}
-                    domains={SIMPLE_DOMAINS[simple.kind]}
-                    onChange={(v) => {
-                        if (v.length) onChange({kind: "yaml", value: writeSimple({kind: simple.kind, entities: v})});
-                        else {
-                            setPending(simple.kind);
-                            onChange({kind: "none"});
-                        }
-                    }}
-                />
-            )}
+            {simple && domains?.length !== 0 && <EntityPicker value={simple.entities} domains={domains} onChange={(entities) => put({...simple, entities})} />}
+            {simple && <SimpleFields a={simple} put={put} />}
             {form !== "none" && !simple && action.kind === "yaml" && <YamlBox value={action.value} onChange={(v) => onChange({kind: "yaml", value: v})} />}
-            {form !== "none" && simple && simple.entities.length === 0 && <span class="field-help">Pick at least one, or the action does nothing.</span>}
+            {simple && !simpleReady(simple) && (
+                <span class="field-help">
+                    {simple.kind === "event" ? "Type the event's type, or it does nothing." : "Pick at least one, or the action does nothing."}
+                </span>
+            )}
         </div>
     );
 }

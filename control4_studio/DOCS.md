@@ -11,7 +11,8 @@ Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 - what its LED shows, in the colour and brightness the current states give it, by day and by night;
 - what each button controls and whether that is on right now, in the list under the drawing (pointing at a row marks
   its key);
-- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold.
+- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold;
+- the device's own settings, which Zigbee2MQTT exposes for it (see **Device settings** below).
 
 The device list shows each device's LEDs and what it controls, live, and filters to what is on now, what isn't set
 up, and what needs attention.
@@ -21,14 +22,53 @@ editor (keypads and the fan controller), so the drawing looks like the wall. Stu
 `/data/appearance.json`: they never change the device or its automation, and they are saved as soon as you pick or
 type them.
 
-**Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
-and quadruple taps, hold to dim, and its LED. A hold either steps the lights' brightness (**Stepped**) or has
-Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
-[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). The
-device-wide settings are below. **Save** writes the device's c4_device automation (a new one for a device that has
-none); it is a normal Home Assistant automation, which still opens in Home Assistant's own editor. If someone changed
-it there since you opened it, Save stops and asks you to reload. Each save keeps the version it replaced (the last
-10), under **Earlier versions**.
+**Device settings.** At the bottom of a device's page are the settings that live on the device itself, as
+Zigbee2MQTT exposes them in Home Assistant: "Paddle controls local load", each paddle half's button behaviour, Default
+On, minimum and maximum brightness, fades and hold ramps, LED modes and colours, the backlight, multi-tap timing.
+They are grouped (Paddle and load, Dimming, LEDs, Timing, Other) and drawn from what the device has, so a setting a
+newer Zigbee2MQTT adds shows up too. Each one is set on the device the moment you change it, through Home Assistant,
+as its own device page does: there is no Save, and the change says whether the device reported it back. A setting
+the device's automation writes itself (a keypad's backlight brightness, with **Dim the backlight at night** on; a
+dimmer's Default On Brightness, with **Night dim**) is shown but not edited here: change it in the automation's settings.
+
+**Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple and
+quadruple taps (one of which can be **Room Night Mode**: it toggles the room's night look), hold to dim, and its LED. A
+hold either steps the lights' brightness (**Stepped**) or has Zigbee2MQTT ramp them smoothly until you let go
+(**Smooth**, for lights on Zigbee2MQTT; which lights can is in
+[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). On a button whose
+Targets are a fan, a hold steps the fan's speed instead. On a dimmer or switch whose load only powers smart bulbs (or a
+fan), **Keep its own load on**, under the drawing, turns the load back on if it goes off while the paddle doesn't drive
+it. Its automation's settings are below. Under **Day / night**, **Night follows** makes the night look follow an entity
+(a house Night Mode) instead of the clock, and **Use on every device** saves it on every other device's automation.
+**Save** writes the device's c4_device automation (a new one for a device that has none); it is a normal Home Assistant
+automation, which still opens in Home Assistant's own editor. If someone changed it there since you opened it, Save
+stops and asks you to reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
+
+**Other automations.** Studio edits a device's c4_device automation and its LED alerts, but a house often has others
+that use the same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its
+LEDs, or a blueprint's that lists it. Studio reads every automation's config, finds the ones that name the device (by
+its device id, its Zigbee address, its Control4 events entity or one of its LED settings, not by the light it drives),
+and lists them under the drawing with what each does with it. A button whose tap, hold or double, triple or quadruple
+tap one of them handles says so on that row ("Holding it runs “…”"), and warns when this automation acts there too.
+Each name opens the automation in Home Assistant. Studio never changes them, except when you move one in.
+
+**Move into Studio.** When c4_device can do what another automation does for a device, the page offers to move it in:
+a written-out hold becomes the button's hold (Smooth when it sent Zigbee level moves), and an automation that turns a
+dimmer's load back on for its smart bulbs becomes **Keep its own load on**. It comes over as unsaved changes, with a
+list of what comes over, what saving turns off and what doesn't move (with what to do instead). Saving turns the old
+automation off; none is deleted. An automation that keeps several devices' loads on stays on until the last of them
+has moved.
+
+**LED alerts.** Below the drawing, a device with LEDs lists the alerts that show on it: while something is in a
+state (a door open, the washer finished, a lock unlocked), an effect in a colour on the LEDs you pick, until it clears
+or a number of times, with a priority for when two land on the same LEDs. One that clears can blink a few times first
+and then hold its colour, and it can be dimmer at night, from the house's Night Mode or another entity that is on at
+night. **Add an alert**, **Edit** and **Save the alert** write a c4_kp_led_notify automation, each on its own, with
+the same stale check and backups as a device. An alert can show on several devices (**Also on**): **Take off** removes
+it from this one and leaves it on the others, **Delete** removes the last one (Studio keeps a copy in its backups).
+If Home Assistant has no c4_kp_led_notify, or an older one, the section offers to install Studio's. An automation
+of your own that flashes the LEDs itself hands them over by turning on an entity the alert watches: see
+[Handing an LED over to an alert](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md#handing-an-led-over-to-an-alert).
 
 ## Remotes (SR250 and SR260)
 
@@ -109,8 +149,11 @@ many instances are behind.
 
 ## Limits
 
-- The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are
-  not drawn.
+- The LED colours are a preview from the current states. LED follow, Night Dim, LED alerts and the pressed and fault
+  colours are not drawn.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
+- What another automation does with a device is read from its config, not run. A blueprint's automation shows only
+  that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which
+  flashes its LEDs.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are
   laid out from their key codes and product photos.

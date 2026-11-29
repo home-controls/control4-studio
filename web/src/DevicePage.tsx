@@ -1,12 +1,17 @@
 // One device, to edit: its drawing (Day / Night) showing the edits as they are made and the lights as they change, the
 // selected button's set-up, the device-wide settings, and Save, which writes its c4_device automation (a new one when
 // it has none). A page opened before shows at once and refreshes behind; unsaved edits are kept in this browser until
-// saved or discarded; earlier versions a save replaced can be loaded back.
+// saved or discarded; earlier versions a save replaced can be loaded back. Below, its LED alerts (LedAlerts.tsx), each
+// saved on its own, and the device's own settings, which are set on the device as they change (DeviceSettings.tsx),
+// both apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
-import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
+import {type ButtonConfig, type DeviceConfig, holdWorks, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
+import {applyMove, type DeviceMove} from "../../src/model/device-move";
 import type {EntityState} from "../../src/model/led-preview";
+import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
+import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
 import {
     type CatalogueJson,
     catalogue,
@@ -25,13 +30,16 @@ import {
     saveDevice,
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
+import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
-import {ButtonList, EngravingField, FinishPicker, LoadPill, PaddleMode, TapModes} from "./device-parts";
+import {AutomationNames, ButtonList, EngravingField, FinishPicker, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
+import {EveryDevice} from "./every-device";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
+import {LedAlerts} from "./LedAlerts";
 
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
@@ -74,6 +82,22 @@ function Group({title, children}: {title: string; children: preact.ComponentChil
     );
 }
 
+/**
+ * A note under a row that another automation handles too (a hold, a tap, the LEDs): it names them, and with `warn`
+ * (this automation acts there as well) is a warning while any of them is on.
+ */
+function Elsewhere({uses, lead, tail = "", warn = false}: {uses: readonly OtherUse[]; lead: string; tail?: string; warn?: boolean}) {
+    if (uses.length === 0) return null;
+    const both = warn && uses.some((u) => u.enabled);
+    return (
+        <p class={`elsewhere t-small${both ? " warn" : ""}`}>
+            <Icon name={both ? "alert" : "link"} size={14} class="inline-icon" />
+            {lead} <AutomationNames uses={uses} live={meta.value?.mode === "live"} />
+            {both ? tail : ""}.
+        </p>
+    );
+}
+
 function ButtonEditor({
     d,
     draft,
@@ -108,6 +132,8 @@ function ButtonEditor({
         });
     const modeInput = cat.inputs[`b${n}_mode`];
     const styleInput = cat.inputs[`b${n}_hold_style`];
+    // a fan's speed steps; lights ramp, in a Hold style
+    const works = holdWorks(draft, n);
     // the blueprint's option labels without their explanation ("Smooth - Zigbee2MQTT ramps …"), which the help gives
     const styles = ((styleInput?.selector.options ?? []) as {label: string; value: string}[]).map((o) => ({v: o.value, label: o.label.split(" - ")[0]}));
     const problems = sceneProblems(b);
@@ -136,6 +162,28 @@ function ButtonEditor({
         });
     const options = ((modeInput?.selector.options ?? []) as {label: string; value: string}[]).map((o) => ({value: o.value, label: o.label}));
     const custom = b.mode !== "scene" && b.tap.kind !== "none";
+    // what other automations do with this button and the device's LEDs
+    const others = d.others ?? [];
+    const runs = (g: "tap" | "hold" | "double" | "triple" | "quad") => runsOn(others, n, g);
+    const ledSetters = others.filter((u) => u.leds === "sets");
+    /** Room Night Mode on one tap count's row, while the blueprint has it: one tap count per button, so choosing it moves it there. */
+    const roomNightOn = (g: "double" | "triple" | "quad") =>
+        cat.inputs[`b${n}_room_night`]
+            ? {
+                  on: b.roomNight === g,
+                  set: (on: boolean) =>
+                      edit((c) => {
+                          const x = c.buttons[n - 1];
+                          if (on) x.roomNight = g;
+                          else if (x.roomNight === g) x.roomNight = "none";
+                          return undefined;
+                      }),
+              }
+            : undefined;
+    const moreTap = (g: "double" | "triple" | "quad", word: string) => {
+        const here = b[g].kind !== "none" || b.roomNight === g;
+        return <Elsewhere uses={runs(g)} lead={`A ${word} tap ${here ? "also runs" : "runs"}`} tail=", as well as the action here" warn={here} />;
+    };
     return (
         <section class="card button-editor" aria-label={label}>
             <div class="card-head">
@@ -174,6 +222,7 @@ function ButtonEditor({
             <Group title="A tap">
                 <Row label="Does" help={modeInput?.description}>
                     <TapModes value={b.mode} options={options} onChange={setMode} />
+                    <Elsewhere uses={runs("tap")} lead="A tap also runs" />
                 </Row>
                 {b.mode === "scene" ? (
                     <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
@@ -191,8 +240,16 @@ function ButtonEditor({
                 )}
                 <Row label="Hold to dim" help={cat.inputs[`b${n}_hold`]?.description}>
                     <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
+                    {b.hold && works === "fan" && cat.inputs.fan_hold_tick && (
+                        <span class="field-help">
+                            A hold steps the fan's speed: {d.profile.kind === "paddle" ? "the top up, the bottom down" : "up from off or low, down from high"},
+                            one speed every {String(draft.settings.fan_hold_tick ?? cat.inputs.fan_hold_tick.default)} s. Up from off starts at its lowest
+                            speed, and down stops there, never off.
+                        </span>
+                    )}
+                    <Elsewhere uses={runs("hold")} lead="Holding it runs" tail=", as well as this hold to dim" warn={b.hold} />
                 </Row>
-                {b.hold && styles.length > 0 && (
+                {b.hold && styles.length > 0 && works !== "fan" && (
                     <Row label="Hold style" help={styleInput?.description}>
                         <Seg value={b.holdStyle} options={styles} onChange={(holdStyle) => setButton({holdStyle})} label="Hold style" />
                     </Row>
@@ -208,17 +265,23 @@ function ButtonEditor({
             </Group>
             <Group title="More taps">
                 <Row label="Double">
-                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} />
+                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} roomNight={roomNightOn("double")} />
+                    {moreTap("double", "double")}
                 </Row>
                 <Row label="Triple">
-                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} />
+                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} roomNight={roomNightOn("triple")} />
+                    {moreTap("triple", "triple")}
                 </Row>
                 <Row label="Quadruple">
-                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} />
+                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} roomNight={roomNightOn("quad")} />
+                    {moreTap("quad", "quadruple")}
                 </Row>
             </Group>
             {d.profile.leds && (
                 <Group title="Its LED">
+                    {ledSetters.length > 0 && (
+                        <Elsewhere uses={ledSetters} lead="This device's LEDs are also set by" tail=", so they may not show these colours" warn />
+                    )}
                     <Row label="Lights for" help={cat.inputs[`b${n}_watch`]?.description}>
                         {b.mode === "room_off" || b.mode === "room_master" ? (
                             <span class="muted">Every button's targets and the Room extras</span>
@@ -281,12 +344,15 @@ function Settings({
     base,
     cat,
     edit,
+    below = {},
     children,
 }: {
     draft: DeviceConfig;
     base: DeviceConfig;
     cat: CatalogueJson;
     edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
+    /** What goes under a setting's row, by its key (Use on every device). */
+    below?: Record<string, preact.ComponentChildren>;
     /** More cards for the same grid (Earlier versions). */
     children?: preact.ComponentChildren;
 }) {
@@ -344,6 +410,7 @@ function Settings({
                                             }
                                         />
                                     </div>
+                                    {below[k] && <div class="edit-below">{below[k]}</div>}
                                 </div>
                             );
                         })}
@@ -407,6 +474,67 @@ function Skeleton() {
     );
 }
 
+/** For a device set up in part by other automations: moving what c4_device can take over into this automation. */
+function MoveBanner({move, onMove}: {move: DeviceMove; onMove: () => void}) {
+    const count = new Set([...move.moved.map((m) => m.automation)]).size;
+    return (
+        <div class="banner info blueprint-banner">
+            <span>
+                {count === 1 ? "Another automation sets up" : `${count} other automations set up`} part of this device. Move it into this automation: it comes
+                over as unsaved changes, for you to check here. Saving turns the old {move.replaces.length === 1 ? "one" : "ones"} off; none is deleted.
+            </span>
+            <button type="button" class="btn small primary" onClick={onMove}>
+                Move into Studio
+            </button>
+        </div>
+    );
+}
+
+/** A move under way: what comes over, what saving turns off, and what doesn't move (with what to do instead). */
+function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
+    return (
+        <section class="card move-card" aria-label="Moving into Studio">
+            <div class="card-head">
+                <h2>Moving into Studio</h2>
+                <button type="button" class="btn small" onClick={onCancel}>
+                    Cancel the move
+                </button>
+            </div>
+            <p class="small muted">The editor below shows it as this automation does it. Check it, change what you like, then save.</p>
+            <h3>Comes over</h3>
+            <ul class="move-list">
+                {move.moved.map((m) => (
+                    <li key={m.automation + m.what}>
+                        <strong>{m.automation}:</strong> {m.what}
+                    </li>
+                ))}
+            </ul>
+            {move.replaces.length > 0 && (
+                <>
+                    <h3>Turned off when you save</h3>
+                    <ul class="move-list">
+                        {move.replaces.map((a) => (
+                            <li key={a.entityId}>{a.alias}</li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {move.left.length > 0 && (
+                <>
+                    <h3>Doesn't move</h3>
+                    <ul class="move-list left">
+                        {move.left.map((l) => (
+                            <li key={l.automation + l.what}>
+                                <strong>{l.automation}:</strong> {l.what}
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+        </section>
+    );
+}
+
 export function DevicePage({id}: {id: string}) {
     const cached = details.value[id] as Loaded | undefined;
     const [loaded, setLoaded] = useState<Loaded | null>(cached ?? null);
@@ -416,6 +544,8 @@ export function DevicePage({id}: {id: string}) {
     const [changedThere, setChangedThere] = useState(false);
     const [saving, setSaving] = useState(false);
     const [restored, setRestored] = useState(false);
+    /** A move into Studio, applied to the draft and not saved yet. */
+    const [moving, setMoving] = useState<DeviceMove | null>(null);
     const [selected, setSelected] = useState(1);
     const [nightChoice, setNight] = useState(false);
     const [finding, setFinding] = useState(false);
@@ -473,6 +603,7 @@ export function DevicePage({id}: {id: string}) {
         setError(null);
         setSelected(1);
         setChangedThere(false);
+        setMoving(null);
         draftRef.current = {draft: null, loaded: null};
         const hit = details.value[id];
         if (hit) adopt(hit);
@@ -511,11 +642,27 @@ export function DevicePage({id}: {id: string}) {
         if (!loaded || !draft || saving) return;
         setSaving(true);
         setSaveError(null);
-        const r = await saveDevice(id, draft, loaded.baseHash);
+        const r = await saveDevice(
+            id,
+            draft,
+            loaded.baseHash,
+            moving?.replaces.map((a) => a.entityId),
+        );
         setSaving(false);
         if (!r.ok) {
             setSaveError(r.error);
             return;
+        }
+        if (moving) {
+            const off = r.turnedOff?.length ?? 0;
+            const failed = r.stillOn?.length ?? 0;
+            if (off) toast(`Moved in: ${off} automation${off === 1 ? "" : "s"} turned off`, "ok");
+            if (failed)
+                toast(
+                    `${failed} automation${failed === 1 ? "" : "s"} couldn't be turned off: turn ${failed === 1 ? "it" : "them"} off in Home Assistant`,
+                    "warn",
+                );
+            setMoving(null);
         }
         try {
             localStorage.removeItem(draftKey(id));
@@ -549,9 +696,24 @@ export function DevicePage({id}: {id: string}) {
             return fn(next) ?? next;
         });
     const discard = async () => {
-        if (await confirmIt({title: "Discard your changes?", body: "The device goes back to what Home Assistant has.", confirm: "Discard", danger: true}))
+        if (await confirmIt({title: "Discard your changes?", body: "The device goes back to what Home Assistant has.", confirm: "Discard", danger: true})) {
             setDraft(structuredClone(d.config));
+            setMoving(null);
+        }
     };
+    const startMove = () => {
+        if (!d.move) return;
+        setDraft(applyMove(draft, d.move));
+        setMoving(d.move);
+    };
+    const cancelMove = () => {
+        setDraft(structuredClone(d.config));
+        setMoving(null);
+    };
+    const movable = !!d.move && (d.move.buttons.length > 0 || Object.keys(d.move.settings).length > 0 || d.move.replaces.length > 0);
+    // during a move, the automations it replaces are as good as off: no note or list names them
+    const replacing = new Set(moving?.replaces.map((a) => a.entityId) ?? []);
+    const shown = replacing.size ? {...d, others: (d.others ?? []).filter((u) => !replacing.has(u.entityId))} : d;
 
     // the drawing follows the edits, and the lights as Home Assistant reports them (live)
     const states: Record<string, EntityState> = Object.fromEntries(Object.entries(d.entities).map(([e, s]) => [e, {state: s.state, attributes: s.attributes}]));
@@ -628,6 +790,8 @@ export function DevicePage({id}: {id: string}) {
                     </Chip>
                 )}
             </div>
+            {movable && !moving && d.move && <MoveBanner move={d.move} onMove={startMove} />}
+            {moving && <MovePanel move={moving} onCancel={cancelMove} />}
             <div class="device-grid">
                 <div class="card drawing-card">
                     <div class="card-head">
@@ -666,7 +830,25 @@ export function DevicePage({id}: {id: string}) {
                         highlight={pointed}
                     />
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
-                    <PaddleMode paddle={d.paddle ?? []} labels={d.buttons.map((b) => b.label)} sharedWith={d.sharedWith ?? []} />
+                    <PaddleMode
+                        paddle={d.paddle ?? []}
+                        labels={d.buttons.map((b) => b.label)}
+                        sharedWith={d.sharedWith ?? []}
+                        keepLoad={
+                            KEEPS_OWN_LOAD.has(d.model) && cat.inputs.keep_load_on
+                                ? {
+                                      input: cat.inputs.keep_load_on,
+                                      value: draft.settings.keep_load_on,
+                                      onChange: (v) =>
+                                          edit((c) => {
+                                              c.settings.keep_load_on = v;
+                                              return undefined;
+                                          }),
+                                  }
+                                : undefined
+                        }
+                    />
+                    <OtherAutomations uses={shown.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
@@ -681,7 +863,7 @@ export function DevicePage({id}: {id: string}) {
                 </div>
                 <ButtonEditor
                     key={selected}
-                    d={d}
+                    d={shown}
                     draft={draft}
                     n={selected}
                     count={d.buttons.length}
@@ -694,10 +876,42 @@ export function DevicePage({id}: {id: string}) {
                     }
                 />
             </div>
-            <h2 class="section-title">Device settings</h2>
-            <Settings draft={draft} base={d.config} cat={cat} edit={edit}>
+            {d.profile.leds && <LedAlerts d={d} alerts={loaded.alerts ?? []} onChanged={() => load()} />}
+            <h2 class="section-title">Automation settings</h2>
+            <Settings
+                draft={draft}
+                base={d.config}
+                cat={cat}
+                edit={edit}
+                below={{
+                    ...(cat.inputs.night_entity && d.automation
+                        ? {
+                              night_entity: (
+                                  <EveryDevice
+                                      id={id}
+                                      input={cat.inputs.night_entity}
+                                      value={draft.settings.night_entity}
+                                      saved={d.config.settings.night_entity}
+                                      shown={d.config.settings.night_entity ? entityName(String(d.config.settings.night_entity)) : "the clock"}
+                                  />
+                              ),
+                          }
+                        : {}),
+                    ...(SETS_OWN_ON_LEVEL.has(d.model)
+                        ? {
+                              night_dim_when: (
+                                  <p class="setting-note small muted">
+                                      On this dimmer it covers the paddle's own load too, while the paddle switches it: its Default On Brightness goes to the
+                                      night level, never below its Min brightness, and to the Day level (or 100 %) by day.
+                                  </p>
+                              ),
+                          }
+                        : {}),
+                }}
+            >
                 {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
             </Settings>
+            <DeviceSettings id={id} settings={d.settings ?? []} onSet={() => load()} />
             {(dirty || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text t-label">
@@ -707,6 +921,12 @@ export function DevicePage({id}: {id: string}) {
                             </>
                         ) : changedThere ? (
                             "Changed in Home Assistant while you were editing: reload to see it (your edits are dropped)"
+                        ) : moving ? (
+                            moving.replaces.length ? (
+                                `Save to move it in: ${moving.replaces.length} automation${moving.replaces.length === 1 ? " is" : "s are"} turned off`
+                            ) : (
+                                "Save to move it in"
+                            )
                         ) : d.automation ? (
                             `${changes} unsaved change${changes === 1 ? "" : "s"}`
                         ) : (

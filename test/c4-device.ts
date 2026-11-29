@@ -13,8 +13,10 @@
  * each run renders the top-level variables and condition, and a passing run
  * that reaches the LED feedback renders the led_status calls it publishes to
  * the device and the check that the device is heard. A passing hold run renders what the hold does
- * once it is known (its Ramp: the Smooth hold's moves, the lights that step). Tap outcomes, the
- * stepped loop itself, early-commit waits and Direction are not rendered (docs/plans/c4-device-rules.md).
+ * once it is known (its Ramp: the Smooth hold's moves, the lights that step); any other passing run
+ * also renders the steps after the choose, the calls that keep the device's own load on. Tap outcomes,
+ * the stepped loop itself, early-commit waits and Direction are not rendered
+ * (docs/plans/c4-device-rules.md).
  *
  *   const kp = c4Device({buttons: {1: {targets: ["light.desk"], hold_style: "smooth"}},
  *                        devices: {desk: z2mBulb("0x00158d0001a2b3c4", "light.desk")}});
@@ -26,13 +28,19 @@ import {sequences} from "../tools/c4-scenarios.mjs";
 import {c4DeviceBlueprint, kindOf, substitute} from "./c4-device/blueprint";
 import {checkTime, fires, later, parseTime} from "./c4-device/clock";
 import {conditionPasses, type HaDevice, type HaEntityEntry, type HaState, type HaWorld, haEnvironment, renderVariables} from "./c4-device/engine";
+import {type FanHold, fanHoldSteps} from "./c4-device/fan-hold";
 import {holdRamp, type Ramp} from "./c4-device/hold";
 import {ledFeedback, type NumberWrite} from "./c4-device/led-feedback";
+import {type LoadCall, ownLoadSteps} from "./c4-device/own-load";
+import {type RoomNight, roomNightSteps} from "./c4-device/room-night";
 import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract";
 
 export type {Does, LedCall, LedLook, Run} from "../tools/c4-device-run.mjs";
 export {C4TemplateError} from "./c4-device/engine";
+export type {FanHold} from "./c4-device/fan-hold";
 export type {Ramp} from "./c4-device/hold";
+export type {LoadCall} from "./c4-device/own-load";
+export type {RoomNight} from "./c4-device/room-night";
 
 export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type TapCount = "single" | "double" | "triple" | "quadruple";
@@ -45,6 +53,7 @@ export interface ButtonInputs {
     mode?: string;
     hold?: boolean;
     hold_style?: string;
+    room_night?: string;
     action?: unknown[];
     double?: unknown[];
     triple?: unknown[];
@@ -84,6 +93,12 @@ export interface DeviceSetup {
     backlight?: number | string;
     /** Other Home Assistant devices, by device id: Zigbee2MQTT bulbs and groups (z2mBulb, z2mGroup), a Control4 dimmer's load, ... */
     devices?: Record<string, OtherDevice>;
+    /** The device's own load (ownLoadOf: a dimmer's light, a switch's or outlet's switch, a fan), in that state; none unless given. */
+    ownLoad?: Exclude<StateSpec, null>;
+    /** The dimmer's Default On Brightness number entity (DEFAULT_ON, %), in that state; none unless given. */
+    defaultOnBrightness?: number | string;
+    /** The dimmer's Min brightness number entity (MIN_BRIGHTNESS, %), in that state; none unless given. */
+    minBrightness?: number | string;
 }
 
 /** Another Home Assistant device: its identifiers, manufacturer and entities, as device_attr / device_id / integration_entities read them. */
@@ -113,6 +128,14 @@ export type DeviceRun = Run & {
     numbers?: NumberWrite[];
     /** A hold run: what the hold does once it is known to be one. */
     ramp?: Ramp;
+    /** A Room Night Mode tap: what it does. */
+    roomNight?: RoomNight;
+    /** A fan hold run: what it does once it is known to be a hold. */
+    fanHold?: FanHold;
+    /** The calls it makes on the device's own load (Keep its own load on), when it makes any. */
+    loads?: LoadCall[];
+    /** Seconds after the happening the run starts, when its trigger waits (a template trigger's for:). */
+    after?: number;
 };
 
 export interface Reaction {
@@ -130,6 +153,12 @@ export interface Reaction {
     numbers: NumberWrite[];
     /** A hold: what it does once it is known to be one. */
     ramp?: Ramp;
+    /** A Room Night Mode tap: what it does. */
+    roomNight?: RoomNight;
+    /** A hold on a fan: what it does once it is known to be one. */
+    fanHold?: FanHold;
+    /** The calls it makes on the device's own load (Keep its own load on); [] when none. */
+    loads: LoadCall[];
     /** Every run it started, in trigger order. */
     runs: DeviceRun[];
 }
@@ -149,6 +178,8 @@ export interface C4Device {
 }
 
 interface Automation {
+    /** What a trigger's template reads beside the world: inputs only. */
+    trigger_variables?: Record<string, unknown>;
     variables: Record<string, unknown>;
     condition: unknown[];
     trigger: Record<string, unknown>[];
@@ -160,9 +191,19 @@ type Step = Record<string, unknown>;
 const DEVICE_ID = "c4_device_under_test";
 const DEVICE_NAME = "Test keypad";
 const EVENTS_ENTITY = "event.test_keypad_control4_events";
-const PADDLE_SWITCH = "switch.test_keypad_paddle_local_control";
+export const PADDLE_SWITCH = "switch.test_keypad_paddle_local_control";
 const BEHAVIOUR_SELECT = (half: string) => `select.test_keypad_${half}_button_behaviour`;
 export const BACKLIGHT = "number.test_keypad_backlight_brightness";
+export const DEFAULT_ON = "number.test_keypad_default_on_brightness";
+export const MIN_BRIGHTNESS = "number.test_keypad_min_brightness";
+
+/** The device's own load, as Zigbee2MQTT names it: a dimmer's light; a switch's, fireplace switch's or outlet's switch; the fan controller's fan. */
+export function ownLoadOf(model: string): string {
+    if (["C4-DIM1-Z", "C4-APD120"].includes(model)) return "light.test_keypad";
+    if (["C4-SW120277", "C4-FS1-Z", "LOZ-5S1-W"].includes(model)) return "switch.test_keypad";
+    if (model === "C4-4SF120") return "fan.test_keypad";
+    throw new Error(`c4-device: a ${model} has no load of its own`);
+}
 
 /** A Tap action that does something; what it does is never rendered here. */
 export const anyAction: unknown[] = [{action: "script.turn_on", target: {entity_id: "script.any"}}];
@@ -237,6 +278,18 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         entities.push(BACKLIGHT);
         states[BACKLIGHT] = {state: String(setup.backlight), attributes: {}};
     }
+    if (setup.ownLoad !== undefined) {
+        entities.push(ownLoadOf(model));
+        states[ownLoadOf(model)] = haState(setup.ownLoad);
+    }
+    for (const [entity, value] of [
+        [DEFAULT_ON, setup.defaultOnBrightness],
+        [MIN_BRIGHTNESS, setup.minBrightness],
+    ] as const) {
+        if (value === undefined) continue;
+        entities.push(entity);
+        states[entity] = {state: String(value), attributes: {}};
+    }
     for (const [entity, spec] of Object.entries(setup.states ?? {})) {
         if (spec === null) delete states[entity];
         else states[entity] = haState(spec);
@@ -263,9 +316,14 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
 
     const chooseOf = (a: Automation) => (a.action.find((s) => "choose" in s)?.choose ?? []) as Step[];
     const options = chooseOf(automation);
+    // The steps after the choose: what keeps the device's own load on.
+    const afterChoose = automation.action.slice(automation.action.findIndex((s) => "choose" in s) + 1);
     // Which option is the LED feedback is read as the blueprint writes it, so an input (a button's action) never counts.
     const written = chooseOf(bp.automation as unknown as Automation);
     const hold = holdSteps(automation.action);
+    const roomNight = branchSteps(automation.action, "{{ night_tap }}");
+    // The fan hold's steps once its hold is known: its if's then.
+    const fanHold = ((branchSteps(automation.action, "{{ fan_hold }}").find((s) => "if" in s && "then" in s)?.then as Step[] | undefined) ?? []) as Step[];
 
     /** One run for one trigger variable, in a world: its top-level variables, its condition, and the LED feedback it reaches. */
     const run = (world: HaWorld, trigger: Record<string, unknown>): DeviceRun => {
@@ -280,7 +338,13 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         };
         const read = readRun(variables, passes);
         if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
-        return {...read, ...(passes ? ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written}) : {leds: []})};
+        if (read.does === "room night") return {...read, leds: [], roomNight: roomNightSteps(env, roomNight, vars, ieee)};
+        if (read.does === "fan hold") return {...read, leds: [], fanHold: fanHoldSteps(env, world, fanHold, vars)};
+        if (!passes) return {...read, leds: []};
+        const led = ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written});
+        const own = ownLoadSteps(env, world, afterChoose, vars);
+        const numbers = [...(led.numbers ?? []), ...own.numbers];
+        return {...read, ...led, ...(numbers.length ? {numbers} : {}), ...(own.loads.length ? {loads: own.loads} : {})};
     };
 
     const triggerIdx = (pred: (t: Record<string, unknown>) => boolean) => {
@@ -332,16 +396,46 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         return [run(worldOf({...states, [EVENTS_ENTITY]: after}), trigger)];
     };
 
-    /** An entity's state changes: one run per state trigger that fires, in trigger order. */
+    /** Whether a template trigger's template is true in a world: it reads the trigger variables. */
+    const templateTrue = (t: Record<string, unknown>, now: Record<string, HaState>) => {
+        if (Object.keys(t).some((k) => !["platform", "trigger", "value_template", "for", "id"].includes(k)))
+            throw new Error(`c4-device: template trigger ${JSON.stringify(t)} is not modelled`);
+        const env = haEnvironment(worldOf(now));
+        return conditionPasses(env, t.value_template, renderVariables(env, automation.trigger_variables ?? {}, {}));
+    };
+    /** A trigger's for:, in seconds: only {seconds: N} is modelled. */
+    const forSeconds = (t: Record<string, unknown>) => {
+        if (t.for === undefined) return 0;
+        const f = t.for as Record<string, unknown> | null;
+        if (!f || typeof f !== "object" || Object.keys(f).join() !== "seconds" || typeof f.seconds !== "number")
+            throw new Error(`c4-device: a trigger's for: ${JSON.stringify(t.for)} is not modelled`);
+        return f.seconds;
+    };
+
+    /**
+     * An entity's state changes: one run per trigger that fires, in trigger order: each state trigger that names it,
+     * and each template trigger whose template it makes true. Such a run starts once the trigger's for: is over,
+     * nothing else having changed meanwhile.
+     */
     const changeRuns = (h: Extract<Happening, {kind: "change"}>): DeviceRun[] => {
         const before = h.from === undefined ? states[h.entity] : h.from === null ? undefined : haState(h.from);
         const after = h.to === null ? undefined : haState(h.to);
+        const was = {...states};
+        if (before) was[h.entity] = before;
+        else delete was[h.entity];
         const now = {...states};
         if (after) now[h.entity] = after;
         else delete now[h.entity];
         const stateObject = (s: HaState | undefined) => (s ? {entity_id: h.entity, ...s} : null);
         const out: DeviceRun[] = [];
         automation.trigger.forEach((t, idx) => {
+            if (kindOf(t) === "template") {
+                if (templateTrue(t, was) || !templateTrue(t, now)) return;
+                const wait = forSeconds(t);
+                const trigger = {platform: "template", entity_id: h.entity, from_state: stateObject(before), to_state: stateObject(after), for: t.for ?? null};
+                out.push({...run(worldOf(now, later(setup.time ?? "12:00:00", wait)), {...trigger, id: t.id, idx: String(idx)}), after: wait});
+                return;
+            }
             if (kindOf(t) !== "state" || ![t.entity_id ?? []].flat().includes(h.entity)) return;
             const attribute = t.attribute as string | undefined;
             // An attribute trigger fires when that attribute changes; `to: ~` on a change of the state itself.
@@ -416,6 +510,9 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             ...(one && "hears" in one ? {hears: one.hears} : {}),
             numbers: one?.numbers ?? [],
             ...(one?.ramp ? {ramp: one.ramp} : {}),
+            ...(one?.roomNight ? {roomNight: one.roomNight} : {}),
+            ...(one?.fanHold ? {fanHold: one.fanHold} : {}),
+            loads: one?.loads ?? [],
             runs: all,
         };
     };
@@ -434,6 +531,23 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
 }
 
 /** The steps of the hold branch (conditions hold_candidate) once its hold is known: its if's then. */
+/** The sequence of the branch, anywhere in the actions, whose conditions are `conditions`. */
+function branchSteps(action: unknown, conditions: string): Step[] {
+    let found: Step[] | undefined;
+    const walk = (node: unknown): void => {
+        if (found || !node || typeof node !== "object") return;
+        const o = node as Step;
+        if (!Array.isArray(node) && o.conditions === conditions && Array.isArray(o.sequence)) {
+            found = o.sequence as Step[];
+            return;
+        }
+        for (const x of Array.isArray(node) ? node : Object.values(o)) walk(x);
+    };
+    walk(action);
+    if (!found) throw new Error(`c4-device: c4_device has no branch on ${conditions}`);
+    return found;
+}
+
 function holdSteps(action: unknown): Step[] {
     let found: Step[] | undefined;
     const walk = (node: unknown): void => {

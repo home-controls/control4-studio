@@ -94,7 +94,11 @@ function buttonSection(n) {
             its own load: a DIM1-Z while "Paddle controls local load" is on,
             an APD120 or SW120277 half unless its button behaviour is
             event_only. A Scene's lit lights each move by the same step.
-            Hold style picks how the lights ramp.
+            Hold style picks how the lights ramp. Targets with a fan and no
+            light: the hold steps the fan's speed instead, every Fan hold step -
+            a paddle's top up and its bottom down, a keypad button up from off
+            or low and down from high; up from off starts at the lowest speed,
+            and down stops there, never off.
           default: true
           selector:
             boolean: {}
@@ -138,6 +142,27 @@ function buttonSection(n) {
           default: []
           selector:
             action: {}
+        ${b}_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         ${b}_led:
           name: LED colour selects (optional)
           description: >-
@@ -191,7 +216,12 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
 
     BUTTONS. Per button: targets and a tap mode (toggle / on / off / brighten
     / dim / room off / room master / scene), an optional custom tap action,
-    double / triple / quadruple-tap actions, and hold-to-dim. A group is
+    double / triple / quadruple-tap actions, Room Night Mode on one of those
+    tap counts instead of its action (see NIGHT), and hold-to-dim (on
+    Targets with a fan and no light, a hold steps the fan's speed instead:
+    one speed every Fan hold step until the release, up from off at the
+    lowest speed, down never past it to off, and no more steps than the fan
+    has speeds, in case the release is lost). A group is
     always driven to ONE state or ONE absolute brightness, so a member that
     missed a command is pulled back in line; unavailable / unknown count as
     off. A button that drives its own device's load (a paddle half that
@@ -209,6 +239,15 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     dims while held; the SW120277 is a relay, so nothing ramps. A half that
     drives its load gets no hold-to-dim here. An event_only half is a button
     like a keypad's: Targets, a Scene, hold-to-dim and its LED.
+
+
+    OWN LOAD. Optional (Keep its own load on): a DIM1-Z, APD120 or SW120277
+    whose load only powers smart bulbs (or a fan) keeps that load on. While
+    its setting says the paddle doesn't drive the load ("Paddle controls
+    local load" off on a DIM1-Z, both halves event_only on an APD120 or
+    SW120277), the load is turned back on (a dimmer's at 100 %) once it has
+    been off 5 s, whatever turned it off, and checked again 90 s after Home
+    Assistant starts and when automations are reloaded.
 
 
     SCENE. A Scene button's Tap action is one scene.apply giving each of its
@@ -290,20 +329,32 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     back to it). An FS1-Z, fan or outlet has no LEDs this automation drives.
 
 
-    NIGHT. Optional: inside the night window (and, if chosen, once the room
-    lights are off) per-button night colours apply at the night brightness. A
-    night colour overrides the fault colour too, so a fixed night look stays
-    fixed. The night look also applies outside the window while the device's
-    room has its own Night Mode switch on (an input_boolean with the label
-    room_night in the device's area); fire the event c4_led_refresh when one
-    changes, so the LEDs repaint at once. Optional: a keypad's backlight
-    (KC120277) dims with the night look and comes back by day.
+    NIGHT. Optional: at night (and, if chosen, once the room lights are off)
+    per-button night colours apply at the night brightness. Night is the
+    window from Night starts to Night ends, or, when Night follows names an
+    entity (a house Night Mode input_boolean or schedule), while that entity
+    is on; the LEDs repaint as it turns on and off. A night colour overrides
+    the fault colour too, so a fixed night look stays fixed. The night look
+    also applies by day while the device's room has its own Night Mode switch
+    on (an input_boolean with the label room_night in the device's area);
+    fire the event c4_led_refresh when one changes, so the LEDs repaint at
+    once. Room Night Mode, a button's tap count chosen for it, toggles those
+    switches itself: the ones in the device's area and in the areas of the
+    button's lights go on, or off when they all are; the button's lights go
+    off, the rooms' devices repaint, and its LEDs blink three times (blue
+    into night, green back, red when the rooms have no switch). Optional: a
+    keypad's backlight (KC120277) dims with the night look and comes back
+    by day.
 
 
     NIGHT DIM. Optional: while a chosen entity is on (e.g. a house Night
     Mode), a tap that turns lights ON brings them on at the night level, not
     their last brightness, and by day at a day level if one is set. Holding
-    brightens from there as usual.
+    brightens from there as usual. A DIM1-Z or APD120 whose paddle drives its
+    own load gets the same level as its own Default On Brightness (never
+    below its Min brightness; 100 % by day without a day level), set as the
+    entity or the level changes, on start, on reload and at the LED
+    re-check, and put back if it is changed elsewhere.
 
 
     Runs in parallel: an LED update never delays or drops a button press, and
@@ -338,6 +389,19 @@ ${PICKER_MODELS.map((m) => `                - integration: mqtt\n               
             entity:
               multiple: true
               domain: ${DOMAINS}
+        keep_load_on:
+          name: Keep its own load on
+          description: >-
+            For a DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs
+            (or a fan). While its setting says the paddle doesn't drive the load
+            ("Paddle controls local load" off on a DIM1-Z, both halves'
+            button behaviour event_only on an APD120 or SW120277), the load is
+            turned back on (a dimmer's at 100 %) once it has been off 5 s, and
+            checked again 90 s after Home Assistant starts and when automations
+            are reloaded. Other models: nothing.
+          default: false
+          selector:
+            boolean: {}
 `;
 
 const GLOBALS = `    response_section:
@@ -406,6 +470,18 @@ const GLOBALS = `    response_section:
           default: zigbee2mqtt
           selector:
             text: {}
+        fan_hold_tick:
+          name: Fan hold step (s)
+          description: >-
+            A hold on a button whose Targets are a fan (and no light) steps
+            the fan one speed this often until you let go.
+          default: 0.8
+          selector:
+            number:
+              min: 0.3
+              max: 3
+              step: 0.1
+              unit_of_measurement: s
         tap_step:
           name: Tap step (%)
           description: Change per tap in the brighten / dim modes.
@@ -510,21 +586,34 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
           default: false
           selector:
             boolean: {}
+        night_entity:
+          name: Night follows
+          description: >-
+            An on/off entity, e.g. a house Night Mode input_boolean or
+            schedule: it is night while it is on, instead of between Night
+            starts and Night ends. Empty = the clock.
+          default: ""
+          selector:
+            entity:
+              domain: [input_boolean, binary_sensor, schedule]
         night_start:
           name: Night starts
+          description: Unless Night follows names an entity.
           default: "21:00:00"
           selector:
             time: {}
         night_end:
           name: Night ends
+          description: Unless Night follows names an entity.
           default: "06:00:00"
           selector:
             time: {}
         night_needs_dark:
           name: Only once the room lights are off
           description: >-
-            On - inside the window, night applies only while every room light
-            is off. Off - the clock alone decides.
+            On - at night (by the clock, or while Night follows is on), the
+            night look applies only while every room light is off. Off - the
+            night alone decides.
           default: true
           selector:
             boolean: {}
@@ -582,7 +671,11 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
             An on/off entity, e.g. a house Night Mode input_boolean. While it
             is on, a tap that turns this device's lights ON brings them on at
             the night level instead of their last brightness; a hold still
-            ramps from there. Empty = never.
+            ramps from there. It covers the paddle's own load too: a DIM1-Z or
+            APD120 whose paddle drives its load gets the night level as its
+            own Default On Brightness (never below its Min brightness), so the
+            paddle comes on dim, and the Day level (or 100 %) by day.
+            Empty = never.
           default: ""
           selector:
             entity:
@@ -599,7 +692,8 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
           name: Night level from (optional)
           description: >-
             An input_number / number whose value (%) replaces the level above,
-            so one slider can set every device.
+            so one slider can set every device. While it reads below 1 %, a
+            dimmer's own Default On Brightness takes the level above.
           default: ""
           selector:
             entity:
@@ -609,7 +703,9 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
           description: >-
             Outside the night, a tap that turns lights ON brings them on at
             this level, so the first tap of the morning is not stuck at the
-            night level the lights remember. 0 = their last brightness.
+            night level the lights remember. 0 = their last brightness. A
+            dimmer whose paddle drives its own load gets it as its Default On
+            Brightness by day (100 % while 0).
           default: 0
           selector:
             number:
@@ -640,7 +736,63 @@ LED_TRIGGERS.push({id: "led", input: "room_extra"}, {id: "led", input: "room_lig
 // trigger.idx of LED_TRIGGERS[0]: the event trigger comes first.
 const LED_TRIGGER_IDX = 1;
 
-let TRIGGERS = `trigger:
+/** `text`'s lines after the first indented by `n` spaces, to sit inside a YAML block scalar. */
+const indented = (text, n) => text.replace(/\n/g, `\n${" ".repeat(n)}`);
+
+/**
+ * Jinja that sets keep_off: the device's own load, when Keep its own load on should turn it back on. That is a
+ * DIM1-Z's or APD120's light, or an SW120277's switch (never a "Paddle controls local load" switch), that is off while
+ * the device's setting says its paddle doesn't drive it: a DIM1-Z's "Paddle controls local load" off, an APD120's or
+ * SW120277's two halves both event_only; a setting it doesn't have, or can't read, doesn't say so. `dev` names the
+ * device id. The same rule wakes the run (the template trigger) and decides it (the own-load step).
+ */
+const keepOff = (dev) => String.raw`{% set m = device_attr(${dev}, 'model_id') %}
+{% set es = device_entities(${dev}) %}
+{% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+{% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+               | select('is_state', 'event_only') | list | count == 2)
+     if m in ['C4-APD120', 'C4-SW120277'] else
+     (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
+{% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
+     | select('is_state', 'off') | list if kind and free else [] %}`;
+
+/**
+ * Jinja that sets dob, the dimmer's own Default On Brightness number ('' on a device with none), and on_level, the level
+ * Night dim wants it at (none where Night dim leaves it alone). While Dim while this is on is on: Night level from's
+ * value while it reads 1 % or more, else the Night level; otherwise the Day level, or 100 % while that is 0. Never
+ * below the dimmer's Min brightness. Only with Dim while this is on set, and on a dimmer whose paddle drives its own load: a
+ * DIM1-Z while "Paddle controls local load" is on, an APD120 unless both halves are event_only (a half with no select
+ * yet drives it, as from the factory). `v` names the device and the Night dim inputs as the template sees them. The
+ * same rule wakes the run (the template trigger) and decides it (the own-load step).
+ */
+const onLevel = (v) => String.raw`{% set m = device_attr(${v.dev}, 'model_id') %}
+{% set es = device_entities(${v.dev}) %}
+{% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
+{% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
+{% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                 | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+     (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
+     if m == 'C4-DIM1-Z' else false %}
+{% set slider = states(${v.from}) | float(0) if ${v.from} not in ['', none] else 0 %}
+{% set pct = ((slider if slider >= 1 else ${v.level}) if is_state(${v.when}, 'on')
+              else (${v.day} if ${v.day} | int(0) > 0 else 100)) | float(100) %}
+{% set on_level = [[pct | round(0) | int, low, 1] | max, 100] | min
+     if ${v.when} not in ['', none] and dob != '' and drives else none %}`;
+const TRIGGER_ON_LEVEL = {dev: "device_input", when: "dim_when_input", level: "dim_level_input", from: "dim_level_from_input", day: "dim_day_input"};
+const RUN_ON_LEVEL = {dev: "dev", when: "dim_when", level: "dim_level", from: "dim_level_from", day: "dim_day"};
+/** The dimmer's Default On Brightness isn't yet the level Night dim wants (after onLevel). */
+const ON_LEVEL_OFF = "on_level is not none and has_value(dob) and states(dob) | float(-1) | round(0) != on_level | float";
+
+let TRIGGERS = String.raw`# What the template triggers read besides the world: a trigger's template sees no other input.
+trigger_variables:
+  device_input: !input c4_device
+  keep_on_input: !input keep_load_on
+  night_entity_input: !input night_entity
+  dim_when_input: !input night_dim_when
+  dim_level_input: !input night_dim_level
+  dim_level_from_input: !input night_dim_level_from
+  dim_day_input: !input night_dim_day_level
+trigger:
   # This device's Control4 events, from its Control4 events entity (ADR 0005).
   - trigger: event.received
     target:
@@ -662,6 +814,14 @@ TRIGGERS += `  - platform: time
   - platform: time
     at: !input night_end
     id: led
+  # Night follows an entity: repaint as it turns on, and as it turns off (a
+  # state trigger can't name an entity that may be left empty).
+  - platform: template
+    value_template: "{{ night_entity_input not in ['', none] and is_state(night_entity_input, 'on') }}"
+    id: led
+  - platform: template
+    value_template: "{{ night_entity_input not in ['', none] and is_state(night_entity_input, 'off') }}"
+    id: led
   - platform: homeassistant
     event: start
     id: boot
@@ -679,6 +839,22 @@ TRIGGERS += `  - platform: time
   - platform: time_pattern
     minutes: !input led_resync
     id: led
+  # Keep its own load on: the load has been off 5 s while its paddle doesn't
+  # drive it (also once the paddle stops driving a load that is off).
+  - platform: template
+    value_template: >-
+      ${indented(keepOff("device_input"), 6)}
+      {{ keep_on_input and keep_off | count > 0 }}
+    for:
+      seconds: 5
+    id: keep_on
+  # Night dim: the dimmer's own Default On Brightness isn't the level Night dim
+  # wants (Dim while this is on or a level changed, or someone set it).
+  - platform: template
+    value_template: >-
+      ${indented(onLevel(TRIGGER_ON_LEVEL), 6)}
+      {{ ${ON_LEVEL_OFF} }}
+    id: on_level
 `;
 
 const LED_TRIGGER_VARS = LED_TRIGGERS.map((t) => `    - id: ${t.id}\n      entities: !input ${t.input}\n`).join("");
@@ -693,6 +869,7 @@ for (let n = 1; n <= N; n++) {
       double: !input b${n}_double
       triple: !input b${n}_triple
       quad: !input b${n}_quad
+      room_night: !input b${n}_room_night
       led: !input b${n}_led
       watch: !input b${n}_watch
       "on": !input b${n}_on
@@ -725,6 +902,7 @@ const VARIABLES =
   hold_step: !input hold_step
   hold_tick: !input hold_tick
   hold_rate: !input hold_rate
+  fan_tick: !input fan_hold_tick
   z2m_base: !input z2m_base_topic
   tap_step: !input tap_step
   dim_floor: !input dim_floor
@@ -735,6 +913,7 @@ const VARIABLES =
   dim_level: !input night_dim_level
   dim_level_from: !input night_dim_level_from
   dim_day: !input night_dim_day_level
+  keep_on: !input keep_load_on
   buttons:
 ` +
     BTN_VARS +
@@ -802,9 +981,10 @@ const VARIABLES =
       {{ device_entities(dev) | select('search', '^switch\\..*_paddle_local_control$')
          | select('is_state', 'on') | list | count > 0 }}
     {%- endif %}
+  # A button with multi-taps: a multi-tap action, or a tap count it gives Room Night Mode.
   multi: >-
-    {{ btn is not none and (btn.double | count + btn.triple | count
-                            + btn.quad | count) > 0 }}
+    {{ btn is not none and ((btn.double | count + btn.triple | count + btn.quad | count) > 0
+                            or btn.room_night not in ['none', '', none]) }}
   # Acting at once: every known tap (a keypad's release, a DIM1-Z's paddle-down).
   acts_at_once: "{{ response == 'instant' or (response == 'auto' and not multi) }}"
   # Early commit: the run of a sequence's first known tap decides its single tap.
@@ -824,16 +1004,23 @@ const VARIABLES =
   gesture: >-
     {% if response == 'wait' %}{{ tid if tid in ['double', 'triple', 'quad'] else '' }}
     {%- else %}{{ tid[5:] if tid in ['fast_double', 'fast_triple', 'fast_quad'] else '' }}{% endif %}
+  # The tap count this button gives Room Night Mode: that instead of its action.
+  night_tap: "{{ btn is not none and gesture != '' and btn.room_night == gesture }}"
   tgt: >-
     {{ [] if btn is none else
        (room_all if btn.mode in ['room_off', 'room_master'] else btn.targets) }}
   tgt_lights: "{{ tgt | select('match', '^light\\.') | list }}"
+  tgt_fans: "{{ tgt | select('match', '^fan\\.') | list }}"
   # A hold starts with paddle-down on a button that has hold-to-dim here and does
   # not drive its own load; a DIM1-Z or FS1-Z sends no paddle-down for a hold, so
   # its hold event starts it.
   hold_candidate: >-
     {{ (tid == 'hold' if hold_on_event else tid == 'press') and not drives_load
        and btn is not none and btn.hold and tgt_lights | count > 0 }}
+  # Targets with a fan and no light: the hold steps the fan's speed instead.
+  fan_hold: >-
+    {{ (tid == 'hold' if hold_on_event else tid == 'press') and not drives_load
+       and btn is not none and btn.hold and tgt_lights | count == 0 and tgt_fans | count > 0 }}
   # The run a sequence's first known tap starts owns its single tap, as a
   # paddle-down run owns a hold (ADR 0002).
   early: >-
@@ -843,14 +1030,66 @@ const VARIABLES =
 # Drop every run that has nothing to do before it starts.
 condition:
   - >-
-    {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first)
+    {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first) or (tid == 'keep_on' and keep_on)
+       or (tid == 'on_level' and dim_when not in ['', none])
        or (tid == 'led_bri' and (follow or trigger.entity_id in scene_lights) and led_first)
-       or is_tap or early or hold_candidate
+       or is_tap or early or hold_candidate or fan_hold
        or (btn is not none and gesture in ['double', 'triple', 'quad']) }}
 
 mode: parallel
 max: 30
 max_exceeded: silent
+`;
+
+/**
+ * Room Night Mode, on the tap count a button gives it (before the multi-tap actions, which it replaces): the room
+ * switches of the device's area and of the button's lights' areas toggle, the button's lights go off, the rooms'
+ * devices repaint (c4_led_refresh) and this device blinks to confirm (an led_effect request to the extension).
+ */
+const ROOM_NIGHT_BRANCH = String.raw`              # ---- ROOM NIGHT MODE: the tap count this button gives it ----
+              - conditions: "{{ night_tap }}"
+                sequence:
+                  - variables:
+                      # The rooms: the device's own area and the areas of the button's lights.
+                      night_areas: >-
+                        {{ ([device_attr(dev, 'area_id')] + tgt_lights | map('area_id') | list)
+                           | reject('none') | unique | list }}
+                      # Their own Night Mode switches: input_booleans labelled room_night.
+                      night_switches: >-
+                        {% set ns = namespace(l=[]) %}
+                        {% for s in label_entities('room_night') | select('match', 'input_boolean\\.') %}
+                          {% if area_id(s) in night_areas %}{% set ns.l = ns.l + [s] %}{% endif %}
+                        {% endfor %}
+                        {{ ns.l | sort }}
+                      # All in Night Mode already: back to normal; otherwise into it.
+                      night_undo: "{{ night_switches | count > 0 and night_switches | reject('is_state', 'on') | list | count == 0 }}"
+                      lights_on: "{{ tgt_lights | select('is_state', 'on') | list }}"
+                  - if: "{{ lights_on | count > 0 }}"
+                    then:
+                      - action: light.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ lights_on }}"
+                  - if: "{{ night_switches | count > 0 }}"
+                    then:
+                      - action: "input_boolean.turn_{{ 'off' if night_undo else 'on' }}"
+                        target:
+                          entity_id: "{{ night_switches }}"
+                      # The rooms' devices repaint their LEDs, with the night look or without it.
+                      - event: c4_led_refresh
+                        event_data:
+                          entity_id: "{{ night_switches }}"
+                          state: "{{ 'off' if night_undo else 'on' }}"
+                  # Confirm with three blinks: blue into night, green back to normal, red with no switch.
+                  - if: "{{ paints_leds and ieee != '' }}"
+                    then:
+                      - action: mqtt.publish
+                        data:
+                          topic: control4/request/led_effect
+                          payload: >-
+                            {{ {'devices': [ieee], 'effect': 'blink',
+                                'color': ('green' if night_undo else 'blue') if night_switches | count > 0 else 'red',
+                                'count': 3, 'speed': 250, 'brightness': 30, 'priority': 30} | to_json }}
 `;
 
 function gestureBranches() {
@@ -860,6 +1099,7 @@ function gestureBranches() {
                 sequence: !input b${n}_action
 `;
     }
+    out += ROOM_NIGHT_BRANCH;
     for (const g of ["double", "triple", "quad"]) {
         for (let n = 1; n <= N; n++) {
             out += `              - conditions: "{{ gesture == '${g}' and bi == ${n - 1} }}"
@@ -932,11 +1172,99 @@ const noEventsCheck = (indent) =>
           Home Assistant integration on there.
 `.replace(/^(?=.)/gm, " ".repeat(indent));
 
+/**
+ * The fan hold, on Targets with a fan and no light: once the hold is known, one speed a step until the release
+ * (fan.increase_speed / fan.decrease_speed, every Fan hold step), up from off at the lowest speed, down never past it,
+ * and no more steps than the fan has speeds, in case the release is lost.
+ */
+const FAN_HOLD_BRANCH =
+    String.raw`              # ---- FAN HOLD: Targets with a fan and no light - the hold steps the fan's speed ----
+              - conditions: "{{ fan_hold }}"
+                sequence:
+                  # A paddle-down is a hold once its hold event beats the tap release.
+                  - wait_for_trigger:
+` +
+    waitFor("remote_button_long_press", 22) +
+    waitFor("remote_button_short_release", 22) +
+    String.raw`                    timeout: "{{ 0 if hold_on_event else 0.9 }}"
+                  - if:
+                      - >-
+                        {{ hold_on_event or (wait.trigger is not none
+                           and wait.trigger.payload_json.command == 'remote_button_long_press') }}
+                    then:
+                      - variables:
+                          # The fans that have speeds, each with the size of one speed (%).
+                          fan_steps: >-
+                            {% set ns = namespace(d={}) %}
+                            {% for f in tgt_fans %}
+                              {% set s = state_attr(f, 'percentage_step') | float(0) %}
+                              {% if s > 0 %}{% set ns.d = dict(ns.d, **{f: s}) %}{% endif %}
+                            {% endfor %}
+                            {{ ns.d }}
+                          # The fastest of them that are on (%).
+                          fan_top: >-
+                            {{ fan_steps | list | select('is_state', 'on') | map('state_attr', 'percentage')
+                               | map('float', 0) | list | max | default(0) }}
+                          # A paddle's top steps up and its bottom down; a keypad button steps
+                          # up from off or low, down from high.
+                          fan_dir: "{{ (1 if bi == 0 else -1) if is_paddle else (-1 if fan_top | float > 50 else 1) }}"
+                          # At most as many steps as the fan with the most speeds has, in case
+                          # the release is lost.
+                          fan_max: >-
+                            {% set ns = namespace(n=1) %}
+                            {% for s in fan_steps.values() %}{% set ns.n = [ns.n, (100 / s) | round(0) | int] | max %}{% endfor %}
+                            {{ ns.n }}
+                      # Stepping down with every fan off: down never turns a fan on.
+                      - condition: "{{ fan_steps | count > 0 and (fan_dir | int > 0 or fan_top | float > 0) }}"
+                      # Up with a fan off: it starts at its lowest speed.
+                      - if: "{{ fan_dir | int > 0 and fan_steps | list | reject('is_state', 'on') | list | count > 0 }}"
+                        then:
+                          - repeat:
+                              for_each: "{{ fan_steps | list | reject('is_state', 'on') | list }}"
+                              sequence:
+                                - action: fan.turn_on
+                                  target:
+                                    entity_id: "{{ repeat.item }}"
+                                  data:
+                                    percentage: "{{ [fan_steps[repeat.item] | round(0) | int, 1] | max }}"
+                          - wait_for_trigger:
+` +
+    waitFor("remote_button_long_release", 30) +
+    String.raw`                            timeout: "{{ fan_tick }}"
+                          - condition: "{{ wait.trigger is none }}"
+                      - repeat:
+                          sequence:
+                            # This step's fans: up, those below full; down, those above their
+                            # lowest speed.
+                            - variables:
+                                fan_next: >-
+                                  {% set ns = namespace(l=[]) %}
+                                  {% for f, s in fan_steps.items() if is_state(f, 'on') %}
+                                    {% set p = state_attr(f, 'percentage') | float(0) %}
+                                    {% if (fan_dir | int > 0 and p < 100) or (fan_dir | int < 0 and p > s + 1) %}
+                                      {% set ns.l = ns.l + [f] %}
+                                    {% endif %}
+                                  {% endfor %}
+                                  {{ ns.l }}
+                            - if: "{{ fan_next | count > 0 }}"
+                              then:
+                                - action: "fan.{{ 'increase' if fan_dir | int > 0 else 'decrease' }}_speed"
+                                  target:
+                                    entity_id: "{{ fan_next }}"
+                            - wait_for_trigger:
+` +
+    waitFor("remote_button_long_release", 32) +
+    String.raw`                              timeout: "{{ fan_tick }}"
+                          until:
+                            # The release; or nothing left to step; or as many steps as speeds.
+                            - "{{ wait.trigger is not none or fan_next | count == 0 or repeat.index >= fan_max | int }}"
+`;
+
 const ACTIONS =
     String.raw`action:
   - choose:
       # ============================ BUTTONS ============================
-      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri'] }}"
+      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on', 'on_level'] }}"
         sequence:
           # ---- EARLY COMMIT: this run owns its tap sequence's single tap (ADR 0002) ----
           # Toward ON, the tap runs now and the sequence's fast_single is ignored.
@@ -1153,7 +1481,9 @@ const ACTIONS =
                               data:
                                 topic: "{{ repeat.item }}"
                                 payload: "{{ {'brightness_move': 'stop'} | to_json }}"
-              # ---- TAP: this button's mode, driving the group as one ----
+` +
+    FAN_HOLD_BRANCH +
+    String.raw`              # ---- TAP: this button's mode, driving the group as one ----
               # (A Scene's tap is its Tap action, above: without one it does nothing.)
               - conditions: "{{ (is_tap or early) and tgt | count > 0 and btn.mode != 'scene' }}"
                 sequence:
@@ -1233,6 +1563,7 @@ const ACTIONS =
 ${noEventsCheck(14)}          - variables:
               night_on_cfg: !input night_enabled
               night_brightness: !input night_brightness
+              n_entity: !input night_entity
               n_start: !input night_start
               n_end: !input night_end
               needs_dark: !input night_needs_dark
@@ -1248,6 +1579,8 @@ ${noEventsCheck(14)}          - variables:
                 {% endfor %}
                 {% set s = w.l[0] %}{% set e = w.l[1] %}
                 {{ (s <= t < e) if s <= e else (t >= s or t < e) }}
+              # Night: while Night follows' entity is on, when it names one; else the window.
+              night_time: "{{ is_state(n_entity, 'on') if n_entity not in ['', none] else in_window }}"
               rl_on: >-
                 {% set c = namespace(n=0) %}
                 {% for e in rl %}{% if is_state(e, 'on') %}{% set c.n = c.n + 1 %}{% endif %}{% endfor %}
@@ -1257,7 +1590,7 @@ ${noEventsCheck(14)}          - variables:
                 {% set a = device_attr(dev, 'area_id') %}
                 {{ a is not none and label_entities('room_night') | select('match', 'input_boolean\\.')
                    | select('is_state', 'on') | map('area_id') | select('eq', a) | list | count > 0 }}
-              is_night: "{{ night_on_cfg and (in_window or room_night) and not (needs_dark and rl_on) }}"
+              is_night: "{{ night_on_cfg and (night_time or room_night) and not (needs_dark and rl_on) }}"
               fault_c: !input fault_colour
               match: !input led_match
               on_states: >-
@@ -1393,7 +1726,58 @@ ${noEventsCheck(14)}          - variables:
         sequence:
           - delay:
               seconds: "{{ 90 if tid == 'boot' else 0 }}"
-${noEventsCheck(10)}`;
+${noEventsCheck(10)}
+  # ========================= ITS OWN LOAD =========================
+  # Keep its own load on: once the load has been off 5 s, and on a start or a
+  # reload after the LED feedback above (which waits 90 s after a start).
+  - if: "{{ tid in ['keep_on', 'boot', 'reload'] and keep_on }}"
+    then:
+      - variables:
+          keep_off: >-
+            ${indented(keepOff("dev"), 12)}
+            {{ keep_off }}
+      - if: "{{ keep_off | count > 0 }}"
+        then:
+          - if: "{{ model == 'C4-SW120277' }}"
+            then:
+              - action: switch.turn_on
+                target:
+                  entity_id: "{{ keep_off }}"
+            else:
+              - action: light.turn_on
+                target:
+                  entity_id: "{{ keep_off }}"
+                data:
+                  brightness_pct: 100
+  # Night dim: the dimmer's own Default On Brightness at the level Night dim
+  # wants, while its paddle drives its load: on a change, a start, a reload and
+  # the LED re-check. Each write waits for the dimmer to report it; a level that
+  # changed meanwhile is written again (three tries).
+  - if: >-
+      {{ dim_when not in ['', none]
+         and (tid in ['on_level', 'boot', 'reload'] or trigger.platform == 'time_pattern') }}
+    then:
+      - repeat:
+          while:
+            - >-
+              ${indented(onLevel(RUN_ON_LEVEL), 14)}
+              {{ repeat.index <= 3 and ${ON_LEVEL_OFF} }}
+          sequence:
+            - variables:
+                own_level: >-
+                  ${indented(onLevel(RUN_ON_LEVEL), 18)}
+                  {{ {'entity': dob, 'level': on_level} }}
+            - if: "{{ own_level.level is not none }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ own_level.entity }}"
+                  data:
+                    value: "{{ own_level.level }}"
+                - wait_template: "{{ states(own_level.entity) | float(-1) | round(0) == own_level.level | float }}"
+                  timeout: 5
+`;
 
 const doc = `blueprint:\n${DESC}${Array.from({length: N}, (_, i) => buttonSection(i + 1)).join("\n")}\n\n${GLOBALS}\n${VARIABLES}\n${TRIGGERS}\n${ACTIONS}`;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

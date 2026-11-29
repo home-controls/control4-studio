@@ -23,6 +23,7 @@ export const BUTTON_FIELDS = [
     "double",
     "triple",
     "quad",
+    "room_night",
     "led",
     "watch",
     "on",
@@ -63,6 +64,8 @@ export interface ButtonConfig {
     double: Action;
     triple: Action;
     quad: Action;
+    /** The tap count that does Room Night Mode instead of its action: none, double, triple or quad. */
+    roomNight: string;
     /** LED colour selects, when the button lights other LEDs than its own. */
     led: string[];
     /** LED watches, when the LED follows other entities than Targets. */
@@ -96,6 +99,7 @@ const MODEL_FIELD: Record<(typeof BUTTON_FIELDS)[number], keyof ButtonConfig> = 
     double: "double",
     triple: "triple",
     quad: "quad",
+    room_night: "roomNight",
     led: "led",
     watch: "watch",
     on: "on",
@@ -228,6 +232,23 @@ function writeScene(lights: SceneLight[]): unknown[] {
         else entities[entity] = {state, ...(brightness !== undefined ? {brightness} : {}), ...(brightness_pct !== undefined ? {brightness_pct} : {})};
     }
     return [{action: "scene.apply", data: {entities}}];
+}
+
+/** What button `n`'s hold works on: its Targets, or every button's and the Room extras for a Room off / Room master button. */
+export function holdTargets(config: DeviceConfig, n: number): string[] {
+    const b = config.buttons[n - 1];
+    if (!b) return [];
+    return b.mode === "room_off" || b.mode === "room_master" ? [...config.buttons.flatMap((x) => x.targets), ...config.roomExtra] : b.targets;
+}
+
+/**
+ * What button `n`'s hold does, as c4_device decides it: ramps its lights; else, with a fan among them and no light,
+ * steps the fan's speed; else nothing.
+ */
+export function holdWorks(config: DeviceConfig, n: number): "lights" | "fan" | "nothing" {
+    const targets = holdTargets(config, n);
+    if (targets.some((e) => e.startsWith("light."))) return "lights";
+    return targets.some((e) => e.startsWith("fan.")) ? "fan" : "nothing";
 }
 
 /**

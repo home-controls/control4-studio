@@ -733,6 +733,30 @@ details.more[open] > :not(summary) {
     animation: fold-in 0.18s ease-out both;
 }
 
+/* the device's own settings: set as they change, so a row shows while its value is on its way */
+.section-lede {
+    margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+    max-width: 70ch;
+}
+.setting-control,
+.setting-now {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+}
+.device-setting .swatch {
+    width: 12px;
+    height: 12px;
+    border: 1px solid var(--border);
+}
+.device-setting .swatch.off {
+    background: transparent;
+}
+.device-setting.busy .edit-value {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
 /* the entity picker: chips for the chosen, a search for more */
 .picker {
     position: relative;
@@ -892,6 +916,38 @@ details.more[open] > :not(summary) {
     gap: var(--space-1\.5);
 }
 .action-editor > .select {
+    align-self: flex-start;
+}
+/* a simple form's own fields: a level and a fade, a fan's speed, an event's type, and data rows */
+.simple-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--muted);
+}
+div.simple-fields {
+    flex-direction: column;
+    align-items: stretch;
+}
+div.simple-fields > .seg {
+    align-self: flex-start;
+}
+.data-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.data-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.data-row .text-input {
+    flex: 1;
+    min-width: 0;
+}
+.data-rows > .btn {
     align-self: flex-start;
 }
 .yaml-input {
@@ -1364,6 +1420,17 @@ details.more[open] > :not(summary) {
     justify-content: flex-end;
     padding-top: var(--space-1);
 }
+/* under a setting's row, across both columns (Use on every device) */
+.edit-below {
+    grid-column: 1 / -1;
+}
+.edit-below .row-action {
+    padding-top: 0;
+}
+.setting-note {
+    margin: 0;
+    line-height: 1.45;
+}
 
 /* the device list: filters, and the live line on each card */
 .list-filters {
@@ -1452,6 +1519,57 @@ details.more[open] > :not(summary) {
     vertical-align: -2px;
     margin-right: var(--space-1);
 }
+/* "Keep its own load on", beside what the paddle does */
+.keep-load {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    line-height: 1.45;
+}
+.keep-load .toggle {
+    flex: none;
+}
+.keep-load-name {
+    color: var(--text);
+}
+
+/* the other automations that use a device, under its drawing, and a note under a button row that one of them handles */
+.other-automations {
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--muted);
+}
+.other-automations p,
+.other-automations ul {
+    margin: 0;
+    line-height: 1.45;
+}
+.other-automations ul {
+    padding-left: calc(14px + var(--space-1));
+    list-style: none;
+}
+/* an icon inside a line of text */
+.inline-icon {
+    display: inline-block;
+    vertical-align: -2px;
+    margin-right: var(--space-1);
+}
+.other-automations a,
+.other-automations .automation-name,
+.elsewhere a,
+.elsewhere .automation-name {
+    color: var(--text);
+}
+.elsewhere {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.45;
+}
+.elsewhere.warn {
+    color: var(--warn);
+}
 
 /* the remote page's screen editor: its setting groups one under the other inside its card */
 .settings.stacked {
@@ -1498,4 +1616,96 @@ details.more[open] > :not(summary) {
 }
 .move-list.left li::marker {
     color: var(--warn);
+}
+
+/* a device's LED alerts: one row each (its colour, name, what it does), and the editor in place of a row */
+.led-alerts {
+    margin: 0 0 var(--space-4);
+}
+.section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+.alert-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+.alert-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+}
+.alert-row > .dot {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red);
+}
+.alert-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-0\.5);
+}
+.alert-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.alert-actions {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+}
+.alert-editor .row-action {
+    gap: var(--space-2);
+}
+.alert-colours,
+.led-picks,
+.inline-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1\.5);
+}
+.led-all {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    margin-right: var(--space-2);
+}
+.chip-btn {
+    height: var(--control-h-sm);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+}
+.chip-btn:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+    color: var(--text);
+}
+.chip-btn.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.inline-row .picker {
+    flex: 1 1 220px;
+}
+@media (max-width: 520px) {
+    .alert-row {
+        flex-wrap: wrap;
+    }
 }

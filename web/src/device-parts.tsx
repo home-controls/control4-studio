@@ -1,10 +1,14 @@
 // Parts of the device page: the live button list under the drawing (each button's LED, what it does and whether
-// what it controls is on now), the finish picker, the Tap mode as cards, and a keycap's engraving.
+// what it controls is on now), the finish picker, the Tap mode as cards, a keycap's engraving, and the other
+// automations that use the device.
 import {useEffect, useState} from "preact/hooks";
 import {DEFAULT_FINISH, ENGRAVING_MAX, FINISHES} from "../../src/model/appearance";
+import type {CatalogueInput} from "../../src/model/catalogue";
 import type {LoadState} from "../../src/model/live-state";
+import {type OtherUse, useSummary} from "../../src/model/other-automations";
 import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
+import {SettingControl} from "./controls";
 import {Icon} from "./kit/icons";
 
 /** Each load and what it is doing, a line each ("Kitchen: Off"): what "1 of 2 on" is made of. */
@@ -196,9 +200,20 @@ export function EngravingField({value, placeholder, onSave}: {value: string; pla
 
 /**
  * What the paddle does, read from the switch's own setting ("Paddle controls local load", or each half's button
- * behaviour), and the other switches that work the same light: a pseudo 3-way's partners.
+ * behaviour), and the other switches that work the same light: a pseudo 3-way's partners. On a model that switches a
+ * load, `keepLoad` is its "Keep its own load on" setting, shown here.
  */
-export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (boolean | null)[]; labels: string[]; sharedWith: {id: string; name: string}[]}) {
+export function PaddleMode({
+    paddle,
+    labels,
+    sharedWith,
+    keepLoad,
+}: {
+    paddle: readonly (boolean | null)[];
+    labels: string[];
+    sharedWith: {id: string; name: string}[];
+    keepLoad?: KeepLoadSetting;
+}) {
     const known = paddle.filter((x) => x !== null);
     const all = (v: boolean) => known.length === paddle.length && known.every((x) => x === v);
     const text = all(true)
@@ -212,7 +227,7 @@ export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (bool
                   .join("; ")
                   .concat(".")
             : null;
-    if (!text && sharedWith.length === 0) return null;
+    if (!text && sharedWith.length === 0 && !keepLoad) return null;
     return (
         <div class="paddle-mode t-small">
             {text && (
@@ -232,6 +247,88 @@ export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (bool
                     .
                 </p>
             )}
+            {keepLoad && <KeepLoadOn {...keepLoad} free={all(false)} />}
+        </div>
+    );
+}
+
+/** c4_device's "Keep its own load on" (a boolean input), drawn from its selector. */
+export interface KeepLoadSetting {
+    input: CatalogueInput;
+    value: unknown;
+    onChange: (v: unknown) => void;
+}
+
+/**
+ * "Keep its own load on", beside what the paddle does: for a dimmer or switch whose load only powers smart bulbs (or a
+ * fan). It acts only while the paddle doesn't switch the load (`free`), which it says when the paddle does.
+ */
+function KeepLoadOn({input, value, onChange, free}: KeepLoadSetting & {free: boolean}) {
+    const note = !free
+        ? "Only while the paddle doesn't switch its own load."
+        : value === true
+          ? "If the load goes off, it is turned back on after 5 s, for the smart bulbs on it."
+          : "For a load that only powers smart bulbs (or a fan): turned back on if it goes off.";
+    return (
+        <div class="keep-load" title={input.description}>
+            <SettingControl input={input} value={value} onChange={onChange} />
+            <span>
+                <span class="keep-load-name">{input.name}</span> <span class="muted">{note}</span>
+            </span>
+        </div>
+    );
+}
+
+/** Another automation by name, in quotes: a link to Home Assistant's editor where it can open it, and whether it is off. */
+export function AutomationName({use, live}: {use: OtherUse; live: boolean}) {
+    const name = `“${use.alias}”`;
+    return (
+        <>
+            {live && use.id ? (
+                <a href={`/config/automation/edit/${encodeURIComponent(use.id)}`} target="_top">
+                    {name}
+                </a>
+            ) : (
+                <span class="automation-name">{name}</span>
+            )}
+            {!use.enabled && <span class="muted"> (turned off)</span>}
+        </>
+    );
+}
+
+/** `a`, `a and b`, `a, b and c` of automation names. */
+export function AutomationNames({uses, live}: {uses: readonly OtherUse[]; live: boolean}) {
+    return (
+        <>
+            {uses.map((u, i) => (
+                <>
+                    {i > 0 && (i === uses.length - 1 ? " and " : ", ")}
+                    <AutomationName use={u} live={live} />
+                </>
+            ))}
+        </>
+    );
+}
+
+/**
+ * The other automations that use the device (not its c4_device automation), each with what it does with it: Studio
+ * edits only the c4_device automation, so a hold, a tap or an LED handled elsewhere would otherwise not show.
+ */
+export function OtherAutomations({uses, labels, live}: {uses: readonly OtherUse[]; labels: readonly string[]; live: boolean}) {
+    if (uses.length === 0) return null;
+    return (
+        <div class="other-automations t-small">
+            <p>
+                <Icon name="link" size={14} class="inline-icon" />{" "}
+                {uses.length === 1 ? "Another automation uses it too:" : `${uses.length} other automations use it too:`}
+            </p>
+            <ul>
+                {uses.map((u) => (
+                    <li>
+                        <AutomationName use={u} live={live} /> <span class="muted">· {useSummary(u, labels)}</span>
+                    </li>
+                ))}
+            </ul>
         </div>
     );
 }

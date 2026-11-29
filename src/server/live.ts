@@ -1,8 +1,9 @@
 /**
  * Home Assistant, live: one WebSocket connection kept open, with the registries and every entity's state held in
- * memory and kept current from HA's events, and the configs of the automations that use the c4_device blueprint or a
- * remote blueprint (c4_remote, or the older ones), found with HA's search, not by reading every automation in the
- * house. Every read is then served from memory.
+ * memory and kept current from HA's events, and the configs of the automations that use the c4_device blueprint, a
+ * remote blueprint (c4_remote, or the older ones) or c4_kp_led_notify (the LED alerts), found with HA's search. Every
+ * other automation's config is read too, over the same WebSocket, for where else a device's buttons or LEDs are
+ * handled. Every read is then served from memory.
  *
  * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe).
  * - `automation_reloaded` (after any automation is saved or reloaded) reads those automations again.
@@ -10,8 +11,11 @@
  * - A dropped connection reconnects, with a growing pause, and reads everything again.
  */
 
+import {settingService} from "../model/device-settings";
 import {buttonOfEvent} from "../model/keycaps";
+import {isLedAlertPath} from "../model/led-alert";
 import type {EntityState} from "../model/led-preview";
+import type {OtherAutomation} from "../model/other-automations";
 import {remoteProfileOf} from "../model/profiles";
 import type {HaEndpoint} from "./ha";
 import {
@@ -69,8 +73,8 @@ export interface LiveStore extends Store {
     close(): void;
 }
 
-/** The entity domains whose changes open pages are told about: what targets, scenes and LED watches name. */
-const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|scene|script)\./;
+/** The entity domains whose changes open pages are told about: what targets, scenes and LED watches name, and a device's own settings. */
+const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 /** How long a read waits for Home Assistant before it gives up. */
 const READY_TIMEOUT = 20_000;
 /** State changes are passed on to pages in batches, at most this often. */
@@ -84,11 +88,23 @@ const defaultDeps: LiveDeps = {
 
 /** A live store over `ep`. It connects at once. */
 export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveStore {
-    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], z2m: {}};
-    /** Where Home Assistant has the c4_device blueprint, and where it has c4_remote. */
+    let snap: HaSnapshot = {
+        devices: [],
+        areas: [],
+        entities: [],
+        states: {},
+        automations: [],
+        remoteAutomations: [],
+        ledAlerts: [],
+        automationIds: [],
+        others: [],
+        z2m: {},
+    };
+    /** Where Home Assistant has the c4_device blueprint, where it has c4_remote, and where c4_kp_led_notify. */
     let blueprintPaths: string[] = [];
     let remotePaths: string[] = [];
-    /** The c4_device and remote automations' stored configs, by id, as HA's config API last gave them. */
+    let alertPaths: string[] = [];
+    /** The c4_device, remote and LED alert automations' stored configs, by id, as HA's config API last gave them. */
     let held = new Map<string, StoredConfig>();
     /** Every entity id a c4_device automation names (targets, watches, Scenes, actions). */
     let referenced = new Set<string>();
@@ -134,20 +150,49 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     const rest = async (path: string, init?: RequestInit): Promise<Response> =>
         deps.fetch(`${ep.rest}${path}`, {...init, headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers}});
 
-    /** The c4_device automations and their configs, read again. */
-    /** The automations of the c4_device and remote blueprints, and their configs, read again. */
+    /**
+     * Every other automation's config, through Home Assistant's automation/config: one WebSocket message each, which also
+     * reaches automations written in YAML packages. The editor says from these where else a device's buttons or LEDs are
+     * handled. One that can't be read is left out.
+     */
+    async function readOthers(skip: ReadonlySet<string | null>): Promise<OtherAutomation[]> {
+        const entities = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
+        const read = await Promise.all(
+            entities.map(async (entity): Promise<OtherAutomation | undefined> => {
+                const res = (await command({type: "automation/config", entity_id: entity}).catch(() => undefined)) as {config?: unknown} | undefined;
+                if (!res?.config || typeof res.config !== "object") return undefined;
+                const config = res.config as Record<string, unknown>;
+                const s = snap.states[entity];
+                return {
+                    id: config.id === undefined || config.id === null ? null : String(config.id),
+                    entityId: entity,
+                    alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
+                    enabled: s?.state === "on",
+                    config,
+                };
+            }),
+        );
+        return read.filter((a) => a !== undefined).sort((a, b) => a.entityId.localeCompare(b.entityId));
+    }
+
+    /** Whether Studio reads the automations of a blueprint at `path`: c4_device's, a remote blueprint's, c4_kp_led_notify's. */
+    const studios = (path: string) => isC4DevicePath(path) || !!remoteBlueprintOf(path) || isLedAlertPath(path);
+
+    /** The automations of the c4_device, remote and LED alert blueprints, and their configs, read again; then every other one. */
     async function readAutomations(): Promise<void> {
         const list = (await command({type: "blueprint/list", domain: "automation"})) as Record<string, unknown>;
         const paths = Object.keys(list ?? {});
         blueprintPaths = paths.filter(isC4DevicePath);
         remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
+        alertPaths = paths.filter(isLedAlertPath);
         const entities = new Set<string>();
-        for (const path of paths.filter((p) => isC4DevicePath(p) || remoteBlueprintOf(p))) {
+        for (const path of paths.filter(studios)) {
             const related = (await command({type: "search/related", item_type: "automation_blueprint", item_id: path})) as {automation?: string[]};
             for (const e of related?.automation ?? []) entities.add(e);
         }
         const automations: C4Automation[] = [];
         const remotes: RemoteAutomation[] = [];
+        const alerts: C4Automation[] = [];
         const configs = new Map<string, StoredConfig>();
         await Promise.all(
             [...entities].map(async (entity) => {
@@ -158,7 +203,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 const config = (await res.json()) as StoredConfig;
                 const path = config.use_blueprint?.path;
                 const blueprint = path ? remoteBlueprintOf(path) : undefined;
-                if (!path || (!isC4DevicePath(path) && !blueprint)) return;
+                if (!path || !studios(path)) return;
                 configs.set(id, config);
                 const a: C4Automation = {
                     id,
@@ -169,13 +214,16 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                     inputs: config.use_blueprint?.input ?? {},
                 };
                 if (blueprint) remotes.push({...a, blueprint});
+                else if (isLedAlertPath(path)) alerts.push(a);
                 else automations.push(a);
             }),
         );
         held = configs;
         referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
         const byId = (a: C4Automation, b: C4Automation) => a.id.localeCompare(b.id);
-        snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId)};
+        // the LED alerts are Studio's own, as c4_device's are: not another automation that uses a device
+        const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
+        snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others};
     }
 
     const automationIdsOf = (states: Record<string, EntityState>) =>
@@ -286,10 +334,15 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 );
                 return;
             }
-            // every automation's state changes each time it runs (last_triggered); only a c4_device one turned on or off matters
-            const c4 = [...snap.automations, ...snap.remoteAutomations].find((a) => a.entity_id === entity);
+            // every automation's state changes each time it runs (last_triggered); only one Studio shows turned on or off matters
+            const c4 = [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts].find((a) => a.entity_id === entity);
             if (c4 && before?.state !== next?.state) {
                 c4.enabled = next?.state === "on";
+                emit({kind: "inventory"});
+            }
+            const other = snap.others.find((a) => a.entityId === entity);
+            if (other && before?.state !== next?.state) {
+                other.enabled = next?.state === "on";
                 emit({kind: "inventory"});
             }
         });
@@ -343,7 +396,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                     () => {
                         backoff = 1_000;
                         deps.log(
-                            `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${Object.keys(snap.states).length} entities`,
+                            `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${snap.ledAlerts.length} LED alerts, ${snap.others.length} other automations, ${Object.keys(snap.states).length} entities`,
                         );
                         readyGate.open();
                     },
@@ -377,6 +430,22 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     connect();
 
     const ready = () => readyGate.wait(READY_TIMEOUT);
+    /**
+     * A write to HA's automation config (`failed` says what it did instead, if it fails), then the automation_reloaded
+     * that follows it, which brings the change into memory.
+     */
+    async function afterReload(write: Promise<Response>, failed: string): Promise<void> {
+        const reloaded = new Promise<void>((resolve) => {
+            reloadWaiters.push(resolve);
+            setTimeout(resolve, 5_000);
+        });
+        const res = await write;
+        if (!res.ok) {
+            const body = (await res.json().catch(() => ({}))) as {message?: string};
+            throw new Error(`Home Assistant ${failed}: ${body.message ?? `HTTP ${res.status}`}`);
+        }
+        await reloaded;
+    }
     return {
         mode: "live",
         async snapshot() {
@@ -392,26 +461,25 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         },
         async save(id, config) {
             await ready();
-            // the automation_reloaded that follows the save brings the new config into memory
-            const reloaded = new Promise<void>((resolve) => {
-                reloadWaiters.push(resolve);
-                setTimeout(resolve, 5_000);
-            });
-            const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`, {method: "POST", body: JSON.stringify(config)});
-            if (!res.ok) {
-                const body = (await res.json().catch(() => ({}))) as {message?: string};
-                throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
-            }
-            await reloaded;
+            await afterReload(
+                rest(`/config/automation/config/${encodeURIComponent(id)}`, {method: "POST", body: JSON.stringify(config)}),
+                "refused the automation",
+            );
+        },
+        async deleteAutomation(id) {
+            await ready();
+            await afterReload(rest(`/config/automation/config/${encodeURIComponent(id)}`, {method: "DELETE"}), "did not delete the automation");
         },
         async blueprintPath(s, blueprint = "c4_device") {
             // the path the house's automations use most, else where Home Assistant has the blueprint
             const used =
                 blueprint === "c4_remote"
                     ? s.remoteAutomations.filter((a) => a.blueprint === "c4_remote").map((a) => a.path)
-                    : s.automations.map((a) => a.path);
+                    : blueprint === "c4_kp_led_notify"
+                      ? s.ledAlerts.map((a) => a.path)
+                      : s.automations.map((a) => a.path);
             if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
-            return blueprint === "c4_remote" ? remotePaths[0] : blueprintPaths[0];
+            return blueprint === "c4_remote" ? remotePaths[0] : blueprint === "c4_kp_led_notify" ? alertPaths[0] : blueprintPaths[0];
         },
         async setDeviceOptions(ieee, options) {
             await ready();
@@ -458,6 +526,13 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             await ready();
             // its state_changed to "off" marks it turned off in the snapshot
             await command({type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: {entity_id: entityId}});
+        },
+        async setSetting(entity, value) {
+            const call = settingService(entity, value);
+            if (!call) throw new Error(`Studio doesn't set ${entity} to ${JSON.stringify(value)}.`);
+            await ready();
+            // the device's report comes back as a state_changed (Zigbee2MQTT's entities aren't optimistic)
+            await command({type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: {entity_id: entity}});
         },
         mqtt,
         subscribe(fn) {

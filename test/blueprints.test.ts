@@ -212,8 +212,9 @@ describe("blueprints", () => {
             const all = waits(bp().action);
             // hold: the hold event or the tap release; ramp: the hold release, stepping or (Smooth only)
             // not; early commit: a tap toward OFF waits for its counts or a hold (9), then for a fast
-            // count after the device's (5)
-            expect(all.length).toBe(4 + 9 + 5);
+            // count after the device's (5); fan hold: the hold event or the tap release, then the hold
+            // release after starting a fan, and between steps (4)
+            expect(all.length).toBe(4 + 9 + 5 + 4);
             for (const w of all) expect(w).toMatchObject({platform: "mqtt", topic: "control4/{{ ieee }}/event"});
         });
 
@@ -966,6 +967,138 @@ describe("blueprints", () => {
             ]);
             expect((a.trigger as Any[]).some((t) => kindOf(t) === "homeassistant" && t.event === "start")).toBe(true);
             expect((a.trigger as Any[]).find((t) => t.id === "pick")?.options).toEqual({event_type: ["remote_menu_select"]});
+        });
+    });
+
+    // #59: an LED alert, as Studio sets one up, with what a house's own alerts did by hand: a lead-in, a night brightness.
+    describe("c4_kp_led_notify", () => {
+        const KP = "0x000fff00000000a1";
+        const WASHER = "binary_sensor.washer_done";
+        const NIGHT = "input_boolean.night_mode";
+        // biome-ignore lint/suspicious/noExplicitAny: automation shapes
+        type Any = Record<string, any>;
+        type Sent = {topic: string; payload: Record<string, unknown>} | {delay: unknown};
+        const change = (entity: string, from: string | null, to: string) => ({
+            id: "change",
+            platform: "state",
+            entity_id: entity,
+            from_state: from === null ? null : {entity_id: entity, state: from},
+            to_state: {entity_id: entity, state: to},
+        });
+        const RESYNC = {id: "resync", platform: "event"};
+        const worldOf = (states: Record<string, string>): HaWorld => ({
+            devices: {d_kp: {identifiers: [["mqtt", `zigbee2mqtt_${KP}`]], model_id: "C4-KP6-Z", name: "Hall keypad", entities: []}},
+            states: Object.fromEntries(Object.entries(states).map(([e, state]) => [e, {state, attributes: {}}])),
+            time: "12:00:00",
+        });
+        const automation = (values: Record<string, unknown>) => {
+            const {blueprint, ...body} = load("c4_kp_led_notify.yaml") as {blueprint: {input: unknown}} & Record<string, unknown>;
+            return substitute(body, {...inputDefaults(blueprint.input), keypads: ["d_kp"], watch_entities: [WASHER], ...values}) as Any;
+        };
+        /**
+         * The alert set up with `values`, run by `trigger` with `states`: whether it runs, and what it publishes and waits
+         * for, in order. `meanwhile` is what changes while it waits.
+         */
+        function run(
+            values: Record<string, unknown>,
+            states: Record<string, string>,
+            trigger: Record<string, unknown>,
+            meanwhile: Record<string, string> = {},
+        ) {
+            const a = automation(values);
+            let env = haEnvironment(worldOf(states));
+            let vars: Record<string, unknown> = {...renderVariables(env, a.variables, {trigger}), trigger};
+            const sent: Sent[] = [];
+            if (!(a.condition as string[]).every((c) => conditionPasses(env, c, vars))) return {runs: false, sent, vars};
+            const [, step, pick] = a.action as Any[];
+            vars = renderVariables(env, step.variables, vars, "variable", true);
+            const steps = (list: Any[]) => {
+                for (const s of list) {
+                    if ("if" in s) {
+                        if (conditionPasses(env, s.if, vars)) steps(s.then);
+                    } else if (s.action === "mqtt.publish") {
+                        const payload = renderValue(env, s.data.payload, vars, "variable", "payload");
+                        sent.push({topic: s.data.topic, payload: (typeof payload === "string" ? JSON.parse(payload) : payload) as Record<string, unknown>});
+                    } else if ("delay" in s) {
+                        sent.push({delay: renderValue(env, s.delay.milliseconds, vars, "variable", "delay")});
+                        env = haEnvironment(worldOf({...states, ...meanwhile}));
+                    }
+                }
+            };
+            const branch = (pick.choose as Any[]).find((b) => conditionPasses(env, b.conditions, vars));
+            if (branch) steps(branch.sequence);
+            return {runs: true, sent, vars};
+        }
+        const effect = (payload: Record<string, unknown>) => ({topic: "control4/request/led_effect", payload});
+        const shown = {buttons: "all", color: "white", devices: [KP], device_id: ["d_kp"], priority: 10, speed: 800};
+
+        it("blinks first as it starts, then shows its effect from halfway through the last blink's dark step", () => {
+            const values = {lead_in: 6, speed: 400, effect: "solid", color: "orange", priority: 20};
+            const {sent} = run(values, {[WASHER]: "on"}, change(WASHER, "off", "on"));
+            const base = {...shown, color: "orange", priority: 20, speed: 400, brightness: 100};
+            expect(sent).toEqual([
+                effect({...base, effect: "blink", count: 6, restore: false}),
+                {delay: (6 * 2 - 0.5) * 400},
+                effect({...base, effect: "solid", count: 0}),
+            ]);
+        });
+
+        it("shows nothing more after its blinks when it cleared meanwhile: the run queued behind it stops it", () => {
+            const {sent} = run({lead_in: 3}, {[WASHER]: "on"}, change(WASHER, "off", "on"), {[WASHER]: "off"});
+            expect(sent.map((s) => ("delay" in s ? "delay" : s.payload.effect))).toEqual(["blink", "delay"]);
+            const cleared = run({lead_in: 3}, {[WASHER]: "off"}, change(WASHER, "on", "off"));
+            expect(cleared.sent).toEqual([{topic: "control4/request/led_stop", payload: {devices: [KP], restore: true}}]);
+        });
+
+        it("goes straight to its effect when it shows again: another alert cleared, a restart, night, or another entity changing", () => {
+            const values = {lead_in: 6, watch_entities: [WASHER, "binary_sensor.dryer_done"]};
+            const states = {[WASHER]: "on", "binary_sensor.dryer_done": "off"};
+            for (const trigger of [RESYNC, {id: "boot", platform: "homeassistant"}, change("binary_sensor.dryer_done", "on", "off")]) {
+                const {sent} = run(values, states, trigger);
+                expect(
+                    sent.map((s) => ("delay" in s ? "delay" : s.payload.effect)),
+                    JSON.stringify(trigger),
+                ).toEqual(["blink"]);
+                expect(sent[0]).toMatchObject({payload: {count: 0}});
+            }
+            // a second entity going into the state is news: it blinks first again
+            const dryer = run(values, {...states, "binary_sensor.dryer_done": "on"}, change("binary_sensor.dryer_done", "off", "on"));
+            expect(dryer.sent.map((s) => ("delay" in s ? "delay" : s.payload.count))).toEqual([6, "delay", 0]);
+            // no lead-in: straight to the effect
+            expect(run({}, states, change(WASHER, "off", "on")).sent).toEqual([effect({...shown, effect: "blink", count: 0, brightness: 100})]);
+        });
+
+        it("shows at its night brightness while its Night entity is on, and at its brightness otherwise", () => {
+            const brightness = (values: Record<string, unknown>, states: Record<string, string>) => {
+                const [first] = run({brightness: 70, ...values}, {[WASHER]: "on", ...states}, change(WASHER, "off", "on")).sent;
+                return first && "payload" in first ? first.payload.brightness : undefined;
+            };
+            const night = {night_entity: NIGHT, night_brightness: 15};
+            expect(brightness(night, {[NIGHT]: "on"})).toBe(15);
+            expect(brightness(night, {[NIGHT]: "off"})).toBe(70);
+            expect(brightness(night, {[NIGHT]: "unavailable"})).toBe(70);
+            // 0 at night is "the same as by day"; with no Night entity there is no night
+            expect(brightness({night_entity: NIGHT, night_brightness: 0}, {[NIGHT]: "on"})).toBe(70);
+            expect(brightness({night_brightness: 15}, {[NIGHT]: "on"})).toBe(70);
+        });
+
+        it("shows again at the other brightness when night starts or ends, if it still applies; never clears for it", () => {
+            const a = automation({night_entity: NIGHT});
+            const nightTrigger = (a.trigger as Any[]).find((t) => t.entity_id === NIGHT);
+            expect(nightTrigger).toEqual({platform: "state", entity_id: NIGHT, to: null, id: "resync"});
+            // with none set, the trigger is an empty list: valid, and never fires
+            expect((automation({}).trigger as Any[]).filter((t) => Array.isArray(t.entity_id) && t.entity_id.length === 0)).toHaveLength(2);
+            const values = {night_entity: NIGHT, night_brightness: 15, lead_in: 4};
+            expect(run(values, {[WASHER]: "on", [NIGHT]: "on"}, RESYNC).sent).toEqual([effect({...shown, effect: "blink", count: 0, brightness: 15})]);
+            expect(run(values, {[WASHER]: "off", [NIGHT]: "on"}, RESYNC).sent).toEqual([]);
+        });
+
+        it("plays a set number of cycles at the night brightness, with no lead-in", () => {
+            const values = {hold: "cycles", count: 2, lead_in: 5, night_entity: NIGHT, night_brightness: 20};
+            const {runs, sent} = run(values, {[WASHER]: "on", [NIGHT]: "on"}, change(WASHER, "off", "on"));
+            expect(runs).toBe(true);
+            expect(sent).toEqual([effect({...shown, effect: "blink", count: 2, brightness: 20})]);
+            expect(run(values, {[WASHER]: "on", [NIGHT]: "on"}, RESYNC).runs).toBe(false);
         });
     });
 

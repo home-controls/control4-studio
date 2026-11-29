@@ -1,22 +1,25 @@
 /**
  * Where the add-on reads and writes automations: Home Assistant (live.ts), or the demo house in memory, so the editor
  * can be tried without touching a real one. Saving is `saveDevice` (a c4_device automation) and `saveRemote` (a
- * c4_remote one): the stale check, the backup, the write and the read-back, the same for both, and for both stores.
+ * c4_remote one), and an LED alert's in led-alerts.ts: the stale check, the backup, the write and the read-back
+ * (`saveSetUp`), the same for each, and for both stores.
  */
 
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
+import {type DeviceSetting, isSetTo, settingService} from "../model/device-settings";
+import {isLedAlertPath} from "../model/led-alert";
 import {remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
 import {type Backups, noBackups} from "./backups";
-import {type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
+import {control4OwnLoads, deviceDetail, type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
 import {listRemotes} from "./remotes";
 import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
 import type {MqttLink} from "./z2m-updater";
 
-/** The blueprints Studio edits automations of. */
-export type StudioBlueprint = "c4_device" | "c4_remote";
+/** The blueprints Studio edits automations of: a device's, a remote's, and the LED alerts'. */
+export type StudioBlueprint = "c4_device" | "c4_remote" | "c4_kp_led_notify";
 
 /** Reads and writes automations. */
 export interface Store {
@@ -28,6 +31,8 @@ export interface Store {
     /** The stored config held in memory, when the store keeps them (live): what a page shows; a save reads it again. */
     heldConfig?(id: string): StoredConfig | undefined;
     save(id: string, config: StoredConfig): Promise<void>;
+    /** Deletes an automation (an LED alert no device shows any more). */
+    deleteAutomation?(id: string): Promise<void>;
     /** The path of a blueprint Home Assistant has (c4_device unless named), for a new automation; undefined when it has none. */
     blueprintPath(snap: HaSnapshot, blueprint?: StudioBlueprint): Promise<string | undefined>;
     /** What happens in the house: state changes, list changes, button and key presses. */
@@ -38,6 +43,12 @@ export interface Store {
     installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
     /** Turns an automation off: it stays, as it was, and can be turned on again. */
     turnOffAutomation?(entityId: string): Promise<void>;
+    /**
+     * Sets one of a device's own settings, a config entity, through Home Assistant (settingService: select.select_option,
+     * number.set_value, switch.turn_on / turn_off). It answers once Home Assistant has taken the call; the new state
+     * follows as a state change when the device reports it.
+     */
+    setSetting?(entity: string, value: boolean | number | string): Promise<void>;
     /** MQTT through Home Assistant: what the Zigbee2MQTT page reads and the control4-z2m updates send. */
     mqtt?: MqttLink;
 }
@@ -54,6 +65,7 @@ export function demoStore(
     make: () => HaSnapshot,
     bundledBlueprint = "",
     bundledRemoteBlueprint = "",
+    bundledAlertBlueprint = "",
 ): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
@@ -62,8 +74,10 @@ export function demoStore(
             .replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "")
             .replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast"),
         c4_remote: bundledRemoteBlueprint,
+        c4_kp_led_notify: bundledAlertBlueprint,
     };
-    const which = (path: string): StudioBlueprint => (remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : "c4_device");
+    const which = (path: string): StudioBlueprint =>
+        remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : isLedAlertPath(path) ? "c4_kp_led_notify" : "c4_device";
     let opened: string | undefined;
     setInterval(() => {
         const d = opened && snap.devices.find((x) => x.id === opened);
@@ -79,7 +93,7 @@ export function demoStore(
         const button = 1 + Math.floor(Math.random() * buttons);
         for (const fn of listeners) fn({kind: "press", device: d.id, button, event: "initial_switch_press"});
     }, 4_000).unref();
-    const all = () => [...snap.automations, ...snap.remoteAutomations];
+    const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
     return {
         mode: "demo",
         subscribe(fn) {
@@ -95,7 +109,8 @@ export function demoStore(
             installed[which(path)] = yaml;
         },
         async turnOffAutomation(entityId) {
-            const a = all().find((x) => x.entity_id === entityId);
+            // a c4_device or remote automation, or another one (a move into Studio turns those off)
+            const a = all().find((x) => x.entity_id === entityId) ?? snap.others.find((x) => x.entityId === entityId);
             if (!a) throw new Error(`No automation ${entityId}.`);
             a.enabled = false;
             if (snap.states[entityId]) snap.states[entityId] = {...snap.states[entityId], state: "off"};
@@ -104,6 +119,17 @@ export function demoStore(
         async setDeviceOptions(ieee, options) {
             snap.z2m[ieee] = {base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: {...snap.z2m[ieee]?.options, ...options}};
             for (const fn of listeners) fn({kind: "inventory"});
+        },
+        // as a device does: the call is taken at once, and the new state follows a moment later
+        async setSetting(entity, value) {
+            const s = snap.states[entity];
+            if (!s || !settingService(entity, value)) throw new Error(`Home Assistant can't set ${entity} to ${JSON.stringify(value)}.`);
+            const state = typeof value === "boolean" ? (value ? "on" : "off") : String(value);
+            setTimeout(() => {
+                snap.states[entity] = {...snap.states[entity], state};
+                const list = control4OwnLoads(snap).has(entity);
+                for (const fn of listeners) fn({kind: "states", states: {[entity]: {state}}, list});
+            }, 150).unref();
         },
         snapshot: async () => structuredClone(snap),
         async storedConfig(id) {
@@ -123,9 +149,19 @@ export function demoStore(
             const made = {id, entity_id: entity, alias: config.alias ?? id, enabled: true, path, inputs: input};
             const blueprint = remoteBlueprintOf(path);
             if (blueprint) snap.remoteAutomations.push({...made, blueprint});
+            else if (isLedAlertPath(path)) snap.ledAlerts.push(made);
             else snap.automations.push(made);
             snap.automationIds.push(id);
             snap.states[entity] = {state: "on", attributes: {friendly_name: config.alias, id}};
+        },
+        async deleteAutomation(id) {
+            const a = all().find((x) => x.id === id);
+            if (!a) throw new Error(`No automation ${id}.`);
+            snap.automations = snap.automations.filter((x) => x.id !== id);
+            snap.remoteAutomations = snap.remoteAutomations.filter((x) => x.id !== id);
+            snap.ledAlerts = snap.ledAlerts.filter((x) => x.id !== id);
+            snap.automationIds = snap.automationIds.filter((x) => x !== id);
+            if (a.entity_id) delete snap.states[a.entity_id];
         },
         blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`,
     };
@@ -136,6 +172,8 @@ export interface SaveRequest {
     config: DeviceConfig;
     /** The hash of the stored config the editor started from ("none" for a device that had no automation). */
     baseHash: string;
+    /** A move into Studio: the automations it replaces, to turn off once this is saved (their entity ids). */
+    turnOff?: string[];
 }
 
 /** What a remote's save request sends. */
@@ -147,9 +185,12 @@ export interface RemoteSaveRequest {
     turnOff?: string[];
 }
 
-/** What a save answers; a move's also says which older automations it turned off, and which it couldn't. */
+/**
+ * What a save answers; a move's also says which older automations it turned off, and which it couldn't; removing an
+ * LED alert that no other device shows says it deleted it.
+ */
 export type SaveResult =
-    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]}
+    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]; deleted?: boolean}
     | {ok: false; status: 400 | 404 | 409 | 502; error: string};
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -163,7 +204,8 @@ function validRequest(body: unknown): body is SaveRequest {
         Array.isArray(b.config.buttons) &&
         b.config.buttons.length === 6 &&
         typeof b.config.settings === "object" &&
-        Array.isArray(b.config.roomExtra)
+        Array.isArray(b.config.roomExtra) &&
+        (b.turnOff === undefined || (Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string")))
     );
 }
 
@@ -194,7 +236,7 @@ function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
  * Saves a set-up: stops if its automation changed since the editor read it, keeps a backup of the old one, writes the
  * new one (a new automation when it had none), and reads it back.
  */
-async function saveSetUp(
+export async function saveSetUp(
     store: Store,
     o: {existingId: string | undefined; baseHash: string; what: string; plan: (current: StoredConfig | undefined) => Promise<SavePlan>},
     backups: Backups,
@@ -233,7 +275,15 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
     const device = listDevices(snap).find((d) => d.id === deviceId);
     if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
     const existingId = device.automation?.id;
-    return saveSetUp(
+    // a move turns off only the automations its plan replaces
+    const turnOff = body.turnOff ?? [];
+    if (turnOff.length) {
+        const replaces = new Set(deviceDetail(snap, deviceId, catalogue)?.move?.replaces.map((a) => a.entityId) ?? []);
+        if (turnOff.some((e) => !replaces.has(e)))
+            return {ok: false, status: 400, error: "Only the automations this device's move replaces can be turned off."};
+        if (!store.turnOffAutomation) return {ok: false, status: 400, error: "This server can't turn automations off."};
+    }
+    const saved = await saveSetUp(
         store,
         {
             existingId,
@@ -251,6 +301,22 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
         },
         backups,
     );
+    return saved.ok && turnOff.length ? {...saved, ...(await turnAllOff(store, turnOff))} : saved;
+}
+
+/** Turns each automation off (none is deleted), saying which were and which weren't. */
+async function turnAllOff(store: Store, entityIds: string[]): Promise<{turnedOff: string[]; stillOn: {id: string; error: string}[]}> {
+    const turnedOff: string[] = [];
+    const stillOn: {id: string; error: string}[] = [];
+    for (const e of entityIds) {
+        try {
+            await store.turnOffAutomation?.(e);
+            turnedOff.push(e);
+        } catch (err) {
+            stillOn.push({id: e, error: (err as Error).message});
+        }
+    }
+    return {turnedOff, stillOn};
 }
 
 /**
@@ -298,4 +364,71 @@ export async function saveRemote(store: Store, rules: RemoteRules, remoteId: str
         }
     }
     return {...saved, turnedOff, stillOn};
+}
+
+/** What setting one of a device's own settings answers: its state after, and whether the device reported the new value. */
+export type SettingResult =
+    | {ok: true; entity: string; state: string | null; confirmed: boolean}
+    | {ok: false; status: 400 | 404 | 409 | 501 | 502; error: string};
+
+/** How long a setting waits for the device to report its new value. */
+const SETTLE_MS = 5_000;
+
+/** Why a value isn't one a setting takes; undefined when it is. */
+function valueProblem(s: DeviceSetting, value: unknown): string | undefined {
+    if (s.kind === "switch") return typeof value === "boolean" ? undefined : `${s.name} is on or off.`;
+    if (s.kind === "select")
+        return typeof value === "string" && (s.options ?? []).includes(value) ? undefined : `${JSON.stringify(value)} is not one of ${s.name}'s options.`;
+    if (typeof value !== "number" || !Number.isFinite(value)) return `${s.name} is a number.`;
+    if ((s.min !== undefined && value < s.min) || (s.max !== undefined && value > s.max))
+        return `${s.name} takes ${s.min ?? "any"} to ${s.max ?? "any"}${s.unit ? ` ${s.unit}` : ""}.`;
+    return undefined;
+}
+
+/**
+ * Sets one of a device's own settings (store.setSetting) from what the page sends ({entity, value}): only a setting the
+ * device has, to a value it takes (a switch on or off, one of a select's options, a number in its range), and not one
+ * its automation writes. Then it waits a moment for the device to report the new value, and says whether it did.
+ */
+export async function setDeviceSetting(store: Store, catalogue: Catalogue, deviceId: string, body: unknown, settleMs = SETTLE_MS): Promise<SettingResult> {
+    const b = isRecord(body) ? body : {};
+    const value = b.value;
+    if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
+        return {ok: false, status: 400, error: "The page sent a setting this server can't read."};
+    if (!store.setSetting) return {ok: false, status: 501, error: "This server can't set a device's settings."};
+    const device = deviceDetail(await store.snapshot(), deviceId, catalogue);
+    if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
+    const setting = device.settings.find((s) => s.entity === b.entity);
+    if (!setting) return {ok: false, status: 404, error: "That is not one of this device's settings."};
+    if (setting.setBy) return {ok: false, status: 409, error: setting.setBy};
+    const problem = valueProblem(setting, value);
+    if (problem) return {ok: false, status: 400, error: problem};
+
+    // watch for the device's report before asking, so a quick one isn't missed
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let off: () => void = () => {};
+    const reported = new Promise<string | null>((resolve) => {
+        if (!store.subscribe) return resolve(null);
+        timer = setTimeout(() => resolve(null), settleMs);
+        off = store.subscribe((e) => {
+            const s = e.kind === "states" ? e.states[setting.entity] : undefined;
+            if (s && isSetTo(setting.kind, value, s.state)) resolve(s.state);
+        });
+    });
+    const stop = () => {
+        clearTimeout(timer);
+        off();
+    };
+    try {
+        await store.setSetting(setting.entity, value);
+    } catch (e) {
+        stop();
+        return {ok: false, status: 502, error: `Home Assistant didn't set ${setting.name}: ${(e as Error).message}`};
+    }
+    // already at that value, the device reports no change: nothing to wait for
+    const state = isSetTo(setting.kind, value, setting.state) ? setting.state : await reported;
+    stop();
+    if (state !== null) return {ok: true, entity: setting.entity, state, confirmed: true};
+    const now = (await store.snapshot()).states[setting.entity]?.state ?? null;
+    return {ok: true, entity: setting.entity, state: now, confirmed: isSetTo(setting.kind, value, now)};
 }

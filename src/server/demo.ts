@@ -1,13 +1,16 @@
 /**
  * A made-up house for the demo (`npm run demo`) and the tests: the 35 anonymized c4_device automations of
  * test/fixtures, each on a device of the model its inputs suggest, plus one device of every other model without an
- * automation, and one without its events entity; and two remotes, an SR260 set up with c4_remote and an SR250 still on
- * the older remote blueprints. Names, areas and states are invented.
+ * automation, and one without its events entity; two remotes, an SR260 set up with c4_remote and an SR250 still on
+ * the older remote blueprints; and three LED alerts (c4_kp_led_notify), one of them shared by two devices. A few other
+ * automations use its devices as a house's do: written-out holds on Keypad 1 and Dimmer 20 (whose c4_device holds are
+ * off), an APD120's LED look and an activity timer. Names, areas and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
 import type {Inputs} from "../model/device-config";
 import type {EntityState} from "../model/led-preview";
+import type {OtherAutomation} from "../model/other-automations";
 import type {C4Automation, DeviceEntry, EntityEntry, HaSnapshot, RemoteAutomation} from "./inventory";
 
 const AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
@@ -37,6 +40,93 @@ const titled = (e: string) => {
     const [domain, object] = e.split(".");
     return object.replace(/^([a-z]+)_(\d+)$/, (_, w: string, n: string) => `${w[0].toUpperCase()}${w.slice(1).replace(/_/g, " ")} ${n}`) || domain;
 };
+
+/** A setting as the demo has it: its Zigbee2MQTT property, its name, its state, and a select's options or a number's range. */
+type DemoSetting = [key: string, name: string, state: string, attributes: Record<string, unknown>];
+
+const COLOURS = ["off", "white", "warm_white", "red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "purple", "magenta", "pink"];
+const settingRange = (min: number, max: number, step: number, unit: string) => ({min, max, step, mode: "auto", unit_of_measurement: unit});
+const PCT = settingRange(0, 100, 1, "%");
+
+/** A dimmer's own: its fades, levels, ramps and cold start. */
+const DIMMING: DemoSetting[] = [
+    ["on_transition", "Turn-on fade", "0.5", settingRange(0, 60, 0.1, "s")],
+    ["off_transition", "Turn-off fade", "0.5", settingRange(0, 60, 0.1, "s")],
+    ["min_brightness", "Min brightness", "10", PCT],
+    ["max_brightness", "Max brightness", "100", PCT],
+    ["default_on_brightness", "Default on brightness", "100", PCT],
+    ["hold_ramp_up", "Hold ramp up", "5000", settingRange(0, 10_000, 100, "ms")],
+    ["hold_ramp_down", "Hold ramp down", "5000", settingRange(0, 10_000, 100, "ms")],
+    ["cold_start_level", "Cold start level", "0", PCT],
+    ["cold_start_time", "Cold start time", "0", settingRange(0, 10_000, 100, "ms")],
+];
+/** A paddle's two LEDs: their on and off colours, and their modes where the model has them. */
+const paddleLeds = (modes: boolean): DemoSetting[] =>
+    (["Top", "Bottom"] as const).flatMap((half): DemoSetting[] => {
+        const h = half.toLowerCase();
+        return [
+            [`led_${h}_on_color`, `${half} LED on colour`, "white", {options: COLOURS}],
+            [`led_${h}_off_color`, `${half} LED off colour`, "off", {options: COLOURS}],
+            ...(modes ? [[`led_${h}_mode`, `${half} LED mode`, "follow_load", {options: ["programmed", "follow_load", "push_release"]}] as DemoSetting] : []),
+        ];
+    });
+const ledLevels = (transition: boolean): DemoSetting[] => [
+    ["led_brightness", "LED brightness", "15", settingRange(1, 100, 1, "%")],
+    ...(transition ? [["led_transition", "LED transition", "0", settingRange(0, 10, 0.5, "s")] as DemoSetting] : []),
+];
+const MULTICLICK: DemoSetting[] = [417, 1000, 1667].map((ms, i) => [
+    `multiclick_time_${i + 1}`,
+    `Multi-click time ${i + 1}`,
+    String(ms),
+    settingRange(50, 5000, 10, "ms"),
+]);
+const TX_POWER: DemoSetting = ["tx_power", "TX power", "0", settingRange(-8, 2, 1, "dBm")];
+const BEHAVIOUR: DemoSetting[] = [
+    ["top_button_behaviour", "Top button behaviour", "load_on", {options: ["load_on", "load_off", "toggle", "momentary", "event_only"]}],
+    ["bottom_button_behaviour", "Bottom button behaviour", "load_off", {options: ["load_on", "load_off", "toggle", "momentary", "event_only"]}],
+];
+const PADDLE_LOCAL_CONTROL: DemoSetting = ["paddle_local_control", "Paddle controls local load", "on", {}];
+/** A keypad's LEDs, by button: an idle and a pressed colour each (a KC120277's also a mode). */
+const keypadLeds = (n: number, kc: boolean): DemoSetting[] =>
+    Array.from({length: n}, (_, i): DemoSetting[] => {
+        const k = kc ? `led_${i + 1}` : `button_${i + 1}`;
+        const label = kc ? `LED ${i + 1}` : `Button ${i + 1}`;
+        return [
+            [`${k}_idle_color`, `${label} idle colour`, "off", {options: COLOURS}],
+            [`${k}_pressed_color`, `${label} pressed colour`, "white", {options: COLOURS}],
+            ...(kc ? [[`${k}_mode`, `${label} mode`, "programmed", {options: ["programmed", "follow_load", "push_release"]}] as DemoSetting] : []),
+        ];
+    }).flat();
+
+/**
+ * A model's own settings, as a real one has them in Home Assistant (control4-z2m's set keys, with the ranges and
+ * options Zigbee2MQTT gives): a switch for "Paddle controls local load", selects for options, numbers for the rest.
+ */
+function demoSettings(model: string): DemoSetting[] {
+    switch (model) {
+        case "C4-DIM1-Z":
+            return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
+        case "C4-APD120":
+            return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+        case "C4-SW120277":
+            return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+        case "C4-KC120277":
+            return [
+                ...ledLevels(true),
+                ...keypadLeds(7, true),
+                ["backlight_color", "Backlight colour", "blue", {options: COLOURS}],
+                ["backlight_brightness", "Backlight brightness", "100", PCT],
+                ...MULTICLICK,
+                TX_POWER,
+            ];
+        case "C4-KP3-Z":
+            return [...ledLevels(true), ...keypadLeds(3, false)];
+        case "C4-KP6-Z":
+            return [...ledLevels(true), ...keypadLeds(6, false)];
+        default:
+            return [];
+    }
+}
 
 /** The demo house, from the fixture automations' inputs. */
 export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
@@ -90,36 +180,22 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: friendly, ...(on && entity_id.startsWith("light.") ? {brightness: Math.round(30 + r * 500) % 256} : {})},
             };
         }
-        // the paddle's setting: a DIM1-Z's "Paddle controls local load" (on until an automation with Targets turns it
-        // off below), an APD120's or SW120277's button behaviour per half
-        if (model === "C4-DIM1-Z") {
-            const entity_id = `switch.${slug}_paddle_local_control`;
+        // its own settings, as Zigbee2MQTT exposes them for its model: a DIM1-Z's "Paddle controls local load" is on
+        // until an automation with Targets turns it off below; an APD120's or SW120277's halves load_on / load_off
+        for (const [key, label, state, attributes] of demoSettings(model)) {
+            const domain = attributes.options ? "select" : key === "paddle_local_control" ? "switch" : "number";
+            const entity_id = `${domain}.${slug}_${key}`;
             entities.push({
                 entity_id,
                 device_id: id,
-                unique_id: `${ieee}_switch_paddle_local_control_zigbee2mqtt`,
+                unique_id: `${ieee}_${domain === "switch" ? "switch_" : ""}${key}_zigbee2mqtt`,
                 platform: "mqtt",
                 disabled_by: null,
                 entity_category: "config",
+                original_name: label,
             });
-            states[entity_id] = {state: "on", attributes: {friendly_name: `${name} Paddle controls local load`}};
+            states[entity_id] = {state, attributes: {...attributes, friendly_name: `${name} ${label}`}};
         }
-        if (model === "C4-APD120" || model === "C4-SW120277")
-            for (const [half, value] of [
-                ["top", "load_on"],
-                ["bottom", "load_off"],
-            ]) {
-                const entity_id = `select.${slug}_${half}_button_behaviour`;
-                entities.push({
-                    entity_id,
-                    device_id: id,
-                    unique_id: `${ieee}_${half}_button_behaviour_zigbee2mqtt`,
-                    platform: "mqtt",
-                    disabled_by: null,
-                    entity_category: "config",
-                });
-                states[entity_id] = {state: value, attributes: {friendly_name: `${name} ${half} button behaviour`}};
-            }
         return d;
     };
     fixtures.forEach((inputs, i) => {
@@ -206,6 +282,60 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     ] as [string, string, string, Record<string, unknown>][])
         states[e] = {state, attributes: {friendly_name: name, ...attributes}};
 
+    // LED alerts as a house has them: a dimmer's bottom LED while the garage door is open, a door left unlocked on two
+    // devices (dimmer at night), and a washer that blinks first, then holds its colour until it is dealt with.
+    const idOf = (name: string) => devices.find((d) => d.name === name)?.id ?? "";
+    const ledAlert = (id: string, alias: string, input: Inputs): C4Automation => ({
+        id,
+        entity_id: `automation.${id}`,
+        alias,
+        enabled: true,
+        path: "control4/c4_kp_led_notify.yaml",
+        inputs: input,
+    });
+    const ledAlerts: C4Automation[] = [
+        ledAlert("c4_led_alert_garage_door_open", "Garage door open", {
+            keypads: [idOf("Dimmer 20")],
+            watch_entities: ["binary_sensor.garage_door"],
+            buttons: "2",
+            effect: "solid",
+            color: "red",
+            brightness: 60,
+            priority: 30,
+        }),
+        ledAlert("c4_led_alert_front_door_unlocked", "Front door unlocked", {
+            keypads: [idOf("Dimmer 12"), idOf("Keypad 1")],
+            watch_entities: ["lock.front_door"],
+            trigger_to: "unlocked",
+            buttons: "button_2",
+            effect: "solid",
+            color: "amber",
+            brightness: 60,
+            night_brightness: 15,
+            night_entity: "input_boolean.night_mode",
+            priority: 30,
+        }),
+        ledAlert("c4_led_alert_washer_finished", "Washer finished", {
+            keypads: [idOf("Dimmer 2")],
+            watch_entities: ["binary_sensor.washer_finished"],
+            buttons: "2",
+            effect: "solid",
+            color: "orange",
+            speed: 400,
+            lead_in: 6,
+            brightness: 70,
+            night_brightness: 15,
+            night_entity: "input_boolean.night_mode",
+            priority: 20,
+        }),
+    ];
+    for (const [e, name, state] of [
+        ["binary_sensor.garage_door", "Garage door", "off"],
+        ["binary_sensor.washer_finished", "Washer finished", "on"],
+        ["input_boolean.night_mode", "Night mode", "off"],
+    ])
+        states[e] = {state, attributes: {friendly_name: name}};
+
     // States for every entity the automations name: lights at a level, the rest on or off.
     for (const a of automations)
         for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
@@ -219,7 +349,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: titled(e), ...(e.startsWith("light.") && on ? {brightness: Math.round(40 + r * 400) % 256} : {})},
             };
         }
-    for (const a of [...automations, ...remoteAutomations]) states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
+    for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
+        states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
     // Scripts and scenes for the editor's pickers.
     for (const [e, name] of [
         ["script.goodnight", "Goodnight"],
@@ -228,6 +359,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         ["scene.bright", "Bright"],
     ])
         states[e] = {state: "off", attributes: {friendly_name: name}};
+    const others = demoOthers();
+    for (const a of others) states[a.entityId] = {state: a.enabled ? "on" : "off", attributes: {friendly_name: a.alias, id: a.id}};
     return {
         devices,
         areas: AREAS.map((name, i) => ({area_id: `area_${i}`, name})),
@@ -235,7 +368,9 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         states,
         automations,
         remoteAutomations,
-        automationIds: [...automations, ...remoteAutomations].map((a) => a.id),
+        ledAlerts,
+        automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => (a.id ? [a.id] : [])),
+        others,
         // the first keypad's keycaps are set (five, the last double height); the others are not
         z2m: Object.fromEntries(
             devices.flatMap((d) => {
@@ -246,6 +381,92 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             }),
         ),
     };
+}
+
+/** The demo device numbered `n` (in the order demoSnapshot adds them): its device id and IEEE. */
+const demoDevice = (n: number) => ({id: n.toString(16).padStart(32, "0"), ieee: `0x000fff00${n.toString(16).padStart(8, "0")}`});
+
+/** A written-out automation that hears one device's holds on control4-z2m's shared topic, as a house writes one. */
+function holdAutomation(id: string, alias: string, ieee: string, slots: Record<string, unknown>, actions: unknown[]): OtherAutomation {
+    return {
+        id,
+        entityId: `automation.${id}`,
+        alias,
+        enabled: true,
+        config: {
+            id,
+            alias,
+            triggers: [{trigger: "mqtt", topic: "control4/event"}],
+            conditions: [
+                {
+                    condition: "template",
+                    value_template: `{{ trigger.payload_json.get('ieee') == '${ieee}' and trigger.payload_json.get('command') in ['remote_button_long_press', 'remote_button_long_release'] }}`,
+                },
+            ],
+            actions: [
+                {variables: {slots, evt: "{{ trigger.payload_json }}"}},
+                {condition: "template", value_template: "{{ evt.get('button') in slots }}"},
+                ...actions,
+            ],
+            mode: "restart",
+        },
+    };
+}
+
+/** The demo house's other automations. Keypad 9, which the README's screenshots show, has none. */
+function demoOthers(): OtherAutomation[] {
+    const keypad1 = demoDevice(1);
+    const dimmer20 = demoDevice(20);
+    return [
+        holdAutomation(
+            "keypad_1_hold_to_dim",
+            "Keypad 1 hold to dim",
+            keypad1.ieee,
+            {
+                button_1: ["light.light_1"],
+                button_2: ["light.light_2", "light.light_3"],
+                button_4: ["light.light_6"],
+                button_5: ["light.light_1", "light.light_2"],
+            },
+            [{action: "mqtt.publish", data: {topic: "zigbee2mqtt/group_1/set", payload: '{"brightness_move": 70}'}}],
+        ),
+        holdAutomation("dimmer_20_fan_hold", "Dimmer 20 hold for fan speed", dimmer20.ieee, {button_1: "up", button_2: "down"}, [
+            {action: "fan.increase_speed", target: {entity_id: "fan.fan_1"}},
+        ]),
+        {
+            // the APD120's LED colours by day and night, written out before its c4_device automation watched its light
+            id: "dimmer_14_led_look",
+            entityId: "automation.dimmer_14_led_look",
+            alias: "Dimmer 14 LED look",
+            enabled: true,
+            config: {
+                id: "dimmer_14_led_look",
+                alias: "Dimmer 14 LED look",
+                triggers: [{trigger: "state", entity_id: "light.dimmer_14"}],
+                actions: [
+                    {
+                        action: "mqtt.publish",
+                        data: {
+                            topic: `control4/${demoDevice(14).ieee}/set`,
+                            payload:
+                                '{"led_status": {"buttons": "button_1,button_2", "color": "{{ \'Cyan\' if is_state(\'light.dimmer_14\', \'on\') else \'Magenta\' }}"}}',
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            id: "downstairs_activity",
+            entityId: "automation.downstairs_activity",
+            alias: "Downstairs activity",
+            enabled: true,
+            config: {
+                id: "downstairs_activity",
+                alias: "Downstairs activity",
+                use_blueprint: {path: "custom/activity_timer.yaml", input: {c4_devices: [keypad1.id, dimmer20.id], minutes: 30}},
+            },
+        },
+    ];
 }
 
 /** The demo house's looks (src/server/appearance.ts): one keypad in Black with its engravings, one in Light Almond. */
