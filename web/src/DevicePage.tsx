@@ -6,7 +6,7 @@ import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
 import type {EntityState} from "../../src/model/led-preview";
-import {backlightOf, drawnButtons} from "../../src/model/preview";
+import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
 import {
     type CatalogueJson,
     catalogue,
@@ -21,10 +21,12 @@ import {
     loadDevice,
     loadEntities,
     meta,
+    saveAppearance,
     saveDevice,
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {Drawing} from "./Drawing";
+import {ButtonList, EngravingField, FinishPicker, LoadPill, TapModes} from "./device-parts";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -80,6 +82,8 @@ function ButtonEditor({
     cat,
     edit,
     go,
+    drawn,
+    onEngrave,
 }: {
     d: DeviceDetail;
     draft: DeviceConfig;
@@ -88,9 +92,20 @@ function ButtonEditor({
     cat: CatalogueJson;
     edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
     go: (n: number) => void;
+    /** The button as drawn now: what it does and what that controls is doing. */
+    drawn: DrawnButton | undefined;
+    /** Keeps the button's engraving (empty: back to Studio's own label). */
+    onEngrave: (n: number, text: string) => void;
 }) {
     const b = draft.buttons[n - 1];
     const label = d.buttons[n - 1]?.label ?? `Button ${n}`;
+    const engraving = d.appearance?.engravings?.[String(n)] ?? "";
+    const sameColours = draft.buttons.slice(0, count).every((x) => x.on === b.on && x.off === b.off && x.nightOn === b.nightOn && x.nightOff === b.nightOff);
+    const coloursToAll = () =>
+        edit((c) => {
+            for (const x of c.buttons.slice(0, count)) Object.assign(x, {on: b.on, off: b.off, nightOn: b.nightOn, nightOff: b.nightOff});
+            return undefined;
+        });
     const modeInput = cat.inputs[`b${n}_mode`];
     const problems = sceneProblems(b);
     const setButton = (patch: Partial<ButtonConfig>) =>
@@ -121,7 +136,15 @@ function ButtonEditor({
     return (
         <section class="card button-editor" aria-label={label}>
             <div class="card-head">
-                <h2>{label}</h2>
+                <div class="button-title">
+                    <h2>{label}</h2>
+                    {drawn && (
+                        <span class="button-now t-small">
+                            <span class="muted">{drawn.does}</span>
+                            <LoadPill load={drawn.load} />
+                        </span>
+                    )}
+                </div>
                 {count > 1 && (
                     <nav class="stepper" aria-label="Other buttons">
                         <button type="button" class="icon-btn" aria-label="Previous button" disabled={n <= 1} onClick={() => go(n - 1)}>
@@ -146,12 +169,8 @@ function ButtonEditor({
                 </div>
             )}
             <Group title="A tap">
-                <Row label="Does">
-                    <select class="select wide" aria-label="Tap does" value={b.mode} onChange={(e) => setMode((e.target as HTMLSelectElement).value)}>
-                        {options.map((o) => (
-                            <option value={o.value}>{o.label}</option>
-                        ))}
-                    </select>
+                <Row label="Does" help={modeInput?.description}>
+                    <TapModes value={b.mode} options={options} onChange={setMode} />
                 </Row>
                 {b.mode === "scene" ? (
                     <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
@@ -170,6 +189,14 @@ function ButtonEditor({
                 <Row label="Hold to dim" help={cat.inputs[`b${n}_hold`]?.description}>
                     <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
                 </Row>
+                {engravable(d.profile) && (
+                    <Row
+                        label="Engraving"
+                        help="The text printed on this key, so the drawing looks like the wall. Studio keeps it; Home Assistant never sees it."
+                    >
+                        <EngravingField value={engraving} placeholder={captionOf(d.profile, b, label, entityName)} onSave={(text) => onEngrave(n, text)} />
+                    </Row>
+                )}
             </Group>
             <Group title="More taps">
                 <Row label="Double">
@@ -184,7 +211,7 @@ function ButtonEditor({
             </Group>
             {d.profile.leds && (
                 <Group title="Its LED">
-                    <Row label="Shows" help={cat.inputs[`b${n}_watch`]?.description}>
+                    <Row label="Lights for" help={cat.inputs[`b${n}_watch`]?.description}>
                         {b.mode === "room_off" || b.mode === "room_master" ? (
                             <span class="muted">Every button's targets and the Room extras</span>
                         ) : b.mode === "scene" ? (
@@ -200,10 +227,23 @@ function ButtonEditor({
                     </Row>
                     <Row label="At night">
                         <span class="colours t-small">
-                            On <ColourPicker label="Night colour when on" value={b.nightOn} onChange={(nightOn) => setButton({nightOn})} />
-                            Off <ColourPicker label="Night colour when off" value={b.nightOff} onChange={(nightOff) => setButton({nightOff})} />
+                            On <ColourPicker label="Night colour when on" value={b.nightOn} day={b.on} onChange={(nightOn) => setButton({nightOn})} />
+                            Off <ColourPicker label="Night colour when off" value={b.nightOff} day={b.off} onChange={(nightOff) => setButton({nightOff})} />
                         </span>
                     </Row>
+                    {count > 1 && (
+                        <div class="row-action">
+                            <button
+                                type="button"
+                                class="btn small"
+                                disabled={sameColours}
+                                title={sameColours ? "Every button already has these colours" : undefined}
+                                onClick={coloursToAll}
+                            >
+                                <Icon name="copy" size={14} /> {sameColours ? "Every button has these colours" : "Use these colours on every button"}
+                            </button>
+                        </div>
+                    )}
                 </Group>
             )}
             <details class="more" open={custom || b.led.length > 0}>
@@ -367,6 +407,9 @@ export function DevicePage({id}: {id: string}) {
     const [selected, setSelected] = useState(1);
     const [nightChoice, setNight] = useState(false);
     const [finding, setFinding] = useState(false);
+    /** A button pointed at in the button list: its key is marked on the drawing. */
+    const [pointed, setPointed] = useState<number | null>(null);
+    const [lookBusy, setLookBusy] = useState(false);
     // a press on this device: with "Find a button" on, its button is selected
     const press = lastPress.value;
     useEffect(() => {
@@ -502,9 +545,32 @@ export function DevicePage({id}: {id: string}) {
     const states: Record<string, EntityState> = Object.fromEntries(Object.entries(d.entities).map(([e, s]) => [e, {state: s.state, attributes: s.attributes}]));
     for (const e of entities.value ?? []) states[e.entity_id] = {state: e.state, attributes: {...states[e.entity_id]?.attributes, brightness: e.brightness}};
     const night = nightChoice && d.profile.leds;
-    const drawn = drawnButtons({profile: d.profile, labels: d.buttons.map((b) => b.label), config: draft, states, night, nameOf: entityName});
+    const drawn = drawnButtons({
+        profile: d.profile,
+        labels: d.buttons.map((b) => b.label),
+        config: draft,
+        states,
+        night,
+        nameOf: entityName,
+        engravings: d.appearance?.engravings,
+    });
     const nightOff = night && draft.settings.night_enabled !== true;
     const changes = dirty ? changeCount(draft, d.config) : 0;
+
+    /** Keeps a change to the device's look (finish, engravings): Studio's own, saved at once, apart from the automation. */
+    const setLook = async (patch: {finish?: string; engraving?: [number, string]}, done: string) => {
+        const cur = d.appearance ?? {};
+        const engravings = {...cur.engravings};
+        if (patch.engraving) engravings[String(patch.engraving[0])] = patch.engraving[1];
+        setLookBusy(true);
+        const r = await saveAppearance(id, {finish: patch.finish ?? cur.finish, engravings});
+        setLookBusy(false);
+        if (!r.ok) toast(r.error, "error");
+        else {
+            setLoaded((l) => (l ? {...l, device: {...l.device, appearance: r.appearance}} : l));
+            toast(done, "ok");
+        }
+    };
 
     return (
         <div class="page editing">
@@ -582,8 +648,12 @@ export function DevicePage({id}: {id: string}) {
                         backlight={backlightOf(d.model, draft, night)}
                         caps={d.keycaps?.caps ?? null}
                         flash={press && press.device === id ? {button: press.button, at: press.at} : null}
+                        finish={d.appearance?.finish}
+                        highlight={pointed}
                     />
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
+                    <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
+                    <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
                     <p class="small muted">
                         {d.profile.leds
@@ -594,7 +664,20 @@ export function DevicePage({id}: {id: string}) {
                         {d.model === "C4-KC120277" && !d.keycaps?.caps && " Until its keycaps are set, it shows the buttons this automation uses."}
                     </p>
                 </div>
-                <ButtonEditor key={selected} d={d} draft={draft} n={selected} count={d.buttons.length} cat={cat} edit={edit} go={setSelected} />
+                <ButtonEditor
+                    key={selected}
+                    d={d}
+                    draft={draft}
+                    n={selected}
+                    count={d.buttons.length}
+                    cat={cat}
+                    edit={edit}
+                    go={setSelected}
+                    drawn={drawn[selected - 1]}
+                    onEngrave={(n, text) =>
+                        setLook({engraving: [n, text]}, text ? `Engraving kept: “${text}”` : "Engraving cleared: Studio's own label is back")
+                    }
+                />
             </div>
             <h2 class="section-title">Device settings</h2>
             <Settings draft={draft} base={d.config} cat={cat} edit={edit} />

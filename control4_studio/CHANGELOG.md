@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.5.0
+
+- Live: under each drawing, every button in a list with its LED, what a tap does ("Toggles Kitchen") and what that
+  is doing now ("On · 45%", "2 of 3 on", "Unavailable"). Pointing at a row marks its key on the drawing; a click picks
+  it. The button editor's title says the same for the button being edited.
+- The device list shows each set-up device's live state ("Kitchen · On · 45%"), counts what is on now, and filters to
+  **On now**, **Not set up** or **Need attention**. Search also finds rooms.
+- Finish: draw a device in its finish (White, Snow White, Ivory, Light Almond, Biscuit, Aluminum, Brown or Black),
+  picked under its drawing.
+- Engravings: type the text printed on a keypad's or the fan controller's keys, and the drawing shows it, on two lines
+  when it needs them. Finish and engravings change only the drawings: Studio keeps them in the add-on's
+  `/data/appearance.json`, never in the automation or on the device, and saves them at once.
+- What a tap does is a set of cards with a sentence each, instead of a drop-down.
+- **Use these colours on every button** copies a button's day and night LED colours to the device's other buttons.
+- Fixed: a night LED colour left at its default, "same as day", can be picked again after changing it, and the
+  drawing shows the day colour for it at night (it drew the LED dark).
+- Fixed: the save bar floats at the bottom of the screen while there are unsaved changes; it sat at the bottom of the
+  page, below the device settings.
+
 ## 0.4.2
 
 - The page is on Home Controls UI 2.2.0: the app menu calls the bridge Stick Bridge, with its own mark.

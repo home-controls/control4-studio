@@ -48,10 +48,16 @@ export function ledIsOn(b: ButtonConfig, config: DeviceConfig, states: Readonly<
     return config.settings.led_match === "all" ? watched.every(isOn) : watched.some(isOn);
 }
 
+/** A night colour input's value that means "the day colour" (the night colours' default). */
+export const SAME_AS_DAY = "(same as day)";
+
 /** What button `b`'s LED shows by day, or by night (when Night is on in the automation). */
 export function ledLook(b: ButtonConfig, config: DeviceConfig, states: Readonly<Record<string, EntityState>>, night: boolean): LedLook {
     const on = ledIsOn(b, config, states);
     const s = config.settings;
-    if (night && s.night_enabled === true) return {on, colour: on ? b.nightOn : b.nightOff, brightness: num(s.night_brightness, 10)};
+    if (night && s.night_enabled === true) {
+        const colour = on ? b.nightOn : b.nightOff;
+        return {on, colour: colour === SAME_AS_DAY ? (on ? b.on : b.off) : colour, brightness: num(s.night_brightness, 10)};
+    }
     return {on, colour: on ? b.on : b.off, brightness: on ? num(s.led_on_brightness, 75) : num(s.led_off_brightness, 15)};
 }

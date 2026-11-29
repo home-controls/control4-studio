@@ -4,6 +4,7 @@ import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import {parse, stringify} from "yaml";
 import type {CatalogueInput} from "../../src/model/catalogue";
 import type {Action, SceneLight} from "../../src/model/device-config";
+import {SAME_AS_DAY} from "../../src/model/led-preview";
 import {PALETTE} from "../../src/model/profiles";
 import {readSimple, SIMPLE_DOMAINS, SIMPLE_LABELS, type SimpleKind, writeSimple} from "../../src/model/simple-actions";
 import {type EntityInfo, entities} from "./api";
@@ -103,8 +104,11 @@ export function EntityPicker({
     );
 }
 
-/** One of c4_device's LED colours, as a swatch that opens the palette. */
-export function ColourPicker({value, onChange, label}: {value: string; onChange: (v: string) => void; label: string}) {
+/**
+ * One of c4_device's LED colours, as a swatch that opens the palette. A night colour also offers "Same as day"
+ * (its default): `day` is the day colour it then shows.
+ */
+export function ColourPicker({value, onChange, label, day}: {value: string; onChange: (v: string) => void; label: string; day?: string}) {
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLSpanElement>(null);
     useEffect(() => {
@@ -113,14 +117,38 @@ export function ColourPicker({value, onChange, label}: {value: string; onChange:
         document.addEventListener("pointerdown", off);
         return () => document.removeEventListener("pointerdown", off);
     }, [open]);
+    const inherits = day !== undefined && value === SAME_AS_DAY;
+    const shown = inherits ? `Same as day` : value;
     return (
         <span class="colour" ref={box}>
-            <button type="button" class="colour-btn t-small" aria-label={`${label}: ${value}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-                <span class="dot" style={{background: PALETTE[value] ?? "transparent"}} />
-                {value}
+            <button
+                type="button"
+                class={`colour-btn t-small${inherits ? " inherits" : ""}`}
+                aria-label={`${label}: ${shown}`}
+                aria-expanded={open}
+                onClick={() => setOpen(!open)}
+            >
+                <span class="dot" style={{background: PALETTE[inherits ? (day ?? "") : value] ?? "transparent"}} />
+                {shown}
             </button>
             {open && (
                 <span class="colour-menu" role="listbox" aria-label={label}>
+                    {day !== undefined && (
+                        <button
+                            type="button"
+                            role="option"
+                            aria-selected={inherits}
+                            title={`Same as day (${day})`}
+                            class={`swatch-btn same-as-day${inherits ? " current" : ""}`}
+                            style={{background: PALETTE[day]}}
+                            onClick={() => {
+                                onChange(SAME_AS_DAY);
+                                setOpen(false);
+                            }}
+                        >
+                            <Icon name="sun" size={12} />
+                        </button>
+                    )}
                     {Object.entries(PALETTE).map(([name, hex]) => (
                         <button
                             type="button"

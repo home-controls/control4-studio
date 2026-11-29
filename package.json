@@ -1,6 +1,6 @@
 {
   "name": "control4-studio",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "private": true,
   "description": "Visual editor for Control4 wall devices in Home Assistant: draws each device and saves its c4_device automation.",
   "license": "Apache-2.0",

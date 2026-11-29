@@ -92,6 +92,18 @@ control4-z2m's (`docs/adr/` there).
   - On the house (2026-11-28): both KC120277s have no `button_layout` (one has `button_numbering: slots`), and the
     installed blueprint is Studio's copy (same hash). Neither the keycaps nor the blueprint were changed there.
 
+- **Live state and looks** (0.5.0, 2026-11-28). The user asked for the drawings to reflect what the switches are
+  doing now, and for each device's finish and engravings:
+  - `src/model/live-state.ts`: a button's loads (Targets, a Scene's lights, or every button's Targets and the Room
+    extras for the Room modes), what they are doing ("On · 45%", "2 of 3 on"), and what a tap does in words. The
+    device page lists every button live under the drawing; the device list shows each device's state and filters.
+  - `src/model/appearance.ts`, `src/server/appearance.ts`: eight finishes and per-key engravings, kept by Studio
+    in `/data/appearance.json` (POST `api/devices/<id>/appearance`); never in the automation. Engravings wrap onto
+    two lines. Paddles and outlets carry no engraving.
+  - The Tap mode is cards; "Use these colours on every button". Fixed on the way: a night colour can go back to
+    "same as day" (and is drawn as the day colour), and the save bar floats on screen (the page's fade-in kept a
+    transform that made the page its frame).
+
 ## Problem
 
 - **The form is long.** c4_device has 13 inputs for each of six buttons, plus the Device, Response, Dimming, LED,
