@@ -53,11 +53,14 @@ tap one of them handles says so on that row ("Holding it runs “…”"), and w
 Each name opens the automation in Home Assistant. Studio never changes them, except when you move one in.
 
 **Move into Studio.** When c4_device can do what another automation does for a device, the page offers to move it in:
-a written-out hold becomes the button's hold (Smooth when it sent Zigbee level moves), and an automation that turns a
-dimmer's load back on for its smart bulbs becomes **Keep its own load on**. It comes over as unsaved changes, with a
-list of what comes over, what saving turns off and what doesn't move (with what to do instead). Saving turns the old
+a written-out hold that dims becomes the button's hold (Smooth when it sent Zigbee level moves), one that steps a fan's
+speed becomes the fan hold, and an automation that turns a dimmer's load back on for its smart bulbs becomes **Keep its
+own load on**. It comes over as unsaved changes, with a list of what comes over, what saving turns off and what doesn't
+move (with what to do instead), and it stays with your unsaved changes if you leave the page. Saving turns the old
 automation off; none is deleted. An automation that keeps several devices' loads on stays on until the last of them
-has moved.
+has moved, and one that also works another device's buttons is never turned off by one device's move. Where nothing
+can move, the page still lists what other automations do and what to do about each. The device list's **Set up
+elsewhere** filter shows every device other automations still set up in part.
 
 **LED alerts.** Below the drawing, a device with LEDs lists the alerts that show on it: while something is in a
 state (a door open, the washer finished, a lock unlocked), an effect in a colour on the LEDs you pick, until it clears

@@ -10661,17 +10661,29 @@ function buttonWords(numbers, labels) {
 }
 
 // src/model/device-move.ts
-function bodyOf2(config) {
-  const { alias: _alias, description: _description, ...body } = config;
-  return JSON.stringify(body);
+function stepsWith(x, key) {
+  if (Array.isArray(x)) return x.flatMap((y) => stepsWith(y, key));
+  if (!x || typeof x !== "object") return [];
+  const step = x;
+  const nested = Object.values(step).flatMap((y) => stepsWith(y, key));
+  return key(step) ? [step, ...nested] : nested;
 }
-var asList2 = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+function turnsOn(config, loads) {
+  const actions = config.actions ?? config.action;
+  const names = (text2) => loads.some((l) => new RegExp(`(^|[^a-z0-9_.])${l.replace(".", "\\.")}($|[^a-z0-9_])`).test(text2));
+  const listed = names(JSON.stringify(stepsWith(actions, (s) => s.variables !== void 0).map((s) => s.variables)));
+  return stepsWith(actions, (s) => /\.turn_on$/.test(String(s.action ?? s.service ?? ""))).some((s) => {
+    const target = JSON.stringify([s.target, s.data?.entity_id, s.entity_id]);
+    return names(target) || target.includes("{{") && listed;
+  });
+}
+var DIMS = /\bbrightness_(?:move(?:_onoff)?|step(?:_pct)?)\b/;
 function watchedOff(config) {
-  return asList2(config.triggers ?? config.trigger).flatMap((raw) => {
+  return asList(config.triggers ?? config.trigger).flatMap((raw) => {
     if (!raw || typeof raw !== "object") return [];
     const t = raw;
     if ((t.trigger ?? t.platform) !== "state" || t.to !== "off") return [];
-    return asList2(t.entity_id).filter((e) => typeof e === "string");
+    return asList(t.entity_id).filter((e) => typeof e === "string");
   });
 }
 function holdLights(config, n) {
@@ -10698,9 +10710,18 @@ function planDeviceMove(o) {
   for (const u of o.uses) {
     const config = configs.get(u.entityId);
     if (!config || u.blueprint !== null || !u.enabled) continue;
-    const body = bodyOf2(config);
-    if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length) {
-      if (/\bfan\.(?:increase|decrease)_speed\b/.test(body)) {
+    const body = bodyOf(config);
+    const shared = o.sharedWith(u.entityId);
+    if (shared.length && u.hears) {
+      move.left.push({
+        automation: u.alias,
+        what: `also works ${listWords([...shared])}: set this up on each of them here, then turn it off`
+      });
+      continue;
+    }
+    const fanHold = /\bfan\.(?:increase|decrease)_speed\b/.test(body);
+    if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length && (fanHold || DIMS.test(body))) {
+      if (fanHold) {
         if (!o.has("fan_hold_tick")) {
           move.left.push({ automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet" });
           continue;
@@ -10744,6 +10765,14 @@ function planDeviceMove(o) {
       else replace(u);
       continue;
     }
+    const onLevel = o.entities.filter((e) => /_default_on_brightness$/.test(e) && body.includes(e));
+    if (onLevel.length && o.has("night_dim_when") && !u.hears && !u.leds) {
+      move.left.push({
+        automation: u.alias,
+        what: "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), then take that step out of it"
+      });
+      continue;
+    }
     if (u.leds === "sets")
       move.left.push({ automation: u.alias, what: "sets its LED colours: set each button's LED watches and colours here, then turn it off" });
     else if (u.leds === "flashes")
@@ -10757,7 +10786,8 @@ function planDeviceMove(o) {
   for (const a of o.others) {
     if (a.config.use_blueprint !== void 0 || !a.enabled) continue;
     const watched = watchedOff(a.config);
-    if (!watched.some((e) => o.ownLoads.includes(e)) || !/turn_on/.test(bodyOf2(a.config))) continue;
+    const mine = watched.filter((e) => o.ownLoads.includes(e));
+    if (!mine.length || !turnsOn(a.config, mine)) continue;
     if (!o.has("keep_load_on")) {
       move.left.push({ automation: a.alias, what: "keeps this device's load on, which needs a newer c4_device blueprint" });
       continue;
@@ -11205,7 +11235,7 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   for (const summary of listDevices(snap)) {
-    const { profile, config, labels, keycaps, drives, ownByButton } = setupOf(snap, summary, catalogue2);
+    const { profile, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
     const look = looks2[summary.id];
     out[summary.id] = {
       buttons: drawnButtons({
@@ -11223,10 +11253,43 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
       caps: keycaps?.caps ?? null,
       finish: look?.finish ?? null,
       // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
-      load: deviceLoad(config, snap.states, nameOf, ownByButton)
+      load: deviceLoad(config, snap.states, nameOf, ownByButton),
+      elsewhere: elsewhereOf(snap, summary, catalogue2, { config, labels, own, drives }).move !== null
     };
   }
   return out;
+}
+function refsOf(snap, d, buttons) {
+  const loads = new Set(ownLoads(snap, d.id));
+  return {
+    id: d.id,
+    ieee: d.ieee,
+    eventsEntity: d.eventsEntity,
+    entities: snap.entities.filter((e) => e.device_id === d.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
+    buttons
+  };
+}
+function elsewhereOf(snap, summary, catalogue2, s) {
+  const refs = refsOf(snap, summary, s.labels.length);
+  const others = usesOf(refs, snap.others);
+  const devices = listDevices(snap).filter((d) => d.id !== summary.id);
+  const alsoHeard = (entityId) => {
+    const a = snap.others.find((x) => x.entityId === entityId);
+    return a ? devices.filter((d) => useOf(a, refsOf(snap, d, 6))?.hears).map((d) => d.name) : [];
+  };
+  const move = planDeviceMove({
+    uses: others,
+    others: snap.others,
+    config: s.config,
+    labels: s.labels,
+    ownLoads: s.own,
+    paddle: s.drives,
+    keptOn: keptOnElsewhere(snap, summary.id),
+    entities: refs.entities,
+    sharedWith: alsoHeard,
+    has: (key) => catalogue2.inputs.has(key)
+  });
+  return { others, move };
 }
 function keptOnElsewhere(snap, deviceId) {
   return new Set(
@@ -11244,15 +11307,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
   const worked = /* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
-  const loads = new Set(own);
-  const refs = {
-    id: summary.id,
-    ieee: summary.ieee,
-    eventsEntity: summary.eventsEntity,
-    entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
-    buttons: labels.length
-  };
-  const others = usesOf(refs, snap.others);
+  const { others, move } = elsewhereOf(snap, summary, catalogue2, { config, labels, own, drives });
   return {
     ...summary,
     profile,
@@ -11265,16 +11320,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     // what its automation writes is marked only while the automation is on
     settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
     others,
-    move: planDeviceMove({
-      uses: others,
-      others: snap.others,
-      config,
-      labels,
-      ownLoads: own,
-      paddle: drives,
-      keptOn: keptOnElsewhere(snap, summary.id),
-      has: (key) => catalogue2.inputs.has(key)
-    }),
+    move,
     ...keycaps ? { keycaps } : {},
     appearance: look
   };
@@ -11683,17 +11729,23 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
     },
     backups2
   );
-  return saved.ok && turnOff.length ? { ...saved, ...await turnAllOff(store2, turnOff) } : saved;
+  return saved.ok && turnOff.length ? {
+    ...saved,
+    ...await turnAllOff(
+      store2,
+      turnOff.map((e) => ({ key: e, entityId: e }))
+    )
+  } : saved;
 }
-async function turnAllOff(store2, entityIds) {
+async function turnAllOff(store2, automations) {
   const turnedOff = [];
   const stillOn = [];
-  for (const e of entityIds) {
+  for (const a of automations) {
     try {
-      await store2.turnOffAutomation?.(e);
-      turnedOff.push(e);
+      await store2.turnOffAutomation?.(a.entityId);
+      turnedOff.push(a.key);
     } catch (err) {
-      stillOn.push({ id: e, error: err.message });
+      stillOn.push({ id: a.key, error: err.message });
     }
   }
   return { turnedOff, stillOn };
@@ -11726,17 +11778,13 @@ async function saveRemote(store2, rules, remoteId, body, backups2 = noBackups) {
     backups2
   );
   if (!saved.ok || !turnOff.length) return saved;
-  const turnedOff = [];
-  const stillOn = [];
-  for (const id of turnOff) {
-    try {
-      await store2.turnOffAutomation?.(older.get(id)?.entityId);
-      turnedOff.push(id);
-    } catch (e) {
-      stillOn.push({ id, error: e.message });
-    }
-  }
-  return { ...saved, turnedOff, stillOn };
+  return {
+    ...saved,
+    ...await turnAllOff(
+      store2,
+      turnOff.map((id) => ({ key: id, entityId: older.get(id)?.entityId }))
+    )
+  };
 }
 var SETTLE_MS = 5e3;
 function valueProblem(s, value) {
@@ -12405,6 +12453,30 @@ function movePlan(snap, remoteId, rules, defaults) {
   };
 }
 
+// src/server/routes.ts
+var POST_ROUTES = {
+  keycaps: /^devices\/([0-9a-f]{32})\/keycaps$/,
+  appearance: /^devices\/([0-9a-f]{32})\/appearance$/,
+  save: /^devices\/([0-9a-f]{32})\/save$/,
+  /** A new LED alert or an edit (`alerts/save`), or one taken off or deleted (`alerts/<alert id>/remove`). */
+  alert: /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/,
+  setting: /^devices\/([0-9a-f]{32})\/setting$/,
+  remoteSave: /^remotes\/([0-9a-f]{32})\/save$/
+};
+var NOT_FROM_STUDIO = {
+  keycaps: "Set keycaps from Control4 Studio's page.",
+  appearance: "Change a device's look from Control4 Studio's page.",
+  save: "Save from Control4 Studio's page.",
+  alert: "Change LED alerts from Control4 Studio's page.",
+  setting: "Change a device's settings from Control4 Studio's page.",
+  remoteSave: "Save from Control4 Studio's page."
+};
+function refused(route, method, headers2) {
+  if (method !== "POST") return { status: 405, error: "POST only." };
+  if (headers2["x-c4s"] !== "1") return { status: 403, error: NOT_FROM_STUDIO[route] };
+  return void 0;
+}
+
 // src/server/z2m-deploy.ts
 import { createHash as createHash3 } from "node:crypto";
 var FILE = "control4.mjs";
@@ -13054,7 +13126,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.0"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.1"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -13113,7 +13185,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.7.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.7.1", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -13127,7 +13199,7 @@ async function api(method, route, req, res) {
     const devicePath = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
     const at = name === "c4_device" ? devicePath : await store.blueprintPath(snap2, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
     const installed = await installedBlueprint(at);
-    if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.0"));
+    if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.1"));
     if (method !== "POST" || !install) return send(req, res, 405, { error: "Not that way." });
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
@@ -13136,7 +13208,7 @@ async function api(method, route, req, res) {
       fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
     }
     await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.0"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
   }
   if (route === "z2m" || route === "z2m/update") {
     if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
@@ -13156,10 +13228,10 @@ async function api(method, route, req, res) {
       return send(req, res, 409, { error: e.message });
     }
   }
-  const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
+  const keycaps = POST_ROUTES.keycaps.exec(route);
   if (keycaps) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Set keycaps from Control4 Studio's page." });
+    const no = refused("keycaps", method, req.headers);
+    if (no) return send(req, res, no.status, { error: no.error });
     const body = await readBody(req);
     const positions = parsePositions(body.layout);
     if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, { error: "That is not a layout a KC120277's kit makes." });
@@ -13169,40 +13241,40 @@ async function api(method, route, req, res) {
     await store.setDeviceOptions(d.ieee, { button_layout: layoutText(positions), button_numbering: "fitted" });
     return send(req, res, 200, { ok: true });
   }
-  const look = /^devices\/([0-9a-f]{32})\/appearance$/.exec(route);
+  const look = POST_ROUTES.appearance.exec(route);
   if (look) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change a device's look from Control4 Studio's page." });
+    const no = refused("appearance", method, req.headers);
+    if (no) return send(req, res, no.status, { error: no.error });
     const body = await readBody(req);
     if (!listDevices(await store.snapshot()).some((x) => x.id === look[1])) return send(req, res, 404, { error: "No such Control4 device." });
     return send(req, res, 200, { appearance: looks.set(look[1], body) });
   }
-  const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
+  const save = POST_ROUTES.save.exec(route);
   if (save) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Save from Control4 Studio's page." });
+    const no = refused("save", method, req.headers);
+    if (no) return send(req, res, no.status, { error: no.error });
     const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  const alert = /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/.exec(route);
+  const alert = POST_ROUTES.alert.exec(route);
   if (alert) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change LED alerts from Control4 Studio's page." });
+    const no = refused("alert", method, req.headers);
+    if (no) return send(req, res, no.status, { error: no.error });
     const body = await readBody(req);
     const result = alert[2] ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups) : await saveAlert(store, alertCatalogue, alert[1], body, backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  const setting = /^devices\/([0-9a-f]{32})\/setting$/.exec(route);
+  const setting = POST_ROUTES.setting.exec(route);
   if (setting) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change a device's settings from Control4 Studio's page." });
+    const no = refused("setting", method, req.headers);
+    if (no) return send(req, res, no.status, { error: no.error });
     const result = await setDeviceSetting(store, catalogue, setting[1], await readBody(req));
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);
+  const saveR = POST_ROUTES.remoteSave.exec(route);
   if (saveR) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Save from Control4 Studio's page." });
+    const no = refused("remoteSave", method, req.headers);
+    if (no) return send(req, res, no.status, { error: no.error });
     const result = await saveRemote(store, remoteRules, saveR[1], await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
@@ -13288,5 +13360,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.7.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.7.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

@@ -11,7 +11,7 @@ import {type Inputs, readConfig} from "../src/model/device-config";
 import {applyMove, type MoveInput, planDeviceMove} from "../src/model/device-move";
 import {type DeviceRefs, type OtherAutomation, usesOf} from "../src/model/other-automations";
 import {demoSnapshot} from "../src/server/demo";
-import {deviceDetail, listDevices} from "../src/server/inventory";
+import {deviceDetail, devicePreviews, listDevices} from "../src/server/inventory";
 import {configHash} from "../src/server/save";
 import {demoStore, saveDevice} from "../src/server/store";
 
@@ -71,6 +71,8 @@ const plan = (others: OtherAutomation[], o: Partial<MoveInput> = {}) =>
         ownLoads: [],
         paddle: [],
         keptOn: new Set(),
+        entities: [],
+        sharedWith: () => [],
         has: (k) => catalogue.inputs.has(k) || k === "keep_load_on",
         ...o,
     });
@@ -153,9 +155,13 @@ describe("a written-out hold", () => {
 });
 
 describe("an automation that keeps a load on for its smart bulbs", () => {
+    // as a house writes it: the loads listed in a variables step, the ones that are off turned back on
     const keepOn = automation("Loads stay on", {
         triggers: [{trigger: "state", entity_id: ["light.hall", "light.porch", "light.stairs_load"], to: "off", for: {seconds: 5}}],
-        actions: [{action: "light.turn_on", target: {entity_id: "{{ loads }}"}, data: {brightness_pct: 100}}],
+        actions: [
+            {variables: {loads: "{{ ['light.hall', 'light.porch', 'light.stairs_load'] | select('is_state', 'off') | list }}"}},
+            {action: "light.turn_on", target: {entity_id: "{{ loads }}"}, data: {brightness_pct: 100}},
+        ],
     });
     const dimmer = {ownLoads: ["light.hall"], paddle: [false, false]};
 
@@ -171,6 +177,55 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
     it("doesn't move while the paddle drives the load, or before the blueprint has the setting", () => {
         expect(plan([keepOn], {...dimmer, paddle: [true, true]})?.left[0].what).toMatch(/the paddle drives it/);
         expect(plan([keepOn], {...dimmer, has: (k) => k !== "keep_load_on"})?.left[0].what).toMatch(/needs a newer c4_device blueprint/);
+    });
+});
+
+describe("what isn't taken for something c4_device does", () => {
+    const dimmer = {ownLoads: ["light.hall"], paddle: [false, false]};
+    const watchesHallOff = {triggers: [{trigger: "state", entity_id: "light.hall", to: "off"}]};
+
+    it("leaves an automation that turns something else on when the load goes off", () => {
+        const nightlight = automation("Nightlight when the hall goes off", {
+            ...watchesHallOff,
+            actions: [{action: "light.turn_on", target: {entity_id: "light.hall_nightlight"}}],
+        });
+        expect(plan([nightlight], dimmer)).toBeNull();
+    });
+
+    it("doesn't read turn_on in an automation's id as turning the load on", () => {
+        const reminder = {
+            ...automation("Hall reminder", {...watchesHallOff, actions: [{action: "notify.notify", data: {message: "The hall went off"}}]}),
+        };
+        reminder.config.id = "hall_turn_on_reminder";
+        expect(plan([reminder], dimmer)).toBeNull();
+    });
+
+    it("leaves a written-out hold that doesn't dim (a script on a hold) on, as one that runs on a hold", () => {
+        const goodnight = hold("Hall goodnight hold", ["button_1"], [{action: "script.turn_on", target: {entity_id: "script.goodnight"}}]);
+        const m = plan([goodnight]);
+        expect(m?.buttons).toEqual([]);
+        expect(m?.replaces).toEqual([]);
+        expect(m?.left).toEqual([{automation: "Hall goodnight hold", what: "runs on hold: set that up on the button here, then turn it off"}]);
+    });
+
+    it("never turns off an automation that also works another Control4 device's buttons", () => {
+        const both = hold("Hall and stairs hold", ["button_1"], [{action: "mqtt.publish", data: {payload: '{"brightness_move": 70}'}}]);
+        const m = plan([both], {sharedWith: (e) => (e === both.entityId ? ["Stairs keypad"] : [])});
+        expect(m?.buttons).toEqual([]);
+        expect(m?.replaces).toEqual([]);
+        expect(m?.left).toEqual([{automation: "Hall and stairs hold", what: "also works Stairs keypad: set this up on each of them here, then turn it off"}]);
+    });
+
+    it("lists an automation that sets the dimmer's night on-level, for Night dim", () => {
+        const level = automation("Night levels", {
+            triggers: [{trigger: "state", entity_id: "input_boolean.night_mode"}],
+            actions: [{action: "number.set_value", target: {entity_id: "number.hall_default_on_brightness"}, data: {value: 10}}],
+        });
+        const entities = [...REFS.entities, "number.hall_default_on_brightness"];
+        const m = plan([level], {entities, uses: usesOf({...REFS, entities}, [level])});
+        expect(m?.left.map((l) => l.what)).toEqual([
+            "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), then take that step out of it",
+        ]);
     });
 });
 
@@ -230,6 +285,17 @@ describe("the demo house's moves", () => {
         expect(detail(s, "Dimmer 20")?.move?.left.map((l) => l.automation)).toEqual(["Dimmer 20 hold for fan speed"]);
         expect(detail(s, "Dimmer 14")?.move?.left.map((l) => l.automation)).toEqual(["Dimmer 14 LED look"]);
         expect(detail(s, "Dimmer 2")?.move).toBeNull();
+    });
+
+    it("flags the devices other automations still set up in part, for the device list's filter", () => {
+        const s = snap();
+        const previews = devicePreviews(s, catalogue);
+        const flagged = listDevices(s)
+            .filter((d) => previews[d.id].elsewhere)
+            .map((d) => d.name)
+            .sort();
+        // Keypad 1's hold moves; Dimmer 20's fan hold and Dimmer 14's LED look are advice only
+        expect(flagged).toEqual(["Dimmer 14", "Dimmer 20", "Keypad 1"]);
     });
 
     it("saves the move and turns off only the automation it replaces", async () => {

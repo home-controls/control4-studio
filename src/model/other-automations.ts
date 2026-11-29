@@ -82,12 +82,13 @@ function blueprintOf(config: Record<string, unknown>): string | null {
 }
 
 /** What an automation does, as text to search: everything but its name, description and other bookkeeping. */
-function bodyOf(config: Record<string, unknown>): string {
+export function bodyOf(config: Record<string, unknown>): string {
     const {id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body} = config;
     return JSON.stringify(body);
 }
 
-const asList = (x: unknown): unknown[] => (Array.isArray(x) ? x : x === undefined || x === null ? [] : [x]);
+/** A value as a list: a list as it is, nothing as none, anything else as a list of one. */
+export const asList = (x: unknown): unknown[] => (Array.isArray(x) ? x : x === undefined || x === null ? [] : [x]);
 
 /** Whether a written-out automation has a trigger that hears this device's buttons. */
 function hearsButtons(config: Record<string, unknown>, refs: DeviceRefs): boolean {

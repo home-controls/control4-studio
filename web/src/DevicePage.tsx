@@ -222,7 +222,12 @@ function ButtonEditor({
             <Group title="A tap">
                 <Row label="Does" help={modeInput?.description}>
                     <TapModes value={b.mode} options={options} onChange={setMode} />
-                    <Elsewhere uses={runs("tap")} lead="A tap also runs" />
+                    <Elsewhere
+                        uses={runs("tap")}
+                        lead="A tap also runs"
+                        tail=", as well as what the tap does here"
+                        warn={b.targets.length > 0 || b.tap.kind !== "none" || b.mode === "room_off" || b.mode === "room_master"}
+                    />
                 </Row>
                 {b.mode === "scene" ? (
                     <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
@@ -490,6 +495,25 @@ function MoveBanner({move, onMove}: {move: DeviceMove; onMove: () => void}) {
     );
 }
 
+/** For a device other automations set up in part, where nothing can move yet: what to do about each of them. */
+function MoveAdvice({move}: {move: DeviceMove}) {
+    return (
+        <div class="banner info blueprint-banner move-advice">
+            <span>
+                {move.left.length === 1 ? "Another automation sets up" : `${move.left.length} other automations set up`} part of this device in a way Studio
+                can't take over by itself:
+                <ul class="move-list left">
+                    {move.left.map((l) => (
+                        <li key={l.automation + l.what}>
+                            <strong>{l.automation}:</strong> {l.what}
+                        </li>
+                    ))}
+                </ul>
+            </span>
+        </div>
+    );
+}
+
 /** A move under way: what comes over, what saving turns off, and what doesn't move (with what to do instead). */
 function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
     return (
@@ -574,9 +598,11 @@ export function DevicePage({id}: {id: string}) {
         let start = r.device.config;
         let back = false;
         try {
-            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: DeviceConfig} | null;
+            // a move under way comes back with its draft, so saving still turns off what it replaces
+            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: DeviceConfig; moving?: DeviceMove} | null;
             if (kept && kept.baseHash === r.baseHash && !same(kept.config, start)) {
                 start = kept.config;
+                setMoving(kept.moving ?? null);
                 back = true;
             }
         } catch {
@@ -623,12 +649,12 @@ export function DevicePage({id}: {id: string}) {
     useEffect(() => {
         if (!loaded || !draft) return;
         try {
-            if (dirty) localStorage.setItem(draftKey(id), JSON.stringify({baseHash: loaded.baseHash, config: draft}));
+            if (dirty) localStorage.setItem(draftKey(id), JSON.stringify({baseHash: loaded.baseHash, config: draft, ...(moving ? {moving} : {})}));
             else localStorage.removeItem(draftKey(id));
         } catch {
             /* no storage */
         }
-    }, [dirty, draft]);
+    }, [dirty, draft, moving]);
     useEffect(() => {
         const warn = (e: BeforeUnloadEvent) => {
             if (dirty) e.preventDefault();
@@ -791,6 +817,7 @@ export function DevicePage({id}: {id: string}) {
                 )}
             </div>
             {movable && !moving && d.move && <MoveBanner move={d.move} onMove={startMove} />}
+            {!movable && !moving && d.move && d.move.left.length > 0 && <MoveAdvice move={d.move} />}
             {moving && <MovePanel move={moving} onCancel={cancelMove} />}
             <div class="device-grid">
                 <div class="card drawing-card">

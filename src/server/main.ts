@@ -45,6 +45,7 @@ import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
 import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
+import {POST_ROUTES, refused} from "./routes";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {demoZ2m} from "./z2m-demo";
@@ -237,10 +238,10 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         }
     }
 
-    const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
+    const keycaps = POST_ROUTES.keycaps.exec(route);
     if (keycaps) {
-        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Set keycaps from Control4 Studio's page."});
+        const no = refused("keycaps", method, req.headers);
+        if (no) return send(req, res, no.status, {error: no.error});
         const body = (await readBody(req)) as {layout?: unknown};
         const positions = parsePositions(body.layout);
         if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, {error: "That is not a layout a KC120277's kit makes."});
@@ -251,27 +252,27 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return send(req, res, 200, {ok: true});
     }
 
-    const look = /^devices\/([0-9a-f]{32})\/appearance$/.exec(route);
+    const look = POST_ROUTES.appearance.exec(route);
     if (look) {
-        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Change a device's look from Control4 Studio's page."});
+        const no = refused("appearance", method, req.headers);
+        if (no) return send(req, res, no.status, {error: no.error});
         const body = await readBody(req);
         if (!listDevices(await store.snapshot()).some((x) => x.id === look[1])) return send(req, res, 404, {error: "No such Control4 device."});
         return send(req, res, 200, {appearance: looks.set(look[1], body)});
     }
 
-    const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
+    const save = POST_ROUTES.save.exec(route);
     if (save) {
-        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Save from Control4 Studio's page."});
+        const no = refused("save", method, req.headers);
+        if (no) return send(req, res, no.status, {error: no.error});
         const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
-    const alert = /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/.exec(route);
+    const alert = POST_ROUTES.alert.exec(route);
     if (alert) {
-        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Change LED alerts from Control4 Studio's page."});
+        const no = refused("alert", method, req.headers);
+        if (no) return send(req, res, no.status, {error: no.error});
         const body = await readBody(req);
         const result = alert[2]
             ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups)
@@ -279,18 +280,18 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
-    const setting = /^devices\/([0-9a-f]{32})\/setting$/.exec(route);
+    const setting = POST_ROUTES.setting.exec(route);
     if (setting) {
-        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Change a device's settings from Control4 Studio's page."});
+        const no = refused("setting", method, req.headers);
+        if (no) return send(req, res, no.status, {error: no.error});
         const result = await setDeviceSetting(store, catalogue, setting[1], await readBody(req));
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
-    const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);
+    const saveR = POST_ROUTES.remoteSave.exec(route);
     if (saveR) {
-        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Save from Control4 Studio's page."});
+        const no = refused("remoteSave", method, req.headers);
+        if (no) return send(req, res, no.status, {error: no.error});
         const result = await saveRemote(store, remoteRules, saveR[1], await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }

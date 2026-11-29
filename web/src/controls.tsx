@@ -1,10 +1,11 @@
 // The editor's controls: an entity picker, the LED colour picker, an action editor (none, the simple forms, a Scene,
 // or YAML), the Scene editor, and a setting's control drawn from its blueprint selector.
-import {useEffect, useMemo, useRef, useState} from "preact/hooks";
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "preact/hooks";
 import {parse, stringify} from "yaml";
 import type {CatalogueInput} from "../../src/model/catalogue";
 import type {Action, SceneLight} from "../../src/model/device-config";
 import {SAME_AS_DAY} from "../../src/model/led-preview";
+import {menuFlips, pageRight} from "../../src/model/menu-place";
 import {PALETTE} from "../../src/model/profiles";
 import {
     type PlainValue,
@@ -46,6 +47,9 @@ export function EntityPicker({
     const [q, setQ] = useState("");
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLDivElement>(null);
+    const menu = useRef<HTMLDivElement>(null);
+    // the menu is as wide as its names: one that would run off the page opens from the field's right edge instead
+    const [flip, setFlip] = useState(false);
     useEffect(() => {
         if (!open) return;
         const off = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -66,6 +70,14 @@ export function EntityPicker({
         .filter((e) => words.every((w) => `${e.name} ${e.entity_id}`.toLowerCase().includes(w)))
         .sort((a, b) => rank(a) - rank(b))
         .slice(0, 40);
+    // measured again whenever the names shown change, since the menu is as wide as they are
+    const shownNames = matches.map((e) => e.entity_id).join(" ");
+    useLayoutEffect(() => {
+        if (!open || !menu.current || !box.current) return;
+        const page = document.querySelector("main");
+        const right = page ? pageRight({left: page.getBoundingClientRect().left, clientWidth: page.clientWidth}) : document.documentElement.clientWidth;
+        setFlip(menuFlips(box.current.getBoundingClientRect().left, menu.current.offsetWidth, right));
+    }, [open, shownNames]);
     const add = (e: EntityInfo) => {
         onChange(multiple ? [...value, e.entity_id] : [e.entity_id]);
         setQ("");
@@ -101,7 +113,7 @@ export function EntityPicker({
                 />
             )}
             {open && matches.length > 0 && (
-                <div class="pick-menu" role="listbox">
+                <div class={`pick-menu${flip ? " flip" : ""}`} role="listbox" ref={menu}>
                     {matches.map((e) => (
                         <button type="button" role="option" class="pick-option" onClick={() => add(e)}>
                             <span>{e.name}</span>

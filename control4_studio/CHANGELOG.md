@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.1
+
+- **Move into Studio takes over only what it really replaces.** It offered to turn off an automation that wasn't
+  what c4_device would do: one that turns something else on when a dimmer's load goes off (or only had `turn_on` in its
+  id) was taken for **Keep its own load on**, and any automation that runs on a hold was taken for **Hold to dim**, even
+  one that runs a script. Now a load kept on must be turned back on itself, and a hold must dim (or step a fan's
+  speed); anything else is listed with what to do instead. Nothing was turned off without being listed first.
+- An automation that also works another Control4 device's buttons is never turned off by one device's move: it is
+  listed on each, to turn off once each is set up. Before, the first device's move turned it off and the second device
+  silently lost what it did for it.
+- A move you haven't saved yet stays with your unsaved changes when you leave the page and come back, so saving still
+  turns off what it replaces (before, the old automation stayed on beside the new hold).
+- An automation that sets a dimmer's Default On Brightness for the night is listed under **Doesn't move**, to set up
+  with Night dim. A device where nothing can move still shows what other automations do and what to do about each, and
+  the device list has a **Set up elsewhere** filter. The Tap row warns when this automation acts on a tap too.
+- **The entity picker's menu** opens above the rows under it, as wide as its names (within the page, flipped to
+  open from the field's right edge near the page's edge). In a narrow column, such as a remote's Player settings, it
+  opened under the next row and wrapped each name word by word.
+
 ## 0.7.0
 
 Control4 Studio becomes the one place a Control4 wall device is set up: what else uses a device shows on its page,

@@ -12,7 +12,7 @@ import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
-import {type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
+import {type DeviceRefs, type OtherAutomation, type OtherUse, useOf, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
@@ -385,6 +385,8 @@ export interface DevicePreview {
     finish: string | null;
     /** What its buttons control, at a glance; null when it controls nothing (or has no automation). */
     load: LoadState | null;
+    /** Whether other automations still set up part of it (a move into Studio, or advice on what doesn't move). */
+    elsewhere: boolean;
 }
 
 /** What each device's drawing shows by day, from its saved automation, the states now and its look: for the device list. */
@@ -392,7 +394,7 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
     const out: Record<string, DevicePreview> = {};
     for (const summary of listDevices(snap)) {
-        const {profile, config, labels, keycaps, drives, ownByButton} = setupOf(snap, summary, catalogue);
+        const {profile, config, labels, keycaps, own, drives, ownByButton} = setupOf(snap, summary, catalogue);
         const look = looks[summary.id];
         out[summary.id] = {
             buttons: drawnButtons({
@@ -411,9 +413,58 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
             finish: look?.finish ?? null,
             // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
             load: deviceLoad(config, snap.states, nameOf, ownByButton),
+            elsewhere: elsewhereOf(snap, summary, catalogue, {config, labels, own, drives}).move !== null,
         };
     }
     return out;
+}
+
+/**
+ * What names a device in an automation's config (other-automations.ts): its id, IEEE, events entity, and its entities
+ * other than its own loads (many automations work a light without having anything to do with the switch).
+ */
+function refsOf(snap: HaSnapshot, d: DeviceSummary, buttons: number): DeviceRefs {
+    const loads = new Set(ownLoads(snap, d.id));
+    return {
+        id: d.id,
+        ieee: d.ieee,
+        eventsEntity: d.eventsEntity,
+        entities: snap.entities.filter((e) => e.device_id === d.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
+        buttons,
+    };
+}
+
+/**
+ * What other automations do with a device: the ones that use it (other-automations.ts), and what of that its c4_device
+ * automation can take over (device-move.ts; null when nothing). For its page, and for the device list's filter.
+ */
+function elsewhereOf(
+    snap: HaSnapshot,
+    summary: DeviceSummary,
+    catalogue: Catalogue,
+    s: {config: DeviceConfig; labels: string[]; own: string[]; drives: (boolean | null)[]},
+): {others: OtherUse[]; move: DeviceMove | null} {
+    const refs = refsOf(snap, summary, s.labels.length);
+    const others = usesOf(refs, snap.others);
+    // the other Control4 devices whose buttons an automation also hears: one device's move must not turn it off
+    const devices = listDevices(snap).filter((d) => d.id !== summary.id);
+    const alsoHeard = (entityId: string) => {
+        const a = snap.others.find((x) => x.entityId === entityId);
+        return a ? devices.filter((d) => useOf(a, refsOf(snap, d, 6))?.hears).map((d) => d.name) : [];
+    };
+    const move = planDeviceMove({
+        uses: others,
+        others: snap.others,
+        config: s.config,
+        labels: s.labels,
+        ownLoads: s.own,
+        paddle: s.drives,
+        keptOn: keptOnElsewhere(snap, summary.id),
+        entities: refs.entities,
+        sharedWith: alsoHeard,
+        has: (key) => catalogue.inputs.has(key),
+    });
+    return {others, move};
 }
 
 /** The own loads of the other Control4 devices whose c4_device automation keeps its load on (keep_load_on). */
@@ -437,15 +488,7 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
     }
     const worked = new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
     // its own loads are left out: many automations work a light without having anything to do with the switch
-    const loads = new Set(own);
-    const refs = {
-        id: summary.id,
-        ieee: summary.ieee,
-        eventsEntity: summary.eventsEntity,
-        entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
-        buttons: labels.length,
-    };
-    const others = usesOf(refs, snap.others);
+    const {others, move} = elsewhereOf(snap, summary, catalogue, {config, labels, own, drives});
     return {
         ...summary,
         profile,
@@ -458,16 +501,7 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         // what its automation writes is marked only while the automation is on
         settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
         others,
-        move: planDeviceMove({
-            uses: others,
-            others: snap.others,
-            config,
-            labels,
-            ownLoads: own,
-            paddle: drives,
-            keptOn: keptOnElsewhere(snap, summary.id),
-            has: (key) => catalogue.inputs.has(key),
-        }),
+        move,
         ...(keycaps ? {keycaps} : {}),
         appearance: look,
     };

@@ -1,13 +1,15 @@
 /**
  * Moving into Studio: what of a device's set-up in other automations its c4_device automation can take over, worked out
- * from what other-automations.ts reads of each. A written-out hold becomes c4_device's hold on those buttons (Smooth when
- * the automation sends Zigbee level moves); an automation that keeps a dimmer's load on for its smart bulbs becomes
- * "Keep its own load on". The page applies the move as unsaved changes; saving turns the automations it replaces off
- * (none is deleted). What it can't take over is listed with what to do instead. Pure.
+ * from what other-automations.ts reads of each. A written-out hold that dims becomes c4_device's hold on those buttons
+ * (Smooth when the automation sends Zigbee level moves); one that steps a fan's speed becomes the fan hold; an automation
+ * that turns a dimmer's load back on for its smart bulbs becomes "Keep its own load on". The page applies the move as
+ * unsaved changes; saving turns the automations it replaces off (none is deleted). An automation that also works another
+ * Control4 device's buttons is never turned off by one device's move. What it can't take over is listed with what to do
+ * instead. Pure.
  */
 
 import {type DeviceConfig, holdTargets, holdWorks} from "./device-config";
-import {buttonWords, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
+import {asList, bodyOf, buttonWords, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
 
 /** One button's part of a move: hold to dim on, in a style. */
 export interface ButtonMove {
@@ -53,17 +55,39 @@ export interface MoveInput {
     paddle: readonly (boolean | null)[];
     /** Own loads of other Control4 devices whose c4_device automation already keeps them on. */
     keptOn: ReadonlySet<string>;
+    /** Its entities other than its own loads (other-automations.ts's DeviceRefs.entities): its settings among them. */
+    entities: readonly string[];
+    /** The other Control4 devices an automation also uses, by the automation's entity id (none when only this one). */
+    sharedWith: (automation: string) => readonly string[];
     /** Whether the c4_device blueprint has an input (catalogue.ts), so a move uses only what it can save. */
     has: (input: string) => boolean;
 }
 
-/** An automation's config without its name and description: what it does, as text. */
-function bodyOf(config: Record<string, unknown>): string {
-    const {alias: _alias, description: _description, ...body} = config;
-    return JSON.stringify(body);
+/** Every step of an automation's actions that has \`key\`, nested ones (if, choose, repeat, parallel ...) included. */
+function stepsWith(x: unknown, key: (step: Record<string, unknown>) => boolean): Record<string, unknown>[] {
+    if (Array.isArray(x)) return x.flatMap((y) => stepsWith(y, key));
+    if (!x || typeof x !== "object") return [];
+    const step = x as Record<string, unknown>;
+    const nested = Object.values(step).flatMap((y) => stepsWith(y, key));
+    return key(step) ? [step, ...nested] : nested;
 }
 
-const asList = (x: unknown): unknown[] => (Array.isArray(x) ? x : x === undefined || x === null ? [] : [x]);
+/**
+ * Whether an automation turns one of \`loads\` on: a turn_on step whose target names it, or whose target is a template
+ * while one of its variables steps names it (a list of loads, picked from when it runs).
+ */
+function turnsOn(config: Record<string, unknown>, loads: readonly string[]): boolean {
+    const actions = config.actions ?? config.action;
+    const names = (text: string) => loads.some((l) => new RegExp(`(^|[^a-z0-9_.])${l.replace(".", "\\.")}($|[^a-z0-9_])`).test(text));
+    const listed = names(JSON.stringify(stepsWith(actions, (s) => s.variables !== undefined).map((s) => s.variables)));
+    return stepsWith(actions, (s) => /\.turn_on$/.test(String(s.action ?? s.service ?? ""))).some((s) => {
+        const target = JSON.stringify([s.target, (s.data as Record<string, unknown> | undefined)?.entity_id, s.entity_id]);
+        return names(target) || (target.includes("{{") && listed);
+    });
+}
+
+/** A written-out hold that dims lights: one that sends level moves or brightness steps. */
+const DIMS = /\bbrightness_(?:move(?:_onoff)?|step(?:_pct)?)\b/;
 
 /** The entities a written-out automation's state triggers watch turn off (`to: "off"`). */
 function watchedOff(config: Record<string, unknown>): string[] {
@@ -108,9 +132,20 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
         // a turned-off automation sets nothing up; a blueprint's does what its blueprint says, which isn't read here
         if (!config || u.blueprint !== null || !u.enabled) continue;
         const body = bodyOf(config);
+        // one automation working several devices' buttons stays on until it is done with by hand: one device's move
+        // turning it off would leave the others' buttons without what it does for them
+        const shared = o.sharedWith(u.entityId);
+        if (shared.length && u.hears) {
+            move.left.push({
+                automation: u.alias,
+                what: `also works ${listWords([...shared])}: set this up on each of them here, then turn it off`,
+            });
+            continue;
+        }
         // a written-out hold: it hears holds only, on buttons it names
-        if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length) {
-            if (/\bfan\.(?:increase|decrease)_speed\b/.test(body)) {
+        const fanHold = /\bfan\.(?:increase|decrease)_speed\b/.test(body);
+        if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length && (fanHold || DIMS.test(body))) {
+            if (fanHold) {
                 if (!o.has("fan_hold_tick")) {
                     move.left.push({automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet"});
                     continue;
@@ -158,6 +193,15 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
             else replace(u);
             continue;
         }
+        // the night on-level a house sets from outside (a dimmer's Default On Brightness): Night dim does that here
+        const onLevel = o.entities.filter((e) => /_default_on_brightness$/.test(e) && body.includes(e));
+        if (onLevel.length && o.has("night_dim_when") && !u.hears && !u.leds) {
+            move.left.push({
+                automation: u.alias,
+                what: "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), then take that step out of it",
+            });
+            continue;
+        }
         if (u.leds === "sets")
             move.left.push({automation: u.alias, what: "sets its LED colours: set each button's LED watches and colours here, then turn it off"});
         else if (u.leds === "flashes")
@@ -173,7 +217,9 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
     for (const a of o.others) {
         if (a.config.use_blueprint !== undefined || !a.enabled) continue;
         const watched = watchedOff(a.config);
-        if (!watched.some((e) => o.ownLoads.includes(e)) || !/turn_on/.test(bodyOf(a.config))) continue;
+        // it watches this device's load go off, and turns that load (not something else) back on
+        const mine = watched.filter((e) => o.ownLoads.includes(e));
+        if (!mine.length || !turnsOn(a.config, mine)) continue;
         if (!o.has("keep_load_on")) {
             move.left.push({automation: a.alias, what: "keeps this device's load on, which needs a newer c4_device blueprint"});
             continue;
