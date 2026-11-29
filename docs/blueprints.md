@@ -220,17 +220,19 @@ Rather than importing its code, the tests read a file that describes all of that
    and accepts one still in an open (or merged) control4-z2m pull request, with a warning.
 
 You don't have to tidy up afterwards. Once the contract is on control4-z2m's `main`, or in a release, the
-**contract-follow** workflow (`.github/workflows/contract-follow.yml`, hourly) moves the pin there by itself,
-commits it to `main` and runs CI. It only does that when the contract is byte-for-byte the same, so nothing checked
-against it changes.
+**contract-follow** workflow (`.github/workflows/contract-follow.yml`, hourly) opens a pull request that moves the
+pin there ("Contract: pin control4-z2m vX", from the branch `contract-follow/pin`) and starts CI on it; merge it once
+CI passes (`main` takes changes only through a pull request). It only does that when the contract is byte-for-byte
+the same, so nothing checked against it changes. If the pin moves again before it is merged, the same pull request is
+updated.
 
 **When a control4-z2m release changes the contract**, contract-follow opens a pull request here ("Sync the
 contract to vX") and starts CI on it, so the blueprints and packages are checked against the new contract. If CI
 passes, merge it. If it fails, something here relies on what the release changed: fix it on that branch first.
 
 **A release here needs a control4-z2m release first.** The release workflow refuses to publish unless the contract is
-pinned to a control4-z2m release tag. contract-follow sets that pin as soon as control4-z2m releases the same
-contract.
+pinned to a control4-z2m release tag. contract-follow opens the pull request that sets that pin as soon as
+control4-z2m releases the same contract: merge it, then tag the release.
 
 Never edit the contract copy by hand: a test fails if it doesn't match its source file.
 

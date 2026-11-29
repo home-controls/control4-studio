@@ -2,7 +2,7 @@
 # on main (merged through a pull request). See docs/RELEASING.md. A tag v<x.y.z>-rcN is a release candidate:
 # published as a GitHub pre-release.
 #   1. checks the tag against the version files and the changelog, that the tagged commit is on main, and that the
-#      control4-z2m contract is pinned to a control4-z2m release (contract-follow.yml pins it once one has it)
+#      control4-z2m contract is pinned to a control4-z2m release (contract-follow.yml opens the pull request that pins it once one has it)
 #   2. runs CI on GitHub's hosted runners (never the self-hosted one)
 #   3. once config.yaml names an image (ghcr.io/<owner>/{arch}-<name>), builds it for each architecture and pushes
 #      it to GitHub's registry with a signed build provenance (gh attestation verify oci://<image> --repo <this repo>);
