@@ -56,6 +56,8 @@ A few things that help:
 - **Some buttons set up somewhere else?** Studio only edits the device's own automation. If another automation also
   uses the device, such as a hold-to-dim you wrote yourself or one that sets its LEDs, it's listed under the drawing,
   and the button's setting says so: "Holding it runs “…”". Click the name to open that automation in Home Assistant.
+  Where Studio can do the same itself, such as a hand-written hold or keeping a smart-bulb load on, **Move into
+  Studio** brings it into the device's automation and turns the old one off when you save (it's never deleted).
 
 ### Preview it by day and by night
 

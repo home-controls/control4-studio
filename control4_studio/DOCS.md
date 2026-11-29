@@ -46,7 +46,14 @@ blueprint's that lists it. Studio reads every automation's config, finds the one
 id, its Zigbee address, its Control4 events entity or one of its LED settings, not by the light it drives), and lists
 them under the drawing with what each does with it. A button whose tap, hold or double, triple or quadruple tap one of
 them handles says so on that row ("Holding it runs “…”"), and warns when this automation acts there too. Each name opens
-the automation in Home Assistant. Studio never changes them.
+the automation in Home Assistant. Studio never changes them, except when you move one in.
+
+**Move into Studio.** When c4_device can do what another automation does for a device, the page offers to move it in:
+a written-out hold becomes the button's hold (Smooth when it sent Zigbee level moves), and an automation that turns a
+dimmer's load back on for its smart bulbs becomes **Keep its own load on**. It comes over as unsaved changes, with a
+list of what comes over, what saving turns off and what doesn't move (with what to do instead). Saving turns the old
+automation off; none is deleted. An automation that keeps several devices' loads on stays on until the last of them
+has moved.
 
 ## Remotes (SR250 and SR260)
 

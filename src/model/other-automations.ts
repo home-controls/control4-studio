@@ -162,15 +162,19 @@ export function listWords(words: readonly string[]): string {
     return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 
+/** Buttons by name: "Top and Bottom", or "Buttons 1, 2 and 4" for numbered ones ("Button 3" alone). */
+export function buttonWords(numbers: readonly number[], labels: readonly string[]): string {
+    const names = numbers.map((n) => labels[n - 1] ?? `Button ${n}`);
+    if (names.length > 1 && names.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords(names.map((x) => x.slice(7)))}`;
+    return listWords(names);
+}
+
 /** What a use does, in a few words: "Hold on Buttons 1, 2 and 4", "Flashes its LEDs", "Uses it (room_activity blueprint)". */
 export function useSummary(u: OtherUse, labels: readonly string[]): string {
     const parts: string[] = [];
     if (u.hears) {
         const what = u.hears.gestures.length ? listWords(u.hears.gestures.map((g, i) => (i ? GESTURE_WORD[g].toLowerCase() : GESTURE_WORD[g]))) : "Any press";
-        const names = u.hears.buttons.map((n) => labels[n - 1] ?? `Button ${n}`);
-        // "Button 1", "Button 2" read better as "Buttons 1 and 2"
-        const numbered = names.length > 1 && names.every((x) => /^Button \d+$/.test(x));
-        const on = names.length === 0 ? "" : numbered ? ` on Buttons ${listWords(names.map((x) => x.slice(7)))}` : ` on ${listWords(names)}`;
+        const on = u.hears.buttons.length ? ` on ${buttonWords(u.hears.buttons, labels)}` : "";
         parts.push(`${what}${on}`);
     }
     if (u.leds === "sets") parts.push(parts.length ? "sets its LEDs" : "Sets its LEDs");

@@ -6,6 +6,7 @@
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
+import {applyMove, type DeviceMove} from "../../src/model/device-move";
 import type {EntityState} from "../../src/model/led-preview";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
@@ -442,6 +443,67 @@ function Skeleton() {
     );
 }
 
+/** For a device set up in part by other automations: moving what c4_device can take over into this automation. */
+function MoveBanner({move, onMove}: {move: DeviceMove; onMove: () => void}) {
+    const count = new Set([...move.moved.map((m) => m.automation)]).size;
+    return (
+        <div class="banner info blueprint-banner">
+            <span>
+                {count === 1 ? "Another automation sets up" : `${count} other automations set up`} part of this device. Move it into this automation: it comes
+                over as unsaved changes, for you to check here. Saving turns the old {move.replaces.length === 1 ? "one" : "ones"} off; none is deleted.
+            </span>
+            <button type="button" class="btn small primary" onClick={onMove}>
+                Move into Studio
+            </button>
+        </div>
+    );
+}
+
+/** A move under way: what comes over, what saving turns off, and what doesn't move (with what to do instead). */
+function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
+    return (
+        <section class="card move-card" aria-label="Moving into Studio">
+            <div class="card-head">
+                <h2>Moving into Studio</h2>
+                <button type="button" class="btn small" onClick={onCancel}>
+                    Cancel the move
+                </button>
+            </div>
+            <p class="small muted">The editor below shows it as this automation does it. Check it, change what you like, then save.</p>
+            <h3>Comes over</h3>
+            <ul class="move-list">
+                {move.moved.map((m) => (
+                    <li key={m.automation + m.what}>
+                        <strong>{m.automation}:</strong> {m.what}
+                    </li>
+                ))}
+            </ul>
+            {move.replaces.length > 0 && (
+                <>
+                    <h3>Turned off when you save</h3>
+                    <ul class="move-list">
+                        {move.replaces.map((a) => (
+                            <li key={a.entityId}>{a.alias}</li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {move.left.length > 0 && (
+                <>
+                    <h3>Doesn't move</h3>
+                    <ul class="move-list left">
+                        {move.left.map((l) => (
+                            <li key={l.automation + l.what}>
+                                <strong>{l.automation}:</strong> {l.what}
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+        </section>
+    );
+}
+
 export function DevicePage({id}: {id: string}) {
     const cached = details.value[id] as Loaded | undefined;
     const [loaded, setLoaded] = useState<Loaded | null>(cached ?? null);
@@ -451,6 +513,8 @@ export function DevicePage({id}: {id: string}) {
     const [changedThere, setChangedThere] = useState(false);
     const [saving, setSaving] = useState(false);
     const [restored, setRestored] = useState(false);
+    /** A move into Studio, applied to the draft and not saved yet. */
+    const [moving, setMoving] = useState<DeviceMove | null>(null);
     const [selected, setSelected] = useState(1);
     const [nightChoice, setNight] = useState(false);
     const [finding, setFinding] = useState(false);
@@ -508,6 +572,7 @@ export function DevicePage({id}: {id: string}) {
         setError(null);
         setSelected(1);
         setChangedThere(false);
+        setMoving(null);
         draftRef.current = {draft: null, loaded: null};
         const hit = details.value[id];
         if (hit) adopt(hit);
@@ -546,11 +611,27 @@ export function DevicePage({id}: {id: string}) {
         if (!loaded || !draft || saving) return;
         setSaving(true);
         setSaveError(null);
-        const r = await saveDevice(id, draft, loaded.baseHash);
+        const r = await saveDevice(
+            id,
+            draft,
+            loaded.baseHash,
+            moving?.replaces.map((a) => a.entityId),
+        );
         setSaving(false);
         if (!r.ok) {
             setSaveError(r.error);
             return;
+        }
+        if (moving) {
+            const off = r.turnedOff?.length ?? 0;
+            const failed = r.stillOn?.length ?? 0;
+            if (off) toast(`Moved in: ${off} automation${off === 1 ? "" : "s"} turned off`, "ok");
+            if (failed)
+                toast(
+                    `${failed} automation${failed === 1 ? "" : "s"} couldn't be turned off: turn ${failed === 1 ? "it" : "them"} off in Home Assistant`,
+                    "warn",
+                );
+            setMoving(null);
         }
         try {
             localStorage.removeItem(draftKey(id));
@@ -584,9 +665,24 @@ export function DevicePage({id}: {id: string}) {
             return fn(next) ?? next;
         });
     const discard = async () => {
-        if (await confirmIt({title: "Discard your changes?", body: "The device goes back to what Home Assistant has.", confirm: "Discard", danger: true}))
+        if (await confirmIt({title: "Discard your changes?", body: "The device goes back to what Home Assistant has.", confirm: "Discard", danger: true})) {
             setDraft(structuredClone(d.config));
+            setMoving(null);
+        }
     };
+    const startMove = () => {
+        if (!d.move) return;
+        setDraft(applyMove(draft, d.move));
+        setMoving(d.move);
+    };
+    const cancelMove = () => {
+        setDraft(structuredClone(d.config));
+        setMoving(null);
+    };
+    const movable = !!d.move && (d.move.buttons.length > 0 || Object.keys(d.move.settings).length > 0 || d.move.replaces.length > 0);
+    // during a move, the automations it replaces are as good as off: no note or list names them
+    const replacing = new Set(moving?.replaces.map((a) => a.entityId) ?? []);
+    const shown = replacing.size ? {...d, others: (d.others ?? []).filter((u) => !replacing.has(u.entityId))} : d;
 
     // the drawing follows the edits, and the lights as Home Assistant reports them (live)
     const states: Record<string, EntityState> = Object.fromEntries(Object.entries(d.entities).map(([e, s]) => [e, {state: s.state, attributes: s.attributes}]));
@@ -663,6 +759,8 @@ export function DevicePage({id}: {id: string}) {
                     </Chip>
                 )}
             </div>
+            {movable && !moving && d.move && <MoveBanner move={d.move} onMove={startMove} />}
+            {moving && <MovePanel move={moving} onCancel={cancelMove} />}
             <div class="device-grid">
                 <div class="card drawing-card">
                     <div class="card-head">
@@ -702,7 +800,7 @@ export function DevicePage({id}: {id: string}) {
                     />
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
                     <PaddleMode paddle={d.paddle ?? []} labels={d.buttons.map((b) => b.label)} sharedWith={d.sharedWith ?? []} />
-                    <OtherAutomations uses={d.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
+                    <OtherAutomations uses={shown.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
@@ -717,7 +815,7 @@ export function DevicePage({id}: {id: string}) {
                 </div>
                 <ButtonEditor
                     key={selected}
-                    d={d}
+                    d={shown}
                     draft={draft}
                     n={selected}
                     count={d.buttons.length}
@@ -744,6 +842,12 @@ export function DevicePage({id}: {id: string}) {
                             </>
                         ) : changedThere ? (
                             "Changed in Home Assistant while you were editing: reload to see it (your edits are dropped)"
+                        ) : moving ? (
+                            moving.replaces.length ? (
+                                `Save to move it in: ${moving.replaces.length} automation${moving.replaces.length === 1 ? " is" : "s are"} turned off`
+                            ) : (
+                                "Save to move it in"
+                            )
                         ) : d.automation ? (
                             `${changes} unsaved change${changes === 1 ? "" : "s"}`
                         ) : (

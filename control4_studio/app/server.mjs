@@ -10529,6 +10529,172 @@ function sceneProblems(b) {
   return problems;
 }
 
+// src/model/other-automations.ts
+var GESTURES = ["tap", "hold", "double", "triple", "quad"];
+var BUTTON_NAME = "button_[0-9]+|top|bottom|high|medium_high|medium_low|low|off|outlet_[12]";
+var GESTURE_TEXT = {
+  tap: gestureText(
+    "initial_switch_press|remote_button_(?:fast_)?short_(?:press|release)|remote_button_tap_known",
+    "press|release|single|fast_single|tap_known"
+  ),
+  hold: gestureText("remote_button_long_(?:press|release)", "hold|hold_release"),
+  double: gestureText("remote_button_(?:fast_)?double_press", "double|fast_double"),
+  triple: gestureText("remote_button_(?:fast_)?triple_press", "triple|fast_triple"),
+  quad: gestureText("remote_button_(?:fast_)?quadruple_press", "quadruple|fast_quadruple")
+};
+function gestureText(commands, suffixes) {
+  return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
+}
+function blueprintOf(config) {
+  const path4 = config.use_blueprint?.path;
+  return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
+}
+function bodyOf(config) {
+  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
+  return JSON.stringify(body);
+}
+var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+function hearsButtons(config, refs) {
+  return asList(config.triggers ?? config.trigger).some((raw) => {
+    if (!raw || typeof raw !== "object") return false;
+    const t = raw;
+    const kind = t.trigger ?? t.platform;
+    if (kind === "mqtt") {
+      const topic = String(t.topic ?? "");
+      return topic.includes("control4/event") || topic.endsWith("/action") || !!refs.ieee && topic.toLowerCase().includes(refs.ieee);
+    }
+    if (kind === "event") return String(t.event_type ?? "").startsWith("control4");
+    if (kind === "state")
+      return asList(t.entity_id).some((e) => e === refs.eventsEntity || typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
+    if (kind === "device") return t.device_id === refs.id;
+    return false;
+  });
+}
+function buttonsIn(text2, count) {
+  const found = /* @__PURE__ */ new Set();
+  for (const m of text2.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
+  for (const m of text2.matchAll(/(?:\\?"|')(top|bottom|outlet_[12])(?:\\?"|')/g)) found.add(buttonOfEvent(m[1]));
+  for (const m of text2.matchAll(new RegExp(`\\b(${BUTTON_NAME})_(?:press|release|single|double|triple|quadruple|hold|fast_[a-z]+|tap_known)\\b`, "g")))
+    found.add(buttonOfEvent(m[1]));
+  return [...found].filter((n) => n >= 1 && n <= count).sort((a, b) => a - b);
+}
+var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
+function useOf(a, refs) {
+  const body = bodyOf(a.config);
+  const lower = body.toLowerCase();
+  const mine = new Set(refs.entities);
+  const named = lower.includes(refs.id) || !!refs.ieee && lower.includes(refs.ieee) || [...body.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].some((m) => mine.has(m[0]));
+  if (!named) return void 0;
+  const blueprint = blueprintOf(a.config);
+  let hears = null;
+  let leds = null;
+  if (blueprint === null) {
+    if (hearsButtons(a.config, refs)) hears = { gestures: GESTURES.filter((g) => GESTURE_TEXT[g].test(body)), buttons: buttonsIn(body, refs.buttons) };
+    const setsLeds = /\bled_status\b/.test(body) || refs.entities.some((e) => LED_SETTING.test(e) && body.includes(e));
+    leds = setsLeds ? "sets" : /\bled_(?:effect|stop)\b/.test(body) ? "flashes" : null;
+  } else if (blueprint === "c4_kp_led_notify") {
+    leds = "flashes";
+  }
+  return { id: a.id, entityId: a.entityId, alias: a.alias, enabled: a.enabled, blueprint, hears, leds };
+}
+function usesOf(refs, others) {
+  return others.flatMap((a) => useOf(a, refs) ?? []).sort((x, y) => x.alias.localeCompare(y.alias));
+}
+function listWords(words) {
+  return words.length <= 1 ? words[0] ?? "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+function buttonWords(numbers, labels) {
+  const names = numbers.map((n) => labels[n - 1] ?? `Button ${n}`);
+  if (names.length > 1 && names.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords(names.map((x) => x.slice(7)))}`;
+  return listWords(names);
+}
+
+// src/model/device-move.ts
+function bodyOf2(config) {
+  const { alias: _alias, description: _description, ...body } = config;
+  return JSON.stringify(body);
+}
+var asList2 = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+function watchedOff(config) {
+  return asList2(config.triggers ?? config.trigger).flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const t = raw;
+    if ((t.trigger ?? t.platform) !== "state" || t.to !== "off") return [];
+    return asList2(t.entity_id).filter((e) => typeof e === "string");
+  });
+}
+function holdLights(config, n) {
+  const b = config.buttons[n - 1];
+  const targets = b.mode === "room_off" || b.mode === "room_master" ? [...config.buttons.flatMap((x) => x.targets), ...config.roomExtra] : b.targets;
+  return targets.filter((e) => e.startsWith("light."));
+}
+function planDeviceMove(o) {
+  const configs = new Map(o.others.map((a) => [a.entityId, a.config]));
+  const move = { buttons: [], settings: {}, moved: [], replaces: [], left: [] };
+  const replace = (u) => move.replaces.push({ id: u.id, entityId: u.entityId, alias: u.alias });
+  for (const u of o.uses) {
+    const config = configs.get(u.entityId);
+    if (!config || u.blueprint !== null || !u.enabled) continue;
+    const body = bodyOf2(config);
+    if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length) {
+      if (/\bfan\.(?:increase|decrease)_speed\b/.test(body)) {
+        move.left.push({ automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet" });
+        continue;
+      }
+      const smooth = /\bbrightness_move(?:_onoff)?\b/.test(body) && o.has("b1_hold_style");
+      const ok = u.hears.buttons.filter((n) => holdLights(o.config, n).length > 0);
+      const without = u.hears.buttons.filter((n) => !ok.includes(n));
+      const pending = ok.filter((n) => !(o.config.buttons[n - 1].hold && (!smooth || o.config.buttons[n - 1].holdStyle === "smooth")));
+      for (const n of pending) move.buttons.push({ n, ...smooth ? { holdStyle: "smooth" } : {} });
+      if (ok.length)
+        move.moved.push({
+          automation: u.alias,
+          what: pending.length ? `Hold to dim on ${buttonWords(ok, o.labels)}${smooth ? ", Smooth" : ""}` : `Hold to dim on ${buttonWords(ok, o.labels)} is set up here already`
+        });
+      if (without.length)
+        move.left.push({
+          automation: u.alias,
+          what: `holds ${buttonWords(without, o.labels)}, which have no lights here to dim: give them Targets first`
+        });
+      else replace(u);
+      continue;
+    }
+    if (u.leds === "sets")
+      move.left.push({ automation: u.alias, what: "sets its LED colours: set each button's LED watches and colours here, then turn it off" });
+    else if (u.leds === "flashes")
+      move.left.push({ automation: u.alias, what: "flashes its LEDs for an alert: make it an LED alert here, then take its LED steps out" });
+    else if (u.hears)
+      move.left.push({
+        automation: u.alias,
+        what: `runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}: set that up on the button here, then turn it off`
+      });
+  }
+  for (const a of o.others) {
+    if (a.config.use_blueprint !== void 0 || !a.enabled) continue;
+    const watched = watchedOff(a.config);
+    if (!watched.some((e) => o.ownLoads.includes(e)) || !/turn_on/.test(bodyOf2(a.config))) continue;
+    if (!o.has("keep_load_on")) {
+      move.left.push({ automation: a.alias, what: "keeps this device's load on, which needs a newer c4_device blueprint" });
+      continue;
+    }
+    if (o.paddle.length && o.paddle.every((x) => x === true)) {
+      move.left.push({ automation: a.alias, what: "keeps the load on, but the paddle drives it: turn Paddle controls local load off first" });
+      continue;
+    }
+    const already = o.config.settings.keep_load_on === true;
+    if (!already) move.settings.keep_load_on = true;
+    const rest = watched.filter((e) => !o.ownLoads.includes(e) && !o.keptOn.has(e));
+    if (already && rest.length) continue;
+    move.moved.push({
+      automation: a.alias,
+      what: rest.length ? `Keep its own load on (it also keeps ${rest.length} other load${rest.length === 1 ? "" : "s"} on, so it stays on until those devices have moved too)` : already ? "Keep its own load on is set up here already" : "Keep its own load on"
+    });
+    if (!rest.length) move.replaces.push({ id: a.id, entityId: a.entityId, alias: a.alias });
+  }
+  if (!move.buttons.length && !Object.keys(move.settings).length && !move.replaces.length && !move.left.length) return null;
+  return move;
+}
+
 // src/model/live-state.ts
 var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 var GONE = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
@@ -10603,78 +10769,6 @@ function deviceLoad(config, states, nameOf, own = []) {
   ];
   const s = loadState(loads, states, nameOf);
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
-}
-
-// src/model/other-automations.ts
-var GESTURES = ["tap", "hold", "double", "triple", "quad"];
-var BUTTON_NAME = "button_[0-9]+|top|bottom|high|medium_high|medium_low|low|off|outlet_[12]";
-var GESTURE_TEXT = {
-  tap: gestureText(
-    "initial_switch_press|remote_button_(?:fast_)?short_(?:press|release)|remote_button_tap_known",
-    "press|release|single|fast_single|tap_known"
-  ),
-  hold: gestureText("remote_button_long_(?:press|release)", "hold|hold_release"),
-  double: gestureText("remote_button_(?:fast_)?double_press", "double|fast_double"),
-  triple: gestureText("remote_button_(?:fast_)?triple_press", "triple|fast_triple"),
-  quad: gestureText("remote_button_(?:fast_)?quadruple_press", "quadruple|fast_quadruple")
-};
-function gestureText(commands, suffixes) {
-  return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
-}
-function blueprintOf(config) {
-  const path4 = config.use_blueprint?.path;
-  return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
-}
-function bodyOf(config) {
-  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
-  return JSON.stringify(body);
-}
-var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
-function hearsButtons(config, refs) {
-  return asList(config.triggers ?? config.trigger).some((raw) => {
-    if (!raw || typeof raw !== "object") return false;
-    const t = raw;
-    const kind = t.trigger ?? t.platform;
-    if (kind === "mqtt") {
-      const topic = String(t.topic ?? "");
-      return topic.includes("control4/event") || topic.endsWith("/action") || !!refs.ieee && topic.toLowerCase().includes(refs.ieee);
-    }
-    if (kind === "event") return String(t.event_type ?? "").startsWith("control4");
-    if (kind === "state")
-      return asList(t.entity_id).some((e) => e === refs.eventsEntity || typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
-    if (kind === "device") return t.device_id === refs.id;
-    return false;
-  });
-}
-function buttonsIn(text2, count) {
-  const found = /* @__PURE__ */ new Set();
-  for (const m of text2.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
-  for (const m of text2.matchAll(/(?:\\?"|')(top|bottom|outlet_[12])(?:\\?"|')/g)) found.add(buttonOfEvent(m[1]));
-  for (const m of text2.matchAll(new RegExp(`\\b(${BUTTON_NAME})_(?:press|release|single|double|triple|quadruple|hold|fast_[a-z]+|tap_known)\\b`, "g")))
-    found.add(buttonOfEvent(m[1]));
-  return [...found].filter((n) => n >= 1 && n <= count).sort((a, b) => a - b);
-}
-var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
-function useOf(a, refs) {
-  const body = bodyOf(a.config);
-  const lower = body.toLowerCase();
-  const mine = new Set(refs.entities);
-  const named = lower.includes(refs.id) || !!refs.ieee && lower.includes(refs.ieee) || [...body.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].some((m) => mine.has(m[0]));
-  if (!named) return void 0;
-  const blueprint = blueprintOf(a.config);
-  let hears = null;
-  let leds = null;
-  if (blueprint === null) {
-    if (hearsButtons(a.config, refs)) hears = { gestures: GESTURES.filter((g) => GESTURE_TEXT[g].test(body)), buttons: buttonsIn(body, refs.buttons) };
-    const setsLeds = /\bled_status\b/.test(body) || refs.entities.some((e) => LED_SETTING.test(e) && body.includes(e));
-    leds = setsLeds ? "sets" : /\bled_(?:effect|stop)\b/.test(body) ? "flashes" : null;
-  } else if (blueprint === "c4_kp_led_notify") {
-    leds = "flashes";
-  }
-  return { id: a.id, entityId: a.entityId, alias: a.alias, enabled: a.enabled, blueprint, hears, leds };
-}
-function usesOf(refs, others) {
-  return others.flatMap((a) => useOf(a, refs) ?? []).sort((x, y) => x.alias.localeCompare(y.alias));
 }
 
 // src/model/led-preview.ts
@@ -11044,6 +11138,11 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
   }
   return out;
 }
+function keptOnElsewhere(snap, deviceId) {
+  return new Set(
+    snap.automations.filter((a) => a.inputs.keep_load_on === true && typeof a.inputs.c4_device === "string" && a.inputs.c4_device !== deviceId).flatMap((a) => ownLoads(snap, a.inputs.c4_device))
+  );
+}
 function deviceDetail(snap, id, catalogue2, look = null) {
   const summary = listDevices(snap).find((d) => d.id === id);
   if (!summary || !profileOf(summary.model)) return void 0;
@@ -11063,6 +11162,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
     buttons: labels.length
   };
+  const others = usesOf(refs, snap.others);
   return {
     ...summary,
     profile,
@@ -11074,7 +11174,17 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     sharedWith: sharedWith(snap, catalogue2, summary, worked),
     // what its automation writes is marked only while the automation is on
     settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
-    others: usesOf(refs, snap.others),
+    others,
+    move: planDeviceMove({
+      uses: others,
+      others: snap.others,
+      config,
+      labels,
+      ownLoads: own,
+      paddle: drives,
+      keptOn: keptOnElsewhere(snap, summary.id),
+      has: (key) => catalogue2.inputs.has(key)
+    }),
     ...keycaps ? { keycaps } : {},
     appearance: look
   };
@@ -11742,7 +11852,7 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
       installed[which(path4)] = yaml;
     },
     async turnOffAutomation(entityId) {
-      const a = all().find((x) => x.entity_id === entityId);
+      const a = all().find((x) => x.entity_id === entityId) ?? snap.others.find((x) => x.entityId === entityId);
       if (!a) throw new Error(`No automation ${entityId}.`);
       a.enabled = false;
       if (snap.states[entityId]) snap.states[entityId] = { ...snap.states[entityId], state: "off" };
@@ -11791,7 +11901,7 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
 var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
-  return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra);
+  return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra) && (b.turnOff === void 0 || Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string"));
 }
 function validRemoteRequest(body) {
   if (!isRecord5(body) || typeof body.baseHash !== "string" || !isRecord5(body.config)) return false;
@@ -11833,7 +11943,14 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
   const device = listDevices(snap).find((d) => d.id === deviceId);
   if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
   const existingId = device.automation?.id;
-  return saveSetUp(
+  const turnOff = body.turnOff ?? [];
+  if (turnOff.length) {
+    const replaces = new Set(deviceDetail(snap, deviceId, catalogue2)?.move?.replaces.map((a) => a.entityId) ?? []);
+    if (turnOff.some((e) => !replaces.has(e)))
+      return { ok: false, status: 400, error: "Only the automations this device's move replaces can be turned off." };
+    if (!store2.turnOffAutomation) return { ok: false, status: 400, error: "This server can't turn automations off." };
+  }
+  const saved = await saveSetUp(
     store2,
     {
       existingId,
@@ -11850,6 +11967,20 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
     },
     backups2
   );
+  return saved.ok && turnOff.length ? { ...saved, ...await turnAllOff(store2, turnOff) } : saved;
+}
+async function turnAllOff(store2, entityIds) {
+  const turnedOff = [];
+  const stillOn = [];
+  for (const e of entityIds) {
+    try {
+      await store2.turnOffAutomation?.(e);
+      turnedOff.push(e);
+    } catch (err) {
+      stillOn.push({ id: e, error: err.message });
+    }
+  }
+  return { turnedOff, stillOn };
 }
 async function saveRemote(store2, rules, remoteId, body, backups2 = noBackups) {
   if (!validRemoteRequest(body)) return { ok: false, status: 400, error: "The editor sent a set-up this server can't read." };

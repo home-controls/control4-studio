@@ -102,7 +102,8 @@ export function demoStore(
             installed[which(path)] = yaml;
         },
         async turnOffAutomation(entityId) {
-            const a = all().find((x) => x.entity_id === entityId);
+            // a c4_device or remote automation, or another one (a move into Studio turns those off)
+            const a = all().find((x) => x.entity_id === entityId) ?? snap.others.find((x) => x.entityId === entityId);
             if (!a) throw new Error(`No automation ${entityId}.`);
             a.enabled = false;
             if (snap.states[entityId]) snap.states[entityId] = {...snap.states[entityId], state: "off"};
@@ -154,6 +155,8 @@ export interface SaveRequest {
     config: DeviceConfig;
     /** The hash of the stored config the editor started from ("none" for a device that had no automation). */
     baseHash: string;
+    /** A move into Studio: the automations it replaces, to turn off once this is saved (their entity ids). */
+    turnOff?: string[];
 }
 
 /** What a remote's save request sends. */
@@ -181,7 +184,8 @@ function validRequest(body: unknown): body is SaveRequest {
         Array.isArray(b.config.buttons) &&
         b.config.buttons.length === 6 &&
         typeof b.config.settings === "object" &&
-        Array.isArray(b.config.roomExtra)
+        Array.isArray(b.config.roomExtra) &&
+        (b.turnOff === undefined || (Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string")))
     );
 }
 
@@ -251,7 +255,15 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
     const device = listDevices(snap).find((d) => d.id === deviceId);
     if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
     const existingId = device.automation?.id;
-    return saveSetUp(
+    // a move turns off only the automations its plan replaces
+    const turnOff = body.turnOff ?? [];
+    if (turnOff.length) {
+        const replaces = new Set(deviceDetail(snap, deviceId, catalogue)?.move?.replaces.map((a) => a.entityId) ?? []);
+        if (turnOff.some((e) => !replaces.has(e)))
+            return {ok: false, status: 400, error: "Only the automations this device's move replaces can be turned off."};
+        if (!store.turnOffAutomation) return {ok: false, status: 400, error: "This server can't turn automations off."};
+    }
+    const saved = await saveSetUp(
         store,
         {
             existingId,
@@ -269,6 +281,22 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
         },
         backups,
     );
+    return saved.ok && turnOff.length ? {...saved, ...(await turnAllOff(store, turnOff))} : saved;
+}
+
+/** Turns each automation off (none is deleted), saying which were and which weren't. */
+async function turnAllOff(store: Store, entityIds: string[]): Promise<{turnedOff: string[]; stillOn: {id: string; error: string}[]}> {
+    const turnedOff: string[] = [];
+    const stillOn: {id: string; error: string}[] = [];
+    for (const e of entityIds) {
+        try {
+            await store.turnOffAutomation?.(e);
+            turnedOff.push(e);
+        } catch (err) {
+            stillOn.push({id: e, error: (err as Error).message});
+        }
+    }
+    return {turnedOff, stillOn};
 }
 
 /**
