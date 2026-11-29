@@ -30,6 +30,14 @@ none); it is a normal Home Assistant automation, which still opens in Home Assis
 it there since you opened it, Save stops and asks you to reload. Each save keeps the version it replaced (the last
 10), under **Earlier versions**.
 
+**Other automations.** Studio edits only a device's c4_device automation, but a house often has others that use the
+same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its LEDs, or a
+blueprint's that lists it. Studio reads every automation's config, finds the ones that name the device (by its device
+id, its Zigbee address, its Control4 events entity or one of its LED settings, not by the light it drives), and lists
+them under the drawing with what each does with it. A button whose tap, hold or double, triple or quadruple tap one of
+them handles says so on that row ("Holding it runs “…”"), and warns when this automation acts there too. Each name opens
+the automation in Home Assistant. Studio never changes them.
+
 ## Remotes (SR250 and SR260)
 
 A remote's page draws it with its screen as c4_remote will show it. **Save** writes the remote's c4_remote automation
@@ -112,5 +120,8 @@ many instances are behind.
 - The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are
   not drawn.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
+- What another automation does with a device is read from its config, not run. A blueprint's automation shows only
+  that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which
+  flashes its LEDs.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are
   laid out from their key codes and product photos.

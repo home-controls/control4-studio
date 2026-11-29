@@ -1,8 +1,8 @@
 /**
  * Home Assistant, live: one WebSocket connection kept open, with the registries and every entity's state held in
  * memory and kept current from HA's events, and the configs of the automations that use the c4_device blueprint or a
- * remote blueprint (c4_remote, or the older ones), found with HA's search, not by reading every automation in the
- * house. Every read is then served from memory.
+ * remote blueprint (c4_remote, or the older ones), found with HA's search. Every other automation's config is read too,
+ * over the same WebSocket, for where else a device's buttons or LEDs are handled. Every read is then served from memory.
  *
  * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe).
  * - `automation_reloaded` (after any automation is saved or reloaded) reads those automations again.
@@ -12,6 +12,7 @@
 
 import {buttonOfEvent} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
+import type {OtherAutomation} from "../model/other-automations";
 import {remoteProfileOf} from "../model/profiles";
 import type {HaEndpoint} from "./ha";
 import {
@@ -84,7 +85,7 @@ const defaultDeps: LiveDeps = {
 
 /** A live store over `ep`. It connects at once. */
 export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveStore {
-    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], z2m: {}};
+    let snap: HaSnapshot = {devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], others: [], z2m: {}};
     /** Where Home Assistant has the c4_device blueprint, and where it has c4_remote. */
     let blueprintPaths: string[] = [];
     let remotePaths: string[] = [];
@@ -134,8 +135,32 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     const rest = async (path: string, init?: RequestInit): Promise<Response> =>
         deps.fetch(`${ep.rest}${path}`, {...init, headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers}});
 
-    /** The c4_device automations and their configs, read again. */
-    /** The automations of the c4_device and remote blueprints, and their configs, read again. */
+    /**
+     * Every other automation's config, through Home Assistant's automation/config: one WebSocket message each, which also
+     * reaches automations written in YAML packages. The editor says from these where else a device's buttons or LEDs are
+     * handled. One that can't be read is left out.
+     */
+    async function readOthers(skip: ReadonlySet<string | null>): Promise<OtherAutomation[]> {
+        const entities = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
+        const read = await Promise.all(
+            entities.map(async (entity): Promise<OtherAutomation | undefined> => {
+                const res = (await command({type: "automation/config", entity_id: entity}).catch(() => undefined)) as {config?: unknown} | undefined;
+                if (!res?.config || typeof res.config !== "object") return undefined;
+                const config = res.config as Record<string, unknown>;
+                const s = snap.states[entity];
+                return {
+                    id: config.id === undefined || config.id === null ? null : String(config.id),
+                    entityId: entity,
+                    alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
+                    enabled: s?.state === "on",
+                    config,
+                };
+            }),
+        );
+        return read.filter((a) => a !== undefined).sort((a, b) => a.entityId.localeCompare(b.entityId));
+    }
+
+    /** The automations of the c4_device and remote blueprints, and their configs, read again; then every other one. */
     async function readAutomations(): Promise<void> {
         const list = (await command({type: "blueprint/list", domain: "automation"})) as Record<string, unknown>;
         const paths = Object.keys(list ?? {});
@@ -175,7 +200,8 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         held = configs;
         referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
         const byId = (a: C4Automation, b: C4Automation) => a.id.localeCompare(b.id);
-        snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId)};
+        const others = await readOthers(new Set([...automations, ...remotes].map((a) => a.entity_id)));
+        snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), others};
     }
 
     const automationIdsOf = (states: Record<string, EntityState>) =>
@@ -286,10 +312,15 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 );
                 return;
             }
-            // every automation's state changes each time it runs (last_triggered); only a c4_device one turned on or off matters
+            // every automation's state changes each time it runs (last_triggered); only one Studio shows turned on or off matters
             const c4 = [...snap.automations, ...snap.remoteAutomations].find((a) => a.entity_id === entity);
             if (c4 && before?.state !== next?.state) {
                 c4.enabled = next?.state === "on";
+                emit({kind: "inventory"});
+            }
+            const other = snap.others.find((a) => a.entityId === entity);
+            if (other && before?.state !== next?.state) {
+                other.enabled = next?.state === "on";
                 emit({kind: "inventory"});
             }
         });
@@ -343,7 +374,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                     () => {
                         backoff = 1_000;
                         deps.log(
-                            `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${Object.keys(snap.states).length} entities`,
+                            `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${snap.others.length} other automations, ${Object.keys(snap.states).length} entities`,
                         );
                         readyGate.open();
                     },
