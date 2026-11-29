@@ -1,176 +1,255 @@
 # Blueprints and packages
 
-The Home Assistant side of [control4-z2m](https://github.com/home-controls/control4-z2m): the `c4_device` blueprint
-that Control4 Studio edits, the remote and keypad-LED blueprints, and the packages. They moved here from control4-z2m,
-which now holds only the Zigbee2MQTT extension and converter. They need that extension on every Zigbee2MQTT instance.
-What they may rely on from it is its Home Assistant contract (`contract/control4-z2m.json`, below).
+This repository holds the Home Assistant side of the Control4 setup:
 
-## Blueprints (`blueprints/`)
+- **Blueprints** (`blueprints/`): automation templates. You fill in a form, Home Assistant makes the automation.
+- **Packages** (`packages/`): ready-made scripts, sensors and automations you drop into your config.
 
-Copy to `/config/blueprints/automation/control4-z2m/`. They use the shared
-`control4/…` namespace, so a device can be on any coordinator.
+They work with Control4 devices paired to Zigbee2MQTT through
+[control4-z2m](https://github.com/home-controls/control4-z2m). That project is the Zigbee side: it teaches
+Zigbee2MQTT to talk to the devices. Everything you do with them in Home Assistant lives here.
 
-> **`c4_device.yaml` hears a device through its Control4 events entity.**
-> Update the extension on every Zigbee2MQTT instance, with Zigbee2MQTT's
-> Home Assistant integration on, before the blueprint. It triggers on
-> `event.received` aimed at the chosen device, so it needs a Home Assistant
-> that has that trigger (2026.10 does), and existing automations keep their
-> device. A device with no Control4 events entity raises a persistent
-> notification when Home Assistant starts and when automations are
-> reloaded. The dispatcher package is no longer needed by it.
+> **Moved here from control4-z2m.** Up to control4-z2m 0.4.1 the blueprints and packages were in that repository.
+> They are the same files. If you installed them from there, nothing breaks, and you don't need to move or rename
+> anything in Home Assistant.
 
-> **The SR250 / SR260 blueprints hear the remote through its Control4 events
-> entity too.** `c4_sr250_menu`, `c4_sr250_color_menus`, `c4_sr250_media_player`,
-> `c4_sr260_media_player` and `c4_sr260_menu_dispatcher` trigger, and wait for a
-> menu pick, on `event.received` aimed at the chosen remote, with the
-> `remote_` event types ([The event topic](https://github.com/home-controls/control4-z2m#the-event-topic) in control4-z2m's README); a key on another remote or a
-> keypad no longer starts a run in them. `c4_sr260_screen` also triggers on
-> `event.received` (`remote_menu_select`), so update the extension before it
-> too. To move an automation made from an older copy:
->
-> 1. Update the extension on every Zigbee2MQTT instance, with Zigbee2MQTT's
->    Home Assistant integration on. The older blueprints keep working
->    meanwhile: `control4/event` is unchanged.
-> 2. Copy the new blueprint files over the old ones in
->    `/config/blueprints/automation/control4-z2m/` (or **Re-import blueprint**
->    for one imported from a URL), then reload automations.
->
-> Nothing needs re-picking: the remote input is the same. In the other order,
-> a menu opens but a pick or cancel is never heard (an older extension names
-> them `menu_select` and `menu_cancel` on the entity), and nothing raises a
-> notification for it. The room display and now-playing blueprints only send
-> to the remote and are unchanged.
+## How the pieces fit together
 
-`c4_sr250_menu`, `c4_sr250_color_menus`, `c4_sr250_now_playing` and
-`c4_sr250_room_display` take an SR250 or an SR260; `c4_sr250_media_player`
-takes an SR250 only, and the `c4_sr260_*` blueprints an SR260 only.
+```
+Control4 device ──Zigbee──▶ Zigbee2MQTT + control4-z2m ──MQTT──▶ Home Assistant
+                                                                   │
+                                     blueprints and packages ──────┘  (from this repository)
+```
+
+- control4-z2m gives each device a **Control4 events** entity in Home Assistant. Button presses arrive there.
+- The blueprints listen to that entity, and send commands back over MQTT on the shared `control4/…` topics. A
+  device can be on any Zigbee2MQTT instance: the blueprints don't need to know which one.
+- **Control4 Studio** (the add-on in this repository) is a visual editor for the `c4_device` blueprint. You don't
+  need it to use the blueprints, and you don't need the other blueprints to use Studio.
+
+## Before you start
+
+You need the control4-z2m extension running on **every** Zigbee2MQTT instance, with Zigbee2MQTT's Home Assistant
+integration turned on. Update the extension before you update the blueprints: newer blueprints can listen for
+events an older extension doesn't send yet.
+
+## Installing the blueprints by hand
+
+Control4 Studio installs `c4_device` for you. For the others, or without Studio:
+
+1. Copy the `.yaml` files from `blueprints/` to `/config/blueprints/automation/control4-z2m/` in Home Assistant.
+   (Keep that folder name: automations already made from these blueprints point at it.)
+2. Reload automations (**Developer tools → YAML → Automations**).
+3. Make an automation from a blueprint: **Settings → Automations & scenes → Blueprints**.
+
+To update, copy the new files over the old ones (or use **Re-import blueprint** on one you imported from a URL), then
+reload automations. Your automations keep their settings.
+
+## The blueprints
+
+### `c4_device`: what each button on a wall device does
+
+One automation per device. You pick a device, then set what each button does for a tap, double, triple and quadruple
+tap, and a hold. It also paints the device's LEDs from the state of what they control.
+
+**Devices it offers:** the DIM1-Z, APD120, SW120277 and FS1-Z paddles, the KC120277, KP3 and KP6 keypads, the 4SF120
+fan controller and the LOZ-5S1-W outlet. Each press wakes only its own device's automation.
+
+**Button numbers:**
+
+| Device | Buttons |
+|---|---|
+| Paddles (DIM1-Z, APD120, SW120277, FS1-Z) | 1 = top half, 2 = bottom half |
+| 4SF120 fan | 1-6 from the top: `top`, `high`, `medium_high`, `medium_low`, `low`, `off` |
+| LOZ-5S1-W outlet | 1 = `outlet_1`, 2 = `outlet_2` |
+
+**Paddle halves.** Each half either drives the device's own load or only sends its presses to Home Assistant:
+
+- **DIM1-Z:** both halves follow its **Paddle controls local load** switch.
+- **APD120 and SW120277:** each half follows its own button behaviour select
+  (`select.<device>_top_button_behaviour`, `select.<device>_bottom_button_behaviour`).
+  - `event_only`: drives nothing. The half works like a keypad button, with targets, a Scene, hold-to-dim and its LED.
+  - `load_on`, `load_off`, `toggle`, `momentary`: drive the load. The factory setting is top `load_on`, bottom
+    `load_off`. A half with no select yet counts as its factory setting.
+  - On an APD120, holding a `load_on` or `load_off` half ramps the load itself, and a `momentary` half dims while
+    held. The SW120277 is a relay, so nothing ramps.
+  - A half that drives its load gets no hold-to-dim from `c4_device`.
+
+**Holding a button** ramps its lights. On a keypad, fan or outlet button: bright lights go down, dim lights go up. On
+a paddle: the top half brightens, the bottom half dims.
+
+**LEDs.**
+
+- On a DIM1-Z, APD120 or SW120277, button 1 lights the top LED and button 2 the bottom one.
+- On an APD120 or SW120277, a painted LED shows the automation's colours instead of following the load. A half with
+  no targets or watches is never painted, so its LED keeps following the load.
+- The FS1-Z, the fan and the outlet have no LEDs `c4_device` drives. For those it only checks that it can hear them.
+
+**Keeping the LEDs right.** `c4_device` repaints the LEDs whenever what they watch changes. It also re-checks them
+every hour, or every 30 minutes (the **LED re-check** setting), in case Home Assistant missed a change. A re-check
+that finds nothing new sends nothing over Zigbee. If a status frame doesn't get through, the extension resends it on
+its own after 30 s, 2 min and 10 min, and repaints a device 20-30 s after it comes back from a power cut.
+
+**If something's missing.** When a device has no **Control4 events** entity, `c4_device` raises a notification when
+Home Assistant starts and when automations are reloaded. Usually that means the extension needs updating, or
+Zigbee2MQTT's Home Assistant integration is off.
+
+`c4_device` triggers on `event.received`, so it needs Home Assistant 2026.10 or later.
+
+### SR250 and SR260 remotes
+
+| Blueprint | What it does | Remotes |
+|---|---|---|
+| `c4_sr250_room_display` | Shows the room name on the LCD | SR250, SR260 |
+| `c4_sr250_now_playing` | Shows what a media player is playing | SR250, SR260 |
+| `c4_sr250_menu` | List menus, such as Watch | SR250, SR260 |
+| `c4_sr250_color_menus` | Menus on the coloured keys | SR250, SR260 |
+| `c4_sr250_media_player` | Media keys drive a media player | SR250 |
+| `c4_sr260_media_player` | Media keys drive a media player | SR260 |
+| `c4_sr260_menu_dispatcher` | A menu of your own, each item running something | SR260 |
+| `c4_sr260_screen` | LCD colour and now playing (below) | SR260 |
+
+To set up an SR260 for a TV or streamer, follow [guides/sr260-media-player.md](guides/sr260-media-player.md).
+
+The menu and media player blueprints listen to the remote's **Control4 events** entity, like `c4_device`. A key on
+another remote, or on a keypad, never starts them.
+
+**`c4_sr260_screen`** makes the SR260's screen follow a media player:
+
+- **Text colour by state:** one colour each for playing, paused, and idle or off.
+- **Alert colour:** shown at full brightness while any alert entity is on, open or unlocked.
+- **Night dimming:** while its **Dark** entity is on, the colours dim to a night level (a percentage, or an
+  `input_number` helper you can change from a dashboard). The remote's colour also sets how bright the text is. It
+  only has 8 levels of red and green and 4 of blue, so not every step shows, and the text never dims to black.
+- **Line 2 (optional):** the player's app. After you pick something in one of the remote's menus, line 2 shows your
+  pick for a few seconds, then the app again (**Back to the app after a menu pick**; 0 keeps the pick).
+- **Sends only what changed,** so a run that finds nothing new costs no Zigbee traffic.
+
+Use it instead of `c4_sr250_now_playing` on an SR260, not alongside it.
+
+### Keypad LEDs
 
 | Blueprint | What it does |
 |---|---|
-| `c4_device.yaml` | Wall-device buttons → actions, per button and gesture, on the DIM1-Z, APD120, SW120277 and FS1-Z paddles (button 1 = top, 2 = bottom), the KC120277, KP3 and KP6 keypads, the 4SF120 fan (buttons 1-6 from the top: `top`, `high`, `medium_high`, `medium_low`, `low`, `off`) and the LOZ-5S1-W outlet (button 1 = `outlet_1`, 2 = `outlet_2`); its picker offers only these (generated by `tools/gen-c4-device.mjs`); each tap wakes only its own device's automation. Per paddle half, below |
-| `c4_kp_led_notify.yaml` | Keypad LED notification (ported) |
-| `c4_sr250_room_display.yaml`, `c4_sr250_now_playing.yaml`, `c4_sr250_menu.yaml`, `c4_sr250_color_menus.yaml`, `c4_sr250_media_player.yaml` | The SR250's LCD rows, now playing, list menus, colour-key menus and media player keys (ported) |
-| `c4_sr260_media_player.yaml`, `c4_sr260_menu_dispatcher.yaml` | The SR260's media player keys and its menu dispatcher (ported; `docs/guides/sr260-media-player.md` sets one up with these and `c4_sr260_screen`) |
-| `c4_sr260_screen.yaml` | SR260 LCD colour and now playing: text colour by the media player's state, night dimming to a level or an input_number helper, an alert colour, line 2 = the player's app, back to the app a set number of seconds after a menu pick; sends only what changed, comparing the colour as the RGB332 byte. Below (written for Zigbee2MQTT, not ported) |
+| `c4_kp_led_notify` | Keypad LED notifications |
 
-**SR260 LCD colour and now playing (`c4_sr260_screen`).** One form makes
-the SR260's LCD follow a media player. The text colour is a colour picker each
-for playing, paused and idle or off, and the alert colour, at full brightness,
-while any alert entity is on, open or unlocked. While its **Dark** entity is on
-the colours dim to the night level: the remote's text colour (`c4.zr.tc`, one
-RGB332 byte) also sets how bright the text is. The level is a percentage or an
-input_number helper, to tune it from a dashboard. RGB332 has 8 levels of red
-and green and 4 of blue, so not every step shows, and a lit channel never dims
-below the remote's lowest step: the text dims, it never goes black. Line 2
-(optional) shows the player's app, like `c4_sr250_now_playing`; after a pick
-in one of the remote's menus it shows the pick for a few seconds (**Back to the
-app after a menu pick**, 0 keeps it), then the app again. It sends only what
-the remote would show differently, read from the remote's text colour and LCD
-source entities (the colour as the byte, whether the entity holds `#rrggbb` or
-the byte), so a run that finds nothing new costs no Zigbee frame. Use it
-instead of `c4_sr250_now_playing` on an SR260, not with it.
+### Where the remote and LED blueprints come from
 
-Two fixes in the ported SR260 blueprints, made by `tools/port-zha-blueprints.mjs`
-so a regeneration keeps them: `c4_sr260_media_player` sends Mute only to a
-volume target that can mute, one whose `supported_features` has feature 8
-(`VOLUME_MUTE`) set (an Apple TV cannot, and HA refused the call on every
-press), and `c4_sr260_menu_dispatcher` restarts instead of queueing, so
-pressing its show key while the menu is up shows it again at once instead of a
-second time after the pick.
+All but `c4_device` and `c4_sr260_screen` are ported from control4-zha-quirks' ZHA blueprints by
+`tools/port-zha-blueprints.mjs`. The
+Home Assistant logic is untouched. Only the device side changes: they listen to the Control4 events entity instead of
+ZHA events, and send over MQTT instead of ZHA cluster commands. Two fixes are made during the port, so they survive a
+regeneration:
 
-**Paddle halves in `c4_device`.** Each half either drives its device's own
-load or only sends its taps. A DIM1-Z's halves follow its **Paddle controls
-local load** switch. An APD120's or SW120277's halves each follow their button
-behaviour select (`select.<device>_top_button_behaviour`,
-`select.<device>_bottom_button_behaviour`): `event_only` drives nothing;
-`load_on`, `load_off`, `toggle` and `momentary` drive the load (factory:
-top `load_on`, bottom `load_off`; a half with no select yet counts as its
-factory behaviour). On an APD120 a hold on a `load_on` or `load_off` half
-ramps the load itself and a `momentary` half dims while held; the SW120277 is
-a relay, so nothing ramps. A half that drives its load gets no hold-to-dim from
-`c4_device`; an `event_only` half is a button like a keypad's, with targets,
-a Scene, hold-to-dim and its LED. A hold on a keypad, fan or outlet button
-ramps its light targets bright → down, dim → up; on a paddle the top half
-brightens and the bottom dims.
+- `c4_sr260_media_player` sends Mute only to a volume target that can mute. An Apple TV can't, and Home Assistant
+  refused the call on every press.
+- `c4_sr260_menu_dispatcher` restarts instead of queueing. Pressing its show key while the menu is up shows it again
+  straight away, instead of a second time after you pick.
 
-**LEDs in `c4_device`.** On a DIM1-Z, APD120 or SW120277, button 1 lights the
-top LED and button 2 the bottom. On an APD120 or SW120277 a painted LED shows
-the automation's colours instead of following the load; a half with no targets
-or watches is never painted, so its LED keeps following the load. The FS1-Z,
-fan and outlet have no LEDs `c4_device` drives: it only checks that it hears
-them.
+## The packages
 
-Besides every change of what its LEDs watch, `c4_device` works them out again
-hourly, or every 30 minutes (its **LED re-check** input), in case Home
-Assistant missed a change. It sends every LED's status each time; the extension
-transmits only what changed, so a re-check that finds nothing new costs no
-Zigbee frame. A status frame that did not go out does not wait for the
-re-check: the extension sends it again by itself 30 s, 2 min and 10 min later
-(the **LED self-repaint**; a DIM1-Z whose read-back got no answer is read back
-again), and a device that announces (a power cut, a reboot) is repainted 20-30 s
-later. (The re-check was every 5 minutes: on a site with a few dozen devices,
-mostly DIM1-Zs, that was thousands of automation runs a day and a read-back for
-each DIM1-Z. Every 30 minutes it was still more than half of all `c4_device`
-runs.)
+Packages are YAML files with scripts, sensors and automations in them. To use them:
 
-The SR250/SR260/LED blueprints are generated from the ZHA ones by
-`tools/port-zha-blueprints.mjs` (the HA logic is untouched; only device I/O moves:
-the remote's events to its Control4 events entity, what is sent to it to MQTT),
-so they can be regenerated when the originals change.
+1. Turn on packages in `configuration.yaml`, if you haven't:
 
-## Packages (`packages/`)
+   ```yaml
+   homeassistant:
+     packages: !include_dir_named packages
+   ```
 
-Copy to `/config/packages/` with
+2. Copy the ones you want from `packages/` to `/config/packages/`.
+3. Restart Home Assistant.
 
-```yaml
-homeassistant:
-  packages: !include_dir_named packages
+| Package | What it gives you |
+|---|---|
+| `control4_instances.yaml` | A notification for each Zigbee2MQTT instance that reports a problem, or stops reporting for 5 minutes. |
+| `control4_event_dispatcher.yaml` | Every Control4 button press as one house-wide `control4_event` event, for your own automations. |
+| `control4_keypad_identify.yaml` | `sensor.c4_last_keypad_pressed`, and an identify mode that tells you which keypad you just pressed. |
+| `control4_keypad_led.yaml` | Scripts to flash keypad LEDs: `script.c4_keypad_led_notify`, `_selftest`, `_all_clear`. |
+| `control4_led_scripts.yaml` | Scripts for LED colours and modes, with colour wheels. Generated. |
+| `control4_dimmer_scripts.yaml` | Scripts for ramp times and the experimental dimmer settings. Generated. |
+
+Like the blueprints, the packages talk only to the shared `control4/…` topics.
+
+More on some of them:
+
+- **`control4_instances`** checks every 5 minutes, and whenever an instance's problems change. It raises one
+  notification per instance (`control4_instance_<base>`), naming any device it can't reach, and clears only the
+  notifications it raised. It ignores the first 5 minutes after Home Assistant starts. `sensor.control4_instances`
+  keeps each instance's latest status (see [Instance status](https://github.com/home-controls/control4-z2m#instance-status)
+  in control4-z2m's README). It needs neither `c4_device` nor the dispatcher.
+- **`control4_event_dispatcher`** is optional: `c4_device` doesn't need it. It fires `control4_event` in arrival order,
+  with the Home Assistant `device_id` added. It carries the button-event fields (the `events` in
+  `contract/control4-z2m.json`). Fields only menu or Z2IO events have are not passed on, so read those from the
+  `control4/event` topic directly. It finds devices through `sensor.control4_device_map`, rebuilt when Home Assistant
+  starts, when devices change and when it hears an unknown device. An event from a device Home Assistant doesn't know
+  is dropped.
+- **`control4_keypad_identify`**'s sensor also names the Zigbee2MQTT instance the keypad is on.
+
+## Working on them
+
+### How they are tested
+
+The tests run on your machine, without Home Assistant, in `npm test`:
+
+- **`c4_device`'s rules** (which press runs what, early commit, holds, LED colours) are tested by rendering the real
+  `blueprints/c4_device.yaml` the way Home Assistant would (`test/c4-device.ts`). minijinja-js stands in for Home
+  Assistant's Jinja. A test reads like `c4Device({...}).on(knownTap(2)).does`.
+- **The Jinja stand-in is held to the real thing:** `test/fixtures/jinja-conformance.jinja` must render the same in
+  the tests and on a live Home Assistant (`tools/ha-validate-blueprints.mjs`).
+- **Generated files must match their generator:** `c4_device.yaml` comes from `tools/gen-c4-device.mjs`, and the
+  ported blueprints from `tools/port-zha-blueprints.mjs`. Change the generator, never the file.
+
+### What they can rely on from control4-z2m: the contract
+
+The blueprints depend on control4-z2m: its model names, the events each device sends, the keys it accepts on `/set`.
+Rather than importing its code, the tests read a file that describes all of that: **the contract**.
+
+- control4-z2m writes it from its own code, in `contract/home-assistant.json`. Its tests fail if the file goes stale.
+- This repository keeps a copy, `contract/control4-z2m.json`, pinned to a control4-z2m version.
+  `contract/control4-z2m.source.json` says which one.
+- `test/contract.ts` reads the copy for the tests. Besides the names and events, it holds real recorded runs on the
+  SR250 and SR260 (what the remote sent, what the extension published), which the remote blueprints' tests replay.
+
+**When a blueprint needs something new from control4-z2m** (a new model, event or `/set` key):
+
+1. Add it in control4-z2m. Its contract file changes, and its pull request says so.
+2. Wait for a control4-z2m release that has it.
+3. Here, run `npm run sync-contract -- <tag>` (for example `v0.4.2`) and commit the two files it changes.
+4. Change the blueprint. The tests now check it against the new contract.
+
+Never edit the contract copy by hand: a test fails if it doesn't match its source file.
+
+### Tools
+
+| Tool | What it does |
+|---|---|
+| `tools/sync-contract.mjs <ref>` | Copies control4-z2m's contract at a tag, branch or commit (`npm run sync-contract -- v0.4.2`). |
+| `tools/gen-c4-device.mjs` | Regenerates `blueprints/c4_device.yaml`. |
+| `tools/port-zha-blueprints.mjs <dir>` | Regenerates the ported blueprints from the ZHA originals (kept in `tools/zha-blueprints/`). |
+| `tools/port-zha-packages.mjs <dir>` | Regenerates the generated packages. |
+| `tools/ha-validate-blueprints.mjs` | Checks every blueprint and package against a live Home Assistant. Read-only. |
+| `tools/c4-scenarios.mjs` | Plays button presses for one device on a live Home Assistant and reports what happened. **Changes real lights.** |
+| `tools/c4-device-run.mjs`, `tools/ha-calls.mjs`, `tools/jinja-conformance.mjs` | Helper modules for the above and the tests. |
+
+The two live tools need `HA_URL` and a token file:
+
+```sh
+# read-only: validate_config and template syntax on every blueprint and package, plus the Jinja probe
+HA_URL=http://<home-assistant>:8123 HA_TOKEN_FILE=~/ha-token.txt node tools/ha-validate-blueprints.mjs
+
+# by hand only: it changes real lights, then puts them back
+HA_URL=http://<home-assistant>:8123 HA_TOKEN_FILE=~/ha-token.txt \
+  node tools/c4-scenarios.mjs --device "name_6e2a" [--button 1] [--only tap,known,fallback,double,triple,hold,led,idle,unknown,rename,stale]
 ```
 
-| Package | |
-|---|---|
-| `control4_event_dispatcher.yaml` | Optional, for your own automations: `c4_device.yaml` no longer needs it (ADR 0005). Re-fires every `control4/event` message as the `control4_event` HA event with the HA `device_id` added, in arrival order (a queued automation). It carries the button-event contract fields (the `events` in `contract/control4-z2m.json`); fields only menu or Z2IO events have are not forwarded, so read those from `control4/event`. The IEEE → device map is `sensor.control4_device_map` (attribute `devices`), rebuilt at HA start, on device registry changes and when an unknown IEEE is heard; an event whose IEEE has no HA device is dropped. Zigbee2MQTT only. |
-| `control4_instances.yaml` | Optional: one persistent notification per Zigbee2MQTT instance, `control4_instance_<base>`, while it reports a problem in its status (naming any device it can't reach) or hasn't reported for 5 minutes (not counting the first 5 minutes after Home Assistant starts). Checks every 5 minutes and on a change of problems; dismisses only a notice it raised. `sensor.control4_instances` keeps each instance's latest status ([Instance status](https://github.com/home-controls/control4-z2m#instance-status) in control4-z2m's README). Needs neither c4_device nor the dispatcher. |
-| `control4_led_scripts.yaml` | LED colour / mode scripts with colour wheels (generated) |
-| `control4_dimmer_scripts.yaml` | Ramp times and the experimental dimmer settings (generated) |
-| `control4_keypad_led.yaml` | `script.c4_keypad_led_notify`, `_selftest`, `_all_clear` |
-| `control4_keypad_identify.yaml` | `sensor.c4_last_keypad_pressed` + `input_boolean.c4_identify_mode` (pop-up notification while on); the `zigbee2mqtt` attribute names the instance the keypad is on. |
+`c4-scenarios` publishes the contract's real payloads for one button, as the extension would, and reports what the
+device's events entity saw, which lights changed and when, and the LED colour sent. It covers a tap toward on and
+toward off, double and triple taps, a hold, that other `c4_device` automations stay idle, and that an unknown device
+starts nothing. If the dispatcher package is installed, it also checks that its device map survives a rename and
+heals when stale.
 
-Like the blueprints, the packages talk only to `control4/…`.
-
-
-## Development
-
-c4_device's rules (which event runs a tap, early commit, holds, the LED colours) are tested where they live:
-`test/c4-device.ts` renders the committed `blueprints/c4_device.yaml` as Home Assistant would, with minijinja-js
-standing in for its Jinja, for one thing happening to one device (`c4Device({...}).on(knownTap(2)).does`). A
-conformance probe holds that engine to a real Home Assistant: vitest renders `test/fixtures/jinja-conformance.jinja`
-with it, and `tools/ha-validate-blueprints.mjs` on a live one, both against the same expected output.
-
-### The control4-z2m contract
-
-The blueprints and packages are checked against what the extension and converter really do, without importing their
-code: `contract/control4-z2m.json` is a copy of control4-z2m's `contract/home-assistant.json`, which its tests write
-from its source. It holds the models and their aliases, each model's actions, the command each is published with and
-its type on the device's Control4 events entity, the keys `/set` accepts, the status problem codes, real payloads from
-`control4/event`, and recorded runs on the remotes (frames in, events out), which the remote blueprints' tests replay.
-`test/contract.ts` reads it for the tests.
-
-`contract/control4-z2m.source.json` names the control4-z2m version the copy comes from. Move to a newer one with
-`npm run sync-contract -- <tag>`; a test fails if the copy is edited by hand. A blueprint that needs something new
-from the extension (a model, an event type, a `/set` key) needs a control4-z2m release that has it first, then a sync.
-
-| Tool | |
-|---|---|
-| `tools/sync-contract.mjs <ref>` | copy control4-z2m's contract at a tag, branch or commit (`npm run sync-contract -- v0.4.2`) |
-| `tools/gen-c4-device.mjs` | regenerate `blueprints/c4_device.yaml` (a test checks they match) |
-| `tools/port-zha-blueprints.mjs <zha-blueprints-dir>` | regenerate the ported blueprints from the ZHA originals in `tools/zha-blueprints/` (a test checks they match) |
-| `tools/port-zha-packages.mjs <zha-packages-dir>` | regenerate the generated packages |
-| `tools/c4-scenarios.mjs` | live scenarios on a real Home Assistant, **by hand only** (it changes real lights, then puts them back): publishes the contract's payloads for one device's button on `control4/event` and the device's own topic, as the extension does, and reports what its Control4 events entity saw, which targets changed and when (a tap toward ON and toward OFF, double and triple taps, a hold), the colour its LED was sent, that other c4_device automations stay idle, that an unknown IEEE starts no run (and the dispatcher, if deployed, drops it), and that the dispatcher's device map survives a rename and heals when stale (both skipped without the package): `HA_URL=… HA_TOKEN_FILE=… node tools/c4-scenarios.mjs --device "name_6e2a" [--button 1] [--only tap,known,fallback,double,triple,hold,led,idle,unknown,rename,stale]` |
-| `tools/ha-validate-blueprints.mjs` | read-only check of every blueprint and package against a live Home Assistant (`validate_config` + template syntax), and that it renders the conformance probe as the tests' engine does (`test/fixtures/jinja-conformance.*`): `HA_URL=… HA_TOKEN_FILE=… node tools/ha-validate-blueprints.mjs` |
-| `tools/c4-device-run.mjs` | helper module: reads one c4_device run in the domain's words (what it does, for which button, on which targets) from its top-level variables; the local render (`test/c4-device.ts`) reads its runs through it, and so could a Home Assistant trace |
-| `tools/ha-calls.mjs` | helper module: one request and its answer over Home Assistant's websocket, and which `render_template` answers show a broken template; used by `ha-validate-blueprints` and tested in `test/ha-calls.test.ts` |
-| `tools/jinja-conformance.mjs` | helper module: compares a rendering of the conformance probe with Home Assistant's output; used by the tests and by `ha-validate-blueprints` |
+### Background
 
 ADRs named in the blueprints and their tests (0002 early commit, 0003 scene levels, 0005 the Control4 events entity)
-are control4-z2m's, in its `docs/adr/`. Issue numbers up to #118 in them are its archived tracker's.
+are control4-z2m's, in its `docs/adr/`. Issue numbers up to #118 in older comments are its archived tracker's.

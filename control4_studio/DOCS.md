@@ -20,7 +20,11 @@ reload. Each save keeps the version it replaced (the last 10), under **Earlier v
 
 - The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device hears a
   device's buttons through its **Control4 events** entity, and Control4 Studio says when a device has none.
-- The c4_device blueprint, imported into Home Assistant, for the devices you have set up.
+- The `c4_device` blueprint in Home Assistant. Studio ships it and offers to install it (see **Blueprint** below).
+
+The other Control4 blueprints (for the SR250 and SR260 remotes, keypad LEDs) and the packages come from the same
+repository, but Studio doesn't install them. To use them, see
+[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md).
 
 ## Phase 4: buttons, keycaps and the blueprint
 

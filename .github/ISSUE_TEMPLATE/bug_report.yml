@@ -6,7 +6,8 @@ body:
     attributes:
       value: |
         Thanks for the report. **Security problem?** Don't file it here: use the Security tab's private report (see
-        SECURITY.md). **A device that pairs or behaves wrongly in Zigbee2MQTT** is control4-z2m's: report it there.
+        SECURITY.md). **A device that won't pair, or behaves wrongly in Zigbee2MQTT itself,** is control4-z2m's: report it there. A
+        blueprint, a package or Studio doing the wrong thing belongs here.
 
         Before pasting logs or screenshots: remove names of people and rooms, real IEEE addresses and IP addresses.
   - type: input
@@ -14,7 +15,7 @@ body:
     attributes:
       label: Control4 Studio version
       description: Settings, Apps, Control4 Studio (or the tooltip on the logo in Studio's header).
-      placeholder: "0.3.0"
+      placeholder: "0.4.2"
     validations:
       required: true
   - type: input
