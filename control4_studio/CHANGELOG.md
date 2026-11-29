@@ -21,6 +21,11 @@
   page. Every key, menu and screen setting comes over as unsaved changes, anything that can't move is listed, and
   saving turns the older automations off (none is deleted).
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends.
+- The blueprint check compares what Home Assistant's copy says, not its text. Home Assistant rewrites a blueprint it
+  installs (its own YAML style, where it came from, each selector's defaults filled in), so a copy Studio had just
+  installed showed as different, and installing it again didn't clear the banner.
+- A remote still on the older remote blueprints shows its **Move to c4_remote** banner on its page, not an error as
+  well.
 
 ## 0.5.3
 

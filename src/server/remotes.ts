@@ -6,6 +6,7 @@
 
 import {type RemoteModel, type RemoteProfile, remoteProfileOf} from "../model/profiles";
 import {type RemoteConfig, type RemoteRules, readRemoteConfig} from "../model/remote-config";
+import {OLDER_ONLY} from "../model/remote-migration";
 import {type ScreenLook, screenLook} from "../model/screen-preview";
 import {eventsEntityOf, type HaSnapshot, ieeeOf, NO_EVENTS, namedEntities, type RemoteAutomation, type RemoteBlueprint, remoteInputOf} from "./inventory";
 
@@ -75,7 +76,7 @@ export function listRemotes(snap: HaSnapshot): RemoteSummary[] {
         if (mine.length && olderOn.length)
             problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
         else if (!mine.length && older.length)
-            problems.push(`Set up with the older remote blueprints (${olderNames(older)}). Studio edits c4_remote: move the remote over to edit it here.`);
+            problems.push(`${OLDER_ONLY} (${olderNames(older)}). Studio edits c4_remote: open the remote and click Move to c4_remote.`);
         out.push({
             id: d.id,
             name: d.name_by_user || d.name || profile.name,

@@ -7,6 +7,7 @@ import {describe, expect, it} from "vitest";
 
 import type {Inputs} from "../src/model/device-config";
 import {readRemoteConfig, readRemoteRules} from "../src/model/remote-config";
+import {OLDER_ONLY} from "../src/model/remote-migration";
 import {memoryBackups} from "../src/server/backups";
 import {compareBlueprints} from "../src/server/blueprint-check";
 import {demoSnapshot} from "../src/server/demo";
@@ -51,8 +52,10 @@ describe("the remote list", () => {
             ["c4_sr250_room_display", "bedroom_remote_room"],
         ]);
         expect(sr250.problems).toEqual([
-            "Set up with the older remote blueprints (c4_sr250_media_player, c4_sr250_menu, c4_sr250_room_display). Studio edits c4_remote: move the remote over to edit it here.",
+            "Set up with the older remote blueprints (c4_sr250_media_player, c4_sr250_menu, c4_sr250_room_display). Studio edits c4_remote: open the remote and click Move to c4_remote.",
         ]);
+        // the remote's page leaves it out by this start, as its move banner says it
+        expect(sr250.problems[0].startsWith(OLDER_ONLY)).toBe(true);
     });
 
     it("says when the older automations still run beside c4_remote, and stops saying it once they're off", () => {
