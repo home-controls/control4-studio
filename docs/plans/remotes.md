@@ -7,7 +7,7 @@ scope" ([plan.md](../plan.md), Settled 4). Tracking issue: #27.
 
 ## Status, 2026-11-29
 
-Planned. Nothing is built yet.
+Being built on `feature-remotes`. #28 (c4_remote's keys, player presets and actions) is in pull request #36.
 
 ## Problem
 
@@ -98,20 +98,25 @@ user:
 
 ### Inputs
 
-Settled in the first issue, before the generator is written. Grouped into sections like c4_device's, and about 150 in
-all. A sketch:
+Grouped into sections like c4_device's. The remote, player and key inputs are built (#28, `tools/gen-c4-remote.mjs`);
+the menu and screen inputs below are still a sketch.
 
-- **Remote:** the device, limited to the three model ids.
+- **Remote:** the device, limited to the two model ids Home Assistant shows (`C4-SR250B`, `C4-SR260`).
 - **Player:** a **preset** (Apple TV, Android / Google TV, Roku, Custom), the `remote.*` entity that key commands go
   to, and the `media_player` that the volume keys and Mute go to. The preset gives every key its command, from the
   table in [guides/sr260-media-player.md](../guides/sr260-media-player.md#command-strings), so most remotes need no
-  command typed at all.
-- **Keys**, one section per group (arrows and Select, transport, channel and page, colour keys, digits, the rest).
-  Each key has a **command** (left blank, it sends the preset's; `none` sends nothing) and an **action** (when set, it
-  runs instead of the command). Whether a key repeats while held is fixed for each key, as it is today.
+  command typed at all. **Transport keys** can go to a `media_player` instead (play, pause, stop and the skips), as
+  `c4_sr250_media_player` does.
+- **Keys**, one section per group (arrows and Select, transport, volume, channel and page, colour keys, digits, the
+  rest). Each key has a **command** (left blank, it sends the preset's; `none` sends nothing) and an **action** (when
+  set, it runs instead of the command, once per press). Only the arrows, Volume, Channel, Page, Rewind and Fast
+  forward repeat while held; every other key acts once per press, so a held 5 doesn't type 5555 (settled on #28; the
+  SR260 media player blueprint also repeats digits, colour keys, transport and menu keys).
 - **Activity keys** (Room off, Watch, Listen, List, I, II, III): an action, or a menu.
 - **Menus**, up to 6. Each has the key that shows it, a title, and what's in it:
-  - **Custom:** up to 8 items, each a label and an action (what `c4_sr260_menu_dispatcher` does).
+  - **Custom:** up to 8 items, each a label and an action (what `c4_sr260_menu_dispatcher` does). They are 8 label
+    inputs and 8 action inputs per menu, not one `object` input (settled on #28): Home Assistant can't run an action
+    list held in a variable, and pairs keep its own action editor in the form.
   - **Sources:** a media player's sources, opening on the current one (Watch and Listen in `c4_sr250_menu`).
   - **Entities:** entities with their state on each line. A switch toggles, a scene or script runs, a dimmable light
     opens its levels, a fan its speeds, a thermostat its modes (the red, green and yellow keys in
@@ -224,9 +229,8 @@ needs the contract pinned to a control4-z2m release tag).
 
 ## Open questions
 
-- Custom menu items as one `object` input (Studio edits it as a list, Home Assistant's form shows YAML), or as fixed
-  label and action pairs (8 of each per menu, 96 inputs for 6 menus)?
-- Are 6 menus per remote and 8 items per menu right?
+- Are 6 menus per remote and 8 items per menu right? (Custom items as label and action pairs make each menu about 21
+  inputs.)
 - Retire the eight older remote blueprints in a later release, or keep them for good?
 - The SR260's `show_message` and `display_icon`: use them now (a message on the screen), or later?
 - Finishes: both remotes come in black only, as far as is known, so no finish picker or engravings.
