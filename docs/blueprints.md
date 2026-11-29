@@ -224,9 +224,9 @@ You don't have to tidy up afterwards. Once the contract is on control4-z2m's `ma
 commits it to `main` and runs CI. It only does that when the contract is byte-for-byte the same, so nothing checked
 against it changes.
 
-**When control4-z2m changes the contract on its own**, contract-follow opens an issue here ("control4-z2m vX changes
-the contract"). Update it in a pull request with `npm run sync-contract -- <tag>`, so CI checks the blueprints and
-packages against the new contract first.
+**When a control4-z2m release changes the contract**, contract-follow opens a pull request here ("Sync the
+contract to vX") and starts CI on it, so the blueprints and packages are checked against the new contract. If CI
+passes, merge it. If it fails, something here relies on what the release changed: fix it on that branch first.
 
 **A release here needs a control4-z2m release first.** The release workflow refuses to publish unless the contract is
 pinned to a control4-z2m release tag. contract-follow sets that pin as soon as control4-z2m releases the same

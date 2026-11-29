@@ -19,7 +19,7 @@ On a branch from `main`, with the changes themselves:
 
 1. Check that `contract/control4-z2m.source.json` names a control4-z2m **release tag**. The contract-follow workflow
    pins it to a release as soon as control4-z2m releases the same contract; if control4-z2m's release changed it,
-   there's an open issue saying so: run `npm run sync-contract -- <tag>` and commit the result. The release workflow
+   contract-follow has opened a pull request that syncs it: merge that first. The release workflow
    refuses to publish without a release tag, because the blueprints are only promised to work with a released
    control4-z2m.
 2. Set the version in `control4_studio/config.yaml` and `package.json`.
