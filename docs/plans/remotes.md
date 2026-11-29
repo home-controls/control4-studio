@@ -3,7 +3,7 @@
 **2026-11-29.** Design for setting up the C4-SR250 and C4-SR260 remotes in Studio the way the wall devices are set
 up: click a key on a drawing of the remote, pick what it does, save. The four decisions under "Settled" were made
 with the user on 2026-11-29. They replace the wall-device plan's "The SR250 / SR260 remote blueprints are out of
-scope" ([plan.md](../plan.md), Settled 4). Tracking issue: #TRACKING.
+scope" ([plan.md](../plan.md), Settled 4). Tracking issue: #27.
 
 ## Status, 2026-11-29
 
@@ -37,7 +37,7 @@ Planned. Nothing is built yet.
 3. **The SR250 and the SR260 together.** There is no SR250 in the house to test on. Its drawing is drawn from product
    photos, its tests replay the contract's recorded SR250 runs, and the docs say it hasn't been tried on a real
    remote until someone does.
-4. **This plan, plus GitHub issues:** a tracking issue (#TRACKING) with one sub-issue per piece of work, the `remotes`
+4. **This plan, plus GitHub issues:** a tracking issue (#27) with one sub-issue per piece of work, the `remotes`
    label and the `0.6.0` milestone.
 
 Proposed with this plan. They aren't settled yet, so change them in review if they're wrong:
@@ -178,17 +178,17 @@ comes from the contract, as for every blueprint here.
 
 One issue each, in the `0.6.0` milestone, and one pull request each into `feature-remotes` (0 is control4-z2m's):
 
-0. **ISSUE0 control4-z2m: `show_list` takes a tag, and picks send it back.** Released in control4-z2m, then the
-   contract synced here.
-1. **#ISSUE1 c4_remote: keys, player presets and actions.** The input catalogue (settled first), the generator, the
+0. **home-controls/control4-z2m#80: `show_list` takes a tag, and picks send it back.** Released in control4-z2m,
+   then the contract synced here.
+1. **#28 c4_remote: keys, player presets and actions.** The input catalogue (settled first), the generator, the
    harness, every key on both remotes.
-2. **#ISSUE2 c4_remote: menus.** Menus on keys, sub-menus, routing picks by tag, closing an untouched menu.
-3. **#ISSUE3 c4_remote: the screen.** Room name, line 2, the SR260's colours, night dimming, alerts.
-4. **#ISSUE4 Studio model.** Remote profiles, the c4_remote mapping, the screen preview.
-5. **#ISSUE5 Studio server.** Inventory, saving, blueprint check, Find, demo house.
-6. **#ISSUE6 Studio page.** Drawings, Devices page cards, the remote page.
-7. **#ISSUE7 Moving remotes from the older blueprints.**
-8. **#ISSUE8 Docs, screenshots and release 0.6.0.**
+2. **#29 c4_remote: menus.** Menus on keys, sub-menus, routing picks by tag, closing an untouched menu.
+3. **#30 c4_remote: the screen.** Room name, line 2, the SR260's colours, night dimming, alerts.
+4. **#31 Studio model.** Remote profiles, the c4_remote mapping, the screen preview.
+5. **#32 Studio server.** Inventory, saving, blueprint check, Find, demo house.
+6. **#33 Studio page.** Drawings, Devices page cards, the remote page.
+7. **#34 Moving remotes from the older blueprints.**
+8. **#35 Docs, screenshots and release 0.6.0.**
 
 Order: 0 and 1 first, side by side. 2 after 0 and 1, and 3 after 1, in either order. 4 once 1's inputs are settled. 5
 after 4, and 6 after 5. 7 after 4 and 5. 8 last, and it needs a control4-z2m release with 0 in it (a release here
