@@ -27,6 +27,17 @@ c4_device automation (a new one for a device that has none); it is a normal Home
 opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
 reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 
+**LED alerts.** Below the drawing, a device with LEDs lists the alerts that show on it: while something is in a
+state (a door open, the washer finished, a lock unlocked), an effect in a colour on the LEDs you pick, until it clears
+or a number of times, with a priority for when two land on the same LEDs. One that clears can blink a few times first
+and then hold its colour, and it can be dimmer at night, from the house's Night Mode or another entity that is on at
+night. **Add an alert**, **Edit** and **Save the alert** write a c4_kp_led_notify automation, each on its own, with
+the same stale check and backups as a device. An alert can show on several devices (**Also on**): **Take off** removes
+it from this one and leaves it on the others, **Delete** removes the last one (Studio keeps a copy in its backups).
+If Home Assistant has no c4_kp_led_notify, or an older one, the section offers to install Studio's. An automation
+of your own that flashes the LEDs itself hands them over by turning on an entity the alert watches: see
+[Handing an LED over to an alert](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md#handing-an-led-over-to-an-alert).
+
 ## Remotes (SR250 and SR260)
 
 A remote's page draws it with its screen as c4_remote will show it. **Save** writes the remote's c4_remote automation
@@ -106,8 +117,8 @@ many instances are behind.
 
 ## Limits
 
-- The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are
-  not drawn.
+- The LED colours are a preview from the current states. LED follow, Night Dim, LED alerts and the pressed and fault
+  colours are not drawn.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are
   laid out from their key codes and product photos.
