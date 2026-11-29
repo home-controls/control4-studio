@@ -170,6 +170,8 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         Object.entries(world.registry ?? {})
             .filter(([, entry]) => entry.labels?.includes(String(label)))
             .map(([entity]) => entity);
+    // HA's area_entities: the entities in an area, their own (registry) or their device's, among those that have a state.
+    const areaEntities = (area: unknown) => Object.keys(world.states).filter((e) => areaId(e) === String(area));
     const fns: Record<string, (...args: never[]) => unknown> = {
         device_attr: (dev: unknown, attr: unknown) => (world.devices[String(dev)] as unknown as Record<string, unknown> | undefined)?.[String(attr)] ?? null,
         device_entities: (dev: unknown) => [...(world.devices[String(dev)]?.entities ?? [])],
@@ -185,6 +187,7 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         has_value: hasValue,
         area_id: areaId,
         area_name: areaName,
+        area_entities: areaEntities,
         label_entities: labelEntities,
     };
     for (const name of Object.keys(fns)) env.addFunction(name, fns[name]);

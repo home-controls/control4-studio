@@ -9274,6 +9274,24 @@ function readRemoteRules(blueprintYaml) {
     renamed: strings("renamed", table("renamed"))
   };
 }
+var MENU_FIELDS = {
+  key: "key",
+  title: "title",
+  kind: "kind",
+  player: "player",
+  exclude: "exclude",
+  entities: "entities",
+  follow_room: "followRoom",
+  areas: "areas"
+};
+function menuInput(input) {
+  const m = /^menu_(\d+)_(.+)$/.exec(input);
+  return m ? { n: Number(m[1]), field: m[2] } : void 0;
+}
+function menuShape(catalogue2) {
+  const keys = [...catalogue2.inputs.keys()];
+  return { menus: keys.filter((k2) => /^menu_\d+_key$/.test(k2)).length, items: keys.filter((k2) => /^menu_1_item_\d+$/.test(k2)).length };
+}
 function remoteKeyNames(catalogue2) {
   return [...catalogue2.inputs.keys()].filter((k2) => k2.endsWith("_command") && catalogue2.inputs.has(`${k2.slice(0, -"_command".length)}_action`)).map((k2) => k2.slice(0, -"_command".length));
 }
@@ -9301,10 +9319,33 @@ function readRemoteConfig(inputs, rules) {
       action: Array.isArray(action) && action.length === 0 ? { kind: "none" } : { kind: "yaml", value: action }
     };
   }
+  const shape = menuShape(catalogue2);
+  const menus = Array.from({ length: shape.menus }, (_, i) => {
+    const f = (field) => value(`menu_${i + 1}_${field}`);
+    const list = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
+    return {
+      key: String(f("key") ?? "none"),
+      title: String(f("title") ?? ""),
+      kind: String(f("kind") ?? "custom"),
+      items: Array.from({ length: shape.items }, (_2, j) => {
+        const label = f(`item_${j + 1}`);
+        const action = f(`action_${j + 1}`);
+        return {
+          label: label === void 0 || label === null ? "" : String(label),
+          action: Array.isArray(action) && action.length === 0 ? { kind: "none" } : { kind: "yaml", value: action }
+        };
+      }),
+      player: f("player") ?? [],
+      exclude: String(f("exclude") ?? ""),
+      entities: list(f("entities")),
+      followRoom: f("follow_room") === true,
+      areas: list(f("areas"))
+    };
+  });
   const settings = {};
   for (const input of catalogue2.inputs.values())
-    if (input.key !== REMOTE_INPUT && keyOf(input.key, keySet) === void 0) settings[input.key] = value(input.key);
-  return { remote: value(REMOTE_INPUT) ?? null, keys, settings };
+    if (input.key !== REMOTE_INPUT && keyOf(input.key, keySet) === void 0 && !menuInput(input.key)) settings[input.key] = value(input.key);
+  return { remote: value(REMOTE_INPUT) ?? null, keys, menus, settings };
 }
 function writeRemoteConfig(config, base, rules) {
   const { catalogue: catalogue2 } = rules;
@@ -9316,11 +9357,27 @@ function writeRemoteConfig(config, base, rules) {
       if (!unchanged) out[input.key] = structuredClone(next);
     };
     const key = keyOf(input.key, keySet);
+    const menu = menuInput(input.key);
+    const putText = (next) => put(next, next === (was === void 0 || was === null ? "" : String(was)));
     if (key !== void 0) {
       const k2 = config.keys[key];
       if (!k2) continue;
-      if (input.key.endsWith("_command")) put(k2.command, k2.command === (was === void 0 || was === null ? "" : String(was)));
+      if (input.key.endsWith("_command")) putText(k2.command);
       else put(k2.action.kind === "none" ? [] : k2.action.value);
+    } else if (menu) {
+      const m = config.menus[menu.n - 1];
+      if (!m) continue;
+      const item = /^(item|action)_(\d+)$/.exec(menu.field);
+      if (item) {
+        const it = m.items[Number(item[2]) - 1];
+        if (!it) continue;
+        if (item[1] === "item") putText(it.label);
+        else put(it.action.kind === "none" ? [] : it.action.value);
+      } else if (menu.field in MENU_FIELDS) {
+        const next = m[MENU_FIELDS[menu.field]];
+        if (typeof next === "string") putText(next);
+        else put(next);
+      }
     } else if (input.key === REMOTE_INPUT) put(config.remote);
     else if (input.key in config.settings) put(config.settings[input.key]);
   }
@@ -9693,7 +9750,11 @@ function demoSnapshot(fixtures) {
     room_off_action: [{ action: "media_player.turn_off", target: { entity_id: box } }],
     screen_player: box,
     dark_entity: "binary_sensor.dark_inside",
-    alert_entities: ["lock.front_door"]
+    alert_entities: ["lock.front_door"],
+    menu_1_key: "list",
+    menu_1_title: "Lights",
+    menu_1_kind: "entities",
+    menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"]
   });
   const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" });
   remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
@@ -10840,9 +10901,10 @@ function validRequest(body) {
 }
 function validRemoteRequest(body) {
   if (!isRecord3(body) || typeof body.baseHash !== "string" || !isRecord3(body.config)) return false;
-  const { keys, settings } = body.config;
-  return isRecord3(settings) && isRecord3(keys) && Object.values(keys).every(
-    (k2) => isRecord3(k2) && typeof k2.command === "string" && isRecord3(k2.action) && (k2.action.kind === "none" || k2.action.kind === "yaml")
+  const { keys, menus, settings } = body.config;
+  const action = (a) => isRecord3(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord3(settings) && isRecord3(keys) && Object.values(keys).every((k2) => isRecord3(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord3(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord3(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
   );
 }
 async function saveSetUp(store2, o, backups2) {

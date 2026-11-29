@@ -155,12 +155,22 @@ function validRequest(body: unknown): body is SaveRequest {
 
 function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
     if (!isRecord(body) || typeof body.baseHash !== "string" || !isRecord(body.config)) return false;
-    const {keys, settings} = body.config;
+    const {keys, menus, settings} = body.config;
+    const action = (a: unknown) => isRecord(a) && (a.kind === "none" || a.kind === "yaml");
     return (
         isRecord(settings) &&
         isRecord(keys) &&
-        Object.values(keys).every(
-            (k) => isRecord(k) && typeof k.command === "string" && isRecord(k.action) && (k.action.kind === "none" || k.action.kind === "yaml"),
+        Object.values(keys).every((k) => isRecord(k) && typeof k.command === "string" && action(k.action)) &&
+        Array.isArray(menus) &&
+        menus.every(
+            (m) =>
+                isRecord(m) &&
+                typeof m.key === "string" &&
+                typeof m.kind === "string" &&
+                Array.isArray(m.items) &&
+                m.items.every((i) => isRecord(i) && typeof i.label === "string" && action(i.action)) &&
+                Array.isArray(m.entities) &&
+                Array.isArray(m.areas),
         )
     );
 }

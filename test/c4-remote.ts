@@ -96,8 +96,8 @@ export interface C4Remote {
     runs(payload: Record<string, unknown>, options?: RunOptions): RemoteRun[];
     /** The payload the extension publishes for one of the remote's actions (`select_press`, `motion_wake`). */
     payload(action: string): Record<string, unknown>;
-    /** A pick in a menu on the remote: the extension's menu_select with this item (index 0 unless given). */
-    pick(item: string, options?: RunOptions & {index?: number}): RemoteRun[];
+    /** A pick in a list on the remote: the extension's menu_select with this item, at `index` (0 unless given), with the list's `tag` ("" unless given). */
+    pick(item: string, options?: RunOptions & {index?: number; tag?: string}): RemoteRun[];
     /** An entity's state changes (from its state in the setup, unless `from` is given): one run per state trigger that fires. */
     change(entity: string, to: StateSpec, options?: RunOptions & {from?: StateSpec}): RemoteRun[];
     /** Home Assistant starts. */
@@ -131,15 +131,45 @@ export const IEEE: Record<Model, string> = {"C4-SR250B": "0x000fff00000000e1", "
 /** An action that does something; what it does is recorded, as any call is. */
 export const anyAction: unknown[] = [{action: "script.turn_on", target: {entity_id: "script.any"}}];
 
-/** What the runs sent the remote's screen, by `/set` key (room_name, active_source, text_color); a key sent twice keeps the last. */
+/**
+ * What the runs sent the remote's screen, by `/set` key (room_name, active_source, text_color); a key sent twice keeps
+ * the last. Lists shown or closed (on `/set` itself) are listsOf's.
+ */
 export function screenOf(runs: RemoteRun[]): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (const call of runs.flatMap((r) => r.calls)) {
         if (call.action !== "mqtt.publish") continue;
         const {topic, payload} = call.data as {topic: string; payload: unknown};
+        if (/^control4\/0x[0-9a-f]{16}\/set$/.test(topic)) continue;
         const m = /^control4\/0x[0-9a-f]{16}\/set\/(\w+)$/.exec(topic);
         if (!m) throw new Error(`c4-remote: a publish to ${topic}, not to a remote's /set`);
         out[m[1]] = payload;
+    }
+    return out;
+}
+
+/** A list shown on the remote's screen, as c4_remote sends it. */
+export interface ShownList {
+    title: string;
+    items: string[];
+    selected_index: number;
+    tag: string;
+}
+
+/**
+ * The lists the runs showed on the remote's screen ({show}) and closed ({close: true}), in order. Home Assistant hands
+ * mqtt.publish the JSON text its template wrote; the engine types it, as HA's ResultWrapper does, so either is read.
+ */
+export function listsOf(runs: RemoteRun[]): ({show: ShownList} | {close: true})[] {
+    const out: ({show: ShownList} | {close: true})[] = [];
+    for (const call of runs.flatMap((r) => r.calls)) {
+        if (call.action !== "mqtt.publish") continue;
+        const {topic, payload} = call.data as {topic: string; payload: unknown};
+        if (!/^control4\/0x[0-9a-f]{16}\/set$/.test(topic)) continue;
+        const body = (typeof payload === "string" ? JSON.parse(payload) : payload) as {show_list?: ShownList; close_list?: boolean};
+        if (body.show_list) out.push({show: body.show_list});
+        else if (body.close_list) out.push({close: true});
+        else throw new Error(`c4-remote: a /set publish this harness doesn't read: ${JSON.stringify(body)}`);
     }
     return out;
 }
@@ -364,7 +394,8 @@ export function c4Remote(setup: RemoteSetup = {}): C4Remote {
         release: (key) => callsOf(`${key}_release`),
         runs,
         payload,
-        pick: (item, options = {}) => runs({...payload("menu_select"), list_id: 2, selected_index: options.index ?? 0, item, title: "Menu"}, options),
+        pick: (item, options = {}) =>
+            runs({...payload("menu_select"), list_id: 2, selected_index: options.index ?? 0, item, title: "Menu", tag: options.tag ?? ""}, options),
         change,
         start: () =>
             triggers("homeassistant")

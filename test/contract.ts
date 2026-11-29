@@ -21,7 +21,7 @@ interface ContractModel {
 }
 
 /** What a step of a recorded remote run does: a remote sends a frame, or the extension is asked to show a list. */
-export type RemoteAction = {ieee: string; frame: string} | {ieee: string; showList: {title: string; items: string[]}};
+export type RemoteAction = {ieee: string; frame: string} | {ieee: string; showList: {title: string; items: string[]; tag?: string}};
 
 /** One step of a recorded remote run. */
 export type RemoteStep = RemoteAction & {

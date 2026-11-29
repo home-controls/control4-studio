@@ -6,8 +6,17 @@ import path from "node:path";
 
 import {describe, expect, it} from "vitest";
 import {REMOTE_PROFILES, type RemoteModel, remoteKeys, remoteProfileOf} from "../src/model/profiles";
-import {type Inputs, type KeyEffect, keyBehaviour, readRemoteConfig, readRemoteRules, remoteCatalogueGaps, writeRemoteConfig} from "../src/model/remote-config";
-import {c4Remote, type StateSpec} from "./c4-remote";
+import {
+    type Inputs,
+    type KeyEffect,
+    keyBehaviour,
+    menuHasContent,
+    readRemoteConfig,
+    readRemoteRules,
+    remoteCatalogueGaps,
+    writeRemoteConfig,
+} from "../src/model/remote-config";
+import {c4Remote, listsOf, type StateSpec} from "./c4-remote";
 import {actionsOf} from "./contract";
 
 const YAML = fs.readFileSync(path.resolve(__dirname, "..", "blueprints", "c4_remote.yaml"), "utf8");
@@ -53,6 +62,26 @@ const AUTOMATIONS: Inputs[] = [
         alert_entities: ["lock.back_door", "binary_sensor.leak"],
         // An input an older or newer blueprint has: kept.
         old_input: "kept",
+    },
+    {
+        remote: REMOTE,
+        menu_timeout: 30,
+        menu_1_key: "list",
+        menu_1_title: "Scenes",
+        menu_1_item_1: "Movie",
+        menu_1_action_1: [{action: "scene.turn_on", target: {entity_id: "scene.movie"}}],
+        menu_1_item_3: "Dinner",
+        menu_2_key: "red",
+        menu_2_kind: "entities",
+        menu_2_entities: ["light.den_lamp", "switch.den_plug"],
+        menu_2_follow_room: true,
+        menu_3_key: "blue",
+        menu_3_kind: "rooms",
+        menu_3_areas: ["den", "kitchen"],
+        menu_4_key: "watch",
+        menu_4_kind: "sources",
+        menu_4_player: "media_player.den_tv",
+        menu_4_exclude: "HDMI 1|HDMI 2",
     },
 ];
 
@@ -177,6 +206,24 @@ describe("reading and writing a c4_remote automation's inputs", () => {
         expect(changedKeys(base, next)).toEqual(["guide_action", "watch_action"]);
     });
 
+    it("reads the menus, each item with its label and action, and writes back only a menu input that was edited", () => {
+        const base = AUTOMATIONS[3];
+        const config = readRemoteConfig(base, rules);
+        expect(config.menus).toHaveLength(6);
+        expect(config.menus[0]).toMatchObject({key: "list", title: "Scenes", kind: "custom"});
+        expect(config.menus[0].items.map((i) => i.label)).toEqual(["Movie", "", "Dinner", "", "", "", "", ""]);
+        expect(config.menus[0].items[0].action.kind).toBe("yaml");
+        expect(config.menus[1]).toMatchObject({kind: "entities", entities: ["light.den_lamp", "switch.den_plug"], followRoom: true});
+        expect(config.menus[2]).toMatchObject({kind: "rooms", areas: ["den", "kitchen"]});
+        expect(config.menus[3]).toMatchObject({kind: "sources", player: "media_player.den_tv", exclude: "HDMI 1|HDMI 2"});
+        expect(config.menus[5]).toMatchObject({key: "none", kind: "custom", player: [], entities: [], areas: []});
+        expect(config.settings).toMatchObject({menu_timeout: 30});
+        expect(Object.keys(config.settings).some((k) => k.startsWith("menu_") && k !== "menu_timeout")).toBe(false);
+        config.menus[0].items[1] = {label: "Bright", action: {kind: "yaml", value: [{action: "scene.turn_on", target: {entity_id: "scene.bright"}}]}};
+        config.menus[1].followRoom = false;
+        expect(changedKeys(base, writeRemoteConfig(config, base, rules))).toEqual(["menu_1_action_2", "menu_1_item_2", "menu_2_follow_room"]);
+    });
+
     it("puts a newly set input in the blueprint's order, after the ones the automation has", () => {
         const base = {remote: REMOTE};
         const config = readRemoteConfig(base, rules);
@@ -220,11 +267,36 @@ describe("what a key does, as c4_remote does it", () => {
             states: {[TV]: canMute},
         },
         "a volume player that can't mute, no remote entity": {inputs: {preset: "apple_tv", volume_target: TV}, states: {[TV]: 4 | 1024}},
+        "menus: items, sources, entities, an empty one, two on one key": {
+            inputs: {
+                preset: "apple_tv",
+                remote_target: NAV,
+                list_command: "LIST",
+                guide_action: watch,
+                menu_1_key: "list",
+                menu_1_item_2: "Movie",
+                menu_1_action_2: watch,
+                menu_2_key: "watch",
+                menu_2_kind: "sources",
+                menu_2_player: TV,
+                menu_3_key: "guide",
+                menu_3_kind: "rooms",
+                menu_4_key: "red",
+                menu_4_kind: "entities",
+                menu_4_entities: ["light.a"],
+                menu_5_key: "i",
+                menu_5_kind: "entities",
+                menu_5_follow_room: true,
+                menu_6_key: "list",
+                menu_6_item_1: "Second",
+            },
+            states: {[TV]: {state: "on", attributes: {source_list: ["Netflix"]}}, "light.a": "on"},
+        },
     };
 
-    /** The calls a key's effect makes, as c4_remote makes them. */
+    /** The calls a key's effect makes, as c4_remote makes them (a menu's are its list, apart). */
     function callsOf(effect: KeyEffect, inputs: Inputs, key: string): unknown[] {
-        if (effect.kind === "nothing") return [];
+        if (effect.kind === "nothing" || effect.kind === "menu") return [];
         if (effect.kind === "action") return inputs[`${key}_action`] as unknown[];
         if (effect.kind === "command") return [{action: "remote.send_command", target: {entity_id: effect.entity}, data: {command: [effect.command]}}];
         return [
@@ -250,11 +322,36 @@ describe("what a key does, as c4_remote does it", () => {
         ) as Record<string, {state: string; attributes?: Record<string, unknown>}>;
         for (const k of remoteKeys(REMOTE_PROFILES[model])) {
             const {effect, repeats} = keyBehaviour(config, rules, k.key, haStates);
-            const want = callsOf(effect, inputs, k.key);
             const button = k.button ?? k.key;
+            if (effect.kind === "menu") {
+                // a key with a menu shows that menu (and sends nothing else), once per press
+                const runs = remote.runs(remote.payload(`${button}_press`));
+                const lists = listsOf(runs).flatMap((l) => ("show" in l ? [l.show.tag] : []));
+                expect(lists, `${k.key} pressed: ${JSON.stringify(effect)}`).toEqual([`menu_${effect.menu}`]);
+                expect(runs.flatMap((r) => r.calls).filter((c) => c.action !== "mqtt.publish" && c.action !== "media_player.turn_on")).toEqual([]);
+                expect(remote.hold(button), `${k.key} held`).toEqual([]);
+                continue;
+            }
+            const want = callsOf(effect, inputs, k.key);
             expect(remote.press(button), `${k.key} pressed: ${JSON.stringify(effect)}`).toEqual(want);
             expect(remote.hold(button), `${k.key} held`).toEqual(repeats ? want : []);
         }
+    });
+
+    it("says which keys show a menu: the first on a key that has anything to list", () => {
+        const config = readRemoteConfig({remote: REMOTE, ...SETUPS["menus: items, sources, entities, an empty one, two on one key"].inputs}, rules);
+        const effect = (key: string) => keyBehaviour(config, rules, key).effect;
+        expect([effect("list"), effect("watch"), effect("red")]).toEqual([
+            {kind: "menu", menu: 1},
+            {kind: "menu", menu: 2},
+            {kind: "menu", menu: 4},
+        ]);
+        // a rooms menu with no rooms lists nothing: the key keeps its action
+        expect(effect("guide")).toEqual({kind: "action"});
+        expect(menuHasContent(config.menus[2])).toBe(false);
+        // an Entities menu needs entities of its own: following the room only swaps them
+        expect(effect("i")).toEqual({kind: "nothing"});
+        expect(menuHasContent(config.menus[4])).toBe(false);
     });
 
     it("says where a command comes from", () => {
