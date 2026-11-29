@@ -59,12 +59,14 @@ describe("c4_remote's menus", () => {
             expect(runs[0].delays).toEqual([60]);
         });
 
-        it("keeps a list someone used: no close after a pick or a key press", () => {
+        it("keeps a list someone used: no close after a pick, or after a key press (which may show the menu again)", () => {
             const r = remote({...custom, menu_timeout: 30});
-            const since = {[EVENTS_ENTITY]: {state: "2026-11-29T12:00:09.000+00:00", attributes: {event_type: "remote_menu_select"}}};
-            const runs = r.runs(r.payload("list_press"), {duringDelay: since});
-            expect(listsOf(runs)).toEqual([{show: {title: "List", items: ["Movie", "Dinner"], selected_index: 0, tag: "menu_1"}}]);
-            expect(runs[0].delays).toEqual([30]);
+            for (const event_type of ["remote_menu_select", "remote_button_short_press"]) {
+                const since = {[EVENTS_ENTITY]: {state: "2026-11-29T12:00:09.000+00:00", attributes: {event_type}}};
+                const runs = r.runs(r.payload("list_press"), {duringDelay: since});
+                expect(listsOf(runs)).toEqual([{show: {title: "List", items: ["Movie", "Dinner"], selected_index: 0, tag: "menu_1"}}]);
+                expect(runs[0].delays).toEqual([30]);
+            }
         });
 
         it("shows its own title, else the key's name", () => {
