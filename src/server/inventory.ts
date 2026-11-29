@@ -10,6 +10,7 @@ import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../mode
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
+import {type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
@@ -191,6 +192,8 @@ export interface HaSnapshot {
     ledAlerts: C4Automation[];
     /** Every automation's config id, c4_device or not (a new automation's id must be none of them). */
     automationIds: string[];
+    /** Every other automation (not c4_device's or a remote blueprint's), with its config: where else a device is used. */
+    others: OtherAutomation[];
     /** Each Zigbee2MQTT device's options and its instance's base topic, by IEEE (from `<base>/bridge/info`). */
     z2m: Record<string, {base: string; options: Record<string, unknown>}>;
 }
@@ -252,6 +255,8 @@ export interface DeviceDetail extends DeviceSummary {
     paddle: (boolean | null)[];
     /** Other Control4 devices working a light this one works: a 3-way's partners. */
     sharedWith: {id: string; name: string}[];
+    /** The other automations that use it: ones that hear its buttons, set or flash its LEDs, or name it. */
+    others: OtherUse[];
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -411,6 +416,15 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
     const worked = new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
+    // its own loads are left out: many automations work a light without having anything to do with the switch
+    const loads = new Set(own);
+    const refs = {
+        id: summary.id,
+        ieee: summary.ieee,
+        eventsEntity: summary.eventsEntity,
+        entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
+        buttons: labels.length,
+    };
     return {
         ...summary,
         profile,
@@ -420,6 +434,7 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue,
         ownLoads: ownByButton,
         paddle: drives,
         sharedWith: sharedWith(snap, catalogue, summary, worked),
+        others: usesOf(refs, snap.others),
         ...(keycaps ? {keycaps} : {}),
         appearance: look,
     };

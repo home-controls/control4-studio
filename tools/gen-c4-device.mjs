@@ -94,9 +94,27 @@ function buttonSection(n) {
             its own load: a DIM1-Z while "Paddle controls local load" is on,
             an APD120 or SW120277 half unless its button behaviour is
             event_only. A Scene's lit lights each move by the same step.
+            Hold style picks how the lights ramp.
           default: true
           selector:
             boolean: {}
+        ${b}_hold_style:
+          name: Hold style
+          description: >-
+            Stepped: a new brightness every Hold tick, for any light. Smooth:
+            Zigbee2MQTT ramps the lights by themselves (brightness_move) until
+            release, a Zigbee2MQTT group as one. A light that is not on
+            Zigbee2MQTT, a Control4 load, an on/off light or one of several
+            lights on one device steps all the same. Pick Stepped for a
+            dimmer that rejects brightness_move.
+          default: stepped
+          selector:
+            select:
+              options:
+                - label: Stepped - a new brightness every Hold tick
+                  value: stepped
+                - label: Smooth - Zigbee2MQTT ramps the lights until release
+                  value: smooth
         ${b}_action:
           name: Tap action (optional)
           description: >-
@@ -203,6 +221,21 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     other lights than Targets. A hold moves each lit Scene light by the same
     step, keeping the Scene's spread; its lights that are off stay off. A
     level below a dimmer's lowest level never stays Active.
+
+
+    HOLD. Hold to dim ramps a button's lights until release, each button in
+    its Hold style. Stepped (the default) sets a new brightness every Hold
+    tick, on any light. Smooth sends Zigbee2MQTT a level move
+    (brightness_move) when the hold starts and a stop on release, so the
+    lights ramp by themselves and a Zigbee2MQTT group ramps as one. A light
+    group is looked through to its members. A Zigbee2MQTT group's own base
+    topic is read from Home Assistant; a bulb's is "Zigbee2MQTT base topic".
+    Each lit light moves from its own level and lights that are off stay
+    off, but brightening with every one of them off turns them on from the
+    bottom. A light that is not on Zigbee2MQTT, a Control4 load, an on/off
+    light or one of several lights on one device takes no move: it steps,
+    also on a Smooth button. Pick Stepped for a dimmer that rejects
+    brightness_move.
 
 
     RESPONSE. A Control4 device reports "tapped N times" only after its own
@@ -334,7 +367,7 @@ const GLOBALS = `    response_section:
       input:
         hold_step:
           name: Hold step (%)
-          description: Brightness change per hold tick.
+          description: Stepped hold - the brightness change per Hold tick.
           default: 6
           selector:
             number:
@@ -343,6 +376,7 @@ const GLOBALS = `    response_section:
               unit_of_measurement: "%"
         hold_tick:
           name: Hold tick (s)
+          description: Stepped hold - how often it steps.
           default: 0.4
           selector:
             number:
@@ -350,6 +384,28 @@ const GLOBALS = `    response_section:
               max: 2
               step: 0.05
               unit_of_measurement: s
+        hold_rate:
+          name: Smooth hold speed (%/s)
+          description: >-
+            How fast a Smooth hold ramps the lights: at 25 %/s from the bottom
+            to full takes about 4 s.
+          default: 25
+          selector:
+            number:
+              min: 5
+              max: 100
+              unit_of_measurement: "%/s"
+        z2m_base_topic:
+          name: Zigbee2MQTT base topic
+          description: >-
+            Where a Smooth hold sends a bulb its level move (<base
+            topic>/<IEEE address>/set): the base topic of the Zigbee2MQTT
+            instance that has this device's bulbs. A Zigbee2MQTT group's own
+            base topic is read from Home Assistant, so groups need nothing
+            here.
+          default: zigbee2mqtt
+          selector:
+            text: {}
         tap_step:
           name: Tap step (%)
           description: Change per tap in the brighten / dim modes.
@@ -632,6 +688,7 @@ for (let n = 1; n <= N; n++) {
     BTN_VARS += `    - targets: !input b${n}_targets
       mode: !input b${n}_mode
       hold: !input b${n}_hold
+      hold_style: !input b${n}_hold_style
       action: !input b${n}_action
       double: !input b${n}_double
       triple: !input b${n}_triple
@@ -667,6 +724,8 @@ const VARIABLES =
   response: !input tap_response
   hold_step: !input hold_step
   hold_tick: !input hold_tick
+  hold_rate: !input hold_rate
+  z2m_base: !input z2m_base_topic
   tap_step: !input tap_step
   dim_floor: !input dim_floor
   room_extra: !input room_extra
@@ -832,6 +891,13 @@ const COUNT_TIMEOUT = 6;
 // is MAX_TAP_WINDOW_MS, src/core/constants.ts), so after the device count.
 const FAST_AFTER_DEVICE = 1.5;
 const jinjaList = (xs) => `[${xs.map((x) => `'${x}'`).join(", ")}]`;
+/**
+ * The printable ASCII characters, codes 32-126 in order, for reading a Zigbee2MQTT base topic back from its
+ * character codes (Jinja has no chr()). ', \ and ` are never in a topic: each is ?, so the Jinja string needs no escape.
+ */
+const PRINTABLE = Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i))
+    .map((c) => ("'\\`".includes(c) ? "?" : c))
+    .join("");
 
 /**
  * The steps that say when this automation can't hear its device (ADR 0005):
@@ -933,20 +999,64 @@ const ACTIONS =
                             {{ (1 if bi == 0 else -1) if is_paddle
                                else (-1 if base | int(0) > 127 else 1) }}
                           step: "{{ (hold_step | float * 2.55) | round(0) | int }}"
+                          # Smooth: each light that takes a Zigbee2MQTT level move, with the
+                          # topic its move goes to. A light group is looked through; a light
+                          # moves when it is on Zigbee2MQTT, is not a Control4 device's, can
+                          # dim, and is its device's only light. A Scene moves its lit lights.
+                          move_to: >-
+                            {% set ascii = '${PRINTABLE}' %}
+                            {% set topic_base = z2m_base | trim or 'zigbee2mqtt' %}
+                            {% set ns = namespace(d={}) %}
+                            {% if btn.hold_style == 'smooth' %}
+                              {% for s in expand(tgt_lights) if s.entity_id.startswith('light.')
+                                 and (btn.mode != 'scene' or s.state == 'on') %}
+                                {% set d = device_id(s.entity_id) %}
+                                {% if d and device_attr(d, 'manufacturer') != 'Control4'
+                                      and (state_attr(s.entity_id, 'supported_color_modes') or [])
+                                          | reject('eq', 'onoff') | list | count > 0
+                                      and device_entities(d) | select('match', 'light\\.') | list | count == 1 %}
+                                  {% set ids = device_attr(d, 'identifiers') | map('last') | list %}
+                                  {% set bulb = ids | select('match', 'zigbee2mqtt_0x[0-9a-fA-F]+$') | first | default('') %}
+                                  {% set grp = ids | select('match', 'zigbee2mqtt_[0-9]+_[0-9]+$') | first | default('') %}
+                                  {% if bulb %}
+                                    {% set ns.d = dict(ns.d, **{s.entity_id: topic_base ~ '/' ~ bulb | replace('zigbee2mqtt_', '') ~ '/set'}) %}
+                                  {% elif grp %}
+                                    {# A group's identifier holds its base topic as character codes, joined: 3 digits from 100, else 2. #}
+                                    {% set code = grp.split('_')[1] %}
+                                    {% set c = namespace(i=0, t='') %}
+                                    {% for _ in range(code | length) %}
+                                      {% if c.i < code | length %}
+                                        {% set w = 3 if code[c.i] == '1' else 2 %}
+                                        {% set c.t = c.t ~ ascii[(code[c.i:c.i + w] | int) - 32] %}
+                                        {% set c.i = c.i + w %}
+                                      {% endif %}
+                                    {% endfor %}
+                                    {% set ns.d = dict(ns.d, **{s.entity_id: c.t ~ '/' ~ grp.split('_')[2] ~ '/set'}) %}
+                                  {% endif %}
+                                {% endif %}
+                              {% endfor %}
+                            {% endif %}
+                            {{ ns.d }}
+                          # The lights that step: a Stepped button's light targets; a Smooth
+                          # button's lights (looked through) that take no move.
+                          held: >-
+                            {{ tgt_lights if btn.hold_style != 'smooth' else
+                               expand(tgt_lights) | map(attribute='entity_id') | select('match', 'light\\.')
+                               | reject('in', move_to | list) | list }}
                           # zigbee2mqtt lights get no fade time: Tuya dimmers
                           # (Moes etc.) reject the whole set with a transition.
                           step_lights: >-
-                            {{ tgt_lights | select('in', integration_entities('mqtt'))
+                            {{ held | select('in', integration_entities('mqtt'))
                                | list }}
                           fade_lights: >-
-                            {{ tgt_lights | reject('in', integration_entities('mqtt'))
+                            {{ held | reject('in', integration_entities('mqtt'))
                                | list }}
                           # Where each light ramps from: the whole group from its brightest,
                           # so one level pulls a straggler in line; a Scene's lit lights each
                           # from their own level, keeping its spread (the off ones stay off).
                           ramp_from: >-
                             {% set ns = namespace(d={}) %}
-                            {% for e in tgt_lights %}
+                            {% for e in held %}
                               {% if btn.mode != 'scene' %}
                                 {% set ns.d = dict(ns.d, **{e: base | int(0)}) %}
                               {% elif is_state(e, 'on') %}
@@ -954,56 +1064,95 @@ const ACTIONS =
                               {% endif %}
                             {% endfor %}
                             {{ ns.d }}
+                      # Smooth: the level move, in Zigbee's 0-254 a second, negative to dim.
+                      # Brightening with every moved light off turns them on from the bottom.
+                      - variables:
+                          move_rate: "{{ ((hold_rate | float * 2.55) | round(0) | int) * (dir | int) }}"
+                          move_key: >-
+                            {{ 'brightness_move_onoff' if dir | int > 0 and btn.mode != 'scene'
+                               and move_to | list | select('is_state', 'on') | list | count == 0
+                               else 'brightness_move' }}
+                          # A lost release: every move has reached its end by then.
+                          move_secs: "{{ 255 / ([move_rate | int | abs, 1] | max) + 1 }}"
                       # Dimming lights that are all off would turn them on at the floor.
-                      - condition: "{{ ramp_from | count > 0 and (dir | int > 0 or base | int(0) > 0) }}"
+                      - condition: >-
+                          {{ (ramp_from | count > 0 or move_to | count > 0)
+                             and (dir | int > 0 or base | int(0) > 0) }}
                       - repeat:
+                          for_each: "{{ move_to.values() | unique | list }}"
                           sequence:
-                            # One ABSOLUTE level per light per tick, one call per level.
-                            - variables:
-                                moves: >-
-                                  {% set ns = namespace(g={}) %}
-                                  {% for e, f in ramp_from.items() %}
-                                    {% set l = [[f | int + (dir | int) * (step | int) * repeat.index,
-                                                 3] | max, 255] | min %}
-                                    {% set k = l ~ '|' ~ (e in fade_lights) %}
-                                    {% set ns.g = dict(ns.g, **{k: ns.g.get(k, []) + [e]}) %}
-                                  {% endfor %}
-                                  {% set out = namespace(l=[]) %}
-                                  {% for k, es in ns.g.items() %}
-                                    {% set p = k.split('|') %}
-                                    {% set out.l = out.l + [{'lights': es, 'brightness': p[0] | int, 'fade': p[1] == 'True'}] %}
-                                  {% endfor %}
-                                  {{ out.l }}
-                            - repeat:
-                                for_each: "{{ moves }}"
-                                sequence:
-                                  - if: "{{ repeat.item.fade }}"
-                                    then:
-                                      - action: light.turn_on
-                                        target:
-                                          entity_id: "{{ repeat.item.lights }}"
-                                        data:
-                                          brightness: "{{ repeat.item.brightness }}"
-                                          transition: "{{ hold_tick }}"
-                                    else:
-                                      - action: light.turn_on
-                                        target:
-                                          entity_id: "{{ repeat.item.lights }}"
-                                        data:
-                                          brightness: "{{ repeat.item.brightness }}"
-                            - wait_for_trigger:
+                            - action: mqtt.publish
+                              continue_on_error: true
+                              data:
+                                topic: "{{ repeat.item }}"
+                                payload: "{{ {move_key: move_rate | int} | to_json }}"
+                      - if: "{{ ramp_from | count > 0 }}"
+                        then:
+                          - repeat:
+                              sequence:
+                                # One ABSOLUTE level per light per tick, one call per level.
+                                - variables:
+                                    moves: >-
+                                      {% set ns = namespace(g={}) %}
+                                      {% for e, f in ramp_from.items() %}
+                                        {% set l = [[f | int + (dir | int) * (step | int) * repeat.index,
+                                                     3] | max, 255] | min %}
+                                        {% set k = l ~ '|' ~ (e in fade_lights) %}
+                                        {% set ns.g = dict(ns.g, **{k: ns.g.get(k, []) + [e]}) %}
+                                      {% endfor %}
+                                      {% set out = namespace(l=[]) %}
+                                      {% for k, es in ns.g.items() %}
+                                        {% set p = k.split('|') %}
+                                        {% set out.l = out.l + [{'lights': es, 'brightness': p[0] | int, 'fade': p[1] == 'True'}] %}
+                                      {% endfor %}
+                                      {{ out.l }}
+                                - repeat:
+                                    for_each: "{{ moves }}"
+                                    sequence:
+                                      - if: "{{ repeat.item.fade }}"
+                                        then:
+                                          - action: light.turn_on
+                                            target:
+                                              entity_id: "{{ repeat.item.lights }}"
+                                            data:
+                                              brightness: "{{ repeat.item.brightness }}"
+                                              transition: "{{ hold_tick }}"
+                                        else:
+                                          - action: light.turn_on
+                                            target:
+                                              entity_id: "{{ repeat.item.lights }}"
+                                            data:
+                                              brightness: "{{ repeat.item.brightness }}"
+                                - wait_for_trigger:
 ` +
-    waitFor("remote_button_long_release", 32) +
-    String.raw`                              timeout: "{{ hold_tick }}"
-                          until:
-                            # Stop on the release; full / minimum brightness for every
-                            # light is the backstop when the release frame is lost.
-                            - >-
-                              {% set starts = ramp_from.values() | list %}
-                              {% set raw = (starts | min if dir | int > 0 else starts | max) | int
-                                 + (dir | int) * (step | int) * repeat.index %}
-                              {{ wait.trigger is not none or raw <= 3 or raw >= 255
-                                 or repeat.index >= 60 }}
+    waitFor("remote_button_long_release", 36) +
+    String.raw`                                  timeout: "{{ hold_tick }}"
+                              until:
+                                # Stop on the release. The backstop when the release frame is
+                                # lost: full / minimum brightness for every stepped light, or
+                                # with moves running, once every move has reached its end.
+                                - >-
+                                  {% set starts = ramp_from.values() | list %}
+                                  {% set raw = (starts | min if dir | int > 0 else starts | max) | int
+                                     + (dir | int) * (step | int) * repeat.index %}
+                                  {{ wait.trigger is not none
+                                     or (move_to | count == 0 and (raw <= 3 or raw >= 255 or repeat.index >= 60))
+                                     or (move_to | count > 0 and repeat.index * (hold_tick | float) >= move_secs | float) }}
+                        else:
+                          # Smooth only: the lights ramp by themselves until the release.
+                          - wait_for_trigger:
+` +
+    waitFor("remote_button_long_release", 30) +
+    String.raw`                            timeout: "{{ move_secs }}"
+                      # Smooth: the lights stop where they are.
+                      - repeat:
+                          for_each: "{{ move_to.values() | unique | list }}"
+                          sequence:
+                            - action: mqtt.publish
+                              continue_on_error: true
+                              data:
+                                topic: "{{ repeat.item }}"
+                                payload: "{{ {'brightness_move': 'stop'} | to_json }}"
               # ---- TAP: this button's mode, driving the group as one ----
               # (A Scene's tap is its Tap action, above: without one it does nothing.)
               - conditions: "{{ (is_tap or early) and tgt | count > 0 and btn.mode != 'scene' }}"

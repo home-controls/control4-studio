@@ -14,13 +14,28 @@ export type Inputs = Record<string, unknown>;
 export const BUTTONS = 6;
 
 /** Each button's inputs, by the name after its `b<N>_` prefix. */
-export const BUTTON_FIELDS = ["targets", "mode", "hold", "action", "double", "triple", "quad", "led", "watch", "on", "off", "night_on", "night_off"] as const;
+export const BUTTON_FIELDS = [
+    "targets",
+    "mode",
+    "hold",
+    "hold_style",
+    "action",
+    "double",
+    "triple",
+    "quad",
+    "led",
+    "watch",
+    "on",
+    "off",
+    "night_on",
+    "night_off",
+] as const;
 
 /** The device-wide inputs the editor has its own controls for; every other one is a setting. */
 const DEVICE_INPUTS = ["c4_device", "room_extra"] as const;
 
 /** The selectors a setting can have: the editor draws these from the catalogue alone. */
-const SETTING_KINDS = new Set(["select", "number", "boolean", "time", "entity"]);
+const SETTING_KINDS = new Set(["select", "number", "boolean", "time", "entity", "text"]);
 
 /** One light of a Scene, as scene.apply takes it: a state, and a brightness (0-255) or brightness_pct when on. */
 export interface SceneLight {
@@ -42,6 +57,8 @@ export interface ButtonConfig {
     /** The Tap mode: toggle, on, off, brighten, dim, room_off, room_master or scene. */
     mode: string;
     hold: boolean;
+    /** How a hold ramps: stepped (a new brightness every Hold tick) or smooth (a Zigbee2MQTT level move). */
+    holdStyle: string;
     tap: Action;
     double: Action;
     triple: Action;
@@ -74,6 +91,7 @@ const MODEL_FIELD: Record<(typeof BUTTON_FIELDS)[number], keyof ButtonConfig> = 
     targets: "targets",
     mode: "mode",
     hold: "hold",
+    hold_style: "holdStyle",
     action: "tap",
     double: "double",
     triple: "triple",

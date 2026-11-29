@@ -15,6 +15,7 @@ import {
     c4Device,
     change,
     clock,
+    type DeviceSetup,
     deviceCount,
     event,
     fastCount,
@@ -22,12 +23,15 @@ import {
     hold,
     knownTap,
     ledRefresh,
+    type OtherDevice,
     press,
     release,
     reload,
     renderTemplate,
     type StateSpec,
     sceneApply,
+    z2mBulb,
+    z2mGroup,
 } from "./c4-device";
 import {c4DeviceBlueprint} from "./c4-device/blueprint";
 import {FAN_BUTTONS, GESTURES, OUTLET_BUTTONS, PADDLE_BUTTONS} from "./contract";
@@ -183,6 +187,142 @@ describe("hold to dim", () => {
             expect(c4Device({model, buttons: both, paddleLocal: false}).on(press(1)).does).toBe("nothing");
             expect(c4Device({model, buttons: both, paddleLocal: true, buttonBehaviour: {top: "event_only"}}).on(press(1)).does).toBe("hold");
         });
+    });
+});
+
+describe("a Smooth hold", () => {
+    const BULB = "0x00158d0001a2b3c4";
+    const devices: Record<string, OtherDevice> = {
+        desk: z2mBulb(BULB, "light.desk"),
+        kitchen: z2mGroup("zigbee2mqtt", 3, "light.kitchen_group"),
+        // Every kind of character code: two digits (z2m-U_/.B) and three (from 100).
+        landing: z2mGroup("z2m-Up_2/a.B", 12, "light.landing_group"),
+        closet: {identifiers: [["mqtt", "zigbee2mqtt_0x000fff0000001111"]], manufacturer: "Control4", entities: ["light.closet"]},
+        relay: z2mBulb("0x00158d0009999999", "light.relay"),
+        dual: z2mBulb("0x00158d0007777777", "light.dual_l1", "light.dual_l2"),
+    };
+    /** A dimmable light, off or on at a brightness (0-255). */
+    const dimmable = (brightness?: number): StateSpec => ({
+        state: brightness === undefined ? "off" : "on",
+        attributes: {supported_color_modes: ["color_temp", "xy"], ...(brightness === undefined ? {} : {brightness})},
+    });
+    const world: Record<string, StateSpec> = {
+        "light.desk": dimmable(),
+        "light.kitchen_group": dimmable(),
+        "light.landing_group": dimmable(),
+        // A light group (Home Assistant's group integration) around the kitchen's Zigbee2MQTT group.
+        "light.kitchen": {state: "off", attributes: {entity_id: ["light.kitchen_group"], supported_color_modes: ["color_temp"]}},
+        "light.closet": dimmable(),
+        "light.relay": {state: "off", attributes: {supported_color_modes: ["onoff"]}},
+        "light.dual_l1": dimmable(),
+        "light.dual_l2": dimmable(),
+        // Not on Zigbee2MQTT: no device.
+        "light.lamp": dimmable(),
+    };
+    const MOVE = `zigbee2mqtt/${BULB}/set`;
+    const STOP = {brightness_move: "stop"};
+    /** Button 1 of a keypad with these targets, held: what the hold does once it is known. */
+    const held = (targets: string[], {states = {}, inputs = {}, hold_style = "smooth"}: Partial<DeviceSetup> & {hold_style?: string} = {}) =>
+        c4Device({buttons: {1: {targets, hold_style}}, devices, states: {...world, ...states}, inputs}).on(press(1)).ramp;
+
+    it("is Stepped unless the button picks Smooth: the lights step, and nothing goes to Zigbee2MQTT", () => {
+        expect(c4DeviceBlueprint().inputs.get("b1_hold_style")?.default).toBe("stepped");
+        const kp = c4Device({buttons: {1: {targets: ["light.desk"]}}, devices, states: {...world, "light.desk": dimmable(200)}});
+        expect(kp.on(press(1)).ramp).toEqual({ramps: true, dir: -1, moves: {}, stops: {}, steps: {"light.desk": 200}});
+        expect(held(["light.kitchen"], {hold_style: "stepped"})?.steps).toEqual({"light.kitchen": 0});
+    });
+
+    it("sends a bulb its move on the Zigbee2MQTT base topic, and stops it on release", () => {
+        expect(held(["light.desk"], {states: {"light.desk": dimmable(200)}})).toEqual({
+            ramps: true,
+            dir: -1,
+            moves: {[MOVE]: {brightness_move: -64}},
+            stops: {[MOVE]: STOP},
+            steps: {},
+        });
+        expect(Object.keys(held(["light.desk"], {inputs: {z2m_base_topic: "zigbee2mqtt_upstairs"}})?.moves ?? {})).toEqual([
+            `zigbee2mqtt_upstairs/${BULB}/set`,
+        ]);
+    });
+
+    it("sends a Zigbee2MQTT group its move on the group's own base topic, read from its identifier", () => {
+        const ramp = held(["light.kitchen_group", "light.landing_group"], {inputs: {z2m_base_topic: "elsewhere"}});
+        expect(Object.keys(ramp?.moves ?? {}).sort()).toEqual(["z2m-Up_2/a.B/12/set", "zigbee2mqtt/3/set"]);
+        expect(Object.keys(ramp?.stops ?? {}).sort()).toEqual(["z2m-Up_2/a.B/12/set", "zigbee2mqtt/3/set"]);
+    });
+
+    it("looks through a light group to the Zigbee2MQTT group behind it", () => {
+        expect(held(["light.kitchen"])).toMatchObject({moves: {"zigbee2mqtt/3/set": {brightness_move_onoff: 64}}, steps: {}});
+    });
+
+    it("steps a light that takes no move: not on Zigbee2MQTT, a Control4 load, on/off only, one of several lights on a device", () => {
+        const ramp = held(["light.lamp", "light.closet", "light.relay", "light.dual_l1"]);
+        expect(ramp?.moves).toEqual({});
+        expect(ramp?.steps).toEqual({"light.lamp": 0, "light.closet": 0, "light.relay": 0, "light.dual_l1": 0});
+    });
+
+    it("moves some lights and steps the rest on one button, from the group's brightest", () => {
+        const ramp = held(["light.kitchen", "light.closet"], {states: {"light.kitchen_group": dimmable(60), "light.closet": dimmable(90)}});
+        expect(ramp).toMatchObject({dir: 1, moves: {"zigbee2mqtt/3/set": {brightness_move: 64}}, steps: {"light.closet": 90}});
+    });
+
+    it("brightens from off from the bottom, brightens a dim light, and dims a bright one", () => {
+        expect(held(["light.desk"])?.moves).toEqual({[MOVE]: {brightness_move_onoff: 64}});
+        expect(held(["light.desk"], {states: {"light.desk": dimmable(60)}})?.moves).toEqual({[MOVE]: {brightness_move: 64}});
+        expect(held(["light.desk"], {states: {"light.desk": dimmable(128)}})?.moves).toEqual({[MOVE]: {brightness_move: -64}});
+    });
+
+    it("leaves a light that is off alone while another target is lit", () => {
+        const ramp = held(["light.desk", "light.kitchen_group"], {states: {"light.kitchen_group": dimmable(40)}});
+        expect(ramp?.moves).toEqual({[MOVE]: {brightness_move: 64}, "zigbee2mqtt/3/set": {brightness_move: 64}});
+    });
+
+    it("moves at the Smooth hold speed, in Zigbee's levels a second", () => {
+        expect(held(["light.desk"], {inputs: {hold_rate: 27}})?.moves).toEqual({[MOVE]: {brightness_move_onoff: 69}});
+    });
+
+    describe("on a paddle half that is a button", () => {
+        const apd = (states: Record<string, StateSpec>) =>
+            c4Device({
+                model: "C4-APD120",
+                buttons: {1: {targets: ["light.desk"], hold_style: "smooth"}, 2: {targets: ["light.desk"], hold_style: "smooth"}},
+                buttonBehaviour: {top: "event_only", bottom: "event_only"},
+                devices,
+                states: {...world, ...states},
+            });
+
+        it("brightens from the top half and dims from the bottom, whatever the level", () => {
+            const bright = apd({"light.desk": dimmable(220)});
+            expect([bright.on(press(1)).ramp?.moves, bright.on(press(2)).ramp?.moves]).toEqual([
+                {[MOVE]: {brightness_move: 64}},
+                {[MOVE]: {brightness_move: -64}},
+            ]);
+        });
+
+        it("does nothing on a dim with every light off", () => {
+            expect(apd({}).on(press(2)).ramp).toEqual({ramps: false, dir: -1, moves: {}, stops: {}, steps: {}});
+        });
+    });
+
+    it("moves only a Scene's lit lights, each from its own level, and never turns one on", () => {
+        const scene = (states: Record<string, StateSpec>) =>
+            c4Device({
+                buttons: {
+                    1: {
+                        mode: "scene",
+                        targets: ["light.desk", "light.kitchen_group", "light.closet"],
+                        action: sceneApply({"light.desk": 100, "light.kitchen_group": 40, "light.closet": 90}),
+                        hold_style: "smooth",
+                    },
+                },
+                devices,
+                states: {...world, ...states},
+            }).on(press(1)).ramp;
+        expect(scene({"light.desk": dimmable(100), "light.closet": dimmable(90)})).toMatchObject({
+            moves: {[MOVE]: {brightness_move: 64}},
+            steps: {"light.closet": 90},
+        });
+        expect(scene({})?.ramps).toBe(false);
     });
 });
 
@@ -858,7 +998,9 @@ describe("a device set up", () => {
 
 describe("the template engine standing in for Home Assistant's", () => {
     it("renders every Jinja construct c4_device relies on as HA 2026.10.4 rendered it", () => {
-        // tools/ha-validate-blueprints.mjs renders the same template on a live HA, by hand.
+        // tools/ha-validate-blueprints.mjs renders the same template on a live HA, by hand. The Smooth
+        // hold's fields (from z2m-Up_1/a.B, its base topic read back from character codes) were added
+        // later, as HA 2026.11.3 rendered them.
         const probe = fs.readFileSync(path.join(FIXTURES, "jinja-conformance.jinja"), "utf8");
         const ha = fs.readFileSync(path.join(FIXTURES, "jinja-conformance.expected"), "utf8");
         expect(renderTemplate(probe).trim()).toBe(ha.trim());

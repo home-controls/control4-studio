@@ -15,8 +15,10 @@ export interface HaState {
 
 export interface HaDevice {
     identifiers: [string, string][];
-    model_id: string;
+    model_id?: string;
     name: string;
+    /** Its manufacturer; none unless given. */
+    manufacturer?: string | null;
     entities: string[];
     /** The device's area; none unless given. */
     area_id?: string | null;
@@ -28,7 +30,10 @@ export interface HaEntityEntry {
     labels?: string[];
 }
 
-/** What device_attr / device_entities / states / is_state / state_attr / has_value / area_id / area_name / label_entities / now() read. */
+/**
+ * What device_attr / device_id / device_entities / integration_entities / expand / states / is_state / state_attr /
+ * has_value / area_id / area_name / label_entities / now() read.
+ */
 export interface HaWorld {
     devices: Record<string, HaDevice>;
     states: Record<string, HaState>;
@@ -172,9 +177,41 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
             .map(([entity]) => entity);
     // HA's area_entities: the entities in an area, their own (registry) or their device's, among those that have a state.
     const areaEntities = (area: unknown) => Object.keys(world.states).filter((e) => areaId(e) === String(area));
+    // HA's device_id of an entity: the device whose entities list it, else none.
+    const deviceId = (entity: unknown) => Object.entries(world.devices).find(([, d]) => d.entities.includes(String(entity)))?.[0] ?? null;
+    // HA's integration_entities: the entities of the devices that integration identifies (identifiers [domain, id]).
+    const integrationEntities = (domain: unknown) =>
+        Object.values(world.devices)
+            .filter((d) => d.identifiers.some(([dom]) => dom === String(domain)))
+            .flatMap((d) => d.entities);
+    // HA's expand: the state of each entity named (in lists, at any depth), a group's members in place of the group, missing
+    // ones left out, sorted by entity_id. A group is an entity with a list in its entity_id attribute, as a light group has.
+    const expand = (...args: unknown[]) => {
+        const search: unknown[] = [...args];
+        const found = new Map<string, Record<string, unknown>>();
+        const seen = new Set<string>();
+        while (search.length) {
+            const item = search.pop();
+            if (Array.isArray(item)) {
+                search.push(...item);
+                continue;
+            }
+            const id = typeof item === "string" ? item : item && typeof item === "object" ? String((item as {entity_id?: unknown}).entity_id) : "";
+            const s = state(id);
+            if (!s || seen.has(id)) continue;
+            seen.add(id);
+            const members = s.attributes.entity_id;
+            if (Array.isArray(members)) search.push(...members);
+            else found.set(id, {entity_id: id, state: s.state, attributes: {...s.attributes}, domain: id.split(".")[0], object_id: id.split(".")[1]});
+        }
+        return [...found.values()].sort((a, b) => String(a.entity_id).localeCompare(String(b.entity_id)));
+    };
     const fns: Record<string, (...args: never[]) => unknown> = {
         device_attr: (dev: unknown, attr: unknown) => (world.devices[String(dev)] as unknown as Record<string, unknown> | undefined)?.[String(attr)] ?? null,
         device_entities: (dev: unknown) => [...(world.devices[String(dev)]?.entities ?? [])],
+        device_id: deviceId,
+        integration_entities: integrationEntities,
+        expand,
         states,
         is_state: isState,
         state_attr: (e: unknown, attr: unknown) => state(e)?.attributes[String(attr)] ?? null,
@@ -306,7 +343,7 @@ export function renderVariables(
     env: Environment,
     spec: Record<string, unknown>,
     vars: Record<string, unknown>,
-    step: "variable" | "hears" | "led step" = "variable",
+    step: "variable" | "hears" | "led step" | "action step" = "variable",
     override = false,
 ): Record<string, unknown> {
     const out = {...vars};

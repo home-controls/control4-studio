@@ -22,10 +22,21 @@ editor (keypads and the fan controller), so the drawing looks like the wall. Stu
 type them.
 
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
-and quadruple taps, hold to dim, and its LED. The device-wide settings are below. **Save** writes the device's
-c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
-opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
-reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
+and quadruple taps, hold to dim, and its LED. A hold either steps the lights' brightness (**Stepped**) or has
+Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
+[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). The
+device-wide settings are below. **Save** writes the device's c4_device automation (a new one for a device that has
+none); it is a normal Home Assistant automation, which still opens in Home Assistant's own editor. If someone changed
+it there since you opened it, Save stops and asks you to reload. Each save keeps the version it replaced (the last
+10), under **Earlier versions**.
+
+**Other automations.** Studio edits a device's c4_device automation and its LED alerts, but a house often has others
+that use the same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its
+LEDs, or a blueprint's that lists it. Studio reads every automation's config, finds the ones that name the device (by
+its device id, its Zigbee address, its Control4 events entity or one of its LED settings, not by the light it drives),
+and lists them under the drawing with what each does with it. A button whose tap, hold or double, triple or quadruple
+tap one of them handles says so on that row ("Holding it runs “…”"), and warns when this automation acts there too.
+Each name opens the automation in Home Assistant. Studio never changes them.
 
 **LED alerts.** Below the drawing, a device with LEDs lists the alerts that show on it: while something is in a
 state (a door open, the washer finished, a lock unlocked), an effect in a colour on the LEDs you pick, until it clears
@@ -120,5 +131,8 @@ many instances are behind.
 - The LED colours are a preview from the current states. LED follow, Night Dim, LED alerts and the pressed and fault
   colours are not drawn.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
+- What another automation does with a device is read from its config, not run. A blueprint's automation shows only
+  that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which
+  flashes its LEDs.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are
   laid out from their key codes and product photos.

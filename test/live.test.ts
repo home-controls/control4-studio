@@ -12,9 +12,10 @@ const REMOTE_IEEE = "0x000fff0000000def";
 
 /**
  * A fake Home Assistant: answers the commands the store sends, and can fire events. With `remote`, it has an SR260 too;
- * with `alert`, an LED alert on the keypad.
+ * with `others`, a written-out automation that hears the hall keypad's holds, and one Home Assistant won't give; with
+ * `alert`, an LED alert on the keypad.
  */
-function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
+function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
     const configs: Record<string, unknown> = {
         c4_hall: {id: "c4_hall", alias: "Hall", use_blueprint: {path: "control4/c4_device.yaml", input: {c4_device: DEVICE, b1_mode: "on"}}},
         other: {id: "other", alias: "Other", triggers: []},
@@ -24,6 +25,22 @@ function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
                       id: "1700000000001",
                       alias: "Garage open",
                       use_blueprint: {path: "control4-z2m/c4_kp_led_notify.yaml", input: {keypads: [DEVICE], watch_entities: ["binary_sensor.garage"]}},
+                  },
+              }
+            : {}),
+        ...(o.others
+            ? {
+                  hall_hold: {
+                      id: "hall_hold",
+                      alias: "Hall hold",
+                      triggers: [{trigger: "mqtt", topic: "control4/event"}],
+                      conditions: [
+                          {
+                              condition: "template",
+                              value_template: `{{ trigger.payload_json.ieee == '${IEEE}' and trigger.payload_json.command == 'remote_button_long_press' }}`,
+                          },
+                      ],
+                      actions: [],
                   },
               }
             : {}),
@@ -43,6 +60,12 @@ function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
         {entity_id: "automation.other", state: "on", attributes: {id: "other"}},
         {entity_id: "light.hall", state: "off", attributes: {friendly_name: "Hall light"}},
         ...(o.alert ? [{entity_id: "automation.garage_open", state: "on", attributes: {id: "1700000000001", friendly_name: "Garage open"}}] : []),
+        ...(o.others
+            ? [
+                  {entity_id: "automation.hall_hold", state: "on", attributes: {id: "hall_hold", friendly_name: "Hall hold"}},
+                  {entity_id: "automation.unreadable", state: "on", attributes: {id: "unreadable", friendly_name: "Unreadable"}},
+              ]
+            : []),
         ...(o.remote
             ? [
                   {entity_id: "automation.c4_remote_den", state: "on", attributes: {id: "c4_remote_den", friendly_name: "Den remote"}},
@@ -61,6 +84,7 @@ function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
     const mqttSubs = new Map<string, number>();
     const published: Record<string, unknown>[] = [];
     const calls: string[] = [];
+    const configReads: string[] = [];
     let z2mAnswer: "ok" | "error" | "silent" = "ok";
     const send = (msg: unknown) => queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify(msg)}));
     const mqtt = (topic: string, payload: unknown) => {
@@ -181,6 +205,16 @@ function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
                 });
             case "search/related":
                 return reply({automation: related[String(msg.item_id)] ?? []});
+            case "automation/config": {
+                configReads.push(String(msg.entity_id));
+                const id = (states.find((x) => x.entity_id === msg.entity_id)?.attributes as {id?: string} | undefined)?.id;
+                if (id && id in configs) return reply({config: configs[id]});
+                return queueMicrotask(() =>
+                    socket?.onmessage?.({
+                        data: JSON.stringify({type: "result", id: msg.id, success: false, error: {code: "not_found", message: "Entity not found"}}),
+                    }),
+                );
+            }
         }
     };
     const deps: LiveDeps = {
@@ -228,6 +262,7 @@ function fakeHa(o: {remote?: boolean; alert?: boolean} = {}) {
         fire,
         published,
         calls,
+        configReads,
         get mqttTopics() {
             return [...mqttSubs.keys()];
         },
@@ -282,6 +317,8 @@ describe("the live store", () => {
         const snap = await store.snapshot();
         expect(snap.automations.map((a) => a.id)).toEqual(["c4_hall"]);
         expect(snap.ledAlerts.map((a) => [a.id, a.alias, a.enabled, a.inputs.keypads])).toEqual([["1700000000001", "Garage open", true, [DEVICE]]]);
+        // Studio's own, as c4_device's are: not among the other automations that use a device
+        expect(snap.others.map((a) => a.entityId)).toEqual(["automation.other"]);
         expect(store.heldConfig?.("1700000000001")).toEqual(ha.configs["1700000000001"]);
         expect(await store.blueprintPath(snap, "c4_kp_led_notify")).toBe("control4-z2m/c4_kp_led_notify.yaml");
         // with no alert yet, where Home Assistant has the blueprint
@@ -383,6 +420,35 @@ describe("the live store", () => {
         await vi.advanceTimersByTimeAsync(1_100);
         expect(ha.socket).not.toBe(first);
         expect((await store.snapshot()).automations).toHaveLength(1);
+        store.close();
+    });
+});
+
+describe("the other automations", () => {
+    it("reads every automation that isn't c4_device's or a remote blueprint's, through automation/config, leaving out one HA won't give", async () => {
+        const ha = fakeHa({remote: true, others: true});
+        const store = liveStore(ep, ha.deps);
+        const snap = await store.snapshot();
+        expect(snap.others.map((a) => [a.id, a.entityId, a.alias, a.enabled])).toEqual([
+            ["hall_hold", "automation.hall_hold", "Hall hold", true],
+            ["other", "automation.other", "Other", true],
+        ]);
+        expect(snap.others[0].config).toEqual(ha.configs.hall_hold);
+        // the c4_device and remote automations are read through the config API, not again here
+        expect([...ha.configReads].sort()).toEqual(["automation.hall_hold", "automation.other", "automation.unreadable"]);
+        store.close();
+    });
+
+    it("says the list changed when another automation turns on or off, and holds it as off", async () => {
+        const ha = fakeHa({others: true});
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        const old = {entity_id: "automation.hall_hold", state: "on", attributes: {id: "hall_hold"}};
+        ha.fire("state_changed", {entity_id: "automation.hall_hold", old_state: old, new_state: {...old, state: "off"}});
+        expect(events).toEqual([{kind: "inventory"}]);
+        expect((await store.snapshot()).others.find((a) => a.id === "hall_hold")?.enabled).toBe(false);
         store.close();
     });
 });
