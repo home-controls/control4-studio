@@ -133,7 +133,8 @@ control4-z2m's (`docs/adr/` there).
 3. **It runs as an HA add-on**, with an Ingress panel in the sidebar. HA Container installs keep the blueprint form
    (and can run the server with a URL and token, as Studio does, unsupported).
 4. **The first version covers every c4_device model**: KP3, KP6, KC120277, DIM1-Z, APD120, SW120277, FS1-Z, 4SF120,
-   LOZ-5S1-W. The SR250 / SR260 remote blueprints are out of scope.
+   LOZ-5S1-W. The SR250 / SR260 remote blueprints are out of scope. *(Changed 2026-11-29: the remotes are planned
+   for 0.6.0, with a blueprint of their own, in [plans/remotes.md](plans/remotes.md).)*
 
 ## What we take from Keypad Studio, and what we don't
 
