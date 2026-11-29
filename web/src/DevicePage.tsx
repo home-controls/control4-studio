@@ -1,8 +1,9 @@
 // One device, to edit: its drawing (Day / Night) showing the edits as they are made and the lights as they change, the
 // selected button's set-up, the device-wide settings, and Save, which writes its c4_device automation (a new one when
 // it has none). A page opened before shows at once and refreshes behind; unsaved edits are kept in this browser until
-// saved or discarded; earlier versions a save replaced can be loaded back. Below, the device's own settings, which are
-// set on the device as they change (DeviceSettings.tsx), apart from Save.
+// saved or discarded; earlier versions a save replaced can be loaded back. Below, its LED alerts (LedAlerts.tsx), each
+// saved on its own, and the device's own settings, which are set on the device as they change (DeviceSettings.tsx),
+// both apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
@@ -35,6 +36,7 @@ import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
+import {LedAlerts} from "./LedAlerts";
 
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
@@ -730,6 +732,7 @@ export function DevicePage({id}: {id: string}) {
                     }
                 />
             </div>
+            {d.profile.leds && <LedAlerts d={d} alerts={loaded.alerts ?? []} onChanged={() => load()} />}
             <h2 class="section-title">Automation settings</h2>
             <Settings draft={draft} base={d.config} cat={cat} edit={edit}>
                 {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}

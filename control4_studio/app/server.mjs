@@ -6351,15 +6351,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list, type) {
-      for (let i = 0; i < list.length; ++i)
-        if (list[i].type === type)
+    function includesToken(list2, type) {
+      for (let i = 0; i < list2.length; ++i)
+        if (list2[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list) {
-      for (let i = 0; i < list.length; ++i) {
-        switch (list[i].type) {
+    function findNonEmptyIndex(list2) {
+      for (let i = 0; i < list2.length; ++i) {
+        switch (list2[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -9261,18 +9261,18 @@ function readRemoteRules(blueprintYaml) {
     if (!isRecord(v[name])) throw new Error(`c4_remote: no ${name} table in its variables`);
     return v[name];
   };
-  const strings = (name, x) => {
+  const strings2 = (name, x) => {
     if (!isRecord(x) || !Object.values(x).every((s) => typeof s === "string")) throw new Error(`c4_remote: ${name} is not a table of text`);
     return x;
   };
-  const presets = Object.fromEntries(Object.entries(table("presets")).map(([p, cmds]) => [p, strings(`presets.${p}`, cmds)]));
+  const presets = Object.fromEntries(Object.entries(table("presets")).map(([p, cmds]) => [p, strings2(`presets.${p}`, cmds)]));
   if (!Array.isArray(v.repeat_keys) || !v.repeat_keys.every((x) => typeof x === "string")) throw new Error("c4_remote: repeat_keys is not a list of keys");
   return {
     catalogue: catalogue2,
     presets,
     repeatKeys: v.repeat_keys,
-    transportKeys: strings("transport_keys", table("transport_keys")),
-    renamed: strings("renamed", table("renamed"))
+    transportKeys: strings2("transport_keys", table("transport_keys")),
+    renamed: strings2("renamed", table("renamed"))
   };
 }
 var MENU_FIELDS = {
@@ -9323,7 +9323,7 @@ function readRemoteConfig(inputs, rules) {
   const shape = menuShape(catalogue2);
   const menus = Array.from({ length: shape.menus }, (_, i) => {
     const f = (field) => value(`menu_${i + 1}_${field}`);
-    const list = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
+    const list2 = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
     return {
       key: String(f("key") ?? "none"),
       title: String(f("title") ?? ""),
@@ -9338,9 +9338,9 @@ function readRemoteConfig(inputs, rules) {
       }),
       player: f("player") ?? [],
       exclude: String(f("exclude") ?? ""),
-      entities: list(f("entities")),
+      entities: list2(f("entities")),
       followRoom: f("follow_room") === true,
-      areas: list(f("areas"))
+      areas: list2(f("areas"))
     };
   });
   const settings = {};
@@ -9537,7 +9537,7 @@ function planRemoteMove(r) {
   const left = [];
   const changes = [];
   const note = (a, what) => left.push({ automation: a.alias, what });
-  const effective3 = (a) => ({ ...structuredClone(r.defaults[a.blueprint] ?? {}), ...structuredClone(a.inputs) });
+  const effective4 = (a) => ({ ...structuredClone(r.defaults[a.blueprint] ?? {}), ...structuredClone(a.inputs) });
   const keys = remoteKeys(REMOTE_PROFILES[r.model]).map((k2) => k2.key);
   const labelOf = Object.fromEntries(remoteKeys(REMOTE_PROFILES[r.model]).map((k2) => [k2.key, k2.label]));
   const dispatchers = r.automations.filter((a) => a.blueprint === "c4_sr260_menu_dispatcher");
@@ -9550,7 +9550,7 @@ function planRemoteMove(r) {
   const player = players[0];
   for (const extra of players.slice(1)) note(extra, `The remote's keys move from "${player.alias}"; this one's don't.`);
   if (player) {
-    const e = effective3(player);
+    const e = effective4(player);
     const got = player.blueprint === "c4_sr260_media_player" ? sr260MediaPlayer(e) : sr250MediaPlayer(e);
     Object.assign(want, got.want);
     Object.assign(settings, got.settings);
@@ -9571,7 +9571,7 @@ function planRemoteMove(r) {
     const target = triggeredAutomation(w.action);
     const d = target && dispatchers.find((x) => x.entityId === target);
     if (d) {
-      const e = effective3(d);
+      const e = effective4(d);
       menus.push({
         key,
         title: text(e.menu_title),
@@ -9600,7 +9600,7 @@ function planRemoteMove(r) {
   for (const d of dispatchers.filter((x) => !shown.has(x.id) && !stillRun.has(x.id)))
     note(d, `No key shows its menu (c4_remote shows a menu from a key), so it isn't moved.`);
   for (const a of of("c4_sr250_menu")) {
-    const e = effective3(a);
+    const e = effective4(a);
     const timeout = durationSeconds(e.selection_timeout);
     for (const key of ["watch", "listen"]) {
       if (!one(e[`${key}_player`])) continue;
@@ -9634,13 +9634,13 @@ function planRemoteMove(r) {
       });
   }
   for (const a of of("c4_sr250_color_menus")) {
-    const e = effective3(a);
+    const e = effective4(a);
     const timeout = durationSeconds(e.selection_timeout);
     const follow = one(e.room_helper) !== "";
     const titles = { red: "Lights", green: "Environment", yellow: "Favorites" };
     for (const key of ["red", "green", "yellow"]) {
-      const list = entities(e[`${key}_entities`]);
-      if (list.length)
+      const list2 = entities(e[`${key}_entities`]);
+      if (list2.length)
         menus.push({
           key,
           title: titles[key],
@@ -9648,7 +9648,7 @@ function planRemoteMove(r) {
           items: [],
           player: [],
           exclude: "",
-          entities: list,
+          entities: list2,
           followRoom: follow && key !== "yellow",
           areas: [],
           from: a.alias,
@@ -9701,7 +9701,7 @@ function planRemoteMove(r) {
   const screenFrom = /* @__PURE__ */ new Map();
   for (const b of ["c4_sr260_screen", "c4_sr250_now_playing", "c4_sr250_room_display", "c4_sr250_color_menus"])
     for (const a of of(b)) {
-      const e = effective3(a);
+      const e = effective4(a);
       for (const [from, to] of Object.entries(SCREEN_FROM[b] ?? {})) {
         const v = SINGLE_ENTITY.has(to) ? one(e[from]) : e[from];
         if (v === void 0 || v === "" || Array.isArray(v) && v.length === 0) continue;
@@ -9924,8 +9924,8 @@ function memoryBackups() {
   const kept = /* @__PURE__ */ new Map();
   return {
     write(id, config) {
-      const list = [{ at: (/* @__PURE__ */ new Date()).toISOString(), config: structuredClone(config) }, ...kept.get(id) ?? []];
-      kept.set(id, list.slice(0, KEEP));
+      const list2 = [{ at: (/* @__PURE__ */ new Date()).toISOString(), config: structuredClone(config) }, ...kept.get(id) ?? []];
+      kept.set(id, list2.slice(0, KEEP));
     },
     list: (id) => structuredClone(kept.get(id) ?? [])
   };
@@ -10253,6 +10253,57 @@ function demoSnapshot(fixtures) {
     ["lock.front_door", "Front door", "locked", {}]
   ])
     states[e] = { state, attributes: { friendly_name: name, ...attributes } };
+  const idOf = (name) => devices.find((d) => d.name === name)?.id ?? "";
+  const ledAlert = (id, alias, input) => ({
+    id,
+    entity_id: `automation.${id}`,
+    alias,
+    enabled: true,
+    path: "control4/c4_kp_led_notify.yaml",
+    inputs: input
+  });
+  const ledAlerts = [
+    ledAlert("c4_led_alert_garage_door_open", "Garage door open", {
+      keypads: [idOf("Dimmer 20")],
+      watch_entities: ["binary_sensor.garage_door"],
+      buttons: "2",
+      effect: "solid",
+      color: "red",
+      brightness: 60,
+      priority: 30
+    }),
+    ledAlert("c4_led_alert_front_door_unlocked", "Front door unlocked", {
+      keypads: [idOf("Dimmer 12"), idOf("Keypad 1")],
+      watch_entities: ["lock.front_door"],
+      trigger_to: "unlocked",
+      buttons: "button_2",
+      effect: "solid",
+      color: "amber",
+      brightness: 60,
+      night_brightness: 15,
+      night_entity: "input_boolean.night_mode",
+      priority: 30
+    }),
+    ledAlert("c4_led_alert_washer_finished", "Washer finished", {
+      keypads: [idOf("Dimmer 2")],
+      watch_entities: ["binary_sensor.washer_finished"],
+      buttons: "2",
+      effect: "solid",
+      color: "orange",
+      speed: 400,
+      lead_in: 6,
+      brightness: 70,
+      night_brightness: 15,
+      night_entity: "input_boolean.night_mode",
+      priority: 20
+    })
+  ];
+  for (const [e, name, state] of [
+    ["binary_sensor.garage_door", "Garage door", "off"],
+    ["binary_sensor.washer_finished", "Washer finished", "on"],
+    ["input_boolean.night_mode", "Night mode", "off"]
+  ])
+    states[e] = { state, attributes: { friendly_name: name } };
   for (const a of automations)
     for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
       const e = m[0];
@@ -10264,7 +10315,8 @@ function demoSnapshot(fixtures) {
         attributes: { friendly_name: titled(e), ...e.startsWith("light.") && on ? { brightness: Math.round(40 + r * 400) % 256 } : {} }
       };
     }
-  for (const a of [...automations, ...remoteAutomations]) states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
+  for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
+    states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
   for (const [e, name] of [
     ["script.goodnight", "Goodnight"],
     ["script.movie_time", "Movie time"],
@@ -10281,7 +10333,8 @@ function demoSnapshot(fixtures) {
     states,
     automations,
     remoteAutomations,
-    automationIds: [...automations, ...remoteAutomations, ...others].flatMap((a) => a.id ? [a.id] : []),
+    ledAlerts,
+    automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => a.id ? [a.id] : []),
     others,
     // the first keypad's keycaps are set (five, the last double height); the others are not
     z2m: Object.fromEntries(
@@ -10337,20 +10390,6 @@ function demoOthers() {
     holdAutomation("dimmer_20_fan_hold", "Dimmer 20 hold for fan speed", dimmer20.ieee, { button_1: "up", button_2: "down" }, [
       { action: "fan.increase_speed", target: { entity_id: "fan.fan_1" } }
     ]),
-    {
-      id: "keypad_led_door_open",
-      entityId: "automation.keypad_led_door_open",
-      alias: "Keypad LED door open",
-      enabled: true,
-      config: {
-        id: "keypad_led_door_open",
-        alias: "Keypad LED door open",
-        use_blueprint: {
-          path: "control4/c4_kp_led_notify.yaml",
-          input: { keypads: [keypad1.id], watch_entities: ["binary_sensor.door_1"], buttons: "4", color: "red" }
-        }
-      }
-    },
     {
       // the APD120's LED colours by day and night, written out before its c4_device automation watched its light
       id: "dimmer_14_led_look",
@@ -10788,7 +10827,7 @@ function ledSlot(key) {
   const part = parts.findIndex((re) => re.test(m[2]));
   return [slot, part === -1 ? parts.length : part];
 }
-function sortSettings(list) {
+function sortSettings(list2) {
   const groupIndex = (s) => SETTING_GROUPS.findIndex((g) => g.key === s.group);
   const rank = (s) => {
     const order = ORDER[s.group];
@@ -10796,7 +10835,7 @@ function sortSettings(list) {
     return i === -1 ? order.length : i;
   };
   const slot = (s) => ledSlot(s.key) ?? [-1, -1];
-  return [...list].sort(
+  return [...list2].sort(
     (a, b) => groupIndex(a) - groupIndex(b) || rank(a) - rank(b) || slot(a)[0] - slot(b)[0] || slot(a)[1] - slot(b)[1] || a.key.localeCompare(b.key, "en", { numeric: true })
   );
 }
@@ -11080,416 +11119,125 @@ function deviceDetail(snap, id, catalogue2, look = null) {
   };
 }
 
-// src/server/live.ts
-var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
-var READY_TIMEOUT = 2e4;
-var PUSH_EVERY = 250;
-var defaultDeps = {
-  connect: (url) => new WebSocket(url),
-  fetch: (...a) => fetch(...a),
-  log: (line) => console.log(line)
+// src/model/led-alert.ts
+var ALERT_BLUEPRINT = "c4_kp_led_notify";
+function isLedAlertPath(path4) {
+  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path4);
+}
+var INPUT = {
+  devices: "keypads",
+  watch: "watch_entities",
+  state: "trigger_to",
+  hold: "hold",
+  buttons: "buttons",
+  effect: "effect",
+  color: "color",
+  speed: "speed",
+  count: "count",
+  leadIn: "lead_in",
+  duration: "duration",
+  brightness: "brightness",
+  nightBrightness: "night_brightness",
+  night: "night_entity",
+  priority: "priority",
+  mute: "mute_entity"
 };
-function liveStore(ep, deps = defaultDeps) {
-  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], others: [], z2m: {} };
-  let blueprintPaths = [];
-  let remotePaths = [];
-  let held = /* @__PURE__ */ new Map();
-  let referenced = /* @__PURE__ */ new Set();
-  let ws;
-  let nextId = 1;
-  let closed = false;
-  let backoff = 1e3;
-  const pending = /* @__PURE__ */ new Map();
-  const subscriptions = /* @__PURE__ */ new Map();
-  const listeners = /* @__PURE__ */ new Set();
-  let readyGate = gate();
-  let reloadWaiters = [];
-  let queued = {};
-  let pushTimer;
-  const emit = (e) => {
-    for (const fn of listeners) fn(e);
-  };
-  const queueState = (entity, s) => {
-    queued[entity] = s ? { state: s.state, ...typeof s.attributes?.brightness === "number" ? { brightness: s.attributes.brightness } : {} } : null;
-    pushTimer ??= setTimeout(() => {
-      pushTimer = void 0;
-      const states = queued;
-      queued = {};
-      const own = control4OwnLoads(snap);
-      emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e)) });
-    }, PUSH_EVERY);
-  };
-  const command = (msg) => new Promise((resolve, reject) => {
-    if (!ws) return reject(new Error("not connected to Home Assistant"));
-    const id = nextId++;
-    pending.set(id, { resolve, reject });
-    ws.send(JSON.stringify({ ...msg, id }));
-  });
-  const subscribe = async (eventType, fn) => {
-    const id = nextId;
-    subscriptions.set(id, fn);
-    await command({ type: "subscribe_events", event_type: eventType });
-  };
-  const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
-  async function readOthers(skip) {
-    const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
-    const read = await Promise.all(
-      entities2.map(async (entity) => {
-        const res = await command({ type: "automation/config", entity_id: entity }).catch(() => void 0);
-        if (!res?.config || typeof res.config !== "object") return void 0;
-        const config = res.config;
-        const s = snap.states[entity];
-        return {
-          id: config.id === void 0 || config.id === null ? null : String(config.id),
-          entityId: entity,
-          alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
-          enabled: s?.state === "on",
-          config
-        };
-      })
-    );
-    return read.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
-  }
-  async function readAutomations() {
-    const list = await command({ type: "blueprint/list", domain: "automation" });
-    const paths = Object.keys(list ?? {});
-    blueprintPaths = paths.filter(isC4DevicePath);
-    remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
-    const entities2 = /* @__PURE__ */ new Set();
-    for (const path4 of paths.filter((p) => isC4DevicePath(p) || remoteBlueprintOf(p))) {
-      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
-      for (const e of related?.automation ?? []) entities2.add(e);
-    }
-    const automations = [];
-    const remotes = [];
-    const configs = /* @__PURE__ */ new Map();
-    await Promise.all(
-      [...entities2].map(async (entity) => {
-        const id = snap.states[entity]?.attributes?.id;
-        if (typeof id !== "string") return;
-        const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
-        if (!res.ok) return;
-        const config = await res.json();
-        const path4 = config.use_blueprint?.path;
-        const blueprint = path4 ? remoteBlueprintOf(path4) : void 0;
-        if (!path4 || !isC4DevicePath(path4) && !blueprint) return;
-        configs.set(id, config);
-        const a = {
-          id,
-          entity_id: entity,
-          alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
-          enabled: snap.states[entity]?.state === "on",
-          path: path4,
-          inputs: config.use_blueprint?.input ?? {}
-        };
-        if (blueprint) remotes.push({ ...a, blueprint });
-        else automations.push(a);
-      })
-    );
-    held = configs;
-    referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
-    const byId = (a, b) => a.id.localeCompare(b.id);
-    const others = await readOthers(new Set([...automations, ...remotes].map((a) => a.entity_id)));
-    snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), others };
-  }
-  const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);
-  async function readEverything() {
-    const [devices, areas, entities2, states] = await Promise.all([
-      command({ type: "config/device_registry/list" }),
-      command({ type: "config/area_registry/list" }),
-      command({ type: "config/entity_registry/list" }),
-      command({ type: "get_states" })
-    ]);
-    const byId = {};
-    for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
-    snap = { ...snap, devices, areas, entities: entities2, states: byId, automationIds: automationIdsOf(byId) };
-    await readAutomations();
-  }
-  const registryReads = {
-    device_registry_updated: { type: "config/device_registry/list", key: "devices" },
-    area_registry_updated: { type: "config/area_registry/list", key: "areas" },
-    entity_registry_updated: { type: "config/entity_registry/list", key: "entities" }
-  };
-  function onEvent(entity, s) {
-    const reg = snap.entities.find((e) => e.entity_id === entity);
-    if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
-    const event = String(s.attributes?.event_type ?? "");
-    if (remoteProfileOf(snap.devices.find((d) => d.id === reg.device_id)?.model_id)) {
-      const key = s.attributes?.button;
-      if (event === "remote_button_short_press" && typeof key === "string" && key) emit({ kind: "key", device: reg.device_id, button: key, event });
-      return;
-    }
-    const button = buttonOfEvent(s.attributes?.button);
-    if (button > 0 && !event.startsWith("led_")) emit({ kind: "press", device: reg.device_id, button, event });
-  }
-  function onBridgeInfo(topic, payload) {
-    let info;
-    try {
-      info = JSON.parse(payload);
-    } catch {
-      return;
-    }
-    const base = topic.slice(0, -"/bridge/info".length);
-    const z2m2 = { ...snap.z2m };
-    for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m2[ieee.toLowerCase()] = { base, options };
-    snap = { ...snap, z2m: z2m2 };
-    emit({ kind: "inventory" });
-  }
-  const mqttSubscribe = async (topic, fn) => {
-    const id = nextId;
-    subscriptions.set(id, (ev) => {
-      const m = ev;
-      if (typeof m.topic === "string") fn(m.topic, String(m.payload ?? ""));
-    });
-    await command({ type: "mqtt/subscribe", topic });
-    return id;
-  };
-  const mqttWatches = /* @__PURE__ */ new Set();
-  const mqtt = {
-    async subscribe(topic, fn) {
-      const w = { topic, fn };
-      mqttWatches.add(w);
-      await ready();
-      if (mqttWatches.has(w) && w.id === void 0) w.id = await mqttSubscribe(topic, fn);
-      return () => {
-        mqttWatches.delete(w);
-        if (w.id === void 0) return;
-        subscriptions.delete(w.id);
-        command({ type: "unsubscribe_events", subscription: w.id }).catch(() => {
-        });
-      };
-    },
-    async publish(topic, payload) {
-      await ready();
-      await command({ type: "call_service", domain: "mqtt", service: "publish", service_data: { topic, payload, qos: 1, retain: false } });
-    }
-  };
-  async function onConnected() {
-    for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => void 0);
-    await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
-    await subscribe("state_changed", ({ data }) => {
-      const entity = String(data.entity_id);
-      const next = data.new_state ?? null;
-      const before = snap.states[entity];
-      if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
-      else delete snap.states[entity];
-      if (PUSHED.test(entity)) queueState(entity, next);
-      if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
-      if (!entity.startsWith("automation.")) return;
-      if (!before !== !next) {
-        snap.automationIds = automationIdsOf(snap.states);
-        readAutomations().then(
-          () => emit({ kind: "inventory" }),
-          () => {
-          }
-        );
-        return;
-      }
-      const c4 = [...snap.automations, ...snap.remoteAutomations].find((a) => a.entity_id === entity);
-      if (c4 && before?.state !== next?.state) {
-        c4.enabled = next?.state === "on";
-        emit({ kind: "inventory" });
-      }
-      const other = snap.others.find((a) => a.entityId === entity);
-      if (other && before?.state !== next?.state) {
-        other.enabled = next?.state === "on";
-        emit({ kind: "inventory" });
-      }
-    });
-    await subscribe("automation_reloaded", () => {
-      readAutomations().then(
-        () => {
-          const waiters = reloadWaiters;
-          reloadWaiters = [];
-          for (const w of waiters) w();
-          emit({ kind: "inventory" });
-        },
-        (e) => deps.log(`Control4 Studio: reading the c4_device automations failed: ${e.message}`)
-      );
-    });
-    for (const [eventType, r] of Object.entries(registryReads))
-      await subscribe(eventType, () => {
-        clearTimeout(r.timer);
-        r.timer = setTimeout(() => {
-          command({ type: r.type }).then(
-            (list) => {
-              snap = { ...snap, [r.key]: list };
-              emit({ kind: "inventory" });
-            },
-            () => {
-            }
-          );
-        }, 1e3);
-      });
-    await readEverything();
-  }
-  function connect() {
-    if (closed) return;
-    const socket = deps.connect(ep.ws);
-    ws = socket;
-    socket.onmessage = (ev) => {
-      const msg = JSON.parse(String(ev.data));
-      if (msg.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: ep.token }));
-      else if (msg.type === "auth_invalid") {
-        deps.log("Control4 Studio: Home Assistant refused the token");
-        socket.close();
-      } else if (msg.type === "auth_ok") {
-        onConnected().then(
-          () => {
-            backoff = 1e3;
-            deps.log(
-              `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${snap.others.length} other automations, ${Object.keys(snap.states).length} entities`
-            );
-            readyGate.open();
-          },
-          (e) => {
-            deps.log(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
-            socket.close();
-          }
-        );
-      } else if (msg.type === "result" && msg.id !== void 0) {
-        const p = pending.get(msg.id);
-        pending.delete(msg.id);
-        if (msg.success) p?.resolve(msg.result);
-        else p?.reject(new Error(msg.error?.message ?? "Home Assistant refused a command"));
-      } else if (msg.type === "event" && msg.id !== void 0 && msg.event) subscriptions.get(msg.id)?.(msg.event);
-    };
-    socket.onerror = () => {
-    };
-    socket.onclose = () => {
-      if (ws !== socket) return;
-      ws = void 0;
-      for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
-      pending.clear();
-      subscriptions.clear();
-      for (const w of mqttWatches) w.id = void 0;
-      if (readyGate.isOpen) readyGate = gate();
-      if (closed) return;
-      deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1e3} s`);
-      setTimeout(connect, backoff);
-      backoff = Math.min(backoff * 2, 3e4);
-    };
-  }
-  connect();
-  const ready = () => readyGate.wait(READY_TIMEOUT);
+var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
+var number = (v, fallback) => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+function effective3(inputs, catalogue2, key) {
+  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
+}
+function readAlert(inputs, catalogue2) {
+  const v = (field) => effective3(inputs, catalogue2, INPUT[field]);
+  const night = v("night");
   return {
-    mode: "live",
-    async snapshot() {
-      await ready();
-      return snap;
-    },
-    heldConfig: (id) => held.get(id),
-    async storedConfig(id) {
-      const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
-      if (res.status === 404) return void 0;
-      if (!res.ok) throw new Error(`reading automation ${id}: HTTP ${res.status}`);
-      return await res.json();
-    },
-    async save(id, config) {
-      await ready();
-      const reloaded = new Promise((resolve) => {
-        reloadWaiters.push(resolve);
-        setTimeout(resolve, 5e3);
-      });
-      const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(config) });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(`Home Assistant refused the automation: ${body.message ?? `HTTP ${res.status}`}`);
-      }
-      await reloaded;
-    },
-    async blueprintPath(s, blueprint = "c4_device") {
-      const used = blueprint === "c4_remote" ? s.remoteAutomations.filter((a) => a.blueprint === "c4_remote").map((a) => a.path) : s.automations.map((a) => a.path);
-      if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
-      return blueprint === "c4_remote" ? remotePaths[0] : blueprintPaths[0];
-    },
-    async setDeviceOptions(ieee, options) {
-      await ready();
-      const base = snap.z2m[ieee]?.base ?? "zigbee2mqtt";
-      const transaction = `c4s-${Date.now()}`;
-      let settle = () => {
-      };
-      const answered = new Promise((resolve) => {
-        settle = resolve;
-        setTimeout(() => resolve({ error: "Zigbee2MQTT did not answer" }), 8e3);
-      });
-      const sub = await mqttSubscribe(`${base}/bridge/response/device/options`, (_t, payload) => {
-        try {
-          const r = JSON.parse(payload);
-          if (r.transaction === transaction) settle(r);
-        } catch {
-        }
-      });
-      try {
-        await command({
-          type: "call_service",
-          domain: "mqtt",
-          service: "publish",
-          service_data: { topic: `${base}/bridge/request/device/options`, payload: JSON.stringify({ id: ieee, options, transaction }) }
-        });
-        const r = await answered;
-        if (r.status !== "ok") throw new Error(`Zigbee2MQTT refused the options: ${r.error ?? r.status ?? "no answer"}`);
-        snap = { ...snap, z2m: { ...snap.z2m, [ieee]: { base, options: { ...snap.z2m[ieee]?.options, ...options } } } };
-        emit({ kind: "inventory" });
-      } finally {
-        subscriptions.delete(sub);
-        command({ type: "unsubscribe_events", subscription: sub }).catch(() => {
-        });
-      }
-    },
-    async installBlueprint(path4, yaml, sourceUrl2) {
-      await ready();
-      await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, source_url: sourceUrl2, allow_override: true });
-      await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
-    },
-    async turnOffAutomation(entityId) {
-      await ready();
-      await command({ type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: { entity_id: entityId } });
-    },
-    async setSetting(entity, value) {
-      const call = settingService(entity, value);
-      if (!call) throw new Error(`Studio doesn't set ${entity} to ${JSON.stringify(value)}.`);
-      await ready();
-      await command({ type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: { entity_id: entity } });
-    },
-    mqtt,
-    subscribe(fn) {
-      listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
-    ready,
-    close() {
-      closed = true;
-      ws?.close();
-    }
+    devices: list(v("devices")),
+    watch: list(v("watch")),
+    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
+    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
+    buttons: String(v("buttons") ?? "all"),
+    effect: String(v("effect") ?? "blink"),
+    color: String(v("color") ?? "white"),
+    speed: number(v("speed"), 800),
+    count: number(v("count"), 3),
+    leadIn: number(v("leadIn"), 0),
+    duration: number(v("duration"), 0),
+    brightness: number(v("brightness"), 100),
+    nightBrightness: number(v("nightBrightness"), 0),
+    night: typeof night === "string" ? night : list(night)[0] ?? "",
+    priority: number(v("priority"), 10),
+    mute: list(v("mute"))
   };
 }
-function gate() {
-  let open = false;
-  let release = () => {
-  };
-  const opened = new Promise((r) => {
-    release = r;
-  });
-  return {
-    get isOpen() {
-      return open;
-    },
-    open() {
-      open = true;
-      release();
-    },
-    wait(ms) {
-      if (open) return Promise.resolve();
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("Home Assistant is not answering yet; try again in a moment.")), ms);
-        opened.then(() => {
-          clearTimeout(timer);
-          resolve();
-        });
-      });
-    }
-  };
+function inputValue(field, alert) {
+  if (field === "night") return alert.night ? alert.night : [];
+  return alert[field];
+}
+function writeAlert(alert, base, catalogue2) {
+  const out = structuredClone(base);
+  for (const field of Object.keys(INPUT)) {
+    const key = INPUT[field];
+    const next = inputValue(field, alert);
+    if (!same3(next, effective3(base, catalogue2, key))) out[key] = structuredClone(next);
+  }
+  return out;
+}
+function alertProblems(alert) {
+  const problems = [];
+  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
+  if (alert.watch.length === 0) problems.push("Pick what it watches.");
+  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
+  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
+  return problems;
+}
+
+// src/server/save.ts
+import { createHash as createHash2 } from "node:crypto";
+function configHash(config) {
+  if (!config) return "none";
+  return createHash2("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16);
+}
+function slug(name) {
+  return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "device";
+}
+function planSave(o) {
+  const base = o.existing?.config.use_blueprint?.input ?? { c4_device: o.device.id };
+  const input = writeConfig({ ...o.edited, device: o.device.id }, base, o.catalogue);
+  return planWith(
+    o,
+    input,
+    "c4_device",
+    "The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how)."
+  );
+}
+function planRemoteSave(o) {
+  const base = o.existing?.config.use_blueprint?.input ?? { remote: o.device.id };
+  const input = writeRemoteConfig({ ...o.edited, remote: o.device.id }, base, o.rules);
+  return planWith(o, input, "c4_remote", "The c4_remote blueprint is not in Home Assistant: install it from Control4 Studio first.");
+}
+function planWith(o, input, blueprint, missing) {
+  if (o.existing) {
+    const { config } = o.existing;
+    return { id: o.existing.id, created: false, config: { ...config, use_blueprint: { ...config.use_blueprint, input } } };
+  }
+  if (!o.blueprintPath) throw new Error(missing);
+  const stem = `${blueprint}_${slug(o.device.name)}`;
+  let id = stem;
+  for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
+  return { id, created: true, config: { alias: o.device.name, description: "Set up in Control4 Studio.", use_blueprint: { path: o.blueprintPath, input } } };
+}
+function canonical2(x) {
+  if (Array.isArray(x)) return `[${x.map(canonical2).join(",")}]`;
+  if (x && typeof x === "object")
+    return `{${Object.keys(x).sort().map((k2) => `${JSON.stringify(k2)}:${canonical2(x[k2])}`).join(",")}}`;
+  return JSON.stringify(x);
+}
+function sameInputs(written, readBack) {
+  return canonical2(written.use_blueprint?.input ?? {}) === canonical2(readBack?.use_blueprint?.input ?? {});
 }
 
 // src/model/screen-preview.ts
@@ -11560,7 +11308,7 @@ function listRemotes(snap) {
     const all = automationsOf(snap, d.id);
     const mine = all.filter((a) => a.blueprint === "c4_remote");
     const older = all.filter((a) => a.blueprint !== "c4_remote");
-    const olderNames = (list) => [...new Set(list.map((a) => a.blueprint))].join(", ");
+    const olderNames = (list2) => [...new Set(list2.map((a) => a.blueprint))].join(", ");
     const olderOn = older.filter((a) => a.enabled);
     const problems = [];
     if (!events2) problems.push(NO_EVENTS);
@@ -11608,109 +11356,16 @@ function remoteDetail(snap, id, rules) {
   return { ...summary, profile, config, entities: entities2, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
 }
 
-// src/server/remote-move.ts
-function olderAutomationsOf(snap, remoteId) {
-  return snap.remoteAutomations.filter((a) => a.blueprint !== "c4_remote" && a.inputs[remoteInputOf(a.blueprint)] === remoteId);
-}
-function defaultsOf(yaml) {
-  if (!yaml) return void 0;
-  try {
-    return Object.fromEntries([...readCatalogue(yaml).inputs.values()].filter((i) => i.default !== void 0).map((i) => [i.key, i.default]));
-  } catch {
-    return void 0;
-  }
-}
-async function olderDefaults(automations, installed, bundled) {
-  const out = {};
-  for (const a of automations) {
-    const b = a.blueprint;
-    if (out[b]) continue;
-    const d = defaultsOf(await installed(a.path).catch(() => void 0)) ?? defaultsOf(bundled[b]);
-    if (d) out[b] = d;
-  }
-  return out;
-}
-function movePlan(snap, remoteId, rules, defaults) {
-  const remote = listRemotes(snap).find((r) => r.id === remoteId);
-  if (!remote) return { ok: false, status: 404, error: "No such Control4 remote." };
-  if (remote.automation) return { ok: false, status: 409, error: "This remote has a c4_remote automation already: edit that one." };
-  const older = olderAutomationsOf(snap, remoteId);
-  if (!older.length) return { ok: false, status: 409, error: "This remote has no automations of the older remote blueprints to move." };
-  const automations = older.map((a) => ({
-    id: a.id,
-    entityId: a.entity_id,
-    alias: a.alias,
-    blueprint: a.blueprint,
-    enabled: a.enabled,
-    inputs: a.inputs
-  }));
-  const move = planRemoteMove({ remote: remoteId, model: remote.model, automations, rules, defaults });
-  const refs = new Map(older.map((a) => [a.id, { id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled }]));
-  return {
-    ok: true,
-    plan: {
-      config: readRemoteConfig(move.inputs, rules),
-      left: move.left,
-      changes: move.changes,
-      replaces: move.replaces.flatMap((id) => refs.get(id) ?? [])
-    }
-  };
-}
-
-// src/server/save.ts
-import { createHash as createHash2 } from "node:crypto";
-function configHash(config) {
-  if (!config) return "none";
-  return createHash2("sha256").update(JSON.stringify(config)).digest("hex").slice(0, 16);
-}
-function slug(name) {
-  return name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "device";
-}
-function planSave(o) {
-  const base = o.existing?.config.use_blueprint?.input ?? { c4_device: o.device.id };
-  const input = writeConfig({ ...o.edited, device: o.device.id }, base, o.catalogue);
-  return planWith(
-    o,
-    input,
-    "c4_device",
-    "The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how)."
-  );
-}
-function planRemoteSave(o) {
-  const base = o.existing?.config.use_blueprint?.input ?? { remote: o.device.id };
-  const input = writeRemoteConfig({ ...o.edited, remote: o.device.id }, base, o.rules);
-  return planWith(o, input, "c4_remote", "The c4_remote blueprint is not in Home Assistant: install it from Control4 Studio first.");
-}
-function planWith(o, input, blueprint, missing) {
-  if (o.existing) {
-    const { config } = o.existing;
-    return { id: o.existing.id, created: false, config: { ...config, use_blueprint: { ...config.use_blueprint, input } } };
-  }
-  if (!o.blueprintPath) throw new Error(missing);
-  const stem = `${blueprint}_${slug(o.device.name)}`;
-  let id = stem;
-  for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
-  return { id, created: true, config: { alias: o.device.name, description: "Set up in Control4 Studio.", use_blueprint: { path: o.blueprintPath, input } } };
-}
-function canonical2(x) {
-  if (Array.isArray(x)) return `[${x.map(canonical2).join(",")}]`;
-  if (x && typeof x === "object")
-    return `{${Object.keys(x).sort().map((k2) => `${JSON.stringify(k2)}:${canonical2(x[k2])}`).join(",")}}`;
-  return JSON.stringify(x);
-}
-function sameInputs(written, readBack) {
-  return canonical2(written.use_blueprint?.input ?? {}) === canonical2(readBack?.use_blueprint?.input ?? {});
-}
-
 // src/server/store.ts
-function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
+function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bundledAlertBlueprint = "") {
   const snap = make();
   const listeners = /* @__PURE__ */ new Set();
   const installed = {
     c4_device: bundledBlueprint2.replace(/ {8}b6_quad:\n {10}name: [^\n]*\n {10}default: \[\]\n {10}selector:\n {12}action: \{\}\n/, "").replace(/(tap_response:\n {10}name: [^\n]*\n {10}default: )auto/, "$1fast"),
-    c4_remote: bundledRemoteBlueprint
+    c4_remote: bundledRemoteBlueprint,
+    c4_kp_led_notify: bundledAlertBlueprint
   };
-  const which = (path4) => remoteBlueprintOf(path4) === "c4_remote" ? "c4_remote" : "c4_device";
+  const which = (path4) => remoteBlueprintOf(path4) === "c4_remote" ? "c4_remote" : isLedAlertPath(path4) ? "c4_kp_led_notify" : "c4_device";
   let opened;
   setInterval(() => {
     const d = opened && snap.devices.find((x) => x.id === opened);
@@ -11726,7 +11381,7 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
     const button = 1 + Math.floor(Math.random() * buttons);
     for (const fn of listeners) fn({ kind: "press", device: d.id, button, event: "initial_switch_press" });
   }, 4e3).unref();
-  const all = () => [...snap.automations, ...snap.remoteAutomations];
+  const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
   return {
     mode: "demo",
     subscribe(fn) {
@@ -11759,8 +11414,8 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
       const state = typeof value === "boolean" ? value ? "on" : "off" : String(value);
       setTimeout(() => {
         snap.states[entity] = { ...snap.states[entity], state };
-        const list = control4OwnLoads(snap).has(entity);
-        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list });
+        const list2 = control4OwnLoads(snap).has(entity);
+        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list: list2 });
       }, 150).unref();
     },
     snapshot: async () => structuredClone(snap),
@@ -11781,9 +11436,19 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "") {
       const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path4, inputs: input };
       const blueprint = remoteBlueprintOf(path4);
       if (blueprint) snap.remoteAutomations.push({ ...made, blueprint });
+      else if (isLedAlertPath(path4)) snap.ledAlerts.push(made);
       else snap.automations.push(made);
       snap.automationIds.push(id);
       snap.states[entity] = { state: "on", attributes: { friendly_name: config.alias, id } };
+    },
+    async deleteAutomation(id) {
+      const a = all().find((x) => x.id === id);
+      if (!a) throw new Error(`No automation ${id}.`);
+      snap.automations = snap.automations.filter((x) => x.id !== id);
+      snap.remoteAutomations = snap.remoteAutomations.filter((x) => x.id !== id);
+      snap.ledAlerts = snap.ledAlerts.filter((x) => x.id !== id);
+      snap.automationIds = snap.automationIds.filter((x) => x !== id);
+      if (a.entity_id) delete snap.states[a.entity_id];
     },
     blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
@@ -11942,6 +11607,622 @@ async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = S
   return { ok: true, entity: setting.entity, state: now, confirmed: isSetTo(setting.kind, value, now) };
 }
 
+// src/server/led-alerts.ts
+var devicesOf = (a, catalogue2) => readAlert(a.inputs, catalogue2).devices;
+function alertsOf(snap, deviceId, catalogue2) {
+  const names = new Map(listDevices(snap).map((d) => [d.id, d.name]));
+  return snap.ledAlerts.filter((a) => devicesOf(a, catalogue2).includes(deviceId)).map((a) => {
+    const alert = readAlert(a.inputs, catalogue2);
+    return {
+      id: a.id,
+      entityId: a.entity_id,
+      alias: a.alias,
+      enabled: a.enabled,
+      alert,
+      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names.get(d) ?? "A device Studio doesn't list" }))
+    };
+  }).sort((x, y) => x.alias.localeCompare(y.alias));
+}
+var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var strings = (x) => Array.isArray(x) && x.every((s) => typeof s === "string");
+function validAlert(a) {
+  if (!isRecord6(a)) return false;
+  const texts = ["state", "buttons", "effect", "color", "night"].every((k2) => typeof a[k2] === "string");
+  const numbers = ["speed", "count", "leadIn", "duration", "brightness", "nightBrightness", "priority"].every(
+    (k2) => typeof a[k2] === "number" && Number.isFinite(a[k2])
+  );
+  return texts && numbers && strings(a.devices) && strings(a.watch) && strings(a.mute) && (a.hold === "until_clear" || a.hold === "cycles");
+}
+function validRequest2(body) {
+  return isRecord6(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
+}
+var ledDevices = (snap) => new Map(listDevices(snap).flatMap((d) => profileOf(d.model)?.leds ? [[d.id, d]] : []));
+function planAlertSave(o) {
+  const alias = o.alias.trim();
+  if (o.existing) {
+    const { config } = o.existing;
+    const input = writeAlert(o.alert, config.use_blueprint?.input ?? {}, o.catalogue);
+    return { id: o.existing.id, created: false, config: { ...config, ...alias ? { alias } : {}, use_blueprint: { ...config.use_blueprint, input } } };
+  }
+  if (!o.blueprintPath) throw new Error("Home Assistant doesn't have the c4_kp_led_notify blueprint: install Studio's copy from this page first.");
+  if (!alias) throw new Error("Give the alert a name.");
+  const stem = `c4_led_alert_${slug(alias)}`;
+  let id = stem;
+  for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;
+  return {
+    id,
+    created: true,
+    config: {
+      alias,
+      description: "An LED alert, set up in Control4 Studio.",
+      use_blueprint: { path: o.blueprintPath, input: writeAlert(o.alert, {}, o.catalogue) }
+    }
+  };
+}
+async function saveAlert(store2, catalogue2, deviceId, body, backups2 = noBackups) {
+  if (!validRequest2(body)) return { ok: false, status: 400, error: "The editor sent an alert this server can't read." };
+  const snap = await store2.snapshot();
+  const leds = ledDevices(snap);
+  if (!leds.has(deviceId)) return { ok: false, status: 404, error: "No such Control4 device with LEDs." };
+  const existing = body.id === void 0 ? void 0 : snap.ledAlerts.find((a) => a.id === body.id);
+  if (body.id !== void 0 && (!existing || !devicesOf(existing, catalogue2).includes(deviceId)))
+    return { ok: false, status: 404, error: "No such LED alert on this device. Reload to see its alerts." };
+  const had = new Set(existing ? devicesOf(existing, catalogue2) : []);
+  if (body.alert.devices.some((d) => !leds.has(d) && !had.has(d)))
+    return { ok: false, status: 400, error: "An alert shows only on Control4 devices with LEDs." };
+  const problems = alertProblems(body.alert);
+  if (problems.length) return { ok: false, status: 400, error: problems.join(" ") };
+  return saveSetUp(
+    store2,
+    {
+      existingId: existing?.id,
+      baseHash: body.baseHash,
+      what: "LED alert",
+      plan: async (current) => planAlertSave({
+        existing: existing && current ? { id: existing.id, config: current } : void 0,
+        alias: body.alias,
+        alert: body.alert,
+        catalogue: catalogue2,
+        blueprintPath: await store2.blueprintPath(snap, ALERT_BLUEPRINT),
+        takenIds: new Set(snap.automationIds)
+      })
+    },
+    backups2
+  );
+}
+async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2 = noBackups) {
+  if (!isRecord6(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  const snap = await store2.snapshot();
+  const a = snap.ledAlerts.find((x) => x.id === alertId);
+  if (!a || !devicesOf(a, catalogue2).includes(deviceId))
+    return { ok: false, status: 404, error: "No such LED alert on this device. Reload to see its alerts." };
+  const alert = readAlert(a.inputs, catalogue2);
+  const others = alert.devices.filter((d) => d !== deviceId);
+  if (others.length)
+    return saveSetUp(
+      store2,
+      {
+        existingId: a.id,
+        baseHash: body.baseHash,
+        what: "LED alert",
+        plan: async (current2) => {
+          if (!current2) throw new Error("This LED alert's automation was removed in Home Assistant.");
+          return planAlertSave({
+            existing: { id: a.id, config: current2 },
+            alias: "",
+            alert: { ...readAlert(current2.use_blueprint?.input ?? {}, catalogue2), devices: others },
+            catalogue: catalogue2,
+            blueprintPath: void 0,
+            takenIds: /* @__PURE__ */ new Set()
+          });
+        }
+      },
+      backups2
+    );
+  if (!store2.deleteAutomation) return { ok: false, status: 400, error: "This server can't delete automations." };
+  const current = await store2.storedConfig(a.id);
+  if (configHash(current) !== body.baseHash)
+    return {
+      ok: false,
+      status: 409,
+      error: "This LED alert's automation changed in Home Assistant since you opened it. Reload to see the new version."
+    };
+  if (current) backups2.write(a.id, current);
+  try {
+    await store2.deleteAutomation(a.id);
+  } catch (e) {
+    return { ok: false, status: 502, error: e.message };
+  }
+  return { ok: true, id: a.id, created: false, baseHash: "none", deleted: true };
+}
+
+// src/server/live.ts
+var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
+var READY_TIMEOUT = 2e4;
+var PUSH_EVERY = 250;
+var defaultDeps = {
+  connect: (url) => new WebSocket(url),
+  fetch: (...a) => fetch(...a),
+  log: (line) => console.log(line)
+};
+function liveStore(ep, deps = defaultDeps) {
+  let snap = {
+    devices: [],
+    areas: [],
+    entities: [],
+    states: {},
+    automations: [],
+    remoteAutomations: [],
+    ledAlerts: [],
+    automationIds: [],
+    others: [],
+    z2m: {}
+  };
+  let blueprintPaths = [];
+  let remotePaths = [];
+  let alertPaths = [];
+  let held = /* @__PURE__ */ new Map();
+  let referenced = /* @__PURE__ */ new Set();
+  let ws;
+  let nextId = 1;
+  let closed = false;
+  let backoff = 1e3;
+  const pending = /* @__PURE__ */ new Map();
+  const subscriptions = /* @__PURE__ */ new Map();
+  const listeners = /* @__PURE__ */ new Set();
+  let readyGate = gate();
+  let reloadWaiters = [];
+  let queued = {};
+  let pushTimer;
+  const emit = (e) => {
+    for (const fn of listeners) fn(e);
+  };
+  const queueState = (entity, s) => {
+    queued[entity] = s ? { state: s.state, ...typeof s.attributes?.brightness === "number" ? { brightness: s.attributes.brightness } : {} } : null;
+    pushTimer ??= setTimeout(() => {
+      pushTimer = void 0;
+      const states = queued;
+      queued = {};
+      const own = control4OwnLoads(snap);
+      emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e)) });
+    }, PUSH_EVERY);
+  };
+  const command = (msg) => new Promise((resolve, reject) => {
+    if (!ws) return reject(new Error("not connected to Home Assistant"));
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    ws.send(JSON.stringify({ ...msg, id }));
+  });
+  const subscribe = async (eventType, fn) => {
+    const id = nextId;
+    subscriptions.set(id, fn);
+    await command({ type: "subscribe_events", event_type: eventType });
+  };
+  const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  async function readOthers(skip) {
+    const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
+    const read = await Promise.all(
+      entities2.map(async (entity) => {
+        const res = await command({ type: "automation/config", entity_id: entity }).catch(() => void 0);
+        if (!res?.config || typeof res.config !== "object") return void 0;
+        const config = res.config;
+        const s = snap.states[entity];
+        return {
+          id: config.id === void 0 || config.id === null ? null : String(config.id),
+          entityId: entity,
+          alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
+          enabled: s?.state === "on",
+          config
+        };
+      })
+    );
+    return read.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
+  }
+  const studios = (path4) => isC4DevicePath(path4) || !!remoteBlueprintOf(path4) || isLedAlertPath(path4);
+  async function readAutomations() {
+    const list2 = await command({ type: "blueprint/list", domain: "automation" });
+    const paths = Object.keys(list2 ?? {});
+    blueprintPaths = paths.filter(isC4DevicePath);
+    remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
+    alertPaths = paths.filter(isLedAlertPath);
+    const entities2 = /* @__PURE__ */ new Set();
+    for (const path4 of paths.filter(studios)) {
+      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
+      for (const e of related?.automation ?? []) entities2.add(e);
+    }
+    const automations = [];
+    const remotes = [];
+    const alerts = [];
+    const configs = /* @__PURE__ */ new Map();
+    await Promise.all(
+      [...entities2].map(async (entity) => {
+        const id = snap.states[entity]?.attributes?.id;
+        if (typeof id !== "string") return;
+        const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
+        if (!res.ok) return;
+        const config = await res.json();
+        const path4 = config.use_blueprint?.path;
+        const blueprint = path4 ? remoteBlueprintOf(path4) : void 0;
+        if (!path4 || !studios(path4)) return;
+        configs.set(id, config);
+        const a = {
+          id,
+          entity_id: entity,
+          alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
+          enabled: snap.states[entity]?.state === "on",
+          path: path4,
+          inputs: config.use_blueprint?.input ?? {}
+        };
+        if (blueprint) remotes.push({ ...a, blueprint });
+        else if (isLedAlertPath(path4)) alerts.push(a);
+        else automations.push(a);
+      })
+    );
+    held = configs;
+    referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+    const byId = (a, b) => a.id.localeCompare(b.id);
+    const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
+    snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others };
+  }
+  const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);
+  async function readEverything() {
+    const [devices, areas, entities2, states] = await Promise.all([
+      command({ type: "config/device_registry/list" }),
+      command({ type: "config/area_registry/list" }),
+      command({ type: "config/entity_registry/list" }),
+      command({ type: "get_states" })
+    ]);
+    const byId = {};
+    for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
+    snap = { ...snap, devices, areas, entities: entities2, states: byId, automationIds: automationIdsOf(byId) };
+    await readAutomations();
+  }
+  const registryReads = {
+    device_registry_updated: { type: "config/device_registry/list", key: "devices" },
+    area_registry_updated: { type: "config/area_registry/list", key: "areas" },
+    entity_registry_updated: { type: "config/entity_registry/list", key: "entities" }
+  };
+  function onEvent(entity, s) {
+    const reg = snap.entities.find((e) => e.entity_id === entity);
+    if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
+    const event = String(s.attributes?.event_type ?? "");
+    if (remoteProfileOf(snap.devices.find((d) => d.id === reg.device_id)?.model_id)) {
+      const key = s.attributes?.button;
+      if (event === "remote_button_short_press" && typeof key === "string" && key) emit({ kind: "key", device: reg.device_id, button: key, event });
+      return;
+    }
+    const button = buttonOfEvent(s.attributes?.button);
+    if (button > 0 && !event.startsWith("led_")) emit({ kind: "press", device: reg.device_id, button, event });
+  }
+  function onBridgeInfo(topic, payload) {
+    let info;
+    try {
+      info = JSON.parse(payload);
+    } catch {
+      return;
+    }
+    const base = topic.slice(0, -"/bridge/info".length);
+    const z2m2 = { ...snap.z2m };
+    for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m2[ieee.toLowerCase()] = { base, options };
+    snap = { ...snap, z2m: z2m2 };
+    emit({ kind: "inventory" });
+  }
+  const mqttSubscribe = async (topic, fn) => {
+    const id = nextId;
+    subscriptions.set(id, (ev) => {
+      const m = ev;
+      if (typeof m.topic === "string") fn(m.topic, String(m.payload ?? ""));
+    });
+    await command({ type: "mqtt/subscribe", topic });
+    return id;
+  };
+  const mqttWatches = /* @__PURE__ */ new Set();
+  const mqtt = {
+    async subscribe(topic, fn) {
+      const w = { topic, fn };
+      mqttWatches.add(w);
+      await ready();
+      if (mqttWatches.has(w) && w.id === void 0) w.id = await mqttSubscribe(topic, fn);
+      return () => {
+        mqttWatches.delete(w);
+        if (w.id === void 0) return;
+        subscriptions.delete(w.id);
+        command({ type: "unsubscribe_events", subscription: w.id }).catch(() => {
+        });
+      };
+    },
+    async publish(topic, payload) {
+      await ready();
+      await command({ type: "call_service", domain: "mqtt", service: "publish", service_data: { topic, payload, qos: 1, retain: false } });
+    }
+  };
+  async function onConnected() {
+    for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => void 0);
+    await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
+    await subscribe("state_changed", ({ data }) => {
+      const entity = String(data.entity_id);
+      const next = data.new_state ?? null;
+      const before = snap.states[entity];
+      if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
+      else delete snap.states[entity];
+      if (PUSHED.test(entity)) queueState(entity, next);
+      if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
+      if (!entity.startsWith("automation.")) return;
+      if (!before !== !next) {
+        snap.automationIds = automationIdsOf(snap.states);
+        readAutomations().then(
+          () => emit({ kind: "inventory" }),
+          () => {
+          }
+        );
+        return;
+      }
+      const c4 = [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts].find((a) => a.entity_id === entity);
+      if (c4 && before?.state !== next?.state) {
+        c4.enabled = next?.state === "on";
+        emit({ kind: "inventory" });
+      }
+      const other = snap.others.find((a) => a.entityId === entity);
+      if (other && before?.state !== next?.state) {
+        other.enabled = next?.state === "on";
+        emit({ kind: "inventory" });
+      }
+    });
+    await subscribe("automation_reloaded", () => {
+      readAutomations().then(
+        () => {
+          const waiters = reloadWaiters;
+          reloadWaiters = [];
+          for (const w of waiters) w();
+          emit({ kind: "inventory" });
+        },
+        (e) => deps.log(`Control4 Studio: reading the c4_device automations failed: ${e.message}`)
+      );
+    });
+    for (const [eventType, r] of Object.entries(registryReads))
+      await subscribe(eventType, () => {
+        clearTimeout(r.timer);
+        r.timer = setTimeout(() => {
+          command({ type: r.type }).then(
+            (list2) => {
+              snap = { ...snap, [r.key]: list2 };
+              emit({ kind: "inventory" });
+            },
+            () => {
+            }
+          );
+        }, 1e3);
+      });
+    await readEverything();
+  }
+  function connect() {
+    if (closed) return;
+    const socket = deps.connect(ep.ws);
+    ws = socket;
+    socket.onmessage = (ev) => {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: ep.token }));
+      else if (msg.type === "auth_invalid") {
+        deps.log("Control4 Studio: Home Assistant refused the token");
+        socket.close();
+      } else if (msg.type === "auth_ok") {
+        onConnected().then(
+          () => {
+            backoff = 1e3;
+            deps.log(
+              `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${snap.ledAlerts.length} LED alerts, ${snap.others.length} other automations, ${Object.keys(snap.states).length} entities`
+            );
+            readyGate.open();
+          },
+          (e) => {
+            deps.log(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
+            socket.close();
+          }
+        );
+      } else if (msg.type === "result" && msg.id !== void 0) {
+        const p = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.success) p?.resolve(msg.result);
+        else p?.reject(new Error(msg.error?.message ?? "Home Assistant refused a command"));
+      } else if (msg.type === "event" && msg.id !== void 0 && msg.event) subscriptions.get(msg.id)?.(msg.event);
+    };
+    socket.onerror = () => {
+    };
+    socket.onclose = () => {
+      if (ws !== socket) return;
+      ws = void 0;
+      for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
+      pending.clear();
+      subscriptions.clear();
+      for (const w of mqttWatches) w.id = void 0;
+      if (readyGate.isOpen) readyGate = gate();
+      if (closed) return;
+      deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1e3} s`);
+      setTimeout(connect, backoff);
+      backoff = Math.min(backoff * 2, 3e4);
+    };
+  }
+  connect();
+  const ready = () => readyGate.wait(READY_TIMEOUT);
+  async function afterReload(write, failed) {
+    const reloaded = new Promise((resolve) => {
+      reloadWaiters.push(resolve);
+      setTimeout(resolve, 5e3);
+    });
+    const res = await write;
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(`Home Assistant ${failed}: ${body.message ?? `HTTP ${res.status}`}`);
+    }
+    await reloaded;
+  }
+  return {
+    mode: "live",
+    async snapshot() {
+      await ready();
+      return snap;
+    },
+    heldConfig: (id) => held.get(id),
+    async storedConfig(id) {
+      const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
+      if (res.status === 404) return void 0;
+      if (!res.ok) throw new Error(`reading automation ${id}: HTTP ${res.status}`);
+      return await res.json();
+    },
+    async save(id, config) {
+      await ready();
+      await afterReload(
+        rest(`/config/automation/config/${encodeURIComponent(id)}`, { method: "POST", body: JSON.stringify(config) }),
+        "refused the automation"
+      );
+    },
+    async deleteAutomation(id) {
+      await ready();
+      await afterReload(rest(`/config/automation/config/${encodeURIComponent(id)}`, { method: "DELETE" }), "did not delete the automation");
+    },
+    async blueprintPath(s, blueprint = "c4_device") {
+      const used = blueprint === "c4_remote" ? s.remoteAutomations.filter((a) => a.blueprint === "c4_remote").map((a) => a.path) : blueprint === "c4_kp_led_notify" ? s.ledAlerts.map((a) => a.path) : s.automations.map((a) => a.path);
+      if (used.length) return used.sort((a, b) => used.filter((x) => x === b).length - used.filter((x) => x === a).length)[0];
+      return blueprint === "c4_remote" ? remotePaths[0] : blueprint === "c4_kp_led_notify" ? alertPaths[0] : blueprintPaths[0];
+    },
+    async setDeviceOptions(ieee, options) {
+      await ready();
+      const base = snap.z2m[ieee]?.base ?? "zigbee2mqtt";
+      const transaction = `c4s-${Date.now()}`;
+      let settle = () => {
+      };
+      const answered = new Promise((resolve) => {
+        settle = resolve;
+        setTimeout(() => resolve({ error: "Zigbee2MQTT did not answer" }), 8e3);
+      });
+      const sub = await mqttSubscribe(`${base}/bridge/response/device/options`, (_t, payload) => {
+        try {
+          const r = JSON.parse(payload);
+          if (r.transaction === transaction) settle(r);
+        } catch {
+        }
+      });
+      try {
+        await command({
+          type: "call_service",
+          domain: "mqtt",
+          service: "publish",
+          service_data: { topic: `${base}/bridge/request/device/options`, payload: JSON.stringify({ id: ieee, options, transaction }) }
+        });
+        const r = await answered;
+        if (r.status !== "ok") throw new Error(`Zigbee2MQTT refused the options: ${r.error ?? r.status ?? "no answer"}`);
+        snap = { ...snap, z2m: { ...snap.z2m, [ieee]: { base, options: { ...snap.z2m[ieee]?.options, ...options } } } };
+        emit({ kind: "inventory" });
+      } finally {
+        subscriptions.delete(sub);
+        command({ type: "unsubscribe_events", subscription: sub }).catch(() => {
+        });
+      }
+    },
+    async installBlueprint(path4, yaml, sourceUrl2) {
+      await ready();
+      await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, source_url: sourceUrl2, allow_override: true });
+      await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
+    },
+    async turnOffAutomation(entityId) {
+      await ready();
+      await command({ type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: { entity_id: entityId } });
+    },
+    async setSetting(entity, value) {
+      const call = settingService(entity, value);
+      if (!call) throw new Error(`Studio doesn't set ${entity} to ${JSON.stringify(value)}.`);
+      await ready();
+      await command({ type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: { entity_id: entity } });
+    },
+    mqtt,
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    ready,
+    close() {
+      closed = true;
+      ws?.close();
+    }
+  };
+}
+function gate() {
+  let open = false;
+  let release = () => {
+  };
+  const opened = new Promise((r) => {
+    release = r;
+  });
+  return {
+    get isOpen() {
+      return open;
+    },
+    open() {
+      open = true;
+      release();
+    },
+    wait(ms) {
+      if (open) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("Home Assistant is not answering yet; try again in a moment.")), ms);
+        opened.then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      });
+    }
+  };
+}
+
+// src/server/remote-move.ts
+function olderAutomationsOf(snap, remoteId) {
+  return snap.remoteAutomations.filter((a) => a.blueprint !== "c4_remote" && a.inputs[remoteInputOf(a.blueprint)] === remoteId);
+}
+function defaultsOf(yaml) {
+  if (!yaml) return void 0;
+  try {
+    return Object.fromEntries([...readCatalogue(yaml).inputs.values()].filter((i) => i.default !== void 0).map((i) => [i.key, i.default]));
+  } catch {
+    return void 0;
+  }
+}
+async function olderDefaults(automations, installed, bundled) {
+  const out = {};
+  for (const a of automations) {
+    const b = a.blueprint;
+    if (out[b]) continue;
+    const d = defaultsOf(await installed(a.path).catch(() => void 0)) ?? defaultsOf(bundled[b]);
+    if (d) out[b] = d;
+  }
+  return out;
+}
+function movePlan(snap, remoteId, rules, defaults) {
+  const remote = listRemotes(snap).find((r) => r.id === remoteId);
+  if (!remote) return { ok: false, status: 404, error: "No such Control4 remote." };
+  if (remote.automation) return { ok: false, status: 409, error: "This remote has a c4_remote automation already: edit that one." };
+  const older = olderAutomationsOf(snap, remoteId);
+  if (!older.length) return { ok: false, status: 409, error: "This remote has no automations of the older remote blueprints to move." };
+  const automations = older.map((a) => ({
+    id: a.id,
+    entityId: a.entity_id,
+    alias: a.alias,
+    blueprint: a.blueprint,
+    enabled: a.enabled,
+    inputs: a.inputs
+  }));
+  const move = planRemoteMove({ remote: remoteId, model: remote.model, automations, rules, defaults });
+  const refs = new Map(older.map((a) => [a.id, { id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled }]));
+  return {
+    ok: true,
+    plan: {
+      config: readRemoteConfig(move.inputs, rules),
+      left: move.left,
+      changes: move.changes,
+      replaces: move.replaces.flatMap((id) => refs.get(id) ?? [])
+    }
+  };
+}
+
 // src/server/z2m-deploy.ts
 import { createHash as createHash3 } from "node:crypto";
 var FILE = "control4.mjs";
@@ -11979,9 +12260,9 @@ function parse(text2) {
     return void 0;
   }
 }
-function codeIn(list) {
-  if (!Array.isArray(list)) return void 0;
-  const f = list.find((x) => x?.name === FILE);
+function codeIn(list2) {
+  if (!Array.isArray(list2)) return void 0;
+  const f = list2.find((x) => x?.name === FILE);
   return typeof f?.code === "string" ? f.code : void 0;
 }
 function plan(retained, build) {
@@ -12199,8 +12480,8 @@ function demoBroker(instances, versions, delayMs = 0) {
     );
     if (z.externalJs === false) return;
     for (const kind of ["converter", "extension"]) {
-      const list = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
-      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list), true);
+      const list2 = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
+      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list2), true);
     }
   };
   const status = (z) => {
@@ -12491,14 +12772,14 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
     async overview() {
       await watch().catch(() => {
       });
-      let list = [];
+      let list2 = [];
       let releasesError;
       try {
-        list = await releases.list();
+        list2 = await releases.list();
       } catch (e) {
         releasesError = e.message;
       }
-      const latest = list.find((r) => !r.candidate);
+      const latest = list2.find((r) => !r.candidate);
       const bases = [.../* @__PURE__ */ new Set([...infos.keys(), ...statuses.keys()])].sort();
       const instances = bases.map((base) => {
         const i = infos.get(base);
@@ -12514,7 +12795,7 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
         };
       });
       const behind = latest ? instances.filter((x) => x.version && x.version !== "dev" && compareVersions(x.version, latest.version) < 0).length : 0;
-      return { instances, releases: list, releasesError, latest, behind, job };
+      return { instances, releases: list2, releasesError, latest, behind, job };
     },
     run(tag, bases) {
       if (running) throw new Error("An update is already running.");
@@ -12557,7 +12838,10 @@ var remoteCatalogueJson = JSON.stringify({
   transportKeys: remoteRules.transportKeys,
   renamed: remoteRules.renamed
 });
-var BUNDLED = { c4_device: bundledBlueprint, c4_remote: bundledRemote };
+var bundledAlert = fs3.readFileSync(path3.join(here, "c4_kp_led_notify.yaml"), "utf8");
+var alertCatalogue = readCatalogue(bundledAlert);
+var alertCatalogueJson = JSON.stringify({ sections: alertCatalogue.sections, inputs: Object.fromEntries(alertCatalogue.inputs) });
+var BUNDLED = { c4_device: bundledBlueprint, c4_remote: bundledRemote, c4_kp_led_notify: bundledAlert };
 var OLDER_BUNDLED = Object.fromEntries(
   OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
     const file = path3.join(here, "older", `${b}.yaml`);
@@ -12568,7 +12852,7 @@ var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
 var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var live = endpoint ? liveStore(endpoint) : void 0;
-var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint, bundledRemote) : void 0;
+var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint, bundledRemote, bundledAlert) : void 0;
 var store = live ?? demoHouse;
 function makeUpdater() {
   if (live?.mqtt) return updater(live.mqtt, githubReleases());
@@ -12650,15 +12934,16 @@ async function api(method, route, req, res) {
     return send(req, res, 200, { version: "0.6.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
+  if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
-  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote))(\/install)?$/.exec(route);
+  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(\/install)?$/.exec(route);
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const install = !!bp[2];
     const snap2 = await store.snapshot();
     const devicePath = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
-    const at = name === "c4_device" ? devicePath : await store.blueprintPath(snap2, "c4_remote") ?? path3.posix.join(path3.posix.dirname(devicePath), "c4_remote.yaml");
+    const at = name === "c4_device" ? devicePath : await store.blueprintPath(snap2, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
     const installed = await installedBlueprint(at);
     if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.6.0"));
     if (method !== "POST" || !install) return send(req, res, 405, { error: "Not that way." });
@@ -12717,6 +13002,14 @@ async function api(method, route, req, res) {
     const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
+  const alert = /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/.exec(route);
+  if (alert) {
+    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change LED alerts from Control4 Studio's page." });
+    const body = await readBody(req);
+    const result = alert[2] ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups) : await saveAlert(store, alertCatalogue, alert[1], body, backups);
+    return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
+  }
   const setting = /^devices\/([0-9a-f]{32})\/setting$/.exec(route);
   if (setting) {
     if (method !== "POST") return send(req, res, 405, { error: "POST only." });
@@ -12751,8 +13044,9 @@ async function api(method, route, req, res) {
     if (!device) return send(req, res, 404, { error: "No such Control4 device." });
     const id = device.automation?.id;
     if (detail[2]) return send(req, res, 200, { backups: id ? backups.list(id).map((b) => ({ at: b.at, inputs: b.config.use_blueprint?.input ?? {} })) : [] });
-    const stored = id ? store.heldConfig?.(id) ?? await store.storedConfig(id) : void 0;
-    return send(req, res, 200, { device, baseHash: configHash(stored) });
+    const hashOf = async (automation) => configHash(store.heldConfig?.(automation) ?? await store.storedConfig(automation));
+    const alerts = await Promise.all(alertsOf(snap, device.id, alertCatalogue).map(async (a) => ({ ...a, baseHash: await hashOf(a.id) })));
+    return send(req, res, 200, { device, baseHash: id ? await hashOf(id) : configHash(void 0), alerts });
   }
   if (route === "remotes") return send(req, res, 200, { remotes: listRemotes(snap), previews: remotePreviews(snap, remoteRules) });
   const moving = /^remotes\/([0-9a-f]{32})\/move$/.exec(route);
