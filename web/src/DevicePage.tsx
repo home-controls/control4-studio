@@ -25,7 +25,7 @@ import {
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {Drawing} from "./Drawing";
-import {KeycapsPanel} from "./Keycaps";
+import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";

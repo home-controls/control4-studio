@@ -25,10 +25,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # ---- this repository: each file that states the version, and the regex (group 1) or "json" that finds it
 VERSIONS = [
-    ('control4_studio/config.yaml', '^version:\\s*"([^"]+)"\\s*$'),
-    ('package.json', 'json'),
+    ("control4_studio/config.yaml", '^version:\\s*"([^"]+)"\\s*$'),
+    ("package.json", "json"),
 ]
-CHANGELOG = 'control4_studio/CHANGELOG.md'
+CHANGELOG = "control4_studio/CHANGELOG.md"
 NOTES_MAX = None  # bytes, when something shows the notes with a limit
 # ----
 
