@@ -454,6 +454,11 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             // automations that use it read it again
             await command({type: "call_service", domain: "automation", service: "reload", service_data: {}});
         },
+        async turnOffAutomation(entityId) {
+            await ready();
+            // its state_changed to "off" marks it turned off in the snapshot
+            await command({type: "call_service", domain: "automation", service: "turn_off", service_data: {}, target: {entity_id: entityId}});
+        },
         mqtt,
         subscribe(fn) {
             listeners.add(fn);

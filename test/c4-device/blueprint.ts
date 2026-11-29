@@ -12,6 +12,8 @@ export interface InputDeclaration {
     default: unknown;
     /** An entity selector: the entities it names exist in the world. */
     entity: boolean;
+    /** A device selector: the input that picks the remote. */
+    device: boolean;
     /** A device selector's filter: the model_ids it offers. */
     models: string[];
     /** A time selector: it takes a time of day as cv.time reads it. */
@@ -40,7 +42,7 @@ export function c4RemoteBlueprint(): Blueprint {
 }
 
 /** A blueprint in blueprints/, by its file name. */
-function committedBlueprint(file: string): Blueprint {
+export function committedBlueprint(file: string): Blueprint {
     const cached = loaded.get(file);
     if (cached) return cached;
     const FILE = path.join(DIR, file);
@@ -58,7 +60,13 @@ function committedBlueprint(file: string): Blueprint {
             if (d.input && !d.selector) walk(d.input);
             else {
                 const models = (d.selector?.device?.filter ?? []).flatMap((f) => (f.model_id ? [f.model_id] : []));
-                inputs.set(name, {default: d.default, entity: !!d.selector && "entity" in d.selector, models, time: !!d.selector && "time" in d.selector});
+                inputs.set(name, {
+                    default: d.default,
+                    entity: !!d.selector && "entity" in d.selector,
+                    device: !!d.selector && "device" in d.selector,
+                    models,
+                    time: !!d.selector && "time" in d.selector,
+                });
             }
         }
     };

@@ -15,7 +15,7 @@
 
 import type {Environment} from "minijinja-js";
 
-import {c4RemoteBlueprint, kindOf, substitute} from "./c4-device/blueprint";
+import {committedBlueprint, kindOf, substitute} from "./c4-device/blueprint";
 import {conditionPasses, type HaState, type HaWorld, haEnvironment, renderText, renderValue, renderVariables} from "./c4-device/engine";
 import {actionsOf, commandOf, declaredEventTypes, eventTypeOf, modelInfo, remoteRun} from "./contract";
 
@@ -189,9 +189,15 @@ interface Ctx {
     duringDelay?: Record<string, StateSpec>;
 }
 
+/** A template condition, as the shorthand string or {condition: template, value_template}. */
+function templateOf(condition: unknown): unknown {
+    const c = condition as {condition?: unknown; value_template?: unknown} | null;
+    return c && typeof c === "object" && c.condition === "template" ? c.value_template : condition;
+}
+
 /** A template condition, or a list of them: all must pass. */
 function conditionsPass(env: Environment, conditions: unknown, vars: Record<string, unknown>): boolean {
-    return [conditions ?? []].flat().every((c) => conditionPasses(env, c, vars));
+    return [conditions ?? []].flat().every((c) => conditionPasses(env, templateOf(c), vars));
 }
 
 /** A delay's length in seconds: a number, {seconds, minutes, hours}, or "HH:MM:SS". */
@@ -241,6 +247,11 @@ function runSteps(ctx: Ctx, steps: Step[], start: Record<string, unknown>): stri
             if (target !== undefined) call.target = renderValue(ctx.env, target, vars, "action step", "target");
             if (data !== undefined) call.data = renderValue(ctx.env, data, vars, "action step", "data");
             ctx.calls.push(call);
+        } else if ("condition" in step) {
+            if (!conditionsPass(ctx.env, step, vars)) return "a condition step failed";
+        } else if ("wait_for_trigger" in step) {
+            // What comes after depends on what the remote sends next: the run is taken to stop here.
+            return "waits for a trigger";
         } else if ("stop" in step) return String(step.stop);
         else throw new Error(`c4-remote: a step this harness doesn't model: ${JSON.stringify(step)}`);
     }
@@ -248,12 +259,23 @@ function runSteps(ctx: Ctx, steps: Step[], start: Record<string, unknown>): stri
 }
 
 export function c4Remote(setup: RemoteSetup = {}): C4Remote {
-    const bp = c4RemoteBlueprint();
+    return remoteAutomation("c4_remote.yaml", setup);
+}
+
+/**
+ * The same, for any remote blueprint in blueprints/ (c4_remote, or one of the older ones it replaces): its inputs are
+ * given under `inputs` by their names in that blueprint, and the remote goes in the one that picks a device. A run
+ * that reaches a wait_for_trigger stops there.
+ */
+export function remoteAutomation(file: string, setup: RemoteSetup = {}): C4Remote {
+    const bp = committedBlueprint(file);
     const model = setup.model ?? "C4-SR260";
     const info = modelInfo(model);
     if (!info || info.model !== model) throw new Error(`c4-remote: '${model}' is not a model_id Home Assistant shows for a Control4 remote`);
-    const offered = bp.inputs.get("remote")?.models ?? [];
-    if (!offered.includes(model)) throw new Error(`c4-remote: c4_remote's remote selector does not offer '${model}'; it takes ${offered.join(", ")}`);
+    const remoteInput = [...bp.inputs].find(([, d]) => d.device)?.[0] ?? "remote";
+    const offered = bp.inputs.get(remoteInput)?.models ?? [];
+    if (offered.length && !offered.includes(model))
+        throw new Error(`c4-remote: ${file}'s remote selector does not offer '${model}'; it takes ${offered.join(", ")}`);
 
     const given: Record<string, unknown> = {...setup.inputs};
     for (const [key, inputs] of Object.entries(setup.keys ?? {})) {
@@ -264,11 +286,11 @@ export function c4Remote(setup: RemoteSetup = {}): C4Remote {
         }
     }
     for (const name of Object.keys(given)) {
-        if (!bp.inputs.has(name) || name === "remote") throw new Error(`c4-remote: c4_remote has no input '${name}' to set`);
+        if (!bp.inputs.has(name) || name === remoteInput) throw new Error(`c4-remote: ${file} has no input '${name}' to set`);
     }
     const inputs: Record<string, unknown> = {};
     for (const [name, decl] of bp.inputs) inputs[name] = decl.default;
-    Object.assign(inputs, given, {remote: DEVICE_ID});
+    Object.assign(inputs, given, {[remoteInput]: DEVICE_ID});
     const automation = substitute(bp.automation, inputs) as Automation;
 
     const states: Record<string, HaState> = {};
