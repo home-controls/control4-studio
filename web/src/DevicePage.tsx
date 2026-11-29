@@ -11,7 +11,7 @@ import {applyMove, type DeviceMove} from "../../src/model/device-move";
 import type {EntityState} from "../../src/model/led-preview";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
-import {KEEPS_OWN_LOAD} from "../../src/model/profiles";
+import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
 import {
     type CatalogueJson,
     catalogue,
@@ -860,8 +860,8 @@ export function DevicePage({id}: {id: string}) {
                 base={d.config}
                 cat={cat}
                 edit={edit}
-                below={
-                    cat.inputs.night_entity && d.automation
+                below={{
+                    ...(cat.inputs.night_entity && d.automation
                         ? {
                               night_entity: (
                                   <EveryDevice
@@ -873,8 +873,18 @@ export function DevicePage({id}: {id: string}) {
                                   />
                               ),
                           }
-                        : {}
-                }
+                        : {}),
+                    ...(SETS_OWN_ON_LEVEL.has(d.model)
+                        ? {
+                              night_dim_when: (
+                                  <p class="setting-note small muted">
+                                      On this dimmer it covers the paddle's own load too, while the paddle switches it: its Default On Brightness goes to the
+                                      night level, never below its Min brightness, and to the Day level (or 100 %) by day.
+                                  </p>
+                              ),
+                          }
+                        : {}),
+                }}
             >
                 {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
             </Settings>

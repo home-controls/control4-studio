@@ -154,6 +154,18 @@ describe("a device's own settings", () => {
         expect(backlight()?.setBy).toBeUndefined();
     });
 
+    it("mark a dimmer's Default On Brightness while its Night dim names an entity: Night dim sets it", () => {
+        const snap = demoSnapshot(fixtures);
+        const dimmer = deviceNamed(snap, "Dimmer 2");
+        const mine = snap.automations.find((a) => a.id === dimmer.automation?.id);
+        if (!mine) throw new Error("Dimmer 2 has its automation");
+        const defaultOn = () => settingsOf(snap, "Dimmer 2").find((x) => x.key === "default_on_brightness");
+        mine.inputs = {...mine.inputs, night_dim_when: ""};
+        expect(defaultOn()?.setBy).toBeUndefined();
+        mine.inputs = {...mine.inputs, night_dim_when: "input_boolean.night_mode"};
+        expect(defaultOn()?.setBy).toMatch(/Night dim/);
+    });
+
     it("are none for a device Zigbee2MQTT exposes no settings for", () => {
         expect(settingsOf(demoSnapshot(fixtures), "New Fan controller")).toEqual([]);
     });

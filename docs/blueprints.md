@@ -118,6 +118,13 @@ Tuya-based ones do). `c4_device` can't tell them apart from other lights, so pic
 `schedule`), while that entity is on. The LEDs repaint as it turns on and off. A room's own Night Mode switch and
 **Only once the room lights are off** apply either way.
 
+**Night dim.** While **Dim while this is on** is on (a house Night Mode, say), a tap that turns lights on brings them
+on at the night level, and by day at the **Day level** if one is set. It covers the paddle's own load too: a DIM1-Z
+or APD120 whose paddle drives its load gets the same level as its own **Default On Brightness**, never below its
+**Min brightness**, and the Day level (or 100 %) by day. So the paddle comes on dim at night, and a hold ramps up from
+there. `c4_device` sets it as the entity or the level changes, on start, on reload and at the LED re-check, and puts
+it back if something else changes it.
+
 **Keeping the LEDs right.** `c4_device` repaints the LEDs whenever what they watch changes. It also re-checks them
 every hour, or every 30 minutes (the **LED re-check** setting), in case Home Assistant missed a change. A re-check
 that finds nothing new sends nothing over Zigbee. If a status frame doesn't get through, the extension resends it on

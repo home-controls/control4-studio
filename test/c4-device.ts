@@ -90,6 +90,10 @@ export interface DeviceSetup {
     devices?: Record<string, OtherDevice>;
     /** The device's own load (ownLoadOf: a dimmer's light, a switch's or outlet's switch, a fan), in that state; none unless given. */
     ownLoad?: Exclude<StateSpec, null>;
+    /** The dimmer's Default On Brightness number entity (DEFAULT_ON, %), in that state; none unless given. */
+    defaultOnBrightness?: number | string;
+    /** The dimmer's Min brightness number entity (MIN_BRIGHTNESS, %), in that state; none unless given. */
+    minBrightness?: number | string;
 }
 
 /** Another Home Assistant device: its identifiers, manufacturer and entities, as device_attr / device_id / integration_entities read them. */
@@ -177,6 +181,8 @@ const EVENTS_ENTITY = "event.test_keypad_control4_events";
 export const PADDLE_SWITCH = "switch.test_keypad_paddle_local_control";
 const BEHAVIOUR_SELECT = (half: string) => `select.test_keypad_${half}_button_behaviour`;
 export const BACKLIGHT = "number.test_keypad_backlight_brightness";
+export const DEFAULT_ON = "number.test_keypad_default_on_brightness";
+export const MIN_BRIGHTNESS = "number.test_keypad_min_brightness";
 
 /** The device's own load, as Zigbee2MQTT names it: a dimmer's light; a switch's, fireplace switch's or outlet's switch; the fan controller's fan. */
 export function ownLoadOf(model: string): string {
@@ -263,6 +269,14 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         entities.push(ownLoadOf(model));
         states[ownLoadOf(model)] = haState(setup.ownLoad);
     }
+    for (const [entity, value] of [
+        [DEFAULT_ON, setup.defaultOnBrightness],
+        [MIN_BRIGHTNESS, setup.minBrightness],
+    ] as const) {
+        if (value === undefined) continue;
+        entities.push(entity);
+        states[entity] = {state: String(value), attributes: {}};
+    }
     for (const [entity, spec] of Object.entries(setup.states ?? {})) {
         if (spec === null) delete states[entity];
         else states[entity] = haState(spec);
@@ -310,8 +324,9 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
         if (!passes) return {...read, leds: []};
         const led = ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written});
-        const loads = ownLoadSteps(env, afterChoose, vars);
-        return {...read, ...led, ...(loads.length ? {loads} : {})};
+        const own = ownLoadSteps(env, world, afterChoose, vars);
+        const numbers = [...(led.numbers ?? []), ...own.numbers];
+        return {...read, ...led, ...(numbers.length ? {numbers} : {}), ...(own.loads.length ? {loads: own.loads} : {})};
     };
 
     const triggerIdx = (pred: (t: Record<string, unknown>) => boolean) => {

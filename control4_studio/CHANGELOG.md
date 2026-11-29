@@ -10,6 +10,11 @@
   or `schedule`, instead of its own Night starts / Night ends clock, so the LEDs and the lights change together. The
   LEDs repaint as it turns on and off. In Studio it is under **Day / night**, and **Use on every device** saves it on
   every other device's automation, each as its own page would (stale check, earlier version kept).
+- **Night dim covers the paddle's own load.** On a DIM1-Z or APD120 whose paddle drives its load, Night dim also sets
+  the dimmer's own Default On Brightness: the night level while **Dim while this is on** is on (never below the
+  dimmer's Min brightness), the Day level, or 100 %, otherwise. The paddle then comes on dim at night and a hold ramps
+  up from there. An automation that set Control4 dimmers' Default On Brightness for the night can leave them out.
+  A dimmer that should come on below 100 % by day needs its **Day level** set.
 
 ## 0.7.0
 

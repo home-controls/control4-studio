@@ -10936,12 +10936,17 @@ function sortSettings(list2) {
 var WRITTEN_BY_C4_DEVICE = [
   {
     key: /(^|_)backlight_brightness$/,
-    input: "night_backlight",
+    writes: (s) => s.night_backlight === true,
     note: "Its automation sets the backlight by day and at night (Dim the backlight at night, in Automation settings)."
+  },
+  {
+    key: /(^|_)default_on_brightness$/,
+    writes: (s) => typeof s.night_dim_when === "string" && s.night_dim_when !== "",
+    note: "Its automation sets it from Night dim while the paddle switches its load: the night level at night, the Day level (or 100 %) by day (Night dim, in Automation settings)."
   }
 ];
 function writtenBy(key, settings) {
-  return WRITTEN_BY_C4_DEVICE.find((w) => w.key.test(key) && settings[w.input] === true)?.note;
+  return WRITTEN_BY_C4_DEVICE.find((w) => w.key.test(key) && w.writes(settings))?.note;
 }
 function settingService(entity, value) {
   const domain = entity.split(".")[0];

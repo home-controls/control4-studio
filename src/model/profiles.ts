@@ -52,6 +52,11 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
  */
 export const KEEPS_OWN_LOAD: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-SW120277"]);
 
+/**
+ * The models whose own Default On Brightness c4_device's Night dim sets, while the paddle drives the load: the dimmers.
+ */
+export const SETS_OWN_ON_LEVEL: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120"]);
+
 /** The profile of a model_id, or undefined for a model c4_device doesn't take. */
 export function profileOf(modelId: string | null | undefined): Profile | undefined {
     return modelId ? PROFILES[modelId] : undefined;

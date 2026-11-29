@@ -315,7 +315,11 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     NIGHT DIM. Optional: while a chosen entity is on (e.g. a house Night
     Mode), a tap that turns lights ON brings them on at the night level, not
     their last brightness, and by day at a day level if one is set. Holding
-    brightens from there as usual.
+    brightens from there as usual. A DIM1-Z or APD120 whose paddle drives its
+    own load gets the same level as its own Default On Brightness (never
+    below its Min brightness; 100 % by day without a day level), set as the
+    entity or the level changes, on start, on reload and at the LED
+    re-check, and put back if it is changed elsewhere.
 
 
     Runs in parallel: an LED update never delays or drops a button press, and
@@ -620,7 +624,11 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
             An on/off entity, e.g. a house Night Mode input_boolean. While it
             is on, a tap that turns this device's lights ON brings them on at
             the night level instead of their last brightness; a hold still
-            ramps from there. Empty = never.
+            ramps from there. It covers the paddle's own load too: a DIM1-Z or
+            APD120 whose paddle drives its load gets the night level as its
+            own Default On Brightness (never below its Min brightness), so the
+            paddle comes on dim, and the Day level (or 100 %) by day.
+            Empty = never.
           default: ""
           selector:
             entity:
@@ -637,7 +645,8 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
           name: Night level from (optional)
           description: >-
             An input_number / number whose value (%) replaces the level above,
-            so one slider can set every device.
+            so one slider can set every device. While it reads below 1 %, a
+            dimmer's own Default On Brightness takes the level above.
           default: ""
           selector:
             entity:
@@ -647,7 +656,9 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
           description: >-
             Outside the night, a tap that turns lights ON brings them on at
             this level, so the first tap of the morning is not stuck at the
-            night level the lights remember. 0 = their last brightness.
+            night level the lights remember. 0 = their last brightness. A
+            dimmer whose paddle drives its own load gets it as its Default On
+            Brightness by day (100 % while 0).
           default: 0
           selector:
             number:
@@ -698,11 +709,42 @@ const keepOff = (dev) => String.raw`{% set m = device_attr(${dev}, 'model_id') %
 {% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
      | select('is_state', 'off') | list if kind and free else [] %}`;
 
-let TRIGGERS = String.raw`# What the template trigger reads besides the world: a trigger's template sees no other input.
+/**
+ * Jinja that sets dob, the dimmer's own Default On Brightness number ('' on a device with none), and on_level, the level
+ * Night dim wants it at (none where Night dim leaves it alone). While Dim while this is on is on: Night level from's
+ * value while it reads 1 % or more, else the Night level; otherwise the Day level, or 100 % while that is 0. Never
+ * below the dimmer's Min brightness. Only with Dim while this is on set, and on a dimmer whose paddle drives its own load: a
+ * DIM1-Z while "Paddle controls local load" is on, an APD120 unless both halves are event_only (a half with no select
+ * yet drives it, as from the factory). `v` names the device and the Night dim inputs as the template sees them. The
+ * same rule wakes the run (the template trigger) and decides it (the own-load step).
+ */
+const onLevel = (v) => String.raw`{% set m = device_attr(${v.dev}, 'model_id') %}
+{% set es = device_entities(${v.dev}) %}
+{% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
+{% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
+{% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                 | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+     (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
+     if m == 'C4-DIM1-Z' else false %}
+{% set slider = states(${v.from}) | float(0) if ${v.from} not in ['', none] else 0 %}
+{% set pct = ((slider if slider >= 1 else ${v.level}) if is_state(${v.when}, 'on')
+              else (${v.day} if ${v.day} | int(0) > 0 else 100)) | float(100) %}
+{% set on_level = [[pct | round(0) | int, low, 1] | max, 100] | min
+     if ${v.when} not in ['', none] and dob != '' and drives else none %}`;
+const TRIGGER_ON_LEVEL = {dev: "device_input", when: "dim_when_input", level: "dim_level_input", from: "dim_level_from_input", day: "dim_day_input"};
+const RUN_ON_LEVEL = {dev: "dev", when: "dim_when", level: "dim_level", from: "dim_level_from", day: "dim_day"};
+/** The dimmer's Default On Brightness isn't yet the level Night dim wants (after onLevel). */
+const ON_LEVEL_OFF = "on_level is not none and has_value(dob) and states(dob) | float(-1) | round(0) != on_level | float";
+
+let TRIGGERS = String.raw`# What the template triggers read besides the world: a trigger's template sees no other input.
 trigger_variables:
   device_input: !input c4_device
   keep_on_input: !input keep_load_on
   night_entity_input: !input night_entity
+  dim_when_input: !input night_dim_when
+  dim_level_input: !input night_dim_level
+  dim_level_from_input: !input night_dim_level_from
+  dim_day_input: !input night_dim_day_level
 trigger:
   # This device's Control4 events, from its Control4 events entity (ADR 0005).
   - trigger: event.received
@@ -759,6 +801,13 @@ TRIGGERS += `  - platform: time
     for:
       seconds: 5
     id: keep_on
+  # Night dim: the dimmer's own Default On Brightness isn't the level Night dim
+  # wants (Dim while this is on or a level changed, or someone set it).
+  - platform: template
+    value_template: >-
+      ${indented(onLevel(TRIGGER_ON_LEVEL), 6)}
+      {{ ${ON_LEVEL_OFF} }}
+    id: on_level
 `;
 
 const LED_TRIGGER_VARS = LED_TRIGGERS.map((t) => `    - id: ${t.id}\n      entities: !input ${t.input}\n`).join("");
@@ -925,6 +974,7 @@ const VARIABLES =
 condition:
   - >-
     {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first) or (tid == 'keep_on' and keep_on)
+       or (tid == 'on_level' and dim_when not in ['', none])
        or (tid == 'led_bri' and (follow or trigger.entity_id in scene_lights) and led_first)
        or is_tap or early or hold_candidate
        or (btn is not none and gesture in ['double', 'triple', 'quad']) }}
@@ -1017,7 +1067,7 @@ const ACTIONS =
     String.raw`action:
   - choose:
       # ============================ BUTTONS ============================
-      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on'] }}"
+      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on', 'on_level'] }}"
         sequence:
           # ---- EARLY COMMIT: this run owns its tap sequence's single tap (ADR 0002) ----
           # Toward ON, the tap runs now and the sequence's fast_single is ignored.
@@ -1500,6 +1550,34 @@ ${noEventsCheck(10)}
                   entity_id: "{{ keep_off }}"
                 data:
                   brightness_pct: 100
+  # Night dim: the dimmer's own Default On Brightness at the level Night dim
+  # wants, while its paddle drives its load: on a change, a start, a reload and
+  # the LED re-check. Each write waits for the dimmer to report it; a level that
+  # changed meanwhile is written again (three tries).
+  - if: >-
+      {{ dim_when not in ['', none]
+         and (tid in ['on_level', 'boot', 'reload'] or trigger.platform == 'time_pattern') }}
+    then:
+      - repeat:
+          while:
+            - >-
+              ${indented(onLevel(RUN_ON_LEVEL), 14)}
+              {{ repeat.index <= 3 and ${ON_LEVEL_OFF} }}
+          sequence:
+            - variables:
+                own_level: >-
+                  ${indented(onLevel(RUN_ON_LEVEL), 18)}
+                  {{ {'entity': dob, 'level': on_level} }}
+            - if: "{{ own_level.level is not none }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ own_level.entity }}"
+                  data:
+                    value: "{{ own_level.level }}"
+                - wait_template: "{{ states(own_level.entity) | float(-1) | round(0) == own_level.level | float }}"
+                  timeout: 5
 `;
 
 const doc = `blueprint:\n${DESC}${Array.from({length: N}, (_, i) => buttonSection(i + 1)).join("\n")}\n\n${GLOBALS}\n${VARIABLES}\n${TRIGGERS}\n${ACTIONS}`;

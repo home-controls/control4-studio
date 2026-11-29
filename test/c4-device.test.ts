@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {describe, expect, it} from "vitest";
-import {KEEPS_OWN_LOAD} from "../src/model/profiles";
+import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../src/model/profiles";
 import {readRun} from "../tools/c4-device-run.mjs";
 import {sequences} from "../tools/c4-scenarios.mjs";
 import {
@@ -16,6 +16,7 @@ import {
     c4Device,
     change,
     clock,
+    DEFAULT_ON,
     type DeviceSetup,
     deviceCount,
     event,
@@ -423,6 +424,82 @@ describe("keep its own load on", () => {
             return c4Device({model, inputs: {keep_load_on: true}, ...free, ...own}).on(boot()).loads.length > 0;
         });
         expect(keeps.sort()).toEqual([...KEEPS_OWN_LOAD].sort());
+    });
+});
+
+// #55: Night dim also sets the dimmer's own Default On Brightness, for a paddle that drives its own load.
+describe("Night dim sets a dimmer's own on-level", () => {
+    const NIGHT = "input_boolean.night_mode";
+    const SLIDER = "input_number.night_level_den";
+    const at = (value: number) => [{entity_id: DEFAULT_ON, value}];
+    const dim = ({night = "off", inputs = {}, states = {}, ...setup}: DeviceSetup & {night?: string} = {}) =>
+        c4Device({
+            model: "C4-DIM1-Z",
+            paddleLocal: true,
+            defaultOnBrightness: night === "on" ? 10 : 100,
+            minBrightness: 0,
+            ...setup,
+            inputs: {night_dim_when: NIGHT, night_dim_level: 10, ...inputs},
+            states: {[NIGHT]: night, ...states},
+        });
+
+    it("sets it to the night level as Dim while this is on turns on, and back to 100 % as it turns off", () => {
+        const r = dim().on(change(NIGHT, "on"));
+        expect([r.does, r.numbers]).toEqual(["set on-level", at(10)]);
+        expect(dim({night: "on"}).on(change(NIGHT, "off")).numbers).toEqual(at(100));
+    });
+
+    it("by day, sets it to the Day level when one is set", () => {
+        expect(dim({night: "on", inputs: {night_dim_day_level: 60}}).on(change(NIGHT, "off")).numbers).toEqual(at(60));
+    });
+
+    it("takes the night level from Night level from, and the Night level while that reads below 1 % or nothing", () => {
+        const slider = (value: string) => dim({night: "on", inputs: {night_dim_level_from: SLIDER}, states: {[SLIDER]: "10.0"}}).on(change(SLIDER, value));
+        expect([slider("25.0").numbers, slider("0.0").numbers, slider("unavailable").numbers]).toEqual([at(25), [], []]);
+        expect(dim({night: "on", defaultOnBrightness: 30, inputs: {night_dim_level_from: SLIDER}, states: {[SLIDER]: "0.0"}}).on(reload()).numbers).toEqual(
+            at(10),
+        );
+    });
+
+    it("never below the dimmer's own minimum brightness", () => {
+        expect(dim({minBrightness: 20}).on(change(NIGHT, "on")).numbers).toEqual(at(20));
+    });
+
+    it("only while the paddle drives its own load", () => {
+        expect(dim({paddleLocal: false}).runs(change(NIGHT, "on"))).toEqual([]);
+        expect(dim({paddleLocal: undefined}).runs(change(NIGHT, "on"))).toEqual([]);
+        const apd = (buttonBehaviour: DeviceSetup["buttonBehaviour"]) => dim({model: "C4-APD120", paddleLocal: undefined, buttonBehaviour});
+        expect(apd({top: "event_only", bottom: "event_only"}).runs(change(NIGHT, "on"))).toEqual([]);
+        expect(apd({top: "load_on", bottom: "event_only"}).on(change(NIGHT, "on")).numbers).toEqual(at(10));
+        expect(apd(undefined).on(change(NIGHT, "on")).numbers).toEqual(at(10));
+    });
+
+    it("never while Dim while this is on is empty, nor on a device with no Default On Brightness", () => {
+        expect(dim({inputs: {night_dim_when: ""}, night: "on"}).on(reload()).numbers).toEqual([]);
+        expect(c4Device({inputs: {night_dim_when: NIGHT}, states: {[NIGHT]: "off"}}).runs(change(NIGHT, "on"))).toEqual([]);
+    });
+
+    it("sets one that is off on start, on reload and at the hourly LED re-check, and leaves one that is right", () => {
+        const wrong = dim({night: "on", defaultOnBrightness: 100});
+        expect([wrong.on(boot()).numbers, wrong.on(reload()).numbers]).toEqual([at(10), at(10)]);
+        expect(wrong.runs(clock("13:00:00")).flatMap((r) => r.numbers ?? [])).toEqual(at(10));
+        expect([dim({night: "on"}).on(reload()).numbers, dim().on(boot()).numbers]).toEqual([[], []]);
+    });
+
+    it("puts back a level changed by hand, and starts no run once the dimmer reports the one it wants", () => {
+        expect(dim({night: "on"}).on(change(DEFAULT_ON, "50.0")).numbers).toEqual(at(10));
+        expect(dim({night: "on", defaultOnBrightness: 50}).runs(change(DEFAULT_ON, "10.0"))).toEqual([]);
+    });
+
+    it("sets the on-level of each model Studio says it does, and of no other", () => {
+        const models = c4DeviceBlueprint().inputs.get("c4_device")?.models ?? [];
+        const sets = models.filter((model) => dim({model, night: "on", defaultOnBrightness: 100}).on(reload()).numbers.length > 0);
+        expect(sets.sort()).toEqual([...SETS_OWN_ON_LEVEL].sort());
+    });
+
+    it("leaves one that is unavailable alone, and sets it once it is back", () => {
+        expect(dim({night: "on", defaultOnBrightness: "unavailable"}).on(reload()).numbers).toEqual([]);
+        expect(dim({night: "on", defaultOnBrightness: "unavailable"}).on(change(DEFAULT_ON, "100.0")).numbers).toEqual(at(10));
     });
 });
 

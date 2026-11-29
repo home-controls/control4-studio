@@ -112,17 +112,22 @@ export function sortSettings<T extends Pick<DeviceSetting, "key" | "group">>(lis
  * automation, a change made here lasts only until the automation writes it again. A c4_device input that comes to
  * write another setting adds a line here.
  */
-export const WRITTEN_BY_C4_DEVICE: readonly {key: RegExp; input: string; note: string}[] = [
+export const WRITTEN_BY_C4_DEVICE: readonly {key: RegExp; writes: (settings: Readonly<Record<string, unknown>>) => boolean; note: string}[] = [
     {
         key: /(^|_)backlight_brightness$/,
-        input: "night_backlight",
+        writes: (s) => s.night_backlight === true,
         note: "Its automation sets the backlight by day and at night (Dim the backlight at night, in Automation settings).",
+    },
+    {
+        key: /(^|_)default_on_brightness$/,
+        writes: (s) => typeof s.night_dim_when === "string" && s.night_dim_when !== "",
+        note: "Its automation sets it from Night dim while the paddle switches its load: the night level at night, the Day level (or 100 %) by day (Night dim, in Automation settings).",
     },
 ];
 
 /** What in c4_device writes a setting, from its automation's settings; undefined when nothing does. */
 export function writtenBy(key: string, settings: Readonly<Record<string, unknown>>): string | undefined {
-    return WRITTEN_BY_C4_DEVICE.find((w) => w.key.test(key) && settings[w.input] === true)?.note;
+    return WRITTEN_BY_C4_DEVICE.find((w) => w.key.test(key) && w.writes(settings))?.note;
 }
 
 /** What a few settings do, where their name doesn't say; shown as the row's help. */

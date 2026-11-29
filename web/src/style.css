@@ -1427,6 +1427,10 @@ div.simple-fields > .seg {
 .edit-below .row-action {
     padding-top: 0;
 }
+.setting-note {
+    margin: 0;
+    line-height: 1.45;
+}
 
 /* the device list: filters, and the live line on each card */
 .list-filters {
