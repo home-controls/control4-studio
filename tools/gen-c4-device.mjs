@@ -299,13 +299,16 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     back to it). An FS1-Z, fan or outlet has no LEDs this automation drives.
 
 
-    NIGHT. Optional: inside the night window (and, if chosen, once the room
-    lights are off) per-button night colours apply at the night brightness. A
-    night colour overrides the fault colour too, so a fixed night look stays
-    fixed. The night look also applies outside the window while the device's
-    room has its own Night Mode switch on (an input_boolean with the label
-    room_night in the device's area); fire the event c4_led_refresh when one
-    changes, so the LEDs repaint at once. Optional: a keypad's backlight
+    NIGHT. Optional: at night (and, if chosen, once the room lights are off)
+    per-button night colours apply at the night brightness. Night is the
+    window from Night starts to Night ends, or, when Night follows names an
+    entity (a house Night Mode input_boolean or schedule), while that entity
+    is on; the LEDs repaint as it turns on and off. A night colour overrides
+    the fault colour too, so a fixed night look stays fixed. The night look
+    also applies by day while the device's room has its own Night Mode switch
+    on (an input_boolean with the label room_night in the device's area);
+    fire the event c4_led_refresh when one changes, so the LEDs repaint at
+    once. Optional: a keypad's backlight
     (KC120277) dims with the night look and comes back by day.
 
 
@@ -532,21 +535,34 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
           default: false
           selector:
             boolean: {}
+        night_entity:
+          name: Night follows
+          description: >-
+            An on/off entity, e.g. a house Night Mode input_boolean or
+            schedule: it is night while it is on, instead of between Night
+            starts and Night ends. Empty = the clock.
+          default: ""
+          selector:
+            entity:
+              domain: [input_boolean, binary_sensor, schedule]
         night_start:
           name: Night starts
+          description: Unless Night follows names an entity.
           default: "21:00:00"
           selector:
             time: {}
         night_end:
           name: Night ends
+          description: Unless Night follows names an entity.
           default: "06:00:00"
           selector:
             time: {}
         night_needs_dark:
           name: Only once the room lights are off
           description: >-
-            On - inside the window, night applies only while every room light
-            is off. Off - the clock alone decides.
+            On - at night (by the clock, or while Night follows is on), the
+            night look applies only while every room light is off. Off - the
+            night alone decides.
           default: true
           selector:
             boolean: {}
@@ -686,6 +702,7 @@ let TRIGGERS = String.raw`# What the template trigger reads besides the world: a
 trigger_variables:
   device_input: !input c4_device
   keep_on_input: !input keep_load_on
+  night_entity_input: !input night_entity
 trigger:
   # This device's Control4 events, from its Control4 events entity (ADR 0005).
   - trigger: event.received
@@ -707,6 +724,14 @@ TRIGGERS += `  - platform: time
     id: led
   - platform: time
     at: !input night_end
+    id: led
+  # Night follows an entity: repaint as it turns on, and as it turns off (a
+  # state trigger can't name an entity that may be left empty).
+  - platform: template
+    value_template: "{{ night_entity_input not in ['', none] and is_state(night_entity_input, 'on') }}"
+    id: led
+  - platform: template
+    value_template: "{{ night_entity_input not in ['', none] and is_state(night_entity_input, 'off') }}"
     id: led
   - platform: homeassistant
     event: start
@@ -1289,6 +1314,7 @@ const ACTIONS =
 ${noEventsCheck(14)}          - variables:
               night_on_cfg: !input night_enabled
               night_brightness: !input night_brightness
+              n_entity: !input night_entity
               n_start: !input night_start
               n_end: !input night_end
               needs_dark: !input night_needs_dark
@@ -1304,6 +1330,8 @@ ${noEventsCheck(14)}          - variables:
                 {% endfor %}
                 {% set s = w.l[0] %}{% set e = w.l[1] %}
                 {{ (s <= t < e) if s <= e else (t >= s or t < e) }}
+              # Night: while Night follows' entity is on, when it names one; else the window.
+              night_time: "{{ is_state(n_entity, 'on') if n_entity not in ['', none] else in_window }}"
               rl_on: >-
                 {% set c = namespace(n=0) %}
                 {% for e in rl %}{% if is_state(e, 'on') %}{% set c.n = c.n + 1 %}{% endif %}{% endfor %}
@@ -1313,7 +1341,7 @@ ${noEventsCheck(14)}          - variables:
                 {% set a = device_attr(dev, 'area_id') %}
                 {{ a is not none and label_entities('room_night') | select('match', 'input_boolean\\.')
                    | select('is_state', 'on') | map('area_id') | select('eq', a) | list | count > 0 }}
-              is_night: "{{ night_on_cfg and (in_window or room_night) and not (needs_dark and rl_on) }}"
+              is_night: "{{ night_on_cfg and (night_time or room_night) and not (needs_dark and rl_on) }}"
               fault_c: !input fault_colour
               match: !input led_match
               on_states: >-

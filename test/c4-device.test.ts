@@ -682,6 +682,60 @@ describe("the LEDs", () => {
         });
     });
 
+    // #54: the night look follows a house Night Mode instead of its own clock.
+    describe("Night follows an entity", () => {
+        const NIGHT = "input_boolean.night_mode";
+        const night = (on: string, {inputs = {}, states = {}, time = "12:00:00"}: Partial<DeviceSetup> = {}) => ({
+            buttons: {1: {...hall, night_on: "Blue", night_off: "Purple"}},
+            inputs: {night_enabled: true, night_needs_dark: false, night_entity: NIGHT, ...inputs},
+            states: {"light.hall": 200, [NIGHT]: on, ...states},
+            time,
+        });
+        const colour = (setup: DeviceSetup) => c4Device(setup).on(reload()).led("button_1")?.color;
+
+        it("is night while the entity is on, whatever the clock says", () => {
+            expect(c4Device(night("on")).on(reload()).led("button_1")).toEqual({color: "Blue", brightness: 10});
+            expect([colour(night("off", {time: "22:30:00"})), colour(night("unavailable", {time: "22:30:00"}))]).toEqual(["Green", "Green"]);
+        });
+
+        it.each(["schedule.night_mode_hours", "binary_sensor.dark_outside"])("takes a %s as well", (entity) => {
+            expect(colour({...night("off", {inputs: {night_entity: entity}}), states: {"light.hall": 200, [entity]: "on"}})).toBe("Blue");
+        });
+
+        it("repaints as the entity turns on, and as it turns off", () => {
+            const on = c4Device(night("off")).on(change(NIGHT, "on"));
+            expect([on.does, on.led("button_1")]).toEqual(["leds", {color: "Blue", brightness: 10}]);
+            expect(c4Device(night("on")).on(change(NIGHT, "off")).led("button_1")?.color).toBe("Green");
+        });
+
+        it("starts no run while it is unavailable, and repaints once it is back", () => {
+            expect(c4Device(night("on")).runs(change(NIGHT, "unavailable"))).toEqual([]);
+            expect(c4Device(night("unavailable")).on(change(NIGHT, "on")).led("button_1")?.color).toBe("Blue");
+        });
+
+        it("still takes the room's own Night Mode switch, and Only once the room lights are off", () => {
+            const SWITCH = "input_boolean.room_a_night_mode";
+            const room = {area: "room_a", registry: {[SWITCH]: {area_id: "room_a", labels: ["room_night"]}}};
+            expect(colour({...night("off", {states: {[SWITCH]: "on"}}), ...room})).toBe("Blue");
+            expect(colour(night("on", {inputs: {night_needs_dark: true}}))).toBe("Green");
+            expect(colour(night("on", {inputs: {night_needs_dark: true}, states: {"light.hall": "off"}}))).toBe("Purple");
+        });
+
+        it("dims a keypad's backlight with it", () => {
+            const kc = {...night("on", {inputs: {night_backlight: true}}), model: "C4-KC120277", backlight: 100};
+            expect(c4Device(kc).on(reload()).numbers).toEqual([{entity_id: BACKLIGHT, value: 5}]);
+        });
+
+        it("leaves the night to the clock while it names no entity", () => {
+            for (const night_entity of ["", null])
+                expect([colour(night("on", {inputs: {night_entity}})), colour(night("on", {inputs: {night_entity}, time: "22:30:00"}))]).toEqual([
+                    "Green",
+                    "Blue",
+                ]);
+            expect(c4Device(night("off", {inputs: {night_entity: ""}})).runs(change(NIGHT, "on"))).toEqual([]);
+        });
+    });
+
     describe("a keypad's backlight", () => {
         const kc = (backlight: number | string | undefined, inputs: Record<string, unknown> = {}, time = "22:30:00") => ({
             model: "C4-KC120277",

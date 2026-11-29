@@ -6,6 +6,10 @@
   load on: while its paddle doesn't drive the load, c4_device turns the load back on (a dimmer's at 100 %) 5 s after it
   goes off, and checks again when Home Assistant starts. Studio shows the setting under the drawing, beside what the
   paddle does. An automation that kept such loads on can be turned off.
+- **Night follows an entity.** A device's night look can follow an entity, such as a house Night Mode `input_boolean`
+  or `schedule`, instead of its own Night starts / Night ends clock, so the LEDs and the lights change together. The
+  LEDs repaint as it turns on and off. In Studio it is under **Day / night**, and **Use on every device** saves it on
+  every other device's automation, each as its own page would (stale check, earlier version kept).
 
 ## 0.7.0
 

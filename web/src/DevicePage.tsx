@@ -33,6 +33,7 @@ import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEdi
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
 import {AutomationNames, ButtonList, EngravingField, FinishPicker, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
+import {EveryDevice} from "./every-device";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -320,12 +321,15 @@ function Settings({
     base,
     cat,
     edit,
+    below = {},
     children,
 }: {
     draft: DeviceConfig;
     base: DeviceConfig;
     cat: CatalogueJson;
     edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
+    /** What goes under a setting's row, by its key (Use on every device). */
+    below?: Record<string, preact.ComponentChildren>;
     /** More cards for the same grid (Earlier versions). */
     children?: preact.ComponentChildren;
 }) {
@@ -383,6 +387,7 @@ function Settings({
                                             }
                                         />
                                     </div>
+                                    {below[k] && <div class="edit-below">{below[k]}</div>}
                                 </div>
                             );
                         })}
@@ -850,7 +855,27 @@ export function DevicePage({id}: {id: string}) {
             </div>
             {d.profile.leds && <LedAlerts d={d} alerts={loaded.alerts ?? []} onChanged={() => load()} />}
             <h2 class="section-title">Automation settings</h2>
-            <Settings draft={draft} base={d.config} cat={cat} edit={edit}>
+            <Settings
+                draft={draft}
+                base={d.config}
+                cat={cat}
+                edit={edit}
+                below={
+                    cat.inputs.night_entity && d.automation
+                        ? {
+                              night_entity: (
+                                  <EveryDevice
+                                      id={id}
+                                      input={cat.inputs.night_entity}
+                                      value={draft.settings.night_entity}
+                                      saved={d.config.settings.night_entity}
+                                      shown={d.config.settings.night_entity ? entityName(String(d.config.settings.night_entity)) : "the clock"}
+                                  />
+                              ),
+                          }
+                        : {}
+                }
+            >
                 {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
             </Settings>
             <DeviceSettings id={id} settings={d.settings ?? []} onSet={() => load()} />

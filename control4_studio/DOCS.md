@@ -36,7 +36,9 @@ and quadruple taps, hold to dim, and its LED. A hold either steps the lights' br
 Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
 [docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). On a dimmer or
 switch whose load only powers smart bulbs (or a fan), **Keep its own load on**, under the drawing, turns the load back
-on if it goes off while the paddle doesn't drive it. Its automation's settings are below. **Save** writes the device's
+on if it goes off while the paddle doesn't drive it. Its automation's settings are below. Under **Day / night**, **Night
+follows** makes the night look follow an entity (a house Night Mode) instead of the clock, and **Use on every device**
+saves it on every other device's automation. **Save** writes the device's
 c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
 opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
 reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
