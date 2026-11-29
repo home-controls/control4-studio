@@ -1,0 +1,95 @@
+[
+    {
+        "id": "1700000000101",
+        "entity_id": "automation.remote_apple_tv",
+        "alias": "Remote — Apple TV",
+        "use_blueprint": {
+            "path": "control4-z2m/c4_sr260_media_player.yaml",
+            "input": {
+                "remote": "sr260_remote",
+                "volume_target": "media_player.apple_tv",
+                "remote_target": "remote.apple_tv",
+                "up_command": "up",
+                "down_command": "down",
+                "left_command": "left",
+                "right_command": "right",
+                "select_command": "select",
+                "play_command": "play",
+                "pause_command": "pause",
+                "stop_command": "stop",
+                "skip_forward_command": "next",
+                "skip_back_command": "previous",
+                "rewind_command": "skip_backward",
+                "fast_forward_command": "skip_forward",
+                "record_command": "",
+                "cancel_command": "menu",
+                "home_command": "home",
+                "menu_command": "top_menu",
+                "info_command": "",
+                "guide_command": "",
+                "page_up_command": "",
+                "page_down_command": "",
+                "channel_up_command": "channel_up",
+                "channel_down_command": "channel_down",
+                "red_command": "",
+                "green_command": "",
+                "yellow_command": "",
+                "blue_command": "",
+                "digit_command_template": "",
+                "star_command": "",
+                "hash_command": "",
+                "on_watch": [
+                    {"action": "remote.turn_on", "target": {"entity_id": "remote.tv"}, "data": {}},
+                    {"action": "media_player.turn_on", "target": {"entity_id": "media_player.apple_tv"}, "data": {}}
+                ],
+                "on_list": [{"action": "automation.trigger", "target": {"entity_id": "automation.remote_lights_menu"}, "data": {"skip_condition": true}}]
+            }
+        }
+    },
+    {
+        "id": "1700000000102",
+        "entity_id": "automation.remote_lights_menu",
+        "alias": "Remote — Lights Menu",
+        "use_blueprint": {
+            "path": "control4-z2m/c4_sr260_menu_dispatcher.yaml",
+            "input": {
+                "sr260_device": "sr260_remote",
+                "menu_title": "Lights",
+                "selection_timeout": {"hours": 0, "minutes": 1, "seconds": 0},
+                "item_1": "All Lights",
+                "action_1": [{"action": "light.toggle", "target": {"entity_id": "light.all_lights"}}],
+                "item_2": "Lamp One",
+                "action_2": [{"action": "light.toggle", "target": {"entity_id": "light.lamp_one"}}],
+                "item_3": "Lamp Two",
+                "action_3": [{"action": "light.toggle", "target": {"entity_id": "light.lamp_two"}}],
+                "item_4": "Ceiling Light",
+                "action_4": [{"action": "light.toggle", "target": {"entity_id": "light.ceiling"}}],
+                "item_5": "Ceiling Fan",
+                "action_5": [{"action": "fan.toggle", "target": {"entity_id": "fan.ceiling"}}]
+            }
+        }
+    },
+    {
+        "id": "1700000000103",
+        "entity_id": "automation.remote_screen",
+        "alias": "Remote — Screen",
+        "use_blueprint": {
+            "path": "control4-z2m/c4_sr260_screen.yaml",
+            "input": {
+                "remote": "sr260_remote",
+                "player": "media_player.apple_tv",
+                "playing_color": [0, 255, 0],
+                "paused_color": [255, 192, 0],
+                "idle_color": [255, 255, 255],
+                "dark_entity": "binary_sensor.dark_inside",
+                "night_level": 40,
+                "night_level_entity": "input_number.remote_night_level",
+                "alert_entities": ["binary_sensor.door_unlocked_at_night"],
+                "alert_color": [255, 0, 0],
+                "show_app": true,
+                "max_length": 19,
+                "pick_return": 5
+            }
+        }
+    }
+]

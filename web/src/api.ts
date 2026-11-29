@@ -10,9 +10,10 @@ import type {RemoteConfig} from "../../src/model/remote-config";
 import type {ScreenLook} from "../../src/model/screen-preview";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
 import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/inventory";
+import type {MovePlan} from "../../src/server/remote-move";
 import type {RemoteDetail, RemoteSummary} from "../../src/server/remotes";
 
-export type {Appearance, DeviceDetail, DeviceSummary, InstanceView, JobView, Overview, RemoteConfig, RemoteDetail, RemoteSummary, ScreenLook};
+export type {Appearance, DeviceDetail, DeviceSummary, InstanceView, JobView, MovePlan, Overview, RemoteConfig, RemoteDetail, RemoteSummary, ScreenLook};
 
 /** c4_remote's catalogue as JSON, with the tables its rules use (src/model/remote-config.ts's RemoteRules). */
 export interface RemoteCatalogueJson {
@@ -142,6 +143,8 @@ export interface EntityInfo {
     name: string;
     state: string;
     brightness?: number;
+    /** A media player's features: whether it can mute, for what a remote's Mute key would do. */
+    supported_features?: number;
 }
 
 /** Every entity the pickers offer, loaded once (and again with loadEntities(true)). */
@@ -216,8 +219,10 @@ export function connectEvents(): void {
     };
 }
 
-/** What a save answered. */
-export type SaveAnswer = {ok: true; id: string; created: boolean; baseHash: string} | {ok: false; status: number; error: string};
+/** What a save answered; a move's also says which older automations it turned off, and which it couldn't. */
+export type SaveAnswer =
+    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]}
+    | {ok: false; status: number; error: string};
 
 async function post<T>(path: string, body: unknown): Promise<{ok: true; body: T} | {ok: false; error: string}> {
     const res = await fetch(`api/${path}`, {method: "POST", headers: {"Content-Type": "application/json", "X-C4S": "1"}, body: JSON.stringify(body)});
@@ -275,15 +280,20 @@ export async function loadBackups(id: string): Promise<{at: string; inputs: Reco
     return (await get<{backups: {at: string; inputs: Record<string, unknown>}[]}>(`devices/${id}/backups`)).backups;
 }
 
-/** Saves a remote's set-up, its c4_remote automation. */
-export async function saveRemote(id: string, config: RemoteConfig, baseHash: string): Promise<SaveAnswer> {
+/** Saves a remote's set-up, its c4_remote automation; a move then turns off the older automations named in `turnOff`. */
+export async function saveRemote(id: string, config: RemoteConfig, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
     const res = await fetch(`api/remotes/${id}/save`, {
         method: "POST",
         headers: {"Content-Type": "application/json", "X-C4S": "1"},
-        body: JSON.stringify({config, baseHash}),
+        body: JSON.stringify(turnOff?.length ? {config, baseHash, turnOff} : {config, baseHash}),
     });
     const body = await res.json().catch(() => ({}));
     return res.ok ? {...body, ok: true} : {ok: false, status: res.status, error: body.error ?? `HTTP ${res.status}`};
+}
+
+/** A remote's older automations as one c4_remote set-up: what it would save, what doesn't move, what changes. */
+export function loadMovePlan(id: string): Promise<MovePlan> {
+    return get<MovePlan>(`remotes/${id}/move`);
 }
 
 /** A remote's c4_remote automation's earlier set-ups that saves replaced, newest first. */

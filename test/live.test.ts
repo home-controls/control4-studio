@@ -140,7 +140,7 @@ function fakeHa(o: {remote?: boolean} = {}) {
                 calls.push(`blueprint/save ${msg.path} ${String(msg.yaml).length}`);
                 return reply(null);
             case "call_service": {
-                calls.push(`${msg.domain}.${msg.service}`);
+                calls.push(`${msg.domain}.${msg.service}${msg.target ? ` ${JSON.stringify(msg.target)}` : ""}`);
                 reply({});
                 const data = msg.service_data as {topic?: string; payload?: string};
                 if (msg.domain === "mqtt" && data.topic?.endsWith("/bridge/request/device/options")) {
@@ -480,6 +480,15 @@ describe("presses, keycaps and the blueprint", () => {
         await store.snapshot();
         await store.installBlueprint?.("control4/c4_device.yaml", "blueprint: {}", "https://example/c4_device.yaml");
         expect(ha.calls).toEqual(["blueprint/save control4/c4_device.yaml 13", "automation.reload"]);
+        store.close();
+    });
+
+    it("turns an automation off through automation.turn_off: it stays", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await store.snapshot();
+        await store.turnOffAutomation?.("automation.bedroom_remote_tv");
+        expect(ha.calls).toEqual(['automation.turn_off {"entity_id":"automation.bedroom_remote_tv"}']);
         store.close();
     });
 });

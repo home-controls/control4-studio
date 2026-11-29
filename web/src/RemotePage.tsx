@@ -1,6 +1,8 @@
 // One remote, to edit: its drawing (Day / Night on an SR260) with its screen as c4_remote will show it and the keys as
 // they are set up, the selected key's set-up (send to the player, run an action, or nothing) or the screen's, its
-// menus, the player settings, and Save, which writes its c4_remote automation (a new one when it has none). Like the
+// menus, the player settings, and Save, which writes its c4_remote automation (a new one when it has none). A remote
+// still on the older remote blueprints can be moved: their set-up comes in as unsaved edits, with what doesn't move,
+// and Save then turns the older automations off. Like the
 // device page (DevicePage.tsx): a page opened before shows at once and refreshes behind; unsaved edits are kept in this
 // browser until saved or discarded; earlier versions a save replaced can be loaded back.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
@@ -27,8 +29,10 @@ import {
     lastKey,
     loadAll,
     loadEntities,
+    loadMovePlan,
     loadRemote,
     loadRemoteBackups,
+    type MovePlan,
     meta,
     type RemoteCatalogueJson,
     type RemoteDetail,
@@ -634,6 +638,64 @@ function RemoteBlueprintBanner({needed}: {needed: boolean}) {
     );
 }
 
+/** For a remote still on the older remote blueprints: moving its set-up to c4_remote, to check here before saving. */
+function MoveBanner({count, busy, onMove}: {count: number; busy: boolean; onMove: () => void}) {
+    return (
+        <div class="banner info blueprint-banner">
+            <span>
+                Set up with {count} automation{count === 1 ? "" : "s"} of the older remote blueprints. Move {count === 1 ? "it" : "them"} to one c4_remote
+                automation: each key, menu and screen setting comes over as it is, for you to check here. Saving turns the older ones off; none is deleted.
+            </span>
+            <button type="button" class="btn small primary" onClick={onMove} disabled={busy}>
+                {busy ? "Reading…" : "Move to c4_remote"}
+            </button>
+        </div>
+    );
+}
+
+/** A move under way: what saving turns off, what doesn't move, and what works differently on c4_remote. */
+function MovePanel({plan, onCancel}: {plan: MovePlan; onCancel: () => void}) {
+    return (
+        <section class="card move-card" aria-label="Moving to c4_remote">
+            <div class="card-head">
+                <h2>Moving to c4_remote</h2>
+                <button type="button" class="btn small" onClick={onCancel}>
+                    Cancel the move
+                </button>
+            </div>
+            <p class="small muted">The page shows what the older automations do, as c4_remote. Check it, change what you like, then save.</p>
+            <h3>Turned off when you save</h3>
+            <ul class="move-list">
+                {plan.replaces.map((a) => (
+                    <li key={a.id}>{a.alias}</li>
+                ))}
+            </ul>
+            {plan.left.length > 0 && (
+                <>
+                    <h3>Doesn't move</h3>
+                    <ul class="move-list left">
+                        {plan.left.map((l) => (
+                            <li key={l.automation + l.what}>
+                                <strong>{l.automation}:</strong> {l.what}
+                            </li>
+                        ))}
+                    </ul>
+                </>
+            )}
+            {plan.changes.length > 0 && (
+                <>
+                    <h3>Works differently on c4_remote</h3>
+                    <ul class="move-list">
+                        {plan.changes.map((c) => (
+                            <li key={c}>{c}</li>
+                        ))}
+                    </ul>
+                </>
+            )}
+        </section>
+    );
+}
+
 /** The page's shape while it is first read. */
 function Skeleton() {
     return (
@@ -670,6 +732,9 @@ export function RemotePage({id}: {id: string}) {
     const [night, setNight] = useState(false);
     const [finding, setFinding] = useState(false);
     const [openMenu, setOpenMenu] = useState<number | null>(null);
+    // a move from the older remote blueprints, until it is saved or cancelled
+    const [moving, setMoving] = useState<MovePlan | null>(null);
+    const [planning, setPlanning] = useState(false);
     const cat = remoteCatalogue.value;
     const rules = useMemo(() => (cat ? asRules(cat) : null), [cat]);
     // a key pressed on this remote: with Find on, it is selected
@@ -693,16 +758,19 @@ export function RemotePage({id}: {id: string}) {
         if (editing) return;
         let start = r.remote.config;
         let back = false;
+        let move: MovePlan | null = null;
         try {
-            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: RemoteConfig} | null;
+            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: RemoteConfig; move?: MovePlan} | null;
             if (kept && kept.baseHash === r.baseHash && !same(kept.config, start)) {
                 start = kept.config;
                 back = true;
+                move = kept.move ?? null;
             }
         } catch {
             /* no storage: no draft */
         }
         setRestored(back);
+        setMoving(move);
         setDraft(structuredClone(start));
     };
     const load = (fresh = false) =>
@@ -713,6 +781,7 @@ export function RemotePage({id}: {id: string}) {
                     setLoaded(r);
                     setDraft(structuredClone(r.remote.config));
                     setRestored(false);
+                    setMoving(null);
                 } else adopt(r);
                 setSaveError(null);
             },
@@ -722,6 +791,7 @@ export function RemotePage({id}: {id: string}) {
         setError(null);
         setSelected("screen");
         setChangedThere(false);
+        setMoving(null);
         draftRef.current = {draft: null, loaded: null};
         const hit = remoteDetails.value[id];
         if (hit) adopt(hit);
@@ -740,12 +810,12 @@ export function RemotePage({id}: {id: string}) {
     useEffect(() => {
         if (!loaded || !draft) return;
         try {
-            if (dirty) localStorage.setItem(draftKey(id), JSON.stringify({baseHash: loaded.baseHash, config: draft}));
+            if (dirty) localStorage.setItem(draftKey(id), JSON.stringify({baseHash: loaded.baseHash, config: draft, ...(moving ? {move: moving} : {})}));
             else localStorage.removeItem(draftKey(id));
         } catch {
             /* no storage */
         }
-    }, [dirty, draft]);
+    }, [dirty, draft, moving]);
     useEffect(() => {
         const warn = (e: BeforeUnloadEvent) => {
             if (dirty) e.preventDefault();
@@ -758,7 +828,12 @@ export function RemotePage({id}: {id: string}) {
         if (!loaded || !draft || saving) return;
         setSaving(true);
         setSaveError(null);
-        const r = await saveRemote(id, draft, loaded.baseHash);
+        const r = await saveRemote(
+            id,
+            draft,
+            loaded.baseHash,
+            moving?.replaces.map((a) => a.id),
+        );
         setSaving(false);
         if (!r.ok) {
             setSaveError(r.error);
@@ -769,7 +844,16 @@ export function RemotePage({id}: {id: string}) {
         } catch {
             /* fine */
         }
-        toast(r.created ? "Saved: its c4_remote automation is made and running" : "Saved", "ok");
+        const still = r.stillOn ?? [];
+        const off = r.turnedOff?.length ?? 0;
+        if (moving && still.length)
+            toast(
+                `Saved, but ${still.length} older automation${still.length === 1 ? "" : "s"} couldn't be turned off: ${still.map((x) => x.error).join("; ")}`,
+                "error",
+            );
+        else if (moving) toast(`Moved: its c4_remote automation is made and running, and ${off} older automation${off === 1 ? "" : "s"} turned off`, "ok");
+        else toast(r.created ? "Saved: its c4_remote automation is made and running" : "Saved", "ok");
+        setMoving(null);
         await load(true);
         loadAll();
     };
@@ -797,13 +881,45 @@ export function RemotePage({id}: {id: string}) {
             return next;
         });
     const discard = async () => {
-        if (await confirmIt({title: "Discard your changes?", body: "The remote goes back to what Home Assistant has.", confirm: "Discard", danger: true}))
+        const title = moving ? "Cancel the move?" : "Discard your changes?";
+        const body = moving ? "Nothing is saved, and the older automations keep running." : "The remote goes back to what Home Assistant has.";
+        if (await confirmIt({title, body, confirm: moving ? "Cancel the move" : "Discard", danger: true})) {
             setDraft(structuredClone(d.config));
+            setMoving(null);
+        }
+    };
+    const startMove = async () => {
+        const drop = {
+            title: "Drop your changes?",
+            body: "The move starts from the older automations: your unsaved changes here are dropped.",
+            confirm: "Move",
+            danger: true,
+        };
+        if (dirty && !(await confirmIt(drop))) return;
+        setPlanning(true);
+        try {
+            const plan = await loadMovePlan(id);
+            setDraft(structuredClone(plan.config));
+            setMoving(plan);
+            setRestored(false);
+        } catch (e) {
+            toast((e as Error).message, "error");
+        }
+        setPlanning(false);
     };
 
     // the screen follows the edits, and the players as Home Assistant reports them (live)
     const states: Record<string, EntityState> = Object.fromEntries(Object.entries(d.entities).map(([e, s]) => [e, {state: s.state, attributes: s.attributes}]));
-    for (const e of entities.value ?? []) states[e.entity_id] = {state: e.state, attributes: {...states[e.entity_id]?.attributes, brightness: e.brightness}};
+    // a player the saved automation doesn't name yet (picked here, or a move's) is known by the entity list: whether it can mute
+    for (const e of entities.value ?? [])
+        states[e.entity_id] = {
+            state: e.state,
+            attributes: {
+                ...states[e.entity_id]?.attributes,
+                brightness: e.brightness,
+                ...(e.supported_features !== undefined ? {supported_features: e.supported_features} : {}),
+            },
+        };
     const dark = profile.textColour ? night : undefined;
     const look = screenLook({profile, settings: draft.settings, states, area: d.area, areaName: (a) => d.areaNames[a] ?? null, dark});
     const behaviours = Object.fromEntries(keys.map((k) => [k.key, keyBehaviour(draft, rules, k.key, states)]));
@@ -835,6 +951,7 @@ export function RemotePage({id}: {id: string}) {
                 </div>
             </div>
             <RemoteBlueprintBanner needed={!d.automation} />
+            {!d.automation && d.older.length > 0 && !moving && <MoveBanner count={d.older.length} busy={planning} onMove={startMove} />}
             <div class="chips head-chips">
                 {d.automation ? (
                     <Chip tone={d.automation.enabled ? "ok" : "warn"}>
@@ -862,6 +979,7 @@ export function RemotePage({id}: {id: string}) {
                     </Chip>
                 )}
             </div>
+            {moving && <MovePanel plan={moving} onCancel={discard} />}
             <div class="device-grid">
                 <div class="card drawing-card">
                     <div class="card-head">
@@ -938,6 +1056,8 @@ export function RemotePage({id}: {id: string}) {
                             </>
                         ) : changedThere ? (
                             "Changed in Home Assistant while you were editing: reload to see it (your edits are dropped)"
+                        ) : moving ? (
+                            `Save to move it: ${moving.replaces.length} older automation${moving.replaces.length === 1 ? " is" : "s are"} turned off`
                         ) : d.automation ? (
                             `${changes} unsaved change${changes === 1 ? "" : "s"}`
                         ) : (
@@ -951,7 +1071,7 @@ export function RemotePage({id}: {id: string}) {
                     )}
                     {dirty && (
                         <button type="button" class="btn" onClick={discard} disabled={saving}>
-                            Discard
+                            {moving ? "Cancel" : "Discard"}
                         </button>
                     )}
                     {dirty && (

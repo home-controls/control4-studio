@@ -12,6 +12,7 @@ import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
+import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
 export interface DeviceEntry {
@@ -158,17 +159,7 @@ export interface C4Automation {
 }
 
 /** The remote blueprints: c4_remote, and the eight older ones (one automation each per purpose). */
-export const REMOTE_BLUEPRINTS = [
-    "c4_remote",
-    "c4_sr250_color_menus",
-    "c4_sr250_media_player",
-    "c4_sr250_menu",
-    "c4_sr250_now_playing",
-    "c4_sr250_room_display",
-    "c4_sr260_media_player",
-    "c4_sr260_menu_dispatcher",
-    "c4_sr260_screen",
-] as const;
+export const REMOTE_BLUEPRINTS = ["c4_remote", ...OLDER_REMOTE_BLUEPRINTS] as const;
 export type RemoteBlueprint = (typeof REMOTE_BLUEPRINTS)[number];
 
 /** Which remote blueprint a path is (`control4-z2m/c4_remote.yaml` is c4_remote), or undefined for any other. */

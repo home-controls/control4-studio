@@ -1481,3 +1481,21 @@ details.more[open] > :not(summary) {
     align-items: center;
     gap: var(--space-1);
 }
+
+/* the remote page's move from the older remote blueprints: what saving turns off, what doesn't move, what changes */
+.move-card {
+    margin: 0 0 var(--space-4);
+}
+.move-card h3 {
+    margin: var(--space-3) 0 var(--space-1);
+}
+.move-list {
+    margin: 0;
+    padding-left: var(--space-5);
+}
+.move-list li {
+    margin: var(--space-1) 0;
+}
+.move-list.left li::marker {
+    color: var(--warn);
+}

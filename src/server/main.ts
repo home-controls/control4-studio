@@ -8,7 +8,8 @@
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
  * GET api/remote-catalogue, api/remotes, api/remotes/<id>, api/remotes/<id>/backups: the SR250 and SR260 remotes and
- *     their c4_remote automations.
+ *     their c4_remote automations. GET api/remotes/<id>/move: a remote's older automations as one c4_remote set-up (a
+ *     save with turnOff then turns them off).
  * GET api/events: server-sent events, state changes, "the list changed", button and key presses (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
  * GET api/blueprint (c4_device), api/blueprints/c4_remote: Home Assistant's copy against Studio's.
@@ -28,6 +29,7 @@ import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
 import {readRemoteRules} from "../model/remote-config";
+import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
 import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
 import {compareBlueprints} from "./blueprint-check";
@@ -35,6 +37,7 @@ import {DEMO_LOOKS, demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {type LiveStore, liveStore} from "./live";
+import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote} from "./store";
@@ -70,6 +73,13 @@ const remoteCatalogueJson = JSON.stringify({
 });
 /** Each blueprint Studio edits, as this release bundles it. */
 const BUNDLED: Record<StudioBlueprint, string> = {c4_device: bundledBlueprint, c4_remote: bundledRemote};
+/** The older remote blueprints, as this release bundles them: their defaults, for moving a remote to c4_remote. */
+const OLDER_BUNDLED: Partial<Record<OlderRemoteBlueprint, string>> = Object.fromEntries(
+    OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
+        const file = path.join(here, "older", `${b}.yaml`);
+        return fs.existsSync(file) ? [[b, fs.readFileSync(file, "utf8")]] : [];
+    }),
+);
 
 const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
@@ -264,7 +274,13 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (route === "entities") {
         const entities = Object.entries(snap.states)
             .filter(([e]) => !UNPICKABLE.test(e))
-            .map(([e, s]) => ({entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness}))
+            .map(([e, s]) => ({
+                entity_id: e,
+                name: String(s.attributes?.friendly_name ?? e),
+                state: s.state,
+                brightness: s.attributes?.brightness,
+                ...(e.startsWith("media_player.") ? {supported_features: s.attributes?.supported_features} : {}),
+            }))
             .sort((a, b) => a.name.localeCompare(b.name));
         return send(req, res, 200, {entities});
     }
@@ -280,6 +296,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return send(req, res, 200, {device, baseHash: configHash(stored)});
     }
     if (route === "remotes") return send(req, res, 200, {remotes: listRemotes(snap), previews: remotePreviews(snap, remoteRules)});
+    const moving = /^remotes\/([0-9a-f]{32})\/move$/.exec(route);
+    if (moving) {
+        const defaults = await olderDefaults(olderAutomationsOf(snap, moving[1]), installedBlueprint, OLDER_BUNDLED);
+        const r = movePlan(snap, moving[1], remoteRules, defaults);
+        return r.ok ? send(req, res, 200, r.plan) : send(req, res, r.status, {error: r.error});
+    }
     const remote = /^remotes\/([0-9a-f]{32})(\/backups)?$/.exec(route);
     if (remote) {
         const detail = remoteDetail(snap, remote[1], remoteRules);

@@ -36,6 +36,8 @@ export interface Store {
     setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
     /** Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. */
     installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
+    /** Turns an automation off: it stays, as it was, and can be turned on again. */
+    turnOffAutomation?(entityId: string): Promise<void>;
     /** MQTT through Home Assistant: what the Zigbee2MQTT page reads and the control4-z2m updates send. */
     mqtt?: MqttLink;
 }
@@ -87,9 +89,17 @@ export function demoStore(
         noteOpened(id) {
             opened = id;
         },
-        installedBlueprint: async (path) => installed[which(path)],
+        // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
+        installedBlueprint: async (path) => (remoteBlueprintOf(path) && which(path) !== "c4_remote" ? undefined : installed[which(path)]),
         async installBlueprint(path, yaml) {
             installed[which(path)] = yaml;
+        },
+        async turnOffAutomation(entityId) {
+            const a = all().find((x) => x.entity_id === entityId);
+            if (!a) throw new Error(`No automation ${entityId}.`);
+            a.enabled = false;
+            if (snap.states[entityId]) snap.states[entityId] = {...snap.states[entityId], state: "off"};
+            for (const fn of listeners) fn({kind: "inventory"});
         },
         async setDeviceOptions(ieee, options) {
             snap.z2m[ieee] = {base: snap.z2m[ieee]?.base ?? "zigbee2mqtt", options: {...snap.z2m[ieee]?.options, ...options}};
@@ -133,10 +143,14 @@ export interface RemoteSaveRequest {
     config: RemoteConfig;
     /** The hash of the stored config the editor started from ("none" for a remote that had no c4_remote automation). */
     baseHash: string;
+    /** A move from the older remote blueprints: the remote's older automations to turn off once this is saved (their ids). */
+    turnOff?: string[];
 }
 
-/** What a save answers. */
-export type SaveResult = {ok: true; id: string; created: boolean; baseHash: string} | {ok: false; status: 400 | 404 | 409 | 502; error: string};
+/** What a save answers; a move's also says which older automations it turned off, and which it couldn't. */
+export type SaveResult =
+    | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]}
+    | {ok: false; status: 400 | 404 | 409 | 502; error: string};
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -155,6 +169,7 @@ function validRequest(body: unknown): body is SaveRequest {
 
 function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
     if (!isRecord(body) || typeof body.baseHash !== "string" || !isRecord(body.config)) return false;
+    if (body.turnOff !== undefined && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
     const {keys, menus, settings} = body.config;
     const action = (a: unknown) => isRecord(a) && (a.kind === "none" || a.kind === "yaml");
     return (
@@ -238,14 +253,22 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
     );
 }
 
-/** Saves a remote's set-up, its c4_remote automation (saveSetUp). */
+/**
+ * Saves a remote's set-up, its c4_remote automation (saveSetUp). A move from the older remote blueprints names the
+ * older automations to turn off: once the new automation is saved, each is turned off (none is deleted), and the
+ * answer says which were and which weren't.
+ */
 export async function saveRemote(store: Store, rules: RemoteRules, remoteId: string, body: unknown, backups: Backups = noBackups): Promise<SaveResult> {
     if (!validRemoteRequest(body)) return {ok: false, status: 400, error: "The editor sent a set-up this server can't read."};
     const snap = await store.snapshot();
     const remote = listRemotes(snap).find((r) => r.id === remoteId);
     if (!remote) return {ok: false, status: 404, error: "No such Control4 remote."};
+    const older = new Map(remote.older.map((a) => [a.id, a]));
+    const turnOff = body.turnOff ?? [];
+    if (turnOff.some((id) => !older.get(id)?.entityId)) return {ok: false, status: 400, error: "Only this remote's own older automations can be turned off."};
+    if (turnOff.length && !store.turnOffAutomation) return {ok: false, status: 400, error: "This server can't turn automations off."};
     const existingId = remote.automation?.id;
-    return saveSetUp(
+    const saved = await saveSetUp(
         store,
         {
             existingId,
@@ -263,4 +286,16 @@ export async function saveRemote(store: Store, rules: RemoteRules, remoteId: str
         },
         backups,
     );
+    if (!saved.ok || !turnOff.length) return saved;
+    const turnedOff: string[] = [];
+    const stillOn: {id: string; error: string}[] = [];
+    for (const id of turnOff) {
+        try {
+            await store.turnOffAutomation?.(older.get(id)?.entityId as string);
+            turnedOff.push(id);
+        } catch (e) {
+            stillOn.push({id, error: (e as Error).message});
+        }
+    }
+    return {...saved, turnedOff, stillOn};
 }

@@ -178,6 +178,7 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
         states,
         is_state: isState,
         state_attr: (e: unknown, attr: unknown) => state(e)?.attributes[String(attr)] ?? null,
+        is_state_attr: (e: unknown, attr: unknown, want: unknown) => state(e)?.attributes[String(attr)] === want,
         now: () => ({
             strftime: (fmt: string) => fmt.replace("%H", world.time.slice(0, 2)).replace("%M", world.time.slice(3, 5)).replace("%S", world.time.slice(6, 8)),
         }),
@@ -192,6 +193,7 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
     };
     for (const name of Object.keys(fns)) env.addFunction(name, fns[name]);
     env.addFilter("states", states);
+    env.addFilter("state_attr", (e: unknown, attr: unknown) => state(e)?.attributes[String(attr)] ?? null);
     env.addFilter("has_value", hasValue);
     env.addFilter("area_id", areaId);
     env.addFilter("int", toInt);
@@ -200,6 +202,12 @@ export function haEnvironment(world: HaWorld = EMPTY): Environment {
     env.addFilter("is_number", isNumber);
     env.addFilter("regex_findall", regexFindall);
     env.addFilter("sum", sum);
+    // Python's list.index, which minijinja's pycompat lacks (renderStripped reads `name.index(x)` as this).
+    env.addFilter("py_index", (list: unknown, item: unknown) => {
+        const i = Array.isArray(list) ? list.findIndex((x) => JSON.stringify(x) === JSON.stringify(item)) : -1;
+        if (i < 0) throw new Error(`${JSON.stringify(item)} is not in list`);
+        return i;
+    });
     // HA's to_json with no options: compact, keys in order, as JSON.stringify writes; an undefined value is no JSON there, not a key to drop.
     env.addFilter("to_json", (value: unknown) =>
         JSON.stringify(value, (_key, v: unknown) => {
@@ -255,9 +263,12 @@ function renderComplex(env: Environment, value: unknown, vars: Record<string, un
     return isTemplate(value) ? haValue(renderStripped(env, value, vars)) : value;
 }
 
-/** A template's text as HA renders it: its source stripped, then its result. */
+/**
+ * A template's text as HA renders it: its source stripped, then its result. Python's `name.index(x)` on a list (the
+ * older remote blueprints use it) is read as the py_index filter, as minijinja has no such method.
+ */
 function renderStripped(env: Environment, source: string, vars: Record<string, unknown>): string {
-    return strip(env.renderStr(strip(source), vars));
+    return strip(env.renderStr(strip(source).replace(/\b([a-z_][a-z0-9_]*)\.index\(/g, "$1 | py_index("), vars));
 }
 
 /** Where a template failed. */
