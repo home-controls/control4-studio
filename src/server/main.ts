@@ -8,7 +8,8 @@
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
  * GET api/events: server-sent events, state changes and "the list changed" (live only).
- * POST api/devices/<id>/save, with the X-C4S header (a form on another site cannot send one).
+ * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
+ * POST api/devices/<id>/save, api/z2m/update, with the X-C4S header (a form on another site cannot send one).
  */
 
 import fs from "node:fs";
@@ -29,6 +30,9 @@ import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {type LiveStore, liveStore} from "./live";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, saveDevice} from "./store";
+import {demoZ2m} from "./z2m-demo";
+import {githubReleases} from "./z2m-releases";
+import {type Updater, updater} from "./z2m-updater";
 
 declare const __VERSION__: string;
 
@@ -53,6 +57,14 @@ const endpoint = demo ? undefined : endpointFromEnv(process.env);
 const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
 const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint) : undefined;
 const store: Store | undefined = live ?? demoHouse;
+/** The Zigbee2MQTT page: control4-z2m on each instance, and updates (the demo house has made-up instances). */
+function makeUpdater(): Updater | undefined {
+    if (live?.mqtt) return updater(live.mqtt, githubReleases());
+    if (!demoHouse) return undefined;
+    const d = demoZ2m();
+    return updater(d.mqtt, d.releases);
+}
+const z2m = makeUpdater();
 /** Home Assistant's blueprints, through the add-on's read-only homeassistant_config map (not there outside the add-on). */
 const BLUEPRINTS = "/homeassistant/blueprints/automation";
 const installedBlueprint: InstalledBlueprint =
@@ -121,9 +133,11 @@ function events(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no"});
     res.write(": live\n\n");
     const off = store?.subscribe?.((e) => res.write(`data: ${JSON.stringify(e)}\n\n`));
+    const offZ2m = z2m?.subscribe(() => res.write(`data: ${JSON.stringify({kind: "z2m"})}\n\n`));
     const beat = setInterval(() => res.write(": beat\n\n"), 25_000);
     req.on("close", () => {
         off?.();
+        offZ2m?.();
         clearInterval(beat);
     });
 }
@@ -150,6 +164,25 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         }
         await store.installBlueprint(at, bundledBlueprint, sourceUrl);
         return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, __VERSION__));
+    }
+
+    if (route === "z2m" || route === "z2m/update") {
+        if (!z2m) return send(req, res, 501, {error: "No MQTT through Home Assistant: is its MQTT integration set up?"});
+        if (method === "GET" && route === "z2m") return send(req, res, 200, await z2m.overview());
+        if (method !== "POST" || route !== "z2m/update") return send(req, res, 405, {error: "Not that way."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Update from Control4 Studio's page."});
+        const body = (await readBody(req)) as {tag?: unknown; bases?: unknown};
+        const offered = (await z2m.overview()).releases;
+        if (typeof body.tag !== "string" || !offered.some((r) => r.tag === body.tag))
+            return send(req, res, 400, {error: "That is not a control4-z2m release on offer."});
+        const bases = body.bases;
+        if (!Array.isArray(bases) || !bases.every((b): b is string => typeof b === "string" && /^[\w./-]{1,100}$/.test(b)))
+            return send(req, res, 400, {error: "Name the Zigbee2MQTT instances by their base topics."});
+        try {
+            return send(req, res, 202, {job: z2m.run(body.tag, bases)});
+        } catch (e) {
+            return send(req, res, 409, {error: (e as Error).message});
+        }
     }
 
     const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);

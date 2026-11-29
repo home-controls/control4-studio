@@ -40,7 +40,10 @@ Version 0.4.2. Studio:
 - edits what each button does on a tap, multi-tap and hold, its Scenes and LEDs, and the device-wide settings;
 - finds a button: press it on the wall and it flashes on the drawing;
 - shows a configurable keypad (C4-KC120277) with its real keycaps, and sets them;
-- notices when Home Assistant's `c4_device` blueprint isn't the one Studio ships, and can install Studio's copy.
+- notices when Home Assistant's `c4_device` blueprint isn't the one Studio ships, and can install Studio's copy;
+- keeps control4-z2m up to date on every Zigbee2MQTT instance: it shows the release each one runs, says when a newer
+  one is out, and puts a release (or a release candidate) on an instance without restarting Zigbee2MQTT, undoing it
+  if the instance doesn't prove it runs.
 
 [control4_studio/DOCS.md](control4_studio/DOCS.md) is the add-on's own guide. [docs/plan.md](docs/plan.md) is the
 plan it was built from.
