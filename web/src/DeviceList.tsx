@@ -11,7 +11,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
     const status = !d.automation ? "unset" : d.automation.enabled ? "ok" : "off";
     return (
         <a
-            class={`device-card${d.problems.length ? " has-problem" : ""}`}
+            class={`card device-card${d.problems.length ? " has-problem" : ""}`}
             href={`#/device/${d.id}`}
             onMouseEnter={() => prefetchDevice(d.id)}
             onFocus={() => prefetchDevice(d.id)}
@@ -34,9 +34,9 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             </span>
             <span class="device-meta">
                 <b class="device-name">{d.name}</b>
-                <small>{d.modelName}</small>
-                <span class={`status status-${status}`} title={d.problems.join(" ") || undefined}>
-                    <span class="dot" />
+                <small class="t-small">{d.modelName}</small>
+                <span class="status t-small" title={d.problems.join(" ") || undefined}>
+                    <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
                     {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
                 </span>
             </span>
@@ -73,7 +73,7 @@ export function DeviceList() {
             <div class="areas">
                 {areas.map((area) => (
                     <section class="area" key={area}>
-                        <h2 class="area-name">{area}</h2>
+                        <h2 class="area-name t-label">{area}</h2>
                         <div class="device-grid-list">
                             {shown
                                 .filter((d) => (d.area ?? "No area") === area)

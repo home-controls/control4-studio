@@ -14,12 +14,12 @@ import { nextTheme, themeChoice } from "./theme";
 
 export type AppId = "studio" | "sniffer" | "bridge" | "control4";
 
-/** The family: a name, a line and a logo each. The Zigbee apps share the Zigbee logo; the others have
- * their own mark (MARKS in logos.ts). */
+/** The family: a name, a line and a logo each. Zigbee Studio and Zigbee Sniffer share the Zigbee logo; the others
+ * have their own mark (MARKS in logos.ts). */
 export const APPS: Record<AppId, { name: string; blurb: string; logo: string }> = {
   studio: { name: "Zigbee Studio", blurb: "Devices, groups and settings for Zigbee2MQTT", logo: LOGO_PNG },
   sniffer: { name: "Zigbee Sniffer", blurb: "What the radios hear: signal, routes, the mesh", logo: LOGO_PNG },
-  bridge: { name: "Zigbee Bridge", blurb: "The coordinator on Ethernet", logo: LOGO_PNG },
+  bridge: { name: "Stick Bridge", blurb: "Radio sticks on Ethernet", logo: MARKS["stick-bridge"].mark },
   control4: { name: "Control4 Studio", blurb: "Control4 wall devices: buttons, LEDs and their automations", logo: MARKS["control4-studio"].mark },
 };
 

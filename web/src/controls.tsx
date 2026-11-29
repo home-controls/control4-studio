@@ -63,7 +63,7 @@ export function EntityPicker({
     return (
         <div class="picker" ref={box}>
             {value.map((e) => (
-                <span class="pick-chip" title={e}>
+                <span class="pick-chip t-small" title={e}>
                     {nameOf(e)}
                     <button type="button" class="pick-x" aria-label={`Remove ${nameOf(e)}`} onClick={() => onChange(value.filter((x) => x !== e))}>
                         <Icon name="x" size={12} />
@@ -72,7 +72,7 @@ export function EntityPicker({
             ))}
             {(multiple || value.length === 0) && (
                 <input
-                    class="pick-input"
+                    class="pick-input t-small"
                     value={q}
                     placeholder={value.length ? "" : placeholder}
                     onFocus={() => setOpen(true)}
@@ -94,7 +94,7 @@ export function EntityPicker({
                     {matches.map((e) => (
                         <button type="button" role="option" class="pick-option" onClick={() => add(e)}>
                             <span>{e.name}</span>
-                            <small>{e.entity_id}</small>
+                            <small class="t-small">{e.entity_id}</small>
                         </button>
                     ))}
                 </div>
@@ -115,7 +115,7 @@ export function ColourPicker({value, onChange, label}: {value: string; onChange:
     }, [open]);
     return (
         <span class="colour" ref={box}>
-            <button type="button" class="colour-btn" aria-label={`${label}: ${value}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <button type="button" class="colour-btn t-small" aria-label={`${label}: ${value}`} aria-expanded={open} onClick={() => setOpen(!open)}>
                 <span class="dot" style={{background: PALETTE[value] ?? "transparent"}} />
                 {value}
             </button>
@@ -227,7 +227,7 @@ function YamlBox({value, onChange}: {value: unknown; onChange: (v: unknown[]) =>
     return (
         <div class="yaml-box">
             <textarea
-                class="yaml-input"
+                class="yaml-input t-code"
                 spellcheck={false}
                 rows={Math.min(14, Math.max(4, text.split("\n").length + 1))}
                 value={text}
@@ -245,7 +245,7 @@ function YamlBox({value, onChange}: {value: unknown; onChange: (v: unknown[]) =>
                     }
                 }}
             />
-            {error && <span class="field-error">{error}</span>}
+            {error && <span class="field-error t-small">{error}</span>}
         </div>
     );
 }

@@ -32,8 +32,8 @@ function Picker({current, onPick, onClose}: {current: string | null; onPick: (la
     return createPortal(
         // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it (above); a click on the backdrop is a convenience
         // biome-ignore lint/a11y/noStaticElementInteractions: the backdrop, not a control
-        <div class="sheet-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
-            <section class="sheet" aria-label="Keycap layouts">
+        <div class="palette-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
+            <section class="dialog sheet" aria-label="Keycap layouts">
                 <div class="card-head">
                     <h2>Which keycaps are fitted?</h2>
                     <button type="button" class="icon-btn" aria-label="Close" onClick={onClose}>
@@ -48,7 +48,7 @@ function Picker({current, onPick, onClose}: {current: string | null; onPick: (la
                         return (
                             <button type="button" class={`layout${text === current ? " current" : ""}`} title={text} onClick={() => onPick(text)}>
                                 <Drawing model="C4-KC120277" buttons={[]} caps={caps} night={false} backlight={null} mini />
-                                <small>{caps.length} buttons</small>
+                                <small class="t-small">{caps.length} buttons</small>
                             </button>
                         );
                     })}

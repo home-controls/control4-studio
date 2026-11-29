@@ -54,7 +54,7 @@ function changeCount(draft: DeviceConfig, base: DeviceConfig): number {
 function Row({label, help, children}: {label: string; help?: string; children: preact.ComponentChildren}) {
     return (
         <div class="edit-row">
-            <div class="edit-label" title={help}>
+            <div class="edit-label t-small" title={help}>
                 {label}
             </div>
             <div class="edit-value">{children}</div>
@@ -66,7 +66,7 @@ function Row({label, help, children}: {label: string; help?: string; children: p
 function Group({title, children}: {title: string; children: preact.ComponentChildren}) {
     return (
         <div class="edit-group">
-            <h3 class="group-title">{title}</h3>
+            <h3 class="group-title t-overline">{title}</h3>
             {children}
         </div>
     );
@@ -193,13 +193,13 @@ function ButtonEditor({
                         <EntityPicker value={b.watch} onChange={(watch) => setButton({watch})} placeholder="Its Targets (or pick entities to watch instead)" />
                     </Row>
                     <Row label="By day">
-                        <span class="colours">
+                        <span class="colours t-small">
                             On <ColourPicker label="Day colour when on" value={b.on} onChange={(on) => setButton({on})} />
                             Off <ColourPicker label="Day colour when off" value={b.off} onChange={(off) => setButton({off})} />
                         </span>
                     </Row>
                     <Row label="At night">
-                        <span class="colours">
+                        <span class="colours t-small">
                             On <ColourPicker label="Night colour when on" value={b.nightOn} onChange={(nightOn) => setButton({nightOn})} />
                             Off <ColourPicker label="Night colour when off" value={b.nightOff} onChange={(nightOff) => setButton({nightOff})} />
                         </span>
@@ -207,7 +207,7 @@ function ButtonEditor({
                 </Group>
             )}
             <details class="more" open={custom || b.led.length > 0}>
-                <summary>More options</summary>
+                <summary class="t-small">More options</summary>
                 {b.mode !== "scene" && (
                     <Row label="Tap action" help="Optional: runs on a tap instead of what the tap does above.">
                         <ActionEditor action={b.tap} allowScene={false} onChange={(tap) => setButton({tap})} />
@@ -246,7 +246,7 @@ function Settings({
         <div class="settings">
             {room && (
                 <details class="card setting-group">
-                    <summary>
+                    <summary class="t-subhead">
                         <span>Room</span>
                         {draft.roomExtra.length > 0 && <Chip tone="info">{draft.roomExtra.length} extra</Chip>}
                         {!same(draft.roomExtra, base.roomExtra) && <Chip tone="warn">edited</Chip>}
@@ -269,7 +269,7 @@ function Settings({
                 const edited = s.inputs.filter((k) => !same(draft.settings[k], base.settings[k])).length;
                 return (
                     <details class="card setting-group" key={s.key}>
-                        <summary>
+                        <summary class="t-subhead">
                             <span>{s.name}</span>
                             {custom > 0 && <Chip tone="info">{custom} set</Chip>}
                             {edited > 0 && <Chip tone="warn">{edited} edited</Chip>}
@@ -278,7 +278,7 @@ function Settings({
                             const input = cat.inputs[k];
                             return (
                                 <div class={`edit-row setting${fromDefault(k) ? " changed" : ""}`}>
-                                    <div class="edit-label" title={input.description}>
+                                    <div class="edit-label t-small" title={input.description}>
                                         {input.name}
                                     </div>
                                     <div class="edit-value">
@@ -311,7 +311,7 @@ function Backups({id, cat, onLoad}: {id: string; cat: CatalogueJson; onLoad: (c:
     if (!list?.length) return null;
     return (
         <details class="card setting-group">
-            <summary>
+            <summary class="t-subhead">
                 <span>Earlier versions</span>
                 <Chip tone="muted">{list.length}</Chip>
             </summary>
@@ -336,9 +336,9 @@ function Skeleton() {
         <div class="page editing" aria-busy="true">
             <div class="page-head">
                 <div>
-                    <span class="skel skel-line" style={{width: "70px"}} />
+                    <span class="skel skel-line skel-back" />
                     <span class="skel skel-title" />
-                    <span class="skel skel-line" style={{width: "220px"}} />
+                    <span class="skel skel-line skel-lede" />
                 </div>
             </div>
             <div class="device-grid">
@@ -510,7 +510,7 @@ export function DevicePage({id}: {id: string}) {
         <div class="page editing">
             <div class="page-head">
                 <div>
-                    <a class="back" href="#/devices">
+                    <a class="back t-small" href="#/devices">
                         <Icon name="back" size={16} /> Devices
                     </a>
                     <h1>{d.name}</h1>
@@ -554,7 +554,7 @@ export function DevicePage({id}: {id: string}) {
                         <h2>On the wall</h2>
                         <button
                             type="button"
-                            class={`btn small find${finding ? " on" : ""}`}
+                            class={`btn small${finding ? " primary" : ""}`}
                             aria-pressed={finding}
                             title="Press a button on the wall to pick it here"
                             onClick={() => setFinding(!finding)}
@@ -583,7 +583,7 @@ export function DevicePage({id}: {id: string}) {
                         caps={d.keycaps?.caps ?? null}
                         flash={press && press.device === id ? {button: press.button, at: press.at} : null}
                     />
-                    {finding && <p class="find-hint">Press a button on the wall: it is picked here.</p>}
+                    {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
                     <p class="small muted">
                         {d.profile.leds
@@ -601,7 +601,7 @@ export function DevicePage({id}: {id: string}) {
             {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
             {(dirty || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
-                    <span class="save-text">
+                    <span class="save-text t-label">
                         {saveError ? (
                             <>
                                 <Icon name="alert" size={16} /> {saveError}
