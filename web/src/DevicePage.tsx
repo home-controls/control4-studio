@@ -273,11 +273,14 @@ function Settings({
     base,
     cat,
     edit,
+    children,
 }: {
     draft: DeviceConfig;
     base: DeviceConfig;
     cat: CatalogueJson;
     edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
+    /** More cards for the same grid (Earlier versions). */
+    children?: preact.ComponentChildren;
 }) {
     const sections = cat.sections.filter((s) => s.key && s.key !== "device_section" && !/^b\d_section$/.test(s.key));
     const room = cat.inputs.room_extra;
@@ -339,6 +342,7 @@ function Settings({
                     </details>
                 );
             })}
+            {children}
         </div>
     );
 }
@@ -680,8 +684,9 @@ export function DevicePage({id}: {id: string}) {
                 />
             </div>
             <h2 class="section-title">Device settings</h2>
-            <Settings draft={draft} base={d.config} cat={cat} edit={edit} />
-            {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
+            <Settings draft={draft} base={d.config} cat={cat} edit={edit}>
+                {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
+            </Settings>
             {(dirty || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text t-label">

@@ -604,16 +604,23 @@ details[open].more > summary::before,
 details[open].setting-group > summary::before {
     transform: rotate(45deg);
 }
+/* The device-wide settings and Earlier versions: a grid, so the cards line up in rows at every width (CSS columns
+   filled each column top to bottom, so neighbours didn't line up and the last row lost its gap). An open card makes
+   its row taller; the cards beside it stay at the top. */
 .settings {
-    columns: 360px auto;
-    column-gap: var(--space-4);
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: var(--space-3) var(--space-4);
+    align-items: start;
+    margin-bottom: var(--space-4);
 }
 .setting-group {
-    break-inside: avoid;
-    margin-bottom: var(--space-4);
     display: block;
+    min-width: 0;
 }
 .setting-group > summary {
+    /* a chip's height (22px) and this padding, so a card with a "4 set" chip is as tall as one without */
+    min-height: calc(22px + 2 * var(--space-0\.5));
     padding: var(--space-0\.5) 0;
 }
 .setting-group[open] > summary {
