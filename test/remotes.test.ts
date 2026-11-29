@@ -117,7 +117,15 @@ describe("one remote in full, and its screen", () => {
         expect(d?.config.settings).toMatchObject({preset: "apple_tv", screen_player: "media_player.living_room_tv_box"});
         expect(d?.config.keys.watch.action.kind).toBe("yaml");
         expect(Object.keys(d?.entities ?? {}).sort()).toEqual(
-            ["binary_sensor.dark_inside", "lock.front_door", "media_player.living_room_tv_box", "remote.living_room_tv_box"].sort(),
+            [
+                "binary_sensor.dark_inside",
+                "light.light_1",
+                "light.light_2",
+                "lock.front_door",
+                "media_player.living_room_tv_box",
+                "remote.living_room_tv_box",
+                "scene.dinner",
+            ].sort(),
         );
         expect(d?.screen).toEqual({line1: "Living room", line2: "YouTube", colour: {sent: "#00ff00", shown: "#00ff00"}});
     });
@@ -186,6 +194,10 @@ describe("saving a remote", () => {
         const {store, remote, config} = await setUp("Living room remote");
         expect(await saveRemote(store, rules, remote.id, {config: {keys: {}, settings: []}, baseHash: "x"})).toMatchObject({ok: false, status: 400});
         expect(await saveRemote(store, rules, remote.id, {config: {...config, keys: {up: {command: 1}}}, baseHash: "x"})).toMatchObject({
+            ok: false,
+            status: 400,
+        });
+        expect(await saveRemote(store, rules, remote.id, {config: {...config, menus: [{key: "list", kind: "custom"}]}, baseHash: "x"})).toMatchObject({
             ok: false,
             status: 400,
         });

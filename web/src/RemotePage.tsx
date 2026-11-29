@@ -1,13 +1,23 @@
 // One remote, to edit: its drawing (Day / Night on an SR260) with its screen as c4_remote will show it and the keys as
-// they are set up, the selected key's set-up (send to the player, run an action, or nothing) or the screen's, the
-// player settings, and Save, which writes its c4_remote automation (a new one when it has none). Like the device page
-// (DevicePage.tsx): a page opened before shows at once and refreshes behind; unsaved edits are kept in this browser
-// until saved or discarded; earlier versions a save replaced can be loaded back. Menus come with c4_remote's menus.
+// they are set up, the selected key's set-up (send to the player, run an action, or nothing) or the screen's, its
+// menus, the player settings, and Save, which writes its c4_remote automation (a new one when it has none). Like the
+// device page (DevicePage.tsx): a page opened before shows at once and refreshes behind; unsaved edits are kept in this
+// browser until saved or discarded; earlier versions a save replaced can be loaded back.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Action} from "../../src/model/device-config";
 import type {EntityState} from "../../src/model/led-preview";
 import type {RemoteKey, RemoteProfile} from "../../src/model/profiles";
-import {type KeyAction, type KeyEffect, keyBehaviour, type RemoteConfig, type RemoteRules, readRemoteConfig, VOLUME_KEYS} from "../../src/model/remote-config";
+import {
+    type KeyAction,
+    type KeyEffect,
+    keyBehaviour,
+    type MenuConfig,
+    menuHasContent,
+    type RemoteConfig,
+    type RemoteRules,
+    readRemoteConfig,
+    VOLUME_KEYS,
+} from "../../src/model/remote-config";
 import {type ScreenLook, screenLook} from "../../src/model/screen-preview";
 import {
     entities,
@@ -27,11 +37,11 @@ import {
     remoteDetails,
     saveRemote,
 } from "./api";
-import {ActionEditor, nameOf, SettingControl} from "./controls";
+import {ActionEditor, EntityPicker, nameOf, SettingControl} from "./controls";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
-import {Chip, Empty, Seg} from "./kit/ui";
+import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
 
 const draftKey = (id: string) => `c4s.remote-draft.${id}`;
@@ -54,7 +64,20 @@ function changeCount(draft: RemoteConfig, base: RemoteConfig): number {
         if (!same(v.action, base.keys[k]?.action)) n++;
     }
     for (const k of Object.keys(draft.settings)) if (!same(draft.settings[k], base.settings[k])) n++;
+    draft.menus.forEach((m, i) => {
+        const b = base.menus[i];
+        for (const f of ["key", "title", "kind", "player", "exclude", "entities", "followRoom", "areas"] as const) if (!same(m[f], b?.[f])) n++;
+        m.items.forEach((it, j) => {
+            if (it.label !== b?.items[j]?.label) n++;
+            if (!same(it.action, b?.items[j]?.action)) n++;
+        });
+    });
     return n;
+}
+
+/** A menu's title as the remote shows it: its own, else the name of the key that shows it. */
+function menuTitle(m: MenuConfig, keys: RemoteKey[]): string {
+    return m.title.trim() || keys.find((k) => k.key === m.key)?.label || "Menu";
 }
 
 /** What a media_player action is called. */
@@ -70,7 +93,11 @@ const PLAYER_WORDS: Record<string, string> = {
 };
 
 /** What a key's press does, in a few words. */
-function effectText(e: KeyEffect): string {
+function effectText(e: KeyEffect, draft?: RemoteConfig, keys: RemoteKey[] = []): string {
+    if (e.kind === "menu") {
+        const m = draft?.menus[e.menu - 1];
+        return `Shows menu ${e.menu}${m ? `: ${menuTitle(m, keys)}` : ""}`;
+    }
     if (e.kind === "action") return "Runs its action";
     if (e.kind === "command") return `Sends “${e.command}” to ${nameOf(e.entity)}${e.from === "preset" ? " (the preset's)" : ""}`;
     if (e.kind === "player") return `${PLAYER_WORDS[e.action] ?? e.action} on ${nameOf(e.entity)}`;
@@ -107,6 +134,7 @@ function KeyEditor({
     states,
     edit,
     go,
+    onMenu,
 }: {
     k: RemoteKey;
     keys: RemoteKey[];
@@ -115,6 +143,8 @@ function KeyEditor({
     states: Readonly<Record<string, EntityState>>;
     edit: (fn: (c: RemoteConfig) => void) => void;
     go: (key: string) => void;
+    /** Opens menu `n` in the Menus section. */
+    onMenu: (n: number) => void;
 }) {
     const conf = draft.keys[k.key] ?? {command: "", action: {kind: "none"} as KeyAction};
     // "Run an action" picked before the action is: the editor shows until it is set or another mode is picked
@@ -155,7 +185,7 @@ function KeyEditor({
                 <div class="button-title">
                     <h2>{k.label}</h2>
                     <span class="button-now t-small muted">
-                        {effectText(effect)}
+                        {effectText(effect, draft, keys)}
                         {repeats ? " · repeats while held" : ""}
                     </span>
                 </div>
@@ -171,6 +201,14 @@ function KeyEditor({
                     </button>
                 </nav>
             </div>
+            {effect.kind === "menu" && (
+                <p class="note key-menu t-small">
+                    <span>This key shows menu {effect.menu}. What's below runs only while that menu has nothing to list.</span>
+                    <button type="button" class="btn small" onClick={() => onMenu(effect.menu)}>
+                        Edit menu {effect.menu}
+                    </button>
+                </p>
+            )}
             <div class="tap-modes" role="radiogroup" aria-label="What a press does">
                 {MODES.map((m) => (
                     // biome-ignore lint/a11y/useSemanticElements: a card that picks a mode; role and aria-checked say what it is
@@ -316,6 +354,226 @@ function ScreenEditor({
     );
 }
 
+/** A select's options, as a catalogue input's selector gives them. */
+const optionsOf = (cat: RemoteCatalogueJson, key: string) => (cat.inputs[key]?.selector.options ?? []) as {label: string; value: string}[];
+
+/** One menu: the key that shows it, its title, what's in it, and what fills it. */
+function MenuCard({
+    n,
+    m,
+    base,
+    cat,
+    areaNames,
+    shadowedBy,
+    open,
+    onToggle,
+    edit,
+}: {
+    n: number;
+    m: MenuConfig;
+    base: MenuConfig | undefined;
+    cat: RemoteCatalogueJson;
+    areaNames: Readonly<Record<string, string>>;
+    /** An earlier menu on the same key that shows instead of this one; 0 for none. */
+    shadowedBy: number;
+    open: boolean;
+    onToggle: (open: boolean) => void;
+    edit: (fn: (c: RemoteConfig) => void) => void;
+}) {
+    const set = (patch: Partial<MenuConfig>) =>
+        edit((c) => {
+            Object.assign(c.menus[n - 1], patch);
+        });
+    const setItem = (j: number, patch: Partial<MenuConfig["items"][number]>) =>
+        edit((c) => {
+            Object.assign(c.menus[n - 1].items[j], patch);
+        });
+    const keyName = optionsOf(cat, `menu_${n}_key`).find((o) => o.value === m.key)?.label;
+    const kinds = optionsOf(cat, `menu_${n}_kind`);
+    const lastItem = m.items.reduce((last, it, j) => (it.label.trim() || it.action.kind !== "none" ? j : last), -1);
+    const shownItems = Math.min(m.items.length, Math.max(1, lastItem + 2));
+    const areas = Object.entries(areaNames).sort((a, b) => a[1].localeCompare(b[1]));
+    const has = menuHasContent(m);
+    return (
+        <details class="card setting-group menu-card" id={`menu-${n}`} open={open} onToggle={(e) => onToggle((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary class="t-subhead">
+                <span>Menu {n}</span>
+                {m.key !== "none" ? <Chip tone={has ? "info" : "muted"}>{keyName ?? m.key}</Chip> : <Chip tone="muted">Not shown</Chip>}
+                {m.key !== "none" && !has && <Chip tone="warn">Nothing to list</Chip>}
+                {shadowedBy > 0 && <Chip tone="warn">Menu {shadowedBy} shows instead</Chip>}
+                {!same(m, base) && <Chip tone="warn">edited</Chip>}
+            </summary>
+            <Row label="Shown by" help={cat.inputs[`menu_${n}_key`]?.description}>
+                <select class="select" aria-label={`Menu ${n} shown by`} value={m.key} onChange={(e) => set({key: (e.target as HTMLSelectElement).value})}>
+                    {optionsOf(cat, `menu_${n}_key`).map((o) => (
+                        <option value={o.value}>{o.label}</option>
+                    ))}
+                </select>
+            </Row>
+            <Row label="Title" help={cat.inputs[`menu_${n}_title`]?.description}>
+                <input
+                    class="text-input"
+                    type="text"
+                    aria-label={`Menu ${n} title`}
+                    placeholder={keyName && m.key !== "none" ? `blank: ${keyName.replace(/ \(SR260\)$/, "")}` : ""}
+                    value={m.title}
+                    onInput={(e) => set({title: (e.target as HTMLInputElement).value})}
+                />
+            </Row>
+            <Row label="What's in it">
+                <select
+                    class="select"
+                    aria-label={`Menu ${n}: what's in it`}
+                    value={m.kind}
+                    onChange={(e) => set({kind: (e.target as HTMLSelectElement).value})}
+                >
+                    {kinds.map((o) => (
+                        <option value={o.value}>{o.label}</option>
+                    ))}
+                </select>
+            </Row>
+            {m.kind === "custom" &&
+                m.items.slice(0, shownItems).map((it, j) => (
+                    <Row label={`Item ${j + 1}`}>
+                        <input
+                            class="text-input"
+                            type="text"
+                            aria-label={`Menu ${n} item ${j + 1}`}
+                            placeholder="Its label on the screen"
+                            value={it.label}
+                            onInput={(e) => setItem(j, {label: (e.target as HTMLInputElement).value})}
+                        />
+                        {(it.label.trim() || it.action.kind !== "none") && (
+                            <ActionEditor
+                                action={it.action as Action}
+                                allowScene={false}
+                                onChange={(a) => setItem(j, {action: a.kind === "none" ? {kind: "none"} : (a as KeyAction)})}
+                            />
+                        )}
+                    </Row>
+                ))}
+            {m.kind === "sources" && (
+                <>
+                    <Row label="Sources of" help={cat.inputs[`menu_${n}_player`]?.description}>
+                        <EntityPicker
+                            value={typeof m.player === "string" && m.player ? [m.player] : []}
+                            multiple={false}
+                            domains={["media_player"]}
+                            onChange={(v) => set({player: v[0] ?? []})}
+                        />
+                    </Row>
+                    <Row label="Left out" help={cat.inputs[`menu_${n}_exclude`]?.description}>
+                        <input
+                            class="text-input"
+                            type="text"
+                            aria-label={`Menu ${n} sources left out`}
+                            placeholder="HDMI 1|HDMI 2"
+                            value={m.exclude}
+                            onInput={(e) => set({exclude: (e.target as HTMLInputElement).value})}
+                        />
+                    </Row>
+                </>
+            )}
+            {m.kind === "entities" && (
+                <>
+                    <Row label="Entities" help={cat.inputs[`menu_${n}_entities`]?.description}>
+                        <EntityPicker value={m.entities} onChange={(v) => set({entities: v})} />
+                    </Row>
+                    <Row label="Follow the room" help={cat.inputs[`menu_${n}_follow_room`]?.description}>
+                        <Toggle on={m.followRoom} onChange={(v: boolean) => set({followRoom: v})} label="Follow the room" />
+                    </Row>
+                </>
+            )}
+            {m.kind === "rooms" && (
+                <Row label="Rooms" help={cat.inputs[`menu_${n}_areas`]?.description}>
+                    <div class="area-choices">
+                        {areas.length === 0 && <span class="muted small">No rooms in Home Assistant.</span>}
+                        {areas.map(([id, name]) => (
+                            <label class="area-choice t-small">
+                                <input
+                                    type="checkbox"
+                                    checked={m.areas.includes(id)}
+                                    onChange={(e) => set({areas: (e.target as HTMLInputElement).checked ? [...m.areas, id] : m.areas.filter((a) => a !== id)})}
+                                />
+                                {name}
+                            </label>
+                        ))}
+                    </div>
+                </Row>
+            )}
+            {m.kind === "rooms" && <p class="small muted key-does">A pick sets the room helper (under Screen); line 1 then shows that room.</p>}
+            {m.key === "none" && <p class="small muted key-does">Pick the key that shows it.</p>}
+        </details>
+    );
+}
+
+/** Every menu, and the menu timeout. */
+function MenusEditor({
+    draft,
+    base,
+    cat,
+    areaNames,
+    open,
+    setOpen,
+    edit,
+}: {
+    draft: RemoteConfig;
+    base: RemoteConfig;
+    cat: RemoteCatalogueJson;
+    areaNames: Readonly<Record<string, string>>;
+    open: number | null;
+    setOpen: (n: number | null) => void;
+    edit: (fn: (c: RemoteConfig) => void) => void;
+}) {
+    const timeout = cat.inputs.menu_timeout;
+    const shadow = (n: number) => {
+        const m = draft.menus[n - 1];
+        if (m.key === "none") return 0;
+        return draft.menus.findIndex((x, i) => i < n - 1 && x.key === m.key && menuHasContent(x)) + 1;
+    };
+    return (
+        <div class="settings menus">
+            {timeout && (
+                <div class="card setting-group menu-timeout">
+                    <div class={`edit-row setting${!same(draft.settings.menu_timeout, timeout.default) ? " changed" : ""}`}>
+                        <div class="edit-label t-small" title={timeout.description}>
+                            {timeout.name}
+                        </div>
+                        <div class="edit-value">
+                            <SettingControl
+                                input={timeout}
+                                value={draft.settings.menu_timeout}
+                                onChange={(v) =>
+                                    edit((c) => {
+                                        c.settings.menu_timeout = v;
+                                    })
+                                }
+                            />
+                        </div>
+                    </div>
+                    <p class="small muted key-does">
+                        A key with a menu shows it instead of its action or command. Up, Down, OK and Cancel move around it; Page Up and Down turn its pages.
+                    </p>
+                </div>
+            )}
+            {draft.menus.map((m, i) => (
+                <MenuCard
+                    key={i + 1}
+                    n={i + 1}
+                    m={m}
+                    base={base.menus[i]}
+                    cat={cat}
+                    areaNames={areaNames}
+                    shadowedBy={shadow(i + 1)}
+                    open={open === i + 1}
+                    onToggle={(isOpen) => setOpen(isOpen ? i + 1 : open === i + 1 ? null : open)}
+                    edit={edit}
+                />
+            ))}
+        </div>
+    );
+}
+
 function RemoteBackups({id, cat, onLoad}: {id: string; cat: RemoteCatalogueJson; onLoad: (c: RemoteConfig) => void}) {
     const [list, setList] = useState<{at: string; inputs: Record<string, unknown>}[] | null>(null);
     useEffect(() => {
@@ -411,6 +669,7 @@ export function RemotePage({id}: {id: string}) {
     const [selected, setSelected] = useState("screen");
     const [night, setNight] = useState(false);
     const [finding, setFinding] = useState(false);
+    const [openMenu, setOpenMenu] = useState<number | null>(null);
     const cat = remoteCatalogue.value;
     const rules = useMemo(() => (cat ? asRules(cat) : null), [cat]);
     // a key pressed on this remote: with Find on, it is selected
@@ -548,7 +807,7 @@ export function RemotePage({id}: {id: string}) {
     const dark = profile.textColour ? night : undefined;
     const look = screenLook({profile, settings: draft.settings, states, area: d.area, areaName: (a) => d.areaNames[a] ?? null, dark});
     const behaviours = Object.fromEntries(keys.map((k) => [k.key, keyBehaviour(draft, rules, k.key, states)]));
-    const titles = Object.fromEntries(keys.map((k) => [k.key, effectText(behaviours[k.key].effect)]));
+    const titles = Object.fromEntries(keys.map((k) => [k.key, effectText(behaviours[k.key].effect, draft, keys)]));
     const idle = new Set(keys.filter((k) => behaviours[k.key].effect.kind === "nothing").map((k) => k.key));
     const current = keys.find((k) => k.key === selected);
     const changes = dirty ? changeCount(draft, d.config) : 0;
@@ -645,7 +904,20 @@ export function RemotePage({id}: {id: string}) {
                     </p>
                 </div>
                 {current ? (
-                    <KeyEditor key={current.key} k={current} keys={keys} draft={draft} rules={rules} states={states} edit={edit} go={setSelected} />
+                    <KeyEditor
+                        key={current.key}
+                        k={current}
+                        keys={keys}
+                        draft={draft}
+                        rules={rules}
+                        states={states}
+                        edit={edit}
+                        go={setSelected}
+                        onMenu={(n) => {
+                            setOpenMenu(n);
+                            requestAnimationFrame(() => document.getElementById(`menu-${n}`)?.scrollIntoView({behavior: "smooth", block: "start"}));
+                        }}
+                    />
                 ) : (
                     <ScreenEditor look={look} profile={profile} cat={cat} draft={draft} base={d.config} edit={edit} />
                 )}
@@ -655,6 +927,8 @@ export function RemotePage({id}: {id: string}) {
                 <SettingsSection title="Player" keys={playerKeys} cat={cat} draft={draft} base={d.config} edit={edit} open={!d.automation} />
                 {d.automation && <RemoteBackups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, remote: d.id})} />}
             </div>
+            <h2 class="section-title">Menus</h2>
+            <MenusEditor draft={draft} base={d.config} cat={cat} areaNames={d.areaNames} open={openMenu} setOpen={setOpenMenu} edit={edit} />
             {(dirty || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text t-label">

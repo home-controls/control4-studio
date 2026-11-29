@@ -1461,3 +1461,23 @@ details.more[open] > :not(summary) {
 .settings.stacked > .setting-group {
     box-shadow: none;
 }
+
+/* the remote page's menus: a key that shows one, and a menu's rooms to pick from */
+.note.key-menu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin: var(--space-2) 0;
+}
+.area-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+}
+.area-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}

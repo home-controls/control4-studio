@@ -74,14 +74,80 @@ export interface KeyConfig {
     action: KeyAction;
 }
 
+/** One custom menu item: its label on the screen, and the action a pick runs. */
+export interface MenuItem {
+    label: string;
+    action: KeyAction;
+}
+
+/** One menu's inputs (`menu_<n>_...`). */
+export interface MenuConfig {
+    /** The key that shows it, or "none". */
+    key: string;
+    title: string;
+    /** custom, sources, entities or rooms. */
+    kind: string;
+    /** Custom menus: its items, empty ones included, in order. */
+    items: MenuItem[];
+    /** Sources menus: the media player, as its input holds it (an entity id, or [] when empty). */
+    player: unknown;
+    /** Sources menus: the sources left out, separated by |. */
+    exclude: string;
+    /** Entities menus: the entities, and whether to list the room the room helper names instead. */
+    entities: string[];
+    followRoom: boolean;
+    /** Rooms menus: the areas, by id. */
+    areas: string[];
+}
+
 /** One c4_remote automation's inputs, as the editor shows them. */
 export interface RemoteConfig {
     /** The remote's HA device id. */
     remote: string | null;
     /** Each key's inputs, by c4_remote's name for the key. */
     keys: Record<string, KeyConfig>;
-    /** Every other input by its key: the player, the screen and the text colour. */
+    /** The menus, menu 1 first. */
+    menus: MenuConfig[];
+    /** Every other input by its key: the player, the screen, the text colour and the menu timeout. */
     settings: Record<string, unknown>;
+}
+
+/** The fields of a menu's inputs, and what the model calls each (`item_<i>` and `action_<i>` are its items). */
+const MENU_FIELDS: Record<string, keyof MenuConfig> = {
+    key: "key",
+    title: "title",
+    kind: "kind",
+    player: "player",
+    exclude: "exclude",
+    entities: "entities",
+    follow_room: "followRoom",
+    areas: "areas",
+};
+
+/** A menu input's menu number and field (`menu_2_item_3` is menu 2, item_3); undefined for any other input. */
+function menuInput(input: string): {n: number; field: string} | undefined {
+    const m = /^menu_(\d+)_(.+)$/.exec(input);
+    return m ? {n: Number(m[1]), field: m[2]} : undefined;
+}
+
+/** How many menus c4_remote has, and how many items each: from its inputs (`menu_<n>_key`, `menu_1_item_<i>`). */
+export function menuShape(catalogue: Catalogue): {menus: number; items: number} {
+    const keys = [...catalogue.inputs.keys()];
+    return {menus: keys.filter((k) => /^menu_\d+_key$/.test(k)).length, items: keys.filter((k) => /^menu_1_item_\d+$/.test(k)).length};
+}
+
+/** Whether a menu has anything to list, as c4_remote decides it: an item, a player, entities of its own, rooms. */
+export function menuHasContent(m: MenuConfig): boolean {
+    if (m.kind === "custom") return m.items.some((i) => i.label.trim() !== "");
+    if (m.kind === "sources") return entityOf(m.player) !== "";
+    if (m.kind === "entities") return m.entities.length > 0;
+    if (m.kind === "rooms") return m.areas.length > 0;
+    return false;
+}
+
+/** The menu a key shows (1-6): the first on it that has anything to list; 0 for none. */
+export function menuOfKey(config: RemoteConfig, key: string): number {
+    return config.menus.findIndex((m) => m.key === key && menuHasContent(m)) + 1;
 }
 
 /** The keys c4_remote has inputs for: each `<key>_command` that has a `<key>_action`, in the blueprint's order. */
@@ -109,13 +175,23 @@ export function remoteCatalogueGaps(rules: RemoteRules): string[] {
     const keys = new Set(remoteKeyNames(catalogue));
     for (const key of onRemotes)
         for (const f of ["command", "action"]) if (!catalogue.inputs.has(`${key}_${f}`)) gaps.push(`${key}_${f}: missing from the blueprint`);
+    const shape = menuShape(catalogue);
     for (const input of catalogue.inputs.values()) {
         const key = keyOf(input.key, keys);
+        const menu = menuInput(input.key);
         if (key !== undefined) {
             if (!onRemotes.has(key)) gaps.push(`${input.key}: a key neither remote has`);
+        } else if (menu) {
+            const item = /^(item|action)_(\d+)$/.exec(menu.field);
+            if (menu.n < 1 || menu.n > shape.menus) gaps.push(`${input.key}: a menu c4_remote has no key input for`);
+            else if (item ? Number(item[2]) < 1 || Number(item[2]) > shape.items : !(menu.field in MENU_FIELDS))
+                gaps.push(`${input.key}: a menu input the editor does not know`);
         } else if (input.key !== REMOTE_INPUT && !SETTING_KINDS.has(input.selectorKind))
             gaps.push(`${input.key}: a ${input.selectorKind || "missing"} selector the editor cannot draw`);
     }
+    for (let n = 1; n <= shape.menus; n++)
+        for (const f of [...Object.keys(MENU_FIELDS), ...Array.from({length: shape.items}, (_, i) => [`item_${i + 1}`, `action_${i + 1}`]).flat()])
+            if (!catalogue.inputs.has(`menu_${n}_${f}`)) gaps.push(`menu_${n}_${f}: missing from the blueprint`);
     const tables = {
         ...Object.fromEntries(Object.entries(rules.presets).map(([p, cmds]) => [`presets.${p}`, Object.keys(cmds)])),
         repeat_keys: rules.repeatKeys,
@@ -149,10 +225,33 @@ export function readRemoteConfig(inputs: Inputs, rules: RemoteRules): RemoteConf
             action: Array.isArray(action) && action.length === 0 ? {kind: "none"} : {kind: "yaml", value: action},
         };
     }
+    const shape = menuShape(catalogue);
+    const menus: MenuConfig[] = Array.from({length: shape.menus}, (_, i) => {
+        const f = (field: string) => value(`menu_${i + 1}_${field}`);
+        const list = (x: unknown) => (Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : []);
+        return {
+            key: String(f("key") ?? "none"),
+            title: String(f("title") ?? ""),
+            kind: String(f("kind") ?? "custom"),
+            items: Array.from({length: shape.items}, (_, j) => {
+                const label = f(`item_${j + 1}`);
+                const action = f(`action_${j + 1}`);
+                return {
+                    label: label === undefined || label === null ? "" : String(label),
+                    action: Array.isArray(action) && action.length === 0 ? {kind: "none"} : {kind: "yaml", value: action},
+                } as MenuItem;
+            }),
+            player: f("player") ?? [],
+            exclude: String(f("exclude") ?? ""),
+            entities: list(f("entities")),
+            followRoom: f("follow_room") === true,
+            areas: list(f("areas")),
+        };
+    });
     const settings: Record<string, unknown> = {};
     for (const input of catalogue.inputs.values())
-        if (input.key !== REMOTE_INPUT && keyOf(input.key, keySet) === undefined) settings[input.key] = value(input.key);
-    return {remote: (value(REMOTE_INPUT) as string | undefined) ?? null, keys, settings};
+        if (input.key !== REMOTE_INPUT && keyOf(input.key, keySet) === undefined && !menuInput(input.key)) settings[input.key] = value(input.key);
+    return {remote: (value(REMOTE_INPUT) as string | undefined) ?? null, keys, menus, settings};
 }
 
 /**
@@ -171,12 +270,28 @@ export function writeRemoteConfig(config: RemoteConfig, base: Inputs, rules: Rem
             if (!unchanged) out[input.key] = structuredClone(next);
         };
         const key = keyOf(input.key, keySet);
+        const menu = menuInput(input.key);
+        // Text reads as text: a value stored as a number (1) is unchanged while its text is.
+        const putText = (next: string) => put(next, next === (was === undefined || was === null ? "" : String(was)));
         if (key !== undefined) {
             const k = config.keys[key];
             if (!k) continue;
-            // A command reads as text: one stored as a number (1) is unchanged while its text is.
-            if (input.key.endsWith("_command")) put(k.command, k.command === (was === undefined || was === null ? "" : String(was)));
+            if (input.key.endsWith("_command")) putText(k.command);
             else put(k.action.kind === "none" ? [] : k.action.value);
+        } else if (menu) {
+            const m = config.menus[menu.n - 1];
+            if (!m) continue;
+            const item = /^(item|action)_(\d+)$/.exec(menu.field);
+            if (item) {
+                const it = m.items[Number(item[2]) - 1];
+                if (!it) continue;
+                if (item[1] === "item") putText(it.label);
+                else put(it.action.kind === "none" ? [] : it.action.value);
+            } else if (menu.field in MENU_FIELDS) {
+                const next = m[MENU_FIELDS[menu.field]];
+                if (typeof next === "string") putText(next);
+                else put(next);
+            }
         } else if (input.key === REMOTE_INPUT) put(config.remote);
         else if (input.key in config.settings) put(config.settings[input.key]);
     }
@@ -185,6 +300,8 @@ export function writeRemoteConfig(config: RemoteConfig, base: Inputs, rules: Rem
 
 /** What a press of a key does. */
 export type KeyEffect =
+    /** Shows its menu (1-6). */
+    | {kind: "menu"; menu: number}
     /** Runs the key's action. */
     | {kind: "action"}
     /** Sends a command to the remote entity: the key's own, or the preset's. */
@@ -206,19 +323,21 @@ export function entityOf(value: unknown): string {
 }
 
 /**
- * What a press of `key` does, as c4_remote decides it: its action; else its command (its own, or the preset's) to the
- * remote entity; else, for a volume key, the volume player; else, for a transport key when Transport says so, the
- * transport player. Mute goes only to a player that can mute: with `states`, a player whose supported_features lack
+ * What a press of `key` does, as c4_remote decides it: its menu, when one on it has anything to list; else its action;
+ * else its command (its own, or the preset's) to the remote entity; else, for a volume key, the volume player; else,
+ * for a transport key when Transport says so, the transport player. Mute goes only to a player that can mute: with `states`, a player whose supported_features lack
  * it gets nothing; without, it is taken that it can.
  */
 export function keyBehaviour(config: RemoteConfig, rules: RemoteRules, key: string, states?: Readonly<Record<string, EntityState>>): KeyBehaviour {
     const effect = keyEffect(config, rules, key, states);
-    return {effect, repeats: rules.repeatKeys.includes(key) && effect.kind !== "action"};
+    return {effect, repeats: rules.repeatKeys.includes(key) && effect.kind !== "action" && effect.kind !== "menu"};
 }
 
 function keyEffect(config: RemoteConfig, rules: RemoteRules, key: string, states?: Readonly<Record<string, EntityState>>): KeyEffect {
     const k = config.keys[key];
     if (!k) return {kind: "nothing"};
+    const menu = menuOfKey(config, key);
+    if (menu > 0) return {kind: "menu", menu};
     if (k.action.kind !== "none") return {kind: "action"};
     const s = config.settings;
     const own = k.command.trim();

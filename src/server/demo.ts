@@ -182,6 +182,10 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         screen_player: box,
         dark_entity: "binary_sensor.dark_inside",
         alert_entities: ["lock.front_door"],
+        menu_1_key: "list",
+        menu_1_title: "Lights",
+        menu_1_kind: "entities",
+        menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"],
     });
     const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, {room: "Bedroom 1", source: ""});
     remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
