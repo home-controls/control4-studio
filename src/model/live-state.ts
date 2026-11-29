@@ -36,11 +36,14 @@ export interface LoadPart {
 const ON_STATES = new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 const GONE = new Set(["unavailable", "unknown"]);
 
-/** The entities a button turns on and off; `own` is what the device drives itself, for a button with no Targets. */
-export function loadsOf(b: ButtonConfig, config: DeviceConfig, own: string[] = []): string[] {
+/**
+ * The entities a button turns on and off: its Targets (a Scene's lights, the Room modes' every Target and Room extra),
+ * and `own`, the load the device drives itself when this button's paddle drives it (the server resolves that).
+ */
+export function loadsOf(b: ButtonConfig, config: DeviceConfig, own: readonly string[] = []): string[] {
     if (b.mode === "room_off" || b.mode === "room_master") return [...new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
-    if (b.mode === "scene" && b.tap.kind === "scene") return b.tap.lights.map((l) => l.entity);
-    return b.targets.length ? b.targets : own;
+    if (b.mode === "scene" && b.tap.kind === "scene") return [...new Set([...b.tap.lights.map((l) => l.entity), ...own])];
+    return [...new Set([...b.targets, ...own])];
 }
 
 /** A light's brightness (0-255) as a percentage, or undefined when it has none. */
@@ -82,7 +85,7 @@ export function buttonLoad(
     b: ButtonConfig,
     config: DeviceConfig,
     states: Readonly<Record<string, EntityState>>,
-    own: string[] = [],
+    own: readonly string[] = [],
     nameOf?: (entity: string) => string,
 ): LoadState | null {
     return loadState(loadsOf(b, config, own), states, nameOf);
@@ -112,17 +115,18 @@ const blank = (b: ButtonConfig) =>
  * paddle half may still drive the load wired to it (a Zigbee2MQTT setting the automation doesn't name), so it says so;
  * "Not set up" is only for a button with nothing set at all.
  */
-export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kind?: DeviceKind, own: string[] = []): string {
+export function tapText(b: ButtonConfig, nameOf: (entity: string) => string, kind?: DeviceKind, own: readonly string[] = []): string {
     if (b.mode === "room_off") return "Turns the room off";
     if (b.mode === "room_master") return "Room master: off, or all on";
     if (b.mode === "scene") {
         const n = b.tap.kind === "scene" ? b.tap.lights.length : 0;
         return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
     }
-    if (b.tap.kind !== "none") return "Runs its own tap action";
+    if (b.tap.kind !== "none") return own.length ? "Its own load, and its own tap action" : "Runs its own tap action";
     if (b.targets.length === 0 && own.length) return `Its own load: ${namesText(own.map(nameOf))}`;
     if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
-    return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+    const verb = `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+    return own.length ? `${verb}, and its own load` : verb;
 }
 
 /**
@@ -135,17 +139,18 @@ export function usesOwnLoad(config: DeviceConfig): boolean {
 }
 
 /**
- * The whole device at a glance, for the device list: what its buttons control, or the load it drives itself (`own`)
- * when they control nothing (usesOwnLoad); how much of it is on, and the one load's name when there is one.
+ * The whole device at a glance, for the device list: what its buttons control, each with its own load where its paddle
+ * drives it (`own`, by Button order, as the server resolves it), how much of it is on, and the one load's name.
  */
 export function deviceLoad(
     config: DeviceConfig,
     states: Readonly<Record<string, EntityState>>,
     nameOf: (entity: string) => string,
-    own: string[] = [],
+    own: readonly (readonly string[])[] = [],
 ): LoadState | null {
-    const targets = config.buttons.flatMap((b) => (b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)));
-    const loads = usesOwnLoad(config) ? own : [...new Set(targets)];
+    const loads = [
+        ...new Set(config.buttons.flatMap((b, i) => (b.mode === "room_off" || b.mode === "room_master" ? (own[i] ?? []) : loadsOf(b, config, own[i])))),
+    ];
     const s = loadState(loads, states, nameOf);
     return s && loads.length === 1 ? {...s, name: nameOf(loads[0])} : s;
 }

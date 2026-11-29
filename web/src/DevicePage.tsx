@@ -26,7 +26,7 @@ import {
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {Drawing} from "./Drawing";
-import {ButtonList, EngravingField, FinishPicker, LoadPill, TapModes} from "./device-parts";
+import {ButtonList, EngravingField, FinishPicker, LoadPill, PaddleMode, TapModes} from "./device-parts";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -558,6 +558,7 @@ export function DevicePage({id}: {id: string}) {
         nameOf: entityName,
         engravings: d.appearance?.engravings,
         own: d.ownLoads,
+        paddle: d.paddle,
     });
     const nightOff = night && draft.settings.night_enabled !== true;
     const changes = dirty ? changeCount(draft, d.config) : 0;
@@ -657,6 +658,7 @@ export function DevicePage({id}: {id: string}) {
                         highlight={pointed}
                     />
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
+                    <PaddleMode paddle={d.paddle ?? []} labels={d.buttons.map((b) => b.label)} sharedWith={d.sharedWith ?? []} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}

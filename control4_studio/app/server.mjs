@@ -9456,10 +9456,33 @@ function demoSnapshot(fixtures) {
       };
     }
     if (model === "C4-DIM1-Z") {
-      const entity_id = `switch.${slug2}_paddle_controls_local_load`;
-      entities.push({ entity_id, device_id: id, unique_id: `${ieee}_local_load`, platform: "mqtt", disabled_by: null, entity_category: "config" });
+      const entity_id = `switch.${slug2}_paddle_local_control`;
+      entities.push({
+        entity_id,
+        device_id: id,
+        unique_id: `${ieee}_switch_paddle_local_control_zigbee2mqtt`,
+        platform: "mqtt",
+        disabled_by: null,
+        entity_category: "config"
+      });
       states[entity_id] = { state: "on", attributes: { friendly_name: `${name} Paddle controls local load` } };
     }
+    if (model === "C4-APD120" || model === "C4-SW120277")
+      for (const [half, value] of [
+        ["top", "load_on"],
+        ["bottom", "load_off"]
+      ]) {
+        const entity_id = `select.${slug2}_${half}_button_behaviour`;
+        entities.push({
+          entity_id,
+          device_id: id,
+          unique_id: `${ieee}_${half}_button_behaviour_zigbee2mqtt`,
+          platform: "mqtt",
+          disabled_by: null,
+          entity_category: "config"
+        });
+        states[entity_id] = { state: value, attributes: { friendly_name: `${name} ${half} button behaviour` } };
+      }
     return d;
   };
   fixtures.forEach((inputs, i) => {
@@ -9467,6 +9490,11 @@ function demoSnapshot(fixtures) {
     const model = keys.some((k) => /^b[3-6]_/.test(k)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
     const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
     const d = addDevice(model, name);
+    if (model === "C4-DIM1-Z" && keys.some((k) => /^b[12]_targets$/.test(k) && inputs[k].length)) {
+      const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      states[`switch.${slug2}_paddle_local_control`].state = "off";
+      states[`light.${slug2}`] = { state: "on", attributes: { friendly_name: name, brightness: 255 } };
+    }
     automations.push({
       id: `c4_device_demo_${i + 1}`,
       entity_id: `automation.demo_${i + 1}`,
@@ -9647,8 +9675,8 @@ var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat"
 var GONE = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
 function loadsOf(b, config, own = []) {
   if (b.mode === "room_off" || b.mode === "room_master") return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
-  if (b.mode === "scene" && b.tap.kind === "scene") return b.tap.lights.map((l) => l.entity);
-  return b.targets.length ? b.targets : own;
+  if (b.mode === "scene" && b.tap.kind === "scene") return [.../* @__PURE__ */ new Set([...b.tap.lights.map((l) => l.entity), ...own])];
+  return [.../* @__PURE__ */ new Set([...b.targets, ...own])];
 }
 function percent(s) {
   const b = s?.attributes?.brightness;
@@ -9701,17 +9729,19 @@ function tapText(b, nameOf, kind, own = []) {
     const n = b.tap.kind === "scene" ? b.tap.lights.length : 0;
     return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
   }
-  if (b.tap.kind !== "none") return "Runs its own tap action";
+  if (b.tap.kind !== "none") return own.length ? "Its own load, and its own tap action" : "Runs its own tap action";
   if (b.targets.length === 0 && own.length) return `Its own load: ${namesText(own.map(nameOf))}`;
   if (b.targets.length === 0) return kind === "paddle" ? "Its own load only (no Targets)" : blank(b) ? "Not set up" : "No Targets";
-  return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+  const verb = `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+  return own.length ? `${verb}, and its own load` : verb;
 }
 function usesOwnLoad(config) {
   return config.roomExtra.length === 0 && config.buttons.every((b) => loadsOf(b, config).length === 0);
 }
 function deviceLoad(config, states, nameOf, own = []) {
-  const targets = config.buttons.flatMap((b) => b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config));
-  const loads = usesOwnLoad(config) ? own : [...new Set(targets)];
+  const loads = [
+    ...new Set(config.buttons.flatMap((b, i) => b.mode === "room_off" || b.mode === "room_master" ? own[i] ?? [] : loadsOf(b, config, own[i])))
+  ];
   const s = loadState(loads, states, nameOf);
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
 }
@@ -9761,7 +9791,8 @@ function captionOf(profile, b, label, nameOf, engraving) {
   return b.tap.kind === "none" ? "" : "Action";
 }
 function drawnButtons(o) {
-  const own = usesOwnLoad(o.config) ? o.own : void 0;
+  const own = o.own;
+  const drivesOwn = (i) => o.paddle?.[i] === true || (o.paddle?.[i] ?? null) === null && usesOwnLoad(o.config);
   return o.labels.map((label, i) => {
     const b = o.config.buttons[i];
     const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : void 0;
@@ -9772,8 +9803,7 @@ function drawnButtons(o) {
       ...engraving ? { engraved: true } : {},
       led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
       problem: sceneProblems(b).length > 0,
-      // "its own load only" is for a device driving its own load; a 3-way's or keypad's other half has "No Targets"
-      does: tapText(b, o.nameOf, own ? o.profile.kind : void 0, own?.[i]),
+      does: tapText(b, o.nameOf, drivesOwn(i) ? o.profile.kind : void 0, own?.[i]),
       load: buttonLoad(b, o.config, o.states, own?.[i], o.nameOf)
     };
   });
@@ -9819,17 +9849,63 @@ function keypadButtons(profile, usedButtons) {
 }
 
 // src/server/inventory.ts
+var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
+var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
 var OWN_LOAD = /^(light|switch|fan)\./;
 function ownLoads(snap, deviceId) {
   return snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by && !e.entity_category && OWN_LOAD.test(e.entity_id)).map((e) => e.entity_id).sort();
 }
 function control4OwnLoads(snap) {
-  return new Set(snap.devices.filter((d) => profileOf(d.model_id)).flatMap((d) => ownLoads(snap, d.id)));
+  const c4 = new Set(snap.devices.filter((d) => profileOf(d.model_id)).map((d) => d.id));
+  const settings = snap.entities.filter(
+    (e) => e.device_id && c4.has(e.device_id) && (LOCAL_CONTROL.test(e.unique_id) || behaviourOf("top").test(e.unique_id) || behaviourOf("bottom").test(e.unique_id))
+  );
+  return /* @__PURE__ */ new Set([...[...c4].flatMap((id) => ownLoads(snap, id)), ...settings.map((e) => e.entity_id)]);
 }
 function ownLoadsByButton(profile, labels, own) {
   if (profile.kind === "keypad" || own.length === 0) return labels.map(() => []);
   if (profile.kind === "outlet" && own.length === labels.length) return own.map((e) => [e]);
   return labels.map(() => own);
+}
+function paddleDrives(snap, deviceId, model, buttons) {
+  const mine = snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by);
+  const stateOf = (re) => {
+    const e = mine.find((x) => re.test(x.unique_id) || re.test(x.entity_id));
+    if (!e) return void 0;
+    const s = snap.states[e.entity_id]?.state;
+    return s === void 0 || s === "unavailable" || s === "unknown" ? null : s;
+  };
+  const per = (fn) => Array.from({ length: buttons }, (_, i) => fn(i));
+  if (model === "C4-APD120" || model === "C4-SW120277") {
+    const halves = ["top", "bottom"].map((h) => stateOf(behaviourOf(h)));
+    return per((i) => {
+      if (i > 1) return null;
+      const s = halves[i];
+      return s === void 0 ? true : s === null ? null : s !== "event_only";
+    });
+  }
+  if (model === "C4-DIM1-Z") {
+    const local = stateOf(LOCAL_CONTROL);
+    return per(() => local === void 0 || local === null ? null : local === "on");
+  }
+  return per(() => null);
+}
+function resolvedOwn(byButton, drives, config) {
+  const fallback = usesOwnLoad(config);
+  return byButton.map((own, i) => drives[i] === true ? own : drives[i] === false ? [] : fallback ? own : []);
+}
+function sharedWith(snap, catalogue2, me, mine) {
+  if (mine.size === 0) return [];
+  return listDevices(snap).flatMap((d) => {
+    if (d.id === me.id || !d.automation) return [];
+    const inputs = snap.automations.find((a) => a.id === d.automation?.id)?.inputs;
+    if (!inputs) return [];
+    const theirs = readConfig(inputs, catalogue2).buttons.flatMap((b) => [
+      ...b.targets,
+      ...b.tap.kind === "scene" ? b.tap.lights.map((l) => l.entity) : []
+    ]);
+    return theirs.some((e) => mine.has(e)) ? [{ id: d.id, name: d.name }] : [];
+  });
 }
 function isC4DevicePath(path4) {
   return /(^|\/)c4_device\.yaml$/.test(path4);
@@ -9868,7 +9944,7 @@ function listDevices(snap) {
 function namedEntities(inputs) {
   const found = /* @__PURE__ */ new Set();
   const walk = (x) => {
-    if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)) found.add(m[0]);
+    if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+.[a-z0-9_]+\b/g)) found.add(m[0]);
     else if (Array.isArray(x)) x.forEach(walk);
     else if (x && typeof x === "object") Object.values(x).forEach(walk);
   };
@@ -9887,7 +9963,8 @@ function setupOf(snap, summary, catalogue2) {
   const capped = keycaps?.caps ? [...new Set(keycaps.caps.map((c) => c.button))].filter((n) => n >= 1 && n <= 6).sort((a, b) => a - b) : void 0;
   const labels = capped ? Array.from({ length: Math.max(...capped) }, (_, i) => `Button ${i + 1}`) : profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
   const own = ownLoads(snap, summary.id);
-  return { profile, inputs, config, labels, keycaps, own, ownByButton: ownLoadsByButton(profile, labels, own) };
+  const drives = paddleDrives(snap, summary.id, summary.model, labels.length);
+  return { profile, inputs, config, labels, keycaps, own, drives, ownByButton: resolvedOwn(ownLoadsByButton(profile, labels, own), drives, config) };
 }
 function keycapsOf(snap, ieee) {
   const entry = ieee ? snap.z2m[ieee] : void 0;
@@ -9908,15 +9985,25 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   for (const summary of listDevices(snap)) {
-    const { profile, config, labels, keycaps, own, ownByButton } = setupOf(snap, summary, catalogue2);
+    const { profile, config, labels, keycaps, drives, ownByButton } = setupOf(snap, summary, catalogue2);
     const look = looks2[summary.id];
     out[summary.id] = {
-      buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings, own: ownByButton }),
+      buttons: drawnButtons({
+        profile,
+        labels,
+        config,
+        states: snap.states,
+        night: false,
+        nameOf,
+        engravings: look?.engravings,
+        own: ownByButton,
+        paddle: drives
+      }),
       backlight: backlightOf(summary.model, config, false),
       caps: keycaps?.caps ?? null,
       finish: look?.finish ?? null,
-      // its own load shows even before it is set up (no automation: no Targets): that is what the device drives
-      load: deviceLoad(config, snap.states, nameOf, own)
+      // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
+      load: deviceLoad(config, snap.states, nameOf, ownByButton)
     };
   }
   return out;
@@ -9924,14 +10011,26 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
 function deviceDetail(snap, id, catalogue2, look = null) {
   const summary = listDevices(snap).find((d) => d.id === id);
   if (!summary || !profileOf(summary.model)) return void 0;
-  const { profile, inputs, config, labels, keycaps, own, ownByButton } = setupOf(snap, summary, catalogue2);
+  const { profile, inputs, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
   const buttons = labels.map((label, i) => ({ number: i + 1, label, problems: sceneProblems(config.buttons[i]) }));
   const entities = {};
   for (const e of [...namedEntities(inputs), ...own]) {
     const s = snap.states[e];
     if (s) entities[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
-  return { ...summary, profile, buttons, config, entities, ownLoads: ownByButton, ...keycaps ? { keycaps } : {}, appearance: look };
+  const worked = /* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
+  return {
+    ...summary,
+    profile,
+    buttons,
+    config,
+    entities,
+    ownLoads: ownByButton,
+    paddle: drives,
+    sharedWith: sharedWith(snap, catalogue2, summary, worked),
+    ...keycaps ? { keycaps } : {},
+    appearance: look
+  };
 }
 
 // src/server/live.ts

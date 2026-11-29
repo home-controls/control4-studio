@@ -1330,3 +1330,23 @@ details.more[open] > :not(summary) {
 .load-pill.several {
     cursor: help;
 }
+/* what the paddle does, and the switches that work the same light */
+.paddle-mode {
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.paddle-mode p {
+    margin: 0;
+    line-height: 1.45;
+}
+.paddle-mode svg {
+    display: inline-block;
+    vertical-align: -2px;
+    margin-right: var(--space-1);
+}

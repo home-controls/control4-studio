@@ -5,9 +5,14 @@
 - Hovering a live state ("1 of 2 on", "All off", "On · 45%") lists each load it counts and what that one is doing
   ("Craft Room: Off", "Craft Lamp: On · 40%"), on the device cards, in the button list and in the editor's title. A
   pill that counts several loads shows a help cursor.
-- A switch's own load counts only while none of its buttons has Targets. A switch with Targets is a pseudo 3-way
-  (its paddle works a light another switch drives) or a keypad, and its own load, often wired to nothing, made it
-  say "1 of 2 on"; it now shows just what its Targets are doing, and a paddle half without Targets says so.
+- A switch's own load counts only where its paddle really drives it, read from the switch's own setting the way the
+  c4_device blueprint reads it: a DIM1-Z's "Paddle controls local load", an APD120's or SW120277's top and bottom
+  button behaviour (event_only drives nothing; a select the device doesn't have yet counts as factory). With local
+  control off the switch is a pseudo 3-way's far end or a keypad, and its load (smart bulbs kept powered, a fan, or
+  nothing) no longer counts: it made those switches say "1 of 2 on". Where there is no setting to read, the own load
+  counts only while no button has Targets. The list follows a change to the setting live.
+- The device page says what the paddle does ("switches its own load", or "works its Targets, like a keypad or the far
+  end of a 3-way") and links the other switches that work the same light, a 3-way's partners.
 
 ## 0.5.2
 

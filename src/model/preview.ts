@@ -55,11 +55,14 @@ export function drawnButtons(o: {
     nameOf: (entity: string) => string;
     /** The engravings set in Studio, by Button number. */
     engravings?: Readonly<Record<string, string>>;
-    /** Each button's own loads, by Button order: what it drives with no Targets (the server's ownLoads). */
+    /** Each button's own load as it really is, by Button order (the server's ownLoads: its paddle setting read). */
     own?: readonly string[][];
+    /** Whether each paddle half drives the device's own load (the server's paddle); null where there is no setting. */
+    paddle?: readonly (boolean | null)[];
 }): DrawnButton[] {
-    // its own load only while no button has Targets: with them it is a pseudo 3-way or a keypad (usesOwnLoad)
-    const own = usesOwnLoad(o.config) ? o.own : undefined;
+    const own = o.own;
+    // "its own load only" is for a half that drives its load (or, with no setting, a device without Targets)
+    const drivesOwn = (i: number) => o.paddle?.[i] === true || ((o.paddle?.[i] ?? null) === null && usesOwnLoad(o.config));
     return o.labels.map((label, i) => {
         const b = o.config.buttons[i];
         const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : undefined;
@@ -70,8 +73,7 @@ export function drawnButtons(o: {
             ...(engraving ? {engraved: true} : {}),
             led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
             problem: sceneProblems(b).length > 0,
-            // "its own load only" is for a device driving its own load; a 3-way's or keypad's other half has "No Targets"
-            does: tapText(b, o.nameOf, own ? o.profile.kind : undefined, own?.[i]),
+            does: tapText(b, o.nameOf, drivesOwn(i) ? o.profile.kind : undefined, own?.[i]),
             load: buttonLoad(b, o.config, o.states, own?.[i], o.nameOf),
         };
     });

@@ -193,3 +193,45 @@ export function EngravingField({value, placeholder, onSave}: {value: string; pla
         </span>
     );
 }
+
+/**
+ * What the paddle does, read from the switch's own setting ("Paddle controls local load", or each half's button
+ * behaviour), and the other switches that work the same light: a pseudo 3-way's partners.
+ */
+export function PaddleMode({paddle, labels, sharedWith}: {paddle: readonly (boolean | null)[]; labels: string[]; sharedWith: {id: string; name: string}[]}) {
+    const known = paddle.filter((x) => x !== null);
+    const all = (v: boolean) => known.length === paddle.length && known.every((x) => x === v);
+    const text = all(true)
+        ? "The paddle switches its own load."
+        : all(false)
+          ? "The paddle doesn't switch its own load: it works its Targets, like a keypad or the far end of a 3-way."
+          : known.length
+            ? paddle
+                  .map((x, i) => (x === null ? null : `${labels[i]} ${x ? "switches its own load" : "works its Targets only"}`))
+                  .filter(Boolean)
+                  .join("; ")
+                  .concat(".")
+            : null;
+    if (!text && sharedWith.length === 0) return null;
+    return (
+        <div class="paddle-mode t-small">
+            {text && (
+                <p>
+                    <Icon name={all(false) ? "keypad" : "bulb"} size={14} /> {text}
+                </p>
+            )}
+            {sharedWith.length > 0 && (
+                <p>
+                    <Icon name="link" size={14} /> Works the same light as{" "}
+                    {sharedWith.map((s, i) => (
+                        <>
+                            {i > 0 && (i === sharedWith.length - 1 ? " and " : ", ")}
+                            <a href={`#/device/${s.id}`}>{s.name}</a>
+                        </>
+                    ))}
+                    .
+                </p>
+            )}
+        </div>
+    );
+}
