@@ -28,15 +28,18 @@ On, minimum and maximum brightness, fades and hold ramps, LED modes and colours,
 They are grouped (Paddle and load, Dimming, LEDs, Timing, Other) and drawn from what the device has, so a setting a
 newer Zigbee2MQTT adds shows up too. Each one is set on the device the moment you change it, through Home Assistant,
 as its own device page does: there is no Save, and the change says whether the device reported it back. A setting
-the device's automation writes itself (a keypad's backlight brightness, with **Dim the backlight at night** on) is
-shown but not edited here: change it in the automation's settings.
+the device's automation writes itself (a keypad's backlight brightness, with **Dim the backlight at night** on; a
+dimmer's Default On Brightness, with **Night dim**) is shown but not edited here: change it in the automation's settings.
 
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
-and quadruple taps, hold to dim, and its LED. A hold either steps the lights' brightness (**Stepped**) or has
+and quadruple taps (one of which can be **Room Night Mode**: it toggles the room's night look), hold to dim, and
+its LED. A hold either steps the lights' brightness (**Stepped**) or has
 Zigbee2MQTT ramp them smoothly until you let go (**Smooth**, for lights on Zigbee2MQTT; which lights can is in
 [docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md)). On a dimmer or
 switch whose load only powers smart bulbs (or a fan), **Keep its own load on**, under the drawing, turns the load back
-on if it goes off while the paddle doesn't drive it. Its automation's settings are below. **Save** writes the device's
+on if it goes off while the paddle doesn't drive it. Its automation's settings are below. Under **Day / night**, **Night
+follows** makes the night look follow an entity (a house Night Mode) instead of the clock, and **Use on every device**
+saves it on every other device's automation. **Save** writes the device's
 c4_device automation (a new one for a device that has none); it is a normal Home Assistant automation, which still
 opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
 reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.

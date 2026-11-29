@@ -23,6 +23,7 @@ export const BUTTON_FIELDS = [
     "double",
     "triple",
     "quad",
+    "room_night",
     "led",
     "watch",
     "on",
@@ -63,6 +64,8 @@ export interface ButtonConfig {
     double: Action;
     triple: Action;
     quad: Action;
+    /** The tap count that does Room Night Mode instead of its action: none, double, triple or quad. */
+    roomNight: string;
     /** LED colour selects, when the button lights other LEDs than its own. */
     led: string[];
     /** LED watches, when the LED follows other entities than Targets. */
@@ -96,6 +99,7 @@ const MODEL_FIELD: Record<(typeof BUTTON_FIELDS)[number], keyof ButtonConfig> = 
     double: "double",
     triple: "triple",
     quad: "quad",
+    room_night: "roomNight",
     led: "led",
     watch: "watch",
     on: "on",

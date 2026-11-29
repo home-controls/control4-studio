@@ -20,7 +20,8 @@ blueprint:
 
     BUTTONS. Per button: targets and a tap mode (toggle / on / off / brighten
     / dim / room off / room master / scene), an optional custom tap action,
-    double / triple / quadruple-tap actions, and hold-to-dim. A group is
+    double / triple / quadruple-tap actions, Room Night Mode on one of those
+    tap counts instead of its action (see NIGHT), and hold-to-dim. A group is
     always driven to ONE state or ONE absolute brightness, so a member that
     missed a command is pulled back in line; unavailable / unknown count as
     off. A button that drives its own device's load (a paddle half that
@@ -128,20 +129,32 @@ blueprint:
     back to it). An FS1-Z, fan or outlet has no LEDs this automation drives.
 
 
-    NIGHT. Optional: inside the night window (and, if chosen, once the room
-    lights are off) per-button night colours apply at the night brightness. A
-    night colour overrides the fault colour too, so a fixed night look stays
-    fixed. The night look also applies outside the window while the device's
-    room has its own Night Mode switch on (an input_boolean with the label
-    room_night in the device's area); fire the event c4_led_refresh when one
-    changes, so the LEDs repaint at once. Optional: a keypad's backlight
-    (KC120277) dims with the night look and comes back by day.
+    NIGHT. Optional: at night (and, if chosen, once the room lights are off)
+    per-button night colours apply at the night brightness. Night is the
+    window from Night starts to Night ends, or, when Night follows names an
+    entity (a house Night Mode input_boolean or schedule), while that entity
+    is on; the LEDs repaint as it turns on and off. A night colour overrides
+    the fault colour too, so a fixed night look stays fixed. The night look
+    also applies by day while the device's room has its own Night Mode switch
+    on (an input_boolean with the label room_night in the device's area);
+    fire the event c4_led_refresh when one changes, so the LEDs repaint at
+    once. Room Night Mode, a button's tap count chosen for it, toggles those
+    switches itself: the ones in the device's area and in the areas of the
+    button's lights go on, or off when they all are; the button's lights go
+    off, the rooms' devices repaint, and its LEDs blink three times (blue
+    into night, green back, red when the rooms have no switch). Optional: a
+    keypad's backlight (KC120277) dims with the night look and comes back
+    by day.
 
 
     NIGHT DIM. Optional: while a chosen entity is on (e.g. a house Night
     Mode), a tap that turns lights ON brings them on at the night level, not
     their last brightness, and by day at a day level if one is set. Holding
-    brightens from there as usual.
+    brightens from there as usual. A DIM1-Z or APD120 whose paddle drives its
+    own load gets the same level as its own Default On Brightness (never
+    below its Min brightness; 100 % by day without a day level), set as the
+    entity or the level changes, on start, on reload and at the LED
+    re-check, and put back if it is changed elsewhere.
 
 
     Runs in parallel: an LED update never delays or drops a button press, and
@@ -303,6 +316,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b1_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b1_led:
           name: LED colour selects (optional)
           description: >-
@@ -503,6 +537,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b2_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b2_led:
           name: LED colour selects (optional)
           description: >-
@@ -703,6 +758,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b3_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b3_led:
           name: LED colour selects (optional)
           description: >-
@@ -903,6 +979,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b4_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b4_led:
           name: LED colour selects (optional)
           description: >-
@@ -1103,6 +1200,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b5_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b5_led:
           name: LED colour selects (optional)
           description: >-
@@ -1303,6 +1421,27 @@ blueprint:
           default: []
           selector:
             action: {}
+        b6_room_night:
+          name: Room Night Mode
+          description: >-
+            A tap count that toggles the room's Night Mode instead of running
+            its action: the room_night switches (input_booleans with that
+            label) in the device's area and in the areas of this button's
+            lights go on, or off when they all are; the button's lights go
+            off; the LEDs blink three times to confirm - blue into night, green
+            back to normal, red when the rooms have no switch.
+          default: none
+          selector:
+            select:
+              options:
+                - label: "No"
+                  value: none
+                - label: Double tap
+                  value: double
+                - label: Triple tap
+                  value: triple
+                - label: Quadruple tap
+                  value: quad
         b6_led:
           name: LED colour selects (optional)
           description: >-
@@ -1632,21 +1771,34 @@ blueprint:
           default: false
           selector:
             boolean: {}
+        night_entity:
+          name: Night follows
+          description: >-
+            An on/off entity, e.g. a house Night Mode input_boolean or
+            schedule: it is night while it is on, instead of between Night
+            starts and Night ends. Empty = the clock.
+          default: ""
+          selector:
+            entity:
+              domain: [input_boolean, binary_sensor, schedule]
         night_start:
           name: Night starts
+          description: Unless Night follows names an entity.
           default: "21:00:00"
           selector:
             time: {}
         night_end:
           name: Night ends
+          description: Unless Night follows names an entity.
           default: "06:00:00"
           selector:
             time: {}
         night_needs_dark:
           name: Only once the room lights are off
           description: >-
-            On - inside the window, night applies only while every room light
-            is off. Off - the clock alone decides.
+            On - at night (by the clock, or while Night follows is on), the
+            night look applies only while every room light is off. Off - the
+            night alone decides.
           default: true
           selector:
             boolean: {}
@@ -1704,7 +1856,11 @@ blueprint:
             An on/off entity, e.g. a house Night Mode input_boolean. While it
             is on, a tap that turns this device's lights ON brings them on at
             the night level instead of their last brightness; a hold still
-            ramps from there. Empty = never.
+            ramps from there. It covers the paddle's own load too: a DIM1-Z or
+            APD120 whose paddle drives its load gets the night level as its
+            own Default On Brightness (never below its Min brightness), so the
+            paddle comes on dim, and the Day level (or 100 %) by day.
+            Empty = never.
           default: ""
           selector:
             entity:
@@ -1721,7 +1877,8 @@ blueprint:
           name: Night level from (optional)
           description: >-
             An input_number / number whose value (%) replaces the level above,
-            so one slider can set every device.
+            so one slider can set every device. While it reads below 1 %, a
+            dimmer's own Default On Brightness takes the level above.
           default: ""
           selector:
             entity:
@@ -1731,7 +1888,9 @@ blueprint:
           description: >-
             Outside the night, a tap that turns lights ON brings them on at
             this level, so the first tap of the morning is not stuck at the
-            night level the lights remember. 0 = their last brightness.
+            night level the lights remember. 0 = their last brightness. A
+            dimmer whose paddle drives its own load gets it as its Default On
+            Brightness by day (100 % while 0).
           default: 0
           selector:
             number:
@@ -1781,6 +1940,7 @@ variables:
       double: !input b1_double
       triple: !input b1_triple
       quad: !input b1_quad
+      room_night: !input b1_room_night
       led: !input b1_led
       watch: !input b1_watch
       "on": !input b1_on
@@ -1795,6 +1955,7 @@ variables:
       double: !input b2_double
       triple: !input b2_triple
       quad: !input b2_quad
+      room_night: !input b2_room_night
       led: !input b2_led
       watch: !input b2_watch
       "on": !input b2_on
@@ -1809,6 +1970,7 @@ variables:
       double: !input b3_double
       triple: !input b3_triple
       quad: !input b3_quad
+      room_night: !input b3_room_night
       led: !input b3_led
       watch: !input b3_watch
       "on": !input b3_on
@@ -1823,6 +1985,7 @@ variables:
       double: !input b4_double
       triple: !input b4_triple
       quad: !input b4_quad
+      room_night: !input b4_room_night
       led: !input b4_led
       watch: !input b4_watch
       "on": !input b4_on
@@ -1837,6 +2000,7 @@ variables:
       double: !input b5_double
       triple: !input b5_triple
       quad: !input b5_quad
+      room_night: !input b5_room_night
       led: !input b5_led
       watch: !input b5_watch
       "on": !input b5_on
@@ -1851,6 +2015,7 @@ variables:
       double: !input b6_double
       triple: !input b6_triple
       quad: !input b6_quad
+      room_night: !input b6_room_night
       led: !input b6_led
       watch: !input b6_watch
       "on": !input b6_on
@@ -1971,9 +2136,10 @@ variables:
       {{ device_entities(dev) | select('search', '^switch\\..*_paddle_local_control$')
          | select('is_state', 'on') | list | count > 0 }}
     {%- endif %}
+  # A button with multi-taps: a multi-tap action, or a tap count it gives Room Night Mode.
   multi: >-
-    {{ btn is not none and (btn.double | count + btn.triple | count
-                            + btn.quad | count) > 0 }}
+    {{ btn is not none and ((btn.double | count + btn.triple | count + btn.quad | count) > 0
+                            or btn.room_night not in ['none', '', none]) }}
   # Acting at once: every known tap (a keypad's release, a DIM1-Z's paddle-down).
   acts_at_once: "{{ response == 'instant' or (response == 'auto' and not multi) }}"
   # Early commit: the run of a sequence's first known tap decides its single tap.
@@ -1993,6 +2159,8 @@ variables:
   gesture: >-
     {% if response == 'wait' %}{{ tid if tid in ['double', 'triple', 'quad'] else '' }}
     {%- else %}{{ tid[5:] if tid in ['fast_double', 'fast_triple', 'fast_quad'] else '' }}{% endif %}
+  # The tap count this button gives Room Night Mode: that instead of its action.
+  night_tap: "{{ btn is not none and gesture != '' and btn.room_night == gesture }}"
   tgt: >-
     {{ [] if btn is none else
        (room_all if btn.mode in ['room_off', 'room_master'] else btn.targets) }}
@@ -2013,6 +2181,7 @@ variables:
 condition:
   - >-
     {{ tid in ['boot', 'reload'] or (tid == 'led' and led_first) or (tid == 'keep_on' and keep_on)
+       or (tid == 'on_level' and dim_when not in ['', none])
        or (tid == 'led_bri' and (follow or trigger.entity_id in scene_lights) and led_first)
        or is_tap or early or hold_candidate
        or (btn is not none and gesture in ['double', 'triple', 'quad']) }}
@@ -2021,10 +2190,15 @@ mode: parallel
 max: 30
 max_exceeded: silent
 
-# What the template trigger reads besides the world: a trigger's template sees no other input.
+# What the template triggers read besides the world: a trigger's template sees no other input.
 trigger_variables:
   device_input: !input c4_device
   keep_on_input: !input keep_load_on
+  night_entity_input: !input night_entity
+  dim_when_input: !input night_dim_when
+  dim_level_input: !input night_dim_level
+  dim_level_from_input: !input night_dim_level_from
+  dim_day_input: !input night_dim_day_level
 trigger:
   # This device's Control4 events, from its Control4 events entity (ADR 0005).
   - trigger: event.received
@@ -2155,6 +2329,14 @@ trigger:
   - platform: time
     at: !input night_end
     id: led
+  # Night follows an entity: repaint as it turns on, and as it turns off (a
+  # state trigger can't name an entity that may be left empty).
+  - platform: template
+    value_template: "{{ night_entity_input not in ['', none] and is_state(night_entity_input, 'on') }}"
+    id: led
+  - platform: template
+    value_template: "{{ night_entity_input not in ['', none] and is_state(night_entity_input, 'off') }}"
+    id: led
   - platform: homeassistant
     event: start
     id: boot
@@ -2189,11 +2371,30 @@ trigger:
     for:
       seconds: 5
     id: keep_on
+  # Night dim: the dimmer's own Default On Brightness isn't the level Night dim
+  # wants (Dim while this is on or a level changed, or someone set it).
+  - platform: template
+    value_template: >-
+      {% set m = device_attr(device_input, 'model_id') %}
+      {% set es = device_entities(device_input) %}
+      {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
+      {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
+      {% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                       | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+           (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
+           if m == 'C4-DIM1-Z' else false %}
+      {% set slider = states(dim_level_from_input) | float(0) if dim_level_from_input not in ['', none] else 0 %}
+      {% set pct = ((slider if slider >= 1 else dim_level_input) if is_state(dim_when_input, 'on')
+                    else (dim_day_input if dim_day_input | int(0) > 0 else 100)) | float(100) %}
+      {% set on_level = [[pct | round(0) | int, low, 1] | max, 100] | min
+           if dim_when_input not in ['', none] and dob != '' and drives else none %}
+      {{ on_level is not none and has_value(dob) and states(dob) | float(-1) | round(0) != on_level | float }}
+    id: on_level
 
 action:
   - choose:
       # ============================ BUTTONS ============================
-      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on'] }}"
+      - conditions: "{{ tid not in ['led', 'boot', 'reload', 'led_bri', 'keep_on', 'on_level'] }}"
         sequence:
           # ---- EARLY COMMIT: this run owns its tap sequence's single tap (ADR 0002) ----
           # Toward ON, the tap runs now and the sequence's fast_single is ignored.
@@ -2295,6 +2496,50 @@ action:
                 sequence: !input b5_action
               - conditions: "{{ (is_tap or early) and bi == 5 and btn.action | count > 0 }}"
                 sequence: !input b6_action
+              # ---- ROOM NIGHT MODE: the tap count this button gives it ----
+              - conditions: "{{ night_tap }}"
+                sequence:
+                  - variables:
+                      # The rooms: the device's own area and the areas of the button's lights.
+                      night_areas: >-
+                        {{ ([device_attr(dev, 'area_id')] + tgt_lights | map('area_id') | list)
+                           | reject('none') | unique | list }}
+                      # Their own Night Mode switches: input_booleans labelled room_night.
+                      night_switches: >-
+                        {% set ns = namespace(l=[]) %}
+                        {% for s in label_entities('room_night') | select('match', 'input_boolean\\.') %}
+                          {% if area_id(s) in night_areas %}{% set ns.l = ns.l + [s] %}{% endif %}
+                        {% endfor %}
+                        {{ ns.l | sort }}
+                      # All in Night Mode already: back to normal; otherwise into it.
+                      night_undo: "{{ night_switches | count > 0 and night_switches | reject('is_state', 'on') | list | count == 0 }}"
+                      lights_on: "{{ tgt_lights | select('is_state', 'on') | list }}"
+                  - if: "{{ lights_on | count > 0 }}"
+                    then:
+                      - action: light.turn_off
+                        continue_on_error: true
+                        target:
+                          entity_id: "{{ lights_on }}"
+                  - if: "{{ night_switches | count > 0 }}"
+                    then:
+                      - action: "input_boolean.turn_{{ 'off' if night_undo else 'on' }}"
+                        target:
+                          entity_id: "{{ night_switches }}"
+                      # The rooms' devices repaint their LEDs, with the night look or without it.
+                      - event: c4_led_refresh
+                        event_data:
+                          entity_id: "{{ night_switches }}"
+                          state: "{{ 'off' if night_undo else 'on' }}"
+                  # Confirm with three blinks: blue into night, green back to normal, red with no switch.
+                  - if: "{{ paints_leds and ieee != '' }}"
+                    then:
+                      - action: mqtt.publish
+                        data:
+                          topic: control4/request/led_effect
+                          payload: >-
+                            {{ {'devices': [ieee], 'effect': 'blink',
+                                'color': ('green' if night_undo else 'blue') if night_switches | count > 0 else 'red',
+                                'count': 3, 'speed': 250, 'brightness': 30, 'priority': 30} | to_json }}
               - conditions: "{{ gesture == 'double' and bi == 0 }}"
                 sequence: !input b1_double
               - conditions: "{{ gesture == 'double' and bi == 1 }}"
@@ -2622,6 +2867,7 @@ action:
           - variables:
               night_on_cfg: !input night_enabled
               night_brightness: !input night_brightness
+              n_entity: !input night_entity
               n_start: !input night_start
               n_end: !input night_end
               needs_dark: !input night_needs_dark
@@ -2637,6 +2883,8 @@ action:
                 {% endfor %}
                 {% set s = w.l[0] %}{% set e = w.l[1] %}
                 {{ (s <= t < e) if s <= e else (t >= s or t < e) }}
+              # Night: while Night follows' entity is on, when it names one; else the window.
+              night_time: "{{ is_state(n_entity, 'on') if n_entity not in ['', none] else in_window }}"
               rl_on: >-
                 {% set c = namespace(n=0) %}
                 {% for e in rl %}{% if is_state(e, 'on') %}{% set c.n = c.n + 1 %}{% endif %}{% endfor %}
@@ -2646,7 +2894,7 @@ action:
                 {% set a = device_attr(dev, 'area_id') %}
                 {{ a is not none and label_entities('room_night') | select('match', 'input_boolean\\.')
                    | select('is_state', 'on') | map('area_id') | select('eq', a) | list | count > 0 }}
-              is_night: "{{ night_on_cfg and (in_window or room_night) and not (needs_dark and rl_on) }}"
+              is_night: "{{ night_on_cfg and (night_time or room_night) and not (needs_dark and rl_on) }}"
               fault_c: !input fault_colour
               match: !input led_match
               on_states: >-
@@ -2838,3 +3086,55 @@ action:
                   entity_id: "{{ keep_off }}"
                 data:
                   brightness_pct: 100
+  # Night dim: the dimmer's own Default On Brightness at the level Night dim
+  # wants, while its paddle drives its load: on a change, a start, a reload and
+  # the LED re-check. Each write waits for the dimmer to report it; a level that
+  # changed meanwhile is written again (three tries).
+  - if: >-
+      {{ dim_when not in ['', none]
+         and (tid in ['on_level', 'boot', 'reload'] or trigger.platform == 'time_pattern') }}
+    then:
+      - repeat:
+          while:
+            - >-
+              {% set m = device_attr(dev, 'model_id') %}
+              {% set es = device_entities(dev) %}
+              {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
+              {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
+              {% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                               | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+                   (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
+                   if m == 'C4-DIM1-Z' else false %}
+              {% set slider = states(dim_level_from) | float(0) if dim_level_from not in ['', none] else 0 %}
+              {% set pct = ((slider if slider >= 1 else dim_level) if is_state(dim_when, 'on')
+                            else (dim_day if dim_day | int(0) > 0 else 100)) | float(100) %}
+              {% set on_level = [[pct | round(0) | int, low, 1] | max, 100] | min
+                   if dim_when not in ['', none] and dob != '' and drives else none %}
+              {{ repeat.index <= 3 and on_level is not none and has_value(dob) and states(dob) | float(-1) | round(0) != on_level | float }}
+          sequence:
+            - variables:
+                own_level: >-
+                  {% set m = device_attr(dev, 'model_id') %}
+                  {% set es = device_entities(dev) %}
+                  {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
+                  {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
+                  {% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+                                   | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+                       (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
+                       if m == 'C4-DIM1-Z' else false %}
+                  {% set slider = states(dim_level_from) | float(0) if dim_level_from not in ['', none] else 0 %}
+                  {% set pct = ((slider if slider >= 1 else dim_level) if is_state(dim_when, 'on')
+                                else (dim_day if dim_day | int(0) > 0 else 100)) | float(100) %}
+                  {% set on_level = [[pct | round(0) | int, low, 1] | max, 100] | min
+                       if dim_when not in ['', none] and dob != '' and drives else none %}
+                  {{ {'entity': dob, 'level': on_level} }}
+            - if: "{{ own_level.level is not none }}"
+              then:
+                - action: number.set_value
+                  continue_on_error: true
+                  target:
+                    entity_id: "{{ own_level.entity }}"
+                  data:
+                    value: "{{ own_level.level }}"
+                - wait_template: "{{ states(own_level.entity) | float(-1) | round(0) == own_level.level | float }}"
+                  timeout: 5

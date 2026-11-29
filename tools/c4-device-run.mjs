@@ -7,6 +7,8 @@
 const LED_RUNS = ["led", "led_bri", "boot", "reload"];
 /** The trigger id of the run that turns the device's own load back on (Keep its own load on). */
 const KEEP_ON = "keep_on";
+/** The trigger id of the run that sets the dimmer's own Default On Brightness (Night dim). */
+const ON_LEVEL = "on_level";
 /** The blueprint's multi-tap `gesture`s, by the Tap count each is. */
 const MULTI_TAPS = {double: "double", triple: "triple", quad: "quadruple"};
 
@@ -29,11 +31,13 @@ export function readRun(variables, passes) {
     if (!passes) return run;
     if (LED_RUNS.includes(run.trigger)) return {...run, does: "leds"};
     if (run.trigger === KEEP_ON) return {...run, does: "keep load on"};
+    if (run.trigger === ON_LEVEL) return {...run, does: "set on-level"};
     const says = [
         variables.is_tap === true && "tap",
         variables.early === true && "early commit",
         variables.hold_candidate === true && "hold",
-        Object.hasOwn(MULTI_TAPS, variables.gesture) && MULTI_TAPS[variables.gesture],
+        // A tap count the button gives Room Night Mode does that instead of its action.
+        Object.hasOwn(MULTI_TAPS, variables.gesture) && (variables.night_tap === true ? "room night" : MULTI_TAPS[variables.gesture]),
     ].filter(Boolean);
     if (says.length !== 1)
         throw new Error(`c4_device: a run on '${run.trigger}' passes, but its variables say ${says.length ? says.join(" and ") : "nothing to do"}`);

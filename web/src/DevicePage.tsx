@@ -11,7 +11,7 @@ import {applyMove, type DeviceMove} from "../../src/model/device-move";
 import type {EntityState} from "../../src/model/led-preview";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
-import {KEEPS_OWN_LOAD} from "../../src/model/profiles";
+import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
 import {
     type CatalogueJson,
     catalogue,
@@ -33,6 +33,7 @@ import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEdi
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
 import {AutomationNames, ButtonList, EngravingField, FinishPicker, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
+import {EveryDevice} from "./every-device";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -163,8 +164,22 @@ function ButtonEditor({
     const others = d.others ?? [];
     const runs = (g: "tap" | "hold" | "double" | "triple" | "quad") => runsOn(others, n, g);
     const ledSetters = others.filter((u) => u.leds === "sets");
+    /** Room Night Mode on one tap count's row, while the blueprint has it: one tap count per button, so choosing it moves it there. */
+    const roomNightOn = (g: "double" | "triple" | "quad") =>
+        cat.inputs[`b${n}_room_night`]
+            ? {
+                  on: b.roomNight === g,
+                  set: (on: boolean) =>
+                      edit((c) => {
+                          const x = c.buttons[n - 1];
+                          if (on) x.roomNight = g;
+                          else if (x.roomNight === g) x.roomNight = "none";
+                          return undefined;
+                      }),
+              }
+            : undefined;
     const moreTap = (g: "double" | "triple" | "quad", word: string) => {
-        const here = b[g].kind !== "none";
+        const here = b[g].kind !== "none" || b.roomNight === g;
         return <Elsewhere uses={runs(g)} lead={`A ${word} tap ${here ? "also runs" : "runs"}`} tail=", as well as the action here" warn={here} />;
     };
     return (
@@ -241,15 +256,15 @@ function ButtonEditor({
             </Group>
             <Group title="More taps">
                 <Row label="Double">
-                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} />
+                    <ActionEditor action={b.double} onChange={(double) => setButton({double})} roomNight={roomNightOn("double")} />
                     {moreTap("double", "double")}
                 </Row>
                 <Row label="Triple">
-                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} />
+                    <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} roomNight={roomNightOn("triple")} />
                     {moreTap("triple", "triple")}
                 </Row>
                 <Row label="Quadruple">
-                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} />
+                    <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} roomNight={roomNightOn("quad")} />
                     {moreTap("quad", "quadruple")}
                 </Row>
             </Group>
@@ -320,12 +335,15 @@ function Settings({
     base,
     cat,
     edit,
+    below = {},
     children,
 }: {
     draft: DeviceConfig;
     base: DeviceConfig;
     cat: CatalogueJson;
     edit: (fn: (c: DeviceConfig) => DeviceConfig | undefined) => void;
+    /** What goes under a setting's row, by its key (Use on every device). */
+    below?: Record<string, preact.ComponentChildren>;
     /** More cards for the same grid (Earlier versions). */
     children?: preact.ComponentChildren;
 }) {
@@ -383,6 +401,7 @@ function Settings({
                                             }
                                         />
                                     </div>
+                                    {below[k] && <div class="edit-below">{below[k]}</div>}
                                 </div>
                             );
                         })}
@@ -850,7 +869,37 @@ export function DevicePage({id}: {id: string}) {
             </div>
             {d.profile.leds && <LedAlerts d={d} alerts={loaded.alerts ?? []} onChanged={() => load()} />}
             <h2 class="section-title">Automation settings</h2>
-            <Settings draft={draft} base={d.config} cat={cat} edit={edit}>
+            <Settings
+                draft={draft}
+                base={d.config}
+                cat={cat}
+                edit={edit}
+                below={{
+                    ...(cat.inputs.night_entity && d.automation
+                        ? {
+                              night_entity: (
+                                  <EveryDevice
+                                      id={id}
+                                      input={cat.inputs.night_entity}
+                                      value={draft.settings.night_entity}
+                                      saved={d.config.settings.night_entity}
+                                      shown={d.config.settings.night_entity ? entityName(String(d.config.settings.night_entity)) : "the clock"}
+                                  />
+                              ),
+                          }
+                        : {}),
+                    ...(SETS_OWN_ON_LEVEL.has(d.model)
+                        ? {
+                              night_dim_when: (
+                                  <p class="setting-note small muted">
+                                      On this dimmer it covers the paddle's own load too, while the paddle switches it: its Default On Brightness goes to the
+                                      night level, never below its Min brightness, and to the Day level (or 100 %) by day.
+                                  </p>
+                              ),
+                          }
+                        : {}),
+                }}
+            >
                 {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
             </Settings>
             <DeviceSettings id={id} settings={d.settings ?? []} onSet={() => load()} />

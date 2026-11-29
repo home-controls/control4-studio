@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {describe, expect, it} from "vitest";
-import {KEEPS_OWN_LOAD} from "../src/model/profiles";
+import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../src/model/profiles";
 import {readRun} from "../tools/c4-device-run.mjs";
 import {sequences} from "../tools/c4-scenarios.mjs";
 import {
@@ -16,6 +16,7 @@ import {
     c4Device,
     change,
     clock,
+    DEFAULT_ON,
     type DeviceSetup,
     deviceCount,
     event,
@@ -426,6 +427,169 @@ describe("keep its own load on", () => {
     });
 });
 
+// #55: Night dim also sets the dimmer's own Default On Brightness, for a paddle that drives its own load.
+describe("Night dim sets a dimmer's own on-level", () => {
+    const NIGHT = "input_boolean.night_mode";
+    const SLIDER = "input_number.night_level_den";
+    const at = (value: number) => [{entity_id: DEFAULT_ON, value}];
+    const dim = ({night = "off", inputs = {}, states = {}, ...setup}: DeviceSetup & {night?: string} = {}) =>
+        c4Device({
+            model: "C4-DIM1-Z",
+            paddleLocal: true,
+            defaultOnBrightness: night === "on" ? 10 : 100,
+            minBrightness: 0,
+            ...setup,
+            inputs: {night_dim_when: NIGHT, night_dim_level: 10, ...inputs},
+            states: {[NIGHT]: night, ...states},
+        });
+
+    it("sets it to the night level as Dim while this is on turns on, and back to 100 % as it turns off", () => {
+        const r = dim().on(change(NIGHT, "on"));
+        expect([r.does, r.numbers]).toEqual(["set on-level", at(10)]);
+        expect(dim({night: "on"}).on(change(NIGHT, "off")).numbers).toEqual(at(100));
+    });
+
+    it("by day, sets it to the Day level when one is set", () => {
+        expect(dim({night: "on", inputs: {night_dim_day_level: 60}}).on(change(NIGHT, "off")).numbers).toEqual(at(60));
+    });
+
+    it("takes the night level from Night level from, and the Night level while that reads below 1 % or nothing", () => {
+        const slider = (value: string) => dim({night: "on", inputs: {night_dim_level_from: SLIDER}, states: {[SLIDER]: "10.0"}}).on(change(SLIDER, value));
+        expect([slider("25.0").numbers, slider("0.0").numbers, slider("unavailable").numbers]).toEqual([at(25), [], []]);
+        expect(dim({night: "on", defaultOnBrightness: 30, inputs: {night_dim_level_from: SLIDER}, states: {[SLIDER]: "0.0"}}).on(reload()).numbers).toEqual(
+            at(10),
+        );
+    });
+
+    it("never below the dimmer's own minimum brightness", () => {
+        expect(dim({minBrightness: 20}).on(change(NIGHT, "on")).numbers).toEqual(at(20));
+    });
+
+    it("only while the paddle drives its own load", () => {
+        expect(dim({paddleLocal: false}).runs(change(NIGHT, "on"))).toEqual([]);
+        expect(dim({paddleLocal: undefined}).runs(change(NIGHT, "on"))).toEqual([]);
+        const apd = (buttonBehaviour: DeviceSetup["buttonBehaviour"]) => dim({model: "C4-APD120", paddleLocal: undefined, buttonBehaviour});
+        expect(apd({top: "event_only", bottom: "event_only"}).runs(change(NIGHT, "on"))).toEqual([]);
+        expect(apd({top: "load_on", bottom: "event_only"}).on(change(NIGHT, "on")).numbers).toEqual(at(10));
+        expect(apd(undefined).on(change(NIGHT, "on")).numbers).toEqual(at(10));
+    });
+
+    it("never while Dim while this is on is empty, nor on a device with no Default On Brightness", () => {
+        expect(dim({inputs: {night_dim_when: ""}, night: "on"}).on(reload()).numbers).toEqual([]);
+        expect(c4Device({inputs: {night_dim_when: NIGHT}, states: {[NIGHT]: "off"}}).runs(change(NIGHT, "on"))).toEqual([]);
+    });
+
+    it("sets one that is off on start, on reload and at the hourly LED re-check, and leaves one that is right", () => {
+        const wrong = dim({night: "on", defaultOnBrightness: 100});
+        expect([wrong.on(boot()).numbers, wrong.on(reload()).numbers]).toEqual([at(10), at(10)]);
+        expect(wrong.runs(clock("13:00:00")).flatMap((r) => r.numbers ?? [])).toEqual(at(10));
+        expect([dim({night: "on"}).on(reload()).numbers, dim().on(boot()).numbers]).toEqual([[], []]);
+    });
+
+    it("puts back a level changed by hand, and starts no run once the dimmer reports the one it wants", () => {
+        expect(dim({night: "on"}).on(change(DEFAULT_ON, "50.0")).numbers).toEqual(at(10));
+        expect(dim({night: "on", defaultOnBrightness: 50}).runs(change(DEFAULT_ON, "10.0"))).toEqual([]);
+    });
+
+    it("sets the on-level of each model Studio says it does, and of no other", () => {
+        const models = c4DeviceBlueprint().inputs.get("c4_device")?.models ?? [];
+        const sets = models.filter((model) => dim({model, night: "on", defaultOnBrightness: 100}).on(reload()).numbers.length > 0);
+        expect(sets.sort()).toEqual([...SETS_OWN_ON_LEVEL].sort());
+    });
+
+    it("leaves one that is unavailable alone, and sets it once it is back", () => {
+        expect(dim({night: "on", defaultOnBrightness: "unavailable"}).on(reload()).numbers).toEqual([]);
+        expect(dim({night: "on", defaultOnBrightness: "unavailable"}).on(change(DEFAULT_ON, "100.0")).numbers).toEqual(at(10));
+    });
+});
+
+// #56: Room Night Mode is c4_device's own tap choice, not a script call.
+describe("Room Night Mode as a tap choice", () => {
+    const A = "input_boolean.night_mode_room_a";
+    const B = "input_boolean.night_mode_room_b";
+    const registry = {
+        [A]: {area_id: "room_a", labels: ["room_night"]},
+        [B]: {area_id: "room_b", labels: ["room_night"]},
+        "light.lamp_b": {area_id: "room_b"},
+    };
+    const button = {targets: ["light.hall", "light.lamp_b"], room_night: "triple", triple: anyAction};
+    const kp = ({buttons = {3: button}, states = {}, ...setup}: DeviceSetup = {}) =>
+        c4Device({area: "room_a", registry, buttons, states: {"light.hall": 200, "light.lamp_b": 100, [A]: "off", [B]: "off", ...states}, ...setup});
+
+    it("toggles the rooms' Night Mode on the chosen tap count, instead of its action: into night, blue", () => {
+        const r = kp().on(fastCount(3, "triple"));
+        expect([r.does, r.button]).toEqual(["room night", 3]);
+        expect(r.roomNight).toEqual({switches: [A, B], to: "on", lightsOff: ["light.hall", "light.lamp_b"], blink: "blue", refresh: true});
+    });
+
+    it("back to normal, green, when every one of those switches is on already", () => {
+        expect(kp({states: {[A]: "on", [B]: "on"}}).on(fastCount(3, "triple")).roomNight).toMatchObject({switches: [A, B], to: "off", blink: "green"});
+        expect(kp({states: {[A]: "on"}}).on(fastCount(3, "triple")).roomNight).toMatchObject({to: "on", blink: "blue"});
+    });
+
+    it("takes the switches of the device's own area and of the button's lights' areas: input_booleans labelled room_night", () => {
+        const others = {
+            ...registry,
+            "input_boolean.night_mode_room_c": {area_id: "room_c", labels: ["room_night"]},
+            "input_boolean.guest_mode_room_a": {area_id: "room_a", labels: ["other"]},
+            "switch.night_room_a": {area_id: "room_a", labels: ["room_night"]},
+        };
+        expect(kp({registry: others}).on(fastCount(3, "triple")).roomNight?.switches).toEqual([A, B]);
+        expect(kp({buttons: {3: {...button, targets: ["light.hall"]}}}).on(fastCount(3, "triple")).roomNight?.switches).toEqual([A]);
+        expect(kp({area: undefined}).on(fastCount(3, "triple")).roomNight?.switches).toEqual([B]);
+    });
+
+    it("blinks red and toggles nothing when the rooms have no switch, and still turns the lights off", () => {
+        expect(kp({registry: {}}).on(fastCount(3, "triple")).roomNight).toEqual({
+            switches: [],
+            to: null,
+            lightsOff: ["light.hall", "light.lamp_b"],
+            blink: "red",
+            refresh: false,
+        });
+    });
+
+    it("turns off only the button's lights that are on: no switch, fan or light already off", () => {
+        const mixed = {3: {...button, targets: ["light.hall", "light.lamp_b", "switch.fan"]}};
+        expect(kp({buttons: mixed, states: {"light.lamp_b": "off", "switch.fan": "on"}}).on(fastCount(3, "triple")).roomNight?.lightsOff).toEqual([
+            "light.hall",
+        ]);
+        expect(kp({states: {"light.hall": "off", "light.lamp_b": "off"}}).on(fastCount(3, "triple")).roomNight?.lightsOff).toEqual([]);
+    });
+
+    it("leaves the other tap counts and buttons to their actions, and is off by default", () => {
+        const dev = kp({buttons: {3: {...button, double: anyAction}, 2: {triple: anyAction}}});
+        expect([dev.on(fastCount(3, "double")).does, dev.on(fastCount(2, "triple")).does]).toEqual(["double", "triple"]);
+        expect(kp({buttons: {3: {targets: button.targets, triple: anyAction}}}).on(fastCount(3, "triple")).does).toBe("triple");
+    });
+
+    it.each([
+        ["double", "double"],
+        ["quad", "quadruple"],
+    ] as const)("works on a %s tap as well", (choice, count) => {
+        expect(kp({buttons: {3: {...button, room_night: choice}}}).on(fastCount(3, count)).does).toBe("room night");
+    });
+
+    it("makes a button with no other multi-tap action wait for the count, as one with an action does, so a triple tap is no three taps", () => {
+        const only = kp({buttons: {3: {targets: button.targets, room_night: "triple"}}});
+        expect([only.on(knownTap(3)).does, only.on(knownTap(3, 2)).does, only.on(fastCount(3, "triple")).does]).toEqual([
+            "early commit",
+            "nothing",
+            "room night",
+        ]);
+    });
+
+    it("goes by the device's own count under Wait", () => {
+        const wait = kp({inputs: {tap_response: "wait"}});
+        expect([wait.on(fastCount(3, "triple")).does, wait.on(deviceCount(3, "triple")).does]).toEqual(["nothing", "room night"]);
+    });
+
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("on a %s, which has no LEDs c4_device paints, does the rest without a blink", (model) => {
+        const r = kp({model, buttons: {1: button}}).on(fastCount(1, "triple"));
+        expect(r.roomNight).toMatchObject({switches: [A, B], to: "on", blink: null});
+    });
+});
+
 describe("the fan and the outlet", () => {
     const sixButtons = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [n, {targets: [`light.l${n}`]}]));
 
@@ -679,6 +843,60 @@ describe("the LEDs", () => {
             const r = c4Device(room("on")).on(ledRefresh());
             expect(r.does).toBe("leds");
             expect(r.led("button_1")).toEqual({color: "Blue", brightness: 10});
+        });
+    });
+
+    // #54: the night look follows a house Night Mode instead of its own clock.
+    describe("Night follows an entity", () => {
+        const NIGHT = "input_boolean.night_mode";
+        const night = (on: string, {inputs = {}, states = {}, time = "12:00:00"}: Partial<DeviceSetup> = {}) => ({
+            buttons: {1: {...hall, night_on: "Blue", night_off: "Purple"}},
+            inputs: {night_enabled: true, night_needs_dark: false, night_entity: NIGHT, ...inputs},
+            states: {"light.hall": 200, [NIGHT]: on, ...states},
+            time,
+        });
+        const colour = (setup: DeviceSetup) => c4Device(setup).on(reload()).led("button_1")?.color;
+
+        it("is night while the entity is on, whatever the clock says", () => {
+            expect(c4Device(night("on")).on(reload()).led("button_1")).toEqual({color: "Blue", brightness: 10});
+            expect([colour(night("off", {time: "22:30:00"})), colour(night("unavailable", {time: "22:30:00"}))]).toEqual(["Green", "Green"]);
+        });
+
+        it.each(["schedule.night_mode_hours", "binary_sensor.dark_outside"])("takes a %s as well", (entity) => {
+            expect(colour({...night("off", {inputs: {night_entity: entity}}), states: {"light.hall": 200, [entity]: "on"}})).toBe("Blue");
+        });
+
+        it("repaints as the entity turns on, and as it turns off", () => {
+            const on = c4Device(night("off")).on(change(NIGHT, "on"));
+            expect([on.does, on.led("button_1")]).toEqual(["leds", {color: "Blue", brightness: 10}]);
+            expect(c4Device(night("on")).on(change(NIGHT, "off")).led("button_1")?.color).toBe("Green");
+        });
+
+        it("starts no run while it is unavailable, and repaints once it is back", () => {
+            expect(c4Device(night("on")).runs(change(NIGHT, "unavailable"))).toEqual([]);
+            expect(c4Device(night("unavailable")).on(change(NIGHT, "on")).led("button_1")?.color).toBe("Blue");
+        });
+
+        it("still takes the room's own Night Mode switch, and Only once the room lights are off", () => {
+            const SWITCH = "input_boolean.room_a_night_mode";
+            const room = {area: "room_a", registry: {[SWITCH]: {area_id: "room_a", labels: ["room_night"]}}};
+            expect(colour({...night("off", {states: {[SWITCH]: "on"}}), ...room})).toBe("Blue");
+            expect(colour(night("on", {inputs: {night_needs_dark: true}}))).toBe("Green");
+            expect(colour(night("on", {inputs: {night_needs_dark: true}, states: {"light.hall": "off"}}))).toBe("Purple");
+        });
+
+        it("dims a keypad's backlight with it", () => {
+            const kc = {...night("on", {inputs: {night_backlight: true}}), model: "C4-KC120277", backlight: 100};
+            expect(c4Device(kc).on(reload()).numbers).toEqual([{entity_id: BACKLIGHT, value: 5}]);
+        });
+
+        it("leaves the night to the clock while it names no entity", () => {
+            for (const night_entity of ["", null])
+                expect([colour(night("on", {inputs: {night_entity}})), colour(night("on", {inputs: {night_entity}, time: "22:30:00"}))]).toEqual([
+                    "Green",
+                    "Blue",
+                ]);
+            expect(c4Device(night("off", {inputs: {night_entity: ""}})).runs(change(NIGHT, "on"))).toEqual([]);
         });
     });
 

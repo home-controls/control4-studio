@@ -31,12 +31,14 @@ import {conditionPasses, type HaDevice, type HaEntityEntry, type HaState, type H
 import {holdRamp, type Ramp} from "./c4-device/hold";
 import {ledFeedback, type NumberWrite} from "./c4-device/led-feedback";
 import {type LoadCall, ownLoadSteps} from "./c4-device/own-load";
+import {type RoomNight, roomNightSteps} from "./c4-device/room-night";
 import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract";
 
 export type {Does, LedCall, LedLook, Run} from "../tools/c4-device-run.mjs";
 export {C4TemplateError} from "./c4-device/engine";
 export type {Ramp} from "./c4-device/hold";
 export type {LoadCall} from "./c4-device/own-load";
+export type {RoomNight} from "./c4-device/room-night";
 
 export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type TapCount = "single" | "double" | "triple" | "quadruple";
@@ -49,6 +51,7 @@ export interface ButtonInputs {
     mode?: string;
     hold?: boolean;
     hold_style?: string;
+    room_night?: string;
     action?: unknown[];
     double?: unknown[];
     triple?: unknown[];
@@ -90,6 +93,10 @@ export interface DeviceSetup {
     devices?: Record<string, OtherDevice>;
     /** The device's own load (ownLoadOf: a dimmer's light, a switch's or outlet's switch, a fan), in that state; none unless given. */
     ownLoad?: Exclude<StateSpec, null>;
+    /** The dimmer's Default On Brightness number entity (DEFAULT_ON, %), in that state; none unless given. */
+    defaultOnBrightness?: number | string;
+    /** The dimmer's Min brightness number entity (MIN_BRIGHTNESS, %), in that state; none unless given. */
+    minBrightness?: number | string;
 }
 
 /** Another Home Assistant device: its identifiers, manufacturer and entities, as device_attr / device_id / integration_entities read them. */
@@ -119,6 +126,8 @@ export type DeviceRun = Run & {
     numbers?: NumberWrite[];
     /** A hold run: what the hold does once it is known to be one. */
     ramp?: Ramp;
+    /** A Room Night Mode tap: what it does. */
+    roomNight?: RoomNight;
     /** The calls it makes on the device's own load (Keep its own load on), when it makes any. */
     loads?: LoadCall[];
     /** Seconds after the happening the run starts, when its trigger waits (a template trigger's for:). */
@@ -140,6 +149,8 @@ export interface Reaction {
     numbers: NumberWrite[];
     /** A hold: what it does once it is known to be one. */
     ramp?: Ramp;
+    /** A Room Night Mode tap: what it does. */
+    roomNight?: RoomNight;
     /** The calls it makes on the device's own load (Keep its own load on); [] when none. */
     loads: LoadCall[];
     /** Every run it started, in trigger order. */
@@ -177,6 +188,8 @@ const EVENTS_ENTITY = "event.test_keypad_control4_events";
 export const PADDLE_SWITCH = "switch.test_keypad_paddle_local_control";
 const BEHAVIOUR_SELECT = (half: string) => `select.test_keypad_${half}_button_behaviour`;
 export const BACKLIGHT = "number.test_keypad_backlight_brightness";
+export const DEFAULT_ON = "number.test_keypad_default_on_brightness";
+export const MIN_BRIGHTNESS = "number.test_keypad_min_brightness";
 
 /** The device's own load, as Zigbee2MQTT names it: a dimmer's light; a switch's, fireplace switch's or outlet's switch; the fan controller's fan. */
 export function ownLoadOf(model: string): string {
@@ -263,6 +276,14 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         entities.push(ownLoadOf(model));
         states[ownLoadOf(model)] = haState(setup.ownLoad);
     }
+    for (const [entity, value] of [
+        [DEFAULT_ON, setup.defaultOnBrightness],
+        [MIN_BRIGHTNESS, setup.minBrightness],
+    ] as const) {
+        if (value === undefined) continue;
+        entities.push(entity);
+        states[entity] = {state: String(value), attributes: {}};
+    }
     for (const [entity, spec] of Object.entries(setup.states ?? {})) {
         if (spec === null) delete states[entity];
         else states[entity] = haState(spec);
@@ -294,6 +315,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
     // Which option is the LED feedback is read as the blueprint writes it, so an input (a button's action) never counts.
     const written = chooseOf(bp.automation as unknown as Automation);
     const hold = holdSteps(automation.action);
+    const roomNight = branchSteps(automation.action, "{{ night_tap }}");
 
     /** One run for one trigger variable, in a world: its top-level variables, its condition, and the LED feedback it reaches. */
     const run = (world: HaWorld, trigger: Record<string, unknown>): DeviceRun => {
@@ -308,10 +330,12 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         };
         const read = readRun(variables, passes);
         if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
+        if (read.does === "room night") return {...read, leds: [], roomNight: roomNightSteps(env, roomNight, vars, ieee)};
         if (!passes) return {...read, leds: []};
         const led = ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written});
-        const loads = ownLoadSteps(env, afterChoose, vars);
-        return {...read, ...led, ...(loads.length ? {loads} : {})};
+        const own = ownLoadSteps(env, world, afterChoose, vars);
+        const numbers = [...(led.numbers ?? []), ...own.numbers];
+        return {...read, ...led, ...(numbers.length ? {numbers} : {}), ...(own.loads.length ? {loads: own.loads} : {})};
     };
 
     const triggerIdx = (pred: (t: Record<string, unknown>) => boolean) => {
@@ -477,6 +501,7 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             ...(one && "hears" in one ? {hears: one.hears} : {}),
             numbers: one?.numbers ?? [],
             ...(one?.ramp ? {ramp: one.ramp} : {}),
+            ...(one?.roomNight ? {roomNight: one.roomNight} : {}),
             loads: one?.loads ?? [],
             runs: all,
         };
@@ -496,6 +521,23 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
 }
 
 /** The steps of the hold branch (conditions hold_candidate) once its hold is known: its if's then. */
+/** The sequence of the branch, anywhere in the actions, whose conditions are `conditions`. */
+function branchSteps(action: unknown, conditions: string): Step[] {
+    let found: Step[] | undefined;
+    const walk = (node: unknown): void => {
+        if (found || !node || typeof node !== "object") return;
+        const o = node as Step;
+        if (!Array.isArray(node) && o.conditions === conditions && Array.isArray(o.sequence)) {
+            found = o.sequence as Step[];
+            return;
+        }
+        for (const x of Array.isArray(node) ? node : Object.values(o)) walk(x);
+    };
+    walk(action);
+    if (!found) throw new Error(`c4-device: c4_device has no branch on ${conditions}`);
+    return found;
+}
+
 function holdSteps(action: unknown): Step[] {
     let found: Step[] | undefined;
     const walk = (node: unknown): void => {

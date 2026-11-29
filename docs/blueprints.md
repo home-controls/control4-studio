@@ -113,6 +113,25 @@ Tuya-based ones do). `c4_device` can't tell them apart from other lights, so pic
   no targets or watches is never painted, so its LED keeps following the load.
 - The FS1-Z, the fan and the outlet have no LEDs `c4_device` drives. For those it only checks that it can hear them.
 
+**Night.** With **Use a night look** on, each button's night colours apply at the night brightness at night: from
+**Night starts** to **Night ends**, or, when **Night follows** names an entity (a house Night Mode `input_boolean` or
+`schedule`), while that entity is on. The LEDs repaint as it turns on and off. A room's own Night Mode switch and
+**Only once the room lights are off** apply either way.
+
+**Room Night Mode.** A room can have its own Night Mode switch: an `input_boolean` with the label `room_night`, in
+that room's area. While it is on, the room's devices show their night look by day too. Each button can give one tap
+count (double, triple or quadruple) to **Room Night Mode** instead of its action: that tap turns on the switches of the
+device's area and of the button's lights' areas, or turns them off when they all are on, turns the button's lights
+off, has the rooms' devices repaint (the event `c4_led_refresh`), and blinks the device's LEDs three times: blue into
+night, green back to normal, red when those rooms have no switch.
+
+**Night dim.** While **Dim while this is on** is on (a house Night Mode, say), a tap that turns lights on brings them
+on at the night level, and by day at the **Day level** if one is set. It covers the paddle's own load too: a DIM1-Z
+or APD120 whose paddle drives its load gets the same level as its own **Default On Brightness**, never below its
+**Min brightness**, and the Day level (or 100 %) by day. So the paddle comes on dim at night, and a hold ramps up from
+there. `c4_device` sets it as the entity or the level changes, on start, on reload and at the LED re-check, and puts
+it back if something else changes it.
+
 **Keeping the LEDs right.** `c4_device` repaints the LEDs whenever what they watch changes. It also re-checks them
 every hour, or every 30 minutes (the **LED re-check** setting), in case Home Assistant missed a change. A re-check
 that finds nothing new sends nothing over Zigbee. If a status frame doesn't get through, the extension resends it on

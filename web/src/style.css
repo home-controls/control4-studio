@@ -1420,6 +1420,17 @@ div.simple-fields > .seg {
     justify-content: flex-end;
     padding-top: var(--space-1);
 }
+/* under a setting's row, across both columns (Use on every device) */
+.edit-below {
+    grid-column: 1 / -1;
+}
+.edit-below .row-action {
+    padding-top: 0;
+}
+.setting-note {
+    margin: 0;
+    line-height: 1.45;
+}
 
 /* the device list: filters, and the live line on each card */
 .list-filters {
