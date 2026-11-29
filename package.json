@@ -15,7 +15,7 @@
     "test": "vitest run",
     "build": "node tools/build.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
-    "sync-blueprint": "node tools/sync-blueprint.mjs",
+    "sync-contract": "node tools/sync-contract.mjs",
     "demo": "node tools/build.mjs && node control4_studio/app/server.mjs --demo",
     "dev": "vite --config web/vite.config.ts"
   },
@@ -24,6 +24,7 @@
     "@preact/preset-vite": "2.10.6",
     "@types/node": "^22.20.5",
     "esbuild": "0.28.2",
+    "minijinja-js": "3.1.0",
     "typescript": "^7.0.2",
     "vite": "8.3.8",
     "vitest": "^5.1.1",

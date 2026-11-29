@@ -1,10 +1,21 @@
 control4-studio
 Copyright 2026 the control4-studio contributors
 
-blueprints/c4_device.yaml is a copy of the c4_device blueprint from
-control4-z2m (https://github.com/home-controls/control4-z2m, Apache License
-2.0), at the version blueprints/c4_device.source.json names. The editor fills
-in that blueprint's inputs; it does not change the blueprint.
+The blueprints in blueprints/, the packages in packages/ and their tests and
+tools came from control4-z2m (https://github.com/home-controls/control4-z2m,
+Copyright 2026 the control4-z2m contributors, Apache License 2.0).
+contract/control4-z2m.json is a copy of that project's Home Assistant
+contract, at the version contract/control4-z2m.source.json names.
+
+control4-z2m is a Zigbee2MQTT port of control4-zha-quirks (Copyright 2026 the
+control4-zha-quirks contributors, Apache License 2.0). The SR250 / SR260 /
+keypad LED blueprints in blueprints/ are ported by
+tools/port-zha-blueprints.mjs from that project's ZHA blueprints, which are
+included unchanged in tools/zha-blueprints/, and the generated packages by
+tools/port-zha-packages.mjs from its packages. The SR260 blueprints originate
+in the Control4 quirks package of pvanbaren/zha-device-handlers (branch
+"control4", https://github.com/pvanbaren/zha-device-handlers/tree/control4/zhaquirks/control4),
+a fork of zigpy/zha-device-handlers, Apache License 2.0.
 
 The idea of a drawn keypad, a Day / Night preview and finding a key by
 pressing it came from Control4 Keypad Studio

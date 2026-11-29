@@ -63,7 +63,7 @@ export function planSave(o: {
         const {config} = o.existing;
         return {id: o.existing.id, created: false, config: {...config, use_blueprint: {...config.use_blueprint, input}}};
     }
-    if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (control4-z2m's README says how).");
+    if (!o.blueprintPath) throw new Error("The c4_device blueprint is not in Home Assistant: import it first (Control4 Studio's docs/blueprints.md says how).");
     const stem = `c4_device_${slug(o.device.name)}`;
     let id = stem;
     for (let n = 2; o.takenIds.has(id); n++) id = `${stem}_${n}`;

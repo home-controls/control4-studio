@@ -14,6 +14,9 @@ control4-z2m's (`docs/adr/` there).
   - `catalogue.ts` reads the inputs from the blueprint (`blueprints/c4_device.yaml`), a copy of control4-z2m's at the
     version `blueprints/c4_device.source.json` names, made by `tools/sync-blueprint.mjs`. control4-z2m's generator
     builds the blueprint as YAML text, with no tables to export, so the blueprint itself is the source.
+    *(Since 2026-11-28 the blueprints, the packages and that generator live here, checked against control4-z2m's
+    Home Assistant contract instead: `contract/control4-z2m.json`, moved by `tools/sync-contract.mjs`. See
+    docs/blueprints.md.)*
   - `device-config.ts` is the mapping (`readConfig`, `writeConfig`), plus `setScene`, `sceneProblems` and
     `catalogueGaps`. Device-wide settings are not listed one by one: the editor draws them from their selectors
     (select, number, boolean, time, entity), so a new setting needs no editor change. A new button input, or a
@@ -112,8 +115,8 @@ control4-z2m's (`docs/adr/` there).
    still opens in HA's own editor, and the 35 the house already has open in this one.
 2. **It is our own, in its own repo** (`home-controls/control4-studio`, private until the add-on can be installed). It
    was first planned inside control4-z2m; on 2026-11-28 the user moved it here. It is versioned and released on its
-   own, so it carries a pinned copy of the blueprint it fills in, moved forward only by `tools/sync-blueprint.mjs`,
-   and checks the installed blueprint at run time ("Blueprint version" below). Keypad Studio is design input,
+   own, so it carries a pinned copy of the blueprint it fills in (since 2026-11-28 the blueprint itself, moved here
+   from control4-z2m with the others), and checks the installed blueprint at run time ("Blueprint version" below). Keypad Studio is design input,
    credited in NOTICE.
 3. **It runs as an HA add-on**, with an Ingress panel in the sidebar. HA Container installs keep the blueprint form
    (and can run the server with a URL and token, as Studio does, unsupported).

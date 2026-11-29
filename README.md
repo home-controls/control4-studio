@@ -1,56 +1,91 @@
 # Control4 Studio
 
-A Home Assistant add-on for setting up Control4 wall devices visually. It draws each keypad, dimmer, switch, fan
-controller and outlet, lets you set up its buttons, LEDs and night behaviour by clicking on it, and saves a normal
-Home Assistant automation from the c4_device blueprint of [control4-z2m](https://github.com/home-controls/control4-z2m).
+Set up Control4 wall devices in Home Assistant by clicking on a picture of them.
 
-The blueprint stays the engine: Studio only fills in its inputs. An automation Studio saves still opens in Home
-Assistant's own editor, and one made there opens in Studio.
+Control4 Studio is a Home Assistant add-on. It draws each keypad, dimmer, switch, fan controller and outlet as it
+looks on the wall. Click a button to choose what it does, which LEDs it lights, and how it behaves at night. Studio
+saves an ordinary Home Assistant automation, so you can still open and edit it in Home Assistant's own editor, and
+Studio opens automations made there too.
 
-## Status
+This repository is also home to the **Control4 blueprints and packages** for Home Assistant: the `c4_device`
+blueprint that Studio edits, blueprints for the SR250 and SR260 remotes and keypad LEDs, and ready-made packages. You
+can use them with or without Studio: [docs/blueprints.md](docs/blueprints.md) explains each one and how to install
+it.
 
-0.3.0, phase 3 of [the plan](docs/plan.md) plus a speed and flow pass: it lists every Control4 device the blueprint works with, draws each one
-with its buttons and LEDs (Day / Night), and edits it: what each button does, Scenes, multi-taps, LEDs and the
-device-wide settings. Save writes the device's c4_device automation, or makes one. The drawings' LEDs follow the house
-live.
+## How it fits with control4-z2m
+
+The Control4 setup is two projects:
+
+| | [control4-z2m](https://github.com/home-controls/control4-z2m) | control4-studio (this one) |
+|---|---|---|
+| **Job** | Lets Zigbee2MQTT talk to Control4 devices | Decides what the devices do in Home Assistant |
+| **Holds** | The Zigbee2MQTT extension and converter | The blueprints, the packages and the Studio add-on |
+| **Installed into** | Zigbee2MQTT | Home Assistant |
+
+You need control4-z2m on every Zigbee2MQTT instance first: it gives each device a **Control4 events** entity in
+Home Assistant, which the blueprints listen to.
+
+The blueprints rely on things control4-z2m promises: model names, the events each device sends, the commands it
+accepts. Those promises are written down in one file, **the contract**. control4-z2m generates it from its code, and
+this repository keeps a pinned copy (`contract/control4-z2m.json`). The tests check every blueprint and package
+against it. When control4-z2m adds something new, this repository picks it up with `npm run sync-contract -- <tag>`.
+[docs/blueprints.md](docs/blueprints.md#what-they-can-rely-on-from-control4-z2m-the-contract) has the details.
+
+## What it can do
+
+Version 0.4.2. Studio:
+
+- lists every Control4 device the `c4_device` blueprint works with, drawn with its buttons and LEDs, by day and by
+  night, with the LEDs following the house live;
+- edits what each button does on a tap, multi-tap and hold, its Scenes and LEDs, and the device-wide settings;
+- finds a button: press it on the wall and it flashes on the drawing;
+- shows a configurable keypad (C4-KC120277) with its real keycaps, and sets them;
+- notices when Home Assistant's `c4_device` blueprint isn't the one Studio ships, and can install Studio's copy.
+
+[control4_studio/DOCS.md](control4_studio/DOCS.md) is the add-on's own guide. [docs/plan.md](docs/plan.md) is the
+plan it was built from.
 
 ## Install
 
-Copy the `control4_studio/` folder to `/addons/` on the Home Assistant host, then in **Settings → Apps → App store**
-check for updates, install **Control4 Studio** from Local apps, start it and turn on **Show in sidebar**.
+1. Copy the `control4_studio/` folder to `/addons/` on the Home Assistant host.
+2. In **Settings → Apps → App store**, check for updates.
+3. Install **Control4 Studio** from Local apps, start it, and turn on **Show in sidebar**.
 
 ## Development
 
-Node 22 or later.
+You need Node 22 or later.
 
 ```sh
 npm ci --ignore-scripts
 npm run check        # lint, typecheck, tests, build
-npm run demo         # build, then serve the demo house on http://127.0.0.1:8099
+npm run demo         # build, then serve a demo house on http://127.0.0.1:8099
 npm run dev          # the page with hot reload (http://localhost:5173), against npm run demo
 ```
 
-- `src/model/`: the model of a c4_device automation, the device profiles and the LED preview (pure).
-- `src/server/`: the add-on's server: Home Assistant reads (`ha.ts`), the inventory, the demo house, the API.
-- `web/`: the page (Preact). `web/src/kit/` is the Home Controls UI kit, copied by its `tools/sync.mjs`; never edit
-  it here.
-- `control4_studio/`: the add-on. Its `app/` is the build (`npm run build`), committed so Home Assistant needs no
-  Node build tools; CI fails when it is stale.
+Where things are:
+
+| Folder | What's in it |
+|---|---|
+| `src/model/` | The model of a `c4_device` automation, the device profiles and the LED preview. No I/O. |
+| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`), the device inventory, the demo house, the API. |
+| `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
+| `control4_studio/` | The add-on. Its `app/` is the build, committed so Home Assistant needs no Node tools. CI fails if it's stale. |
+| `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |
+| `contract/` | The pinned copy of control4-z2m's contract, and where it came from. Change it only with `npm run sync-contract`. |
+| `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`). |
+| `tools/` | The build, the contract sync, the blueprint generators, and the live Home Assistant tools. |
 
 The device drawings are drawn from photos of each model, not copied from them.
 
-`blueprints/c4_device.yaml` is a copy of control4-z2m's blueprint, at the version
-`blueprints/c4_device.source.json` names. Move to a newer one with `npm run sync-blueprint -- <tag>`; a test fails
-if the copy is edited by hand.
-
-Nothing personal goes in this repo: no names of people, rooms or houses, hostnames, IP addresses or email addresses.
-`node tools/privacy-check.mjs` checks the tracked files against the private pattern list
-(`~/.config/control4-z2m/private-patterns.txt`, or the `PRIVATE_PATTERNS` secret in CI).
+**Nothing personal goes in this repository**: no names of people, rooms or houses, no hostnames, IP addresses or
+email addresses. `node tools/privacy-check.mjs` checks the tracked files against a private list of patterns
+(`~/.config/control4-z2m/private-patterns.txt` locally, the `PRIVATE_PATTERNS` secret in CI).
 
 ## Contributing and releases
 
-[CONTRIBUTING.md](CONTRIBUTING.md) covers pull requests and the checks CI runs; [docs/RELEASING.md](docs/RELEASING.md)
-covers releases (a tag on `main`, release candidates first). Security problems: [SECURITY.md](SECURITY.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md): pull requests and the checks CI runs.
+- [docs/RELEASING.md](docs/RELEASING.md): releases (a tag on `main`, release candidates first).
+- [SECURITY.md](SECURITY.md): reporting a security problem.
 
 ## Licence
 

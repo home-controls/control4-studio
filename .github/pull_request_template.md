@@ -14,7 +14,7 @@
 - [ ] `npm run build` run and `control4_studio/app/` committed with the change
 - [ ] Users will notice → version raised in `control4_studio/config.yaml` and `package.json`, and a line in
       `control4_studio/CHANGELOG.md` (`python3 tools/release_info.py` checks them)
-- [ ] A new form the editor writes into c4_device inputs is tested in control4-z2m first
-- [ ] `blueprints/` changed only through `npm run sync-blueprint`; `web/src/kit/` only through the kit's sync tool
+- [ ] A new form the editor writes into c4_device inputs is tested in test/c4-device.test.ts first
+- [ ] Generated blueprints and packages changed only through their generator; `contract/` only through `npm run sync-contract`; `web/src/kit/` only through the kit's sync tool
 - [ ] No names of people or rooms, house names, hostnames, IP addresses or emails in files, commits, screenshots or
       this description

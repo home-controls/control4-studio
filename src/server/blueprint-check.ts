@@ -14,9 +14,9 @@ export type {BlueprintStatus};
 export const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
 /** The two blueprints compared: identical text, or the inputs that differ. */
-export function compareBlueprints(path: string, installed: string | undefined, bundled: string, bundledRef: string): BlueprintStatus {
+export function compareBlueprints(path: string, installed: string | undefined, bundled: string, bundledVersion: string): BlueprintStatus {
     const bundledHash = sha256(bundled);
-    const base = {path, bundledHash, bundledRef, onlyInstalled: [], onlyBundled: [], changedDefaults: []};
+    const base = {path, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: []};
     if (installed === undefined) return {...base, readable: false, same: false};
     const installedHash = sha256(installed);
     if (installedHash === bundledHash) return {...base, readable: true, same: true, installedHash};

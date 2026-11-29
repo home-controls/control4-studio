@@ -1,6 +1,6 @@
 // The visual editor's mapping between a c4_device automation's inputs and the editor's model
 // (src/model/device-config.ts), held to the copied blueprint and to real automations. That a Scene written
-// with brightness_pct is Active within 2 points is tested in control4-z2m, with the blueprint (test/c4-device.test.ts).
+// with brightness_pct is Active within 2 points is tested with the blueprint (test/c4-device.test.ts).
 import fs from "node:fs";
 import path from "node:path";
 

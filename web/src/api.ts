@@ -15,7 +15,6 @@ export type {DeviceDetail, DeviceSummary};
 export interface Meta {
     version: string;
     mode: "live" | "demo";
-    blueprint: {repo: string; ref: string; commit: string};
     readOnly: boolean;
     configured: boolean;
 }
