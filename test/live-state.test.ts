@@ -73,6 +73,15 @@ describe("what a button controls, now", () => {
         expect(namesText(["Kitchen", "Hall"])).toBe("Kitchen and Hall");
     });
 
+    it("says “not set up” only when nothing is set, and that a paddle half without Targets drives only its own load", () => {
+        const config = readConfig({c4_device: DEVICE, b1_mode: "on", b1_hold: true, b1_watch: ["light.kitchen"]}, catalogue);
+        const [watching, blank] = config.buttons;
+        expect(tapText(watching, nameOf, "keypad")).toBe("No Targets");
+        expect(tapText(blank, nameOf, "keypad")).toBe("Not set up");
+        expect(tapText(watching, nameOf, "paddle")).toBe("Its own load only (no Targets)");
+        expect(tapText(blank, nameOf, "paddle")).toBe("Its own load only (no Targets)");
+    });
+
     it("sums up a device for the list, naming its one load", () => {
         const one = readConfig({c4_device: DEVICE, b1_targets: ["light.kitchen"], b2_targets: ["light.kitchen"]}, catalogue);
         expect(deviceLoad(one, STATES, nameOf)?.text).toBe("Kitchen · On · 45%");

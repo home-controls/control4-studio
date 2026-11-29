@@ -66,7 +66,7 @@ export function drawnButtons(o: {
             ...(engraving ? {engraved: true} : {}),
             led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
             problem: sceneProblems(b).length > 0,
-            does: tapText(b, o.nameOf),
+            does: tapText(b, o.nameOf, o.profile.kind),
             load: buttonLoad(b, o.config, o.states),
         };
     });
