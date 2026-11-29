@@ -1,71 +1,183 @@
 # Control4 Studio
 
-Set up Control4 wall devices in Home Assistant by clicking on a picture of them.
+**Set up your Control4 keypads, dimmers and switches in Home Assistant by clicking on a picture of them.**
 
-Control4 Studio is a Home Assistant add-on. It draws each keypad, dimmer, switch, fan controller and outlet as it
-looks on the wall. Click a button to choose what it does, which LEDs it lights, and how it behaves at night. Studio
-saves an ordinary Home Assistant automation, so you can still open and edit it in Home Assistant's own editor, and
-Studio opens automations made there too.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/device-page-dark.png">
+  <img src="docs/images/device-page-light.png" alt="Control4 Studio's device page: a black three-button keypad drawn with its engravings and lit LEDs, beside the editor for its first button.">
+</picture>
 
-This repository is also home to the **Control4 blueprints and packages** for Home Assistant: the `c4_device`
-blueprint that Studio edits, blueprints for the SR250 and SR260 remotes and keypad LEDs, and ready-made packages. You
-can use them with or without Studio: [docs/blueprints.md](docs/blueprints.md) explains each one and how to install
-it.
+If your Control4 wall devices now run on Zigbee2MQTT, Control4 Studio is the easy way to decide what every button
+does. It's a Home Assistant add-on that draws each device as it looks on your wall, in its finish, with its
+engravings, and with its LEDs lit the way they are right now. Click a button, pick what it should do, and save.
+
+Nothing is locked in. Studio saves an ordinary Home Assistant automation, so you can still open it in Home
+Assistant's own automation editor, and Studio picks up changes you make there.
+
+| <img src="docs/images/model-dimmer.png" width="110" alt="Dimmer"> | <img src="docs/images/model-keypad-6.png" width="110" alt="6-button keypad"> | <img src="docs/images/model-configurable-almond.png" width="110" alt="Configurable keypad in Light Almond"> | <img src="docs/images/model-configurable-black.png" width="110" alt="Configurable keypad in black, with engravings"> | <img src="docs/images/model-fan.png" width="110" alt="Fan controller"> | <img src="docs/images/model-outlet.png" width="110" alt="Switched outlet"> |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| Dimmer | 6-button keypad | Configurable keypad | Engraved, in black | Fan controller | Switched outlet |
+
+## What you can do with it
+
+### See the whole house at a glance
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/devices-dark.png">
+  <img src="docs/images/devices-light.png" alt="The Devices page: totals for devices, on now, not set up and needing attention, then a card per device grouped by room.">
+</picture>
+
+The **Devices** page lists every Control4 wall device in the house, room by room. Each card shows the device's
+LEDs and what it controls, live, so you can see what's on, what isn't set up yet, and what needs attention. Use
+the filters along the top to show just those.
+
+### Set up a button by clicking it
+
+Open a device and click a button on the drawing. Then choose:
+
+- **What a tap does:** toggle lights, always turn them on or off, brighten, dim, turn the whole room off, or set a
+  scene.
+- **What a double, triple or quadruple tap does**, and whether holding the button dims.
+- **What its LED shows**, by day and at night.
+
+The device's own settings are further down the page. Press **Save** when you're done.
+
+A few things that help:
+
+- **Can't tell which button is which?** Turn on **Find** and press the button on the wall. It flashes on the
+  drawing.
+- **Make the drawing match your wall.** Pick the finish and type each button's engraving. This only changes the
+  drawing in Studio, never the device or its automation.
+- **Changed your mind?** Each save keeps the version it replaced (the last 10), under **Earlier versions**.
+- **Edited in two places?** If someone changed the automation in Home Assistant after you opened it, Studio stops
+  and asks you to reload instead of overwriting their change.
+
+### Preview it by day and by night
+
+<table>
+  <tr>
+    <th>Day</th>
+    <th>Night</th>
+  </tr>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/drawing-day-dark.png">
+        <img src="docs/images/drawing-day-light.png" width="300" alt="The keypad by day: engraved buttons with purple and teal LEDs, and what each button controls listed below.">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/drawing-night-dark.png">
+        <img src="docs/images/drawing-night-light.png" width="300" alt="The same keypad at night: the plate dark, only a dim red LED lit.">
+      </picture>
+    </td>
+  </tr>
+</table>
+
+The LEDs follow your lights as they change. Switch to **Night** to see how the device looks after dark, with its
+night colours. Under the drawing, each button says what it controls and whether that's on right now.
+
+### Keep control4-z2m up to date
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/zigbee2mqtt-dark.png">
+  <img src="docs/images/zigbee2mqtt-light.png" alt="The Zigbee2MQTT page: three instances, the control4-z2m release each runs, and Update and Install buttons.">
+</picture>
+
+The **Zigbee2MQTT** tab lists each of your Zigbee2MQTT instances, the control4-z2m release it runs, and whether a
+newer one is out. Click **Update** and Studio installs it without restarting Zigbee2MQTT. It then checks that the
+instance really runs the new release, and if it doesn't, Studio puts the old one back and stops.
+
+### And a few more things
+
+- **Configurable keypads (C4-KC120277):** the keypad can't report which keycaps are fitted, so Studio lets you pick
+  the layout, sends it to Zigbee2MQTT, and draws the real keycaps.
+- **Blueprint check:** Studio edits automations made from its `c4_device` blueprint. If the copy in Home Assistant
+  differs from the one Studio ships, a banner says what differs and offers to install Studio's copy (it keeps a
+  backup of the old one).
+
+[control4_studio/DOCS.md](control4_studio/DOCS.md) is the full guide to the add-on.
+
+## Supported devices
+
+| Model | Device |
+| --- | --- |
+| C4-DIM1-Z | In-wall dimmer |
+| C4-APD120 | Adaptive phase dimmer |
+| C4-SW120277 | Switch |
+| C4-FS1-Z | Fireplace switch |
+| C4-KP3-Z | 3-button keypad |
+| C4-KP6-Z | 6-button keypad |
+| C4-KC120277 | Configurable keypad |
+| C4-4SF120 | Fan controller |
+| LOZ-5S1-W | Switched outlet |
+
+## What you need
+
+- **Home Assistant** with its App store.
+- **Your Control4 devices paired to Zigbee2MQTT**, with Zigbee2MQTT's Home Assistant integration turned on.
+- **[control4-z2m](https://github.com/home-controls/control4-z2m) on every Zigbee2MQTT instance.** It's what lets
+  Zigbee2MQTT talk to Control4 devices, and it gives each device the **Control4 events** entity that Studio's
+  automations listen to.
+- **For the Zigbee2MQTT tab:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and
+  `advanced.enable_external_js` turned on in each instance's settings.
+
+## Install
+
+1. In Home Assistant, go to **Settings → Apps → App store**, open the **⋮** menu, choose **Repositories**, and add:
+
+   ```
+   https://github.com/home-controls/control4-studio#stable
+   ```
+
+2. Find **Control4 Studio** in the store, install it, start it, and turn on **Show in sidebar**.
+
+Home Assistant offers each new version as an update.
+
+<details>
+<summary>Want to try release candidates first?</summary>
+
+Add `https://github.com/home-controls/control4-studio#prerelease` instead. You get every release candidate (such as
+`0.5.0-rc3`) as well as each release, and the add-on shows as **Control4 Studio (pre-releases)**.
+
+To switch between the two, remove one repository and add the other, then install the add-on from it. Home Assistant
+treats them as two different add-ons, so the new one starts without the old one's finishes, engravings and backups.
+
+Don't add the bare repository URL: `main` is work in progress. To run a build of your own, copy the
+`control4_studio/` folder to `/addons/` on the Home Assistant host and install it from Local apps.
+
+</details>
+
+## Good to know
+
+- The LED colours are a preview worked out from your current states. LED follow, Night Dim, and the pressed and
+  fault colours aren't drawn.
+- A configurable keypad whose keycaps haven't been set in Zigbee2MQTT shows only the buttons its automation uses.
+- The device drawings are drawn from photos of each model, not copied from them.
+
+## Blueprints and packages (with or without Studio)
+
+This repository is also home to the Control4 **blueprints** and **packages** for Home Assistant: the `c4_device`
+blueprint that Studio edits, blueprints for the SR250 and SR260 remotes and for keypad LEDs, and ready-made
+packages. You can use them without Studio. [docs/blueprints.md](docs/blueprints.md) explains each one and how to
+install it.
 
 ## How it fits with control4-z2m
 
 The Control4 setup is two projects:
 
 | | [control4-z2m](https://github.com/home-controls/control4-z2m) | control4-studio (this one) |
-|---|---|---|
-| **Job** | Lets Zigbee2MQTT talk to Control4 devices | Decides what the devices do in Home Assistant |
-| **Holds** | The Zigbee2MQTT extension and converter | The blueprints, the packages and the Studio add-on |
+| --- | --- | --- |
+| **Its job** | Lets Zigbee2MQTT talk to Control4 devices | Decides what the devices do in Home Assistant |
+| **What's in it** | The Zigbee2MQTT extension and converter | The blueprints, the packages and the Studio add-on |
 | **Installed into** | Zigbee2MQTT | Home Assistant |
 
-You need control4-z2m on every Zigbee2MQTT instance first: it gives each device a **Control4 events** entity in
-Home Assistant, which the blueprints listen to.
-
-The blueprints rely on things control4-z2m promises: model names, the events each device sends, the commands it
-accepts. Those promises are written down in one file, **the contract**. control4-z2m generates it from its code, and
-this repository keeps a pinned copy (`contract/control4-z2m.json`). The tests check every blueprint and package
-against it. When control4-z2m adds something new, this repository picks it up with `npm run sync-contract -- <tag>`.
-[docs/blueprints.md](docs/blueprints.md#what-they-can-rely-on-from-control4-z2m-the-contract) has the details.
-
-## What it can do
-
-Version 0.5.3. Studio:
-
-- lists every Control4 device the `c4_device` blueprint works with, drawn in its finish with its buttons, engravings
-  and LEDs, by day and by night, with the LEDs following the house live;
-- says, live, what each button controls and whether that is on now, on the device page and in the device list;
-- edits what each button does on a tap, multi-tap and hold, its Scenes and LEDs, and the device-wide settings;
-- finds a button: press it on the wall and it flashes on the drawing;
-- shows a configurable keypad (C4-KC120277) with its real keycaps, and sets them;
-- notices when Home Assistant's `c4_device` blueprint isn't the one Studio ships, and can install Studio's copy;
-- keeps control4-z2m up to date on every Zigbee2MQTT instance: it shows the release each one runs, says when a newer
-  one is out, and puts a release (or a release candidate) on an instance without restarting Zigbee2MQTT, undoing it
-  if the instance doesn't prove it runs.
-
-[control4_studio/DOCS.md](control4_studio/DOCS.md) is the add-on's own guide. [docs/plan.md](docs/plan.md) is the
-plan it was built from.
-
-## Install
-
-1. In Home Assistant, open **Settings → Apps → App store**, then **⋮ → Repositories**, and add one of these:
-
-   | Channel | Add | You get |
-   | --- | --- | --- |
-   | Releases | `https://github.com/home-controls/control4-studio#stable` | each release, once it has been tried as a release candidate |
-   | Pre-releases | `https://github.com/home-controls/control4-studio#prerelease` | each release candidate as well (`0.5.0-rc3`), then the release; shown as **Control4 Studio (pre-releases)** |
-
-2. Install **Control4 Studio** from that repository, start it, and turn on **Show in sidebar**. Home Assistant offers
-   each new version on its channel as an update.
-
-To move between channels, remove one repository and add the other, then install the add-on from it. Home Assistant
-counts the two as different add-ons, so the new one starts without the old one's finishes and engravings
-(`/data/appearance.json`) or its backups. The branches are made by the release workflow; `main` itself is work in
-progress, so don't add the bare URL. For a build of your own, copy the `control4_studio/` folder to `/addons/` on the
-Home Assistant host and install it from Local apps.
+The blueprints depend on what control4-z2m promises: the model names, the events each device sends, and the
+commands it accepts. Those promises are written down in one file, **the contract**. control4-z2m generates it, this
+repository keeps a pinned copy (`contract/control4-z2m.json`), and the tests check every blueprint and package
+against it. [docs/blueprints.md](docs/blueprints.md#what-they-can-rely-on-from-control4-z2m-the-contract) has the
+details.
 
 ## Development
 
@@ -73,15 +185,18 @@ You need Node 22 or later.
 
 ```sh
 npm ci --ignore-scripts
-npm run check        # lint, typecheck, tests, build
-npm run demo         # build, then serve a demo house on http://127.0.0.1:8099
-npm run dev          # the page with hot reload (http://localhost:5173), against npm run demo
+npm run check         # lint, typecheck, tests, build
+npm run demo          # build, then serve a made-up demo house on http://127.0.0.1:8099
+npm run dev           # the page with hot reload (http://localhost:5173), against npm run demo
+npm run screenshots   # retake the screenshots in this README from the demo house (needs Chrome or Edge)
 ```
+
+When control4-z2m adds something new, pick it up with `npm run sync-contract -- <tag>`.
 
 Where things are:
 
 | Folder | What's in it |
-|---|---|
+| --- | --- |
 | `src/model/` | The model of a `c4_device` automation, the device profiles and the LED preview. No I/O. |
 | `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`), the device inventory, the demo house, the API. |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
@@ -89,13 +204,13 @@ Where things are:
 | `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |
 | `contract/` | The pinned copy of control4-z2m's contract, and where it came from. Change it only with `npm run sync-contract`. |
 | `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`). |
-| `tools/` | The build, the contract sync, the blueprint generators, and the live Home Assistant tools. |
-
-The device drawings are drawn from photos of each model, not copied from them.
+| `tools/` | The build, the contract sync, the blueprint generators, the screenshots, and the live Home Assistant tools. |
+| `docs/` | The guides, the plans, and the README's screenshots (`docs/images/`). |
 
 **Nothing personal goes in this repository**: no names of people, rooms or houses, no hostnames, IP addresses or
-email addresses. `node tools/privacy-check.mjs` checks the tracked files against a private list of patterns
-(`~/.config/control4-z2m/private-patterns.txt` locally, the `PRIVATE_PATTERNS` secret in CI).
+email addresses. The screenshots show only the demo house, whose names are made up. `node tools/privacy-check.mjs`
+checks the tracked files against a private list of patterns (`~/.config/control4-z2m/private-patterns.txt` locally,
+the `PRIVATE_PATTERNS` secret in CI).
 
 ## Contributing and releases
 

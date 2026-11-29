@@ -17,7 +17,8 @@
     "check": "npm run lint && npm run typecheck && npm test && npm run build",
     "sync-contract": "node tools/sync-contract.mjs",
     "demo": "node tools/build.mjs && node control4_studio/app/server.mjs --demo",
-    "dev": "vite --config web/vite.config.ts"
+    "dev": "vite --config web/vite.config.ts",
+    "screenshots": "node tools/build.mjs && node tools/screenshots.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
