@@ -10272,6 +10272,8 @@ function demoSnapshot(fixtures) {
     ["scene.bright", "Bright"]
   ])
     states[e] = { state: "off", attributes: { friendly_name: name } };
+  const others = demoOthers();
+  for (const a of others) states[a.entityId] = { state: a.enabled ? "on" : "off", attributes: { friendly_name: a.alias, id: a.id } };
   return {
     devices,
     areas: AREAS.map((name, i) => ({ area_id: `area_${i}`, name })),
@@ -10279,7 +10281,8 @@ function demoSnapshot(fixtures) {
     states,
     automations,
     remoteAutomations,
-    automationIds: [...automations, ...remoteAutomations].map((a) => a.id),
+    automationIds: [...automations, ...remoteAutomations, ...others].flatMap((a) => a.id ? [a.id] : []),
+    others,
     // the first keypad's keycaps are set (five, the last double height); the others are not
     z2m: Object.fromEntries(
       devices.flatMap((d) => {
@@ -10288,6 +10291,99 @@ function demoSnapshot(fixtures) {
       })
     )
   };
+}
+var demoDevice = (n) => ({ id: n.toString(16).padStart(32, "0"), ieee: `0x000fff00${n.toString(16).padStart(8, "0")}` });
+function holdAutomation(id, alias, ieee, slots, actions) {
+  return {
+    id,
+    entityId: `automation.${id}`,
+    alias,
+    enabled: true,
+    config: {
+      id,
+      alias,
+      triggers: [{ trigger: "mqtt", topic: "control4/event" }],
+      conditions: [
+        {
+          condition: "template",
+          value_template: `{{ trigger.payload_json.get('ieee') == '${ieee}' and trigger.payload_json.get('command') in ['remote_button_long_press', 'remote_button_long_release'] }}`
+        }
+      ],
+      actions: [
+        { variables: { slots, evt: "{{ trigger.payload_json }}" } },
+        { condition: "template", value_template: "{{ evt.get('button') in slots }}" },
+        ...actions
+      ],
+      mode: "restart"
+    }
+  };
+}
+function demoOthers() {
+  const keypad1 = demoDevice(1);
+  const dimmer20 = demoDevice(20);
+  return [
+    holdAutomation(
+      "keypad_1_hold_to_dim",
+      "Keypad 1 hold to dim",
+      keypad1.ieee,
+      {
+        button_1: ["light.light_1"],
+        button_2: ["light.light_2", "light.light_3"],
+        button_4: ["light.light_6"],
+        button_5: ["light.light_1", "light.light_2"]
+      },
+      [{ action: "mqtt.publish", data: { topic: "zigbee2mqtt/group_1/set", payload: '{"brightness_move": 70}' } }]
+    ),
+    holdAutomation("dimmer_20_fan_hold", "Dimmer 20 hold for fan speed", dimmer20.ieee, { button_1: "up", button_2: "down" }, [
+      { action: "fan.increase_speed", target: { entity_id: "fan.fan_1" } }
+    ]),
+    {
+      id: "keypad_led_door_open",
+      entityId: "automation.keypad_led_door_open",
+      alias: "Keypad LED door open",
+      enabled: true,
+      config: {
+        id: "keypad_led_door_open",
+        alias: "Keypad LED door open",
+        use_blueprint: {
+          path: "control4/c4_kp_led_notify.yaml",
+          input: { keypads: [keypad1.id], watch_entities: ["binary_sensor.door_1"], buttons: "4", color: "red" }
+        }
+      }
+    },
+    {
+      // the APD120's LED colours by day and night, written out before its c4_device automation watched its light
+      id: "dimmer_14_led_look",
+      entityId: "automation.dimmer_14_led_look",
+      alias: "Dimmer 14 LED look",
+      enabled: true,
+      config: {
+        id: "dimmer_14_led_look",
+        alias: "Dimmer 14 LED look",
+        triggers: [{ trigger: "state", entity_id: "light.dimmer_14" }],
+        actions: [
+          {
+            action: "mqtt.publish",
+            data: {
+              topic: `control4/${demoDevice(14).ieee}/set`,
+              payload: `{"led_status": {"buttons": "button_1,button_2", "color": "{{ 'Cyan' if is_state('light.dimmer_14', 'on') else 'Magenta' }}"}}`
+            }
+          }
+        ]
+      }
+    },
+    {
+      id: "downstairs_activity",
+      entityId: "automation.downstairs_activity",
+      alias: "Downstairs activity",
+      enabled: true,
+      config: {
+        id: "downstairs_activity",
+        alias: "Downstairs activity",
+        use_blueprint: { path: "custom/activity_timer.yaml", input: { c4_devices: [keypad1.id, dimmer20.id], minutes: 30 } }
+      }
+    }
+  ];
 }
 var DEMO_LOOKS = {
   [9 .toString(16).padStart(32, "0")]: { finish: "Black", engravings: { "1": "Hall", "2": "Stairs", "3": "Porch lights", "4": "Good night" } },
@@ -10507,6 +10603,78 @@ function deviceLoad(config, states, nameOf, own = []) {
   ];
   const s = loadState(loads, states, nameOf);
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
+}
+
+// src/model/other-automations.ts
+var GESTURES = ["tap", "hold", "double", "triple", "quad"];
+var BUTTON_NAME = "button_[0-9]+|top|bottom|high|medium_high|medium_low|low|off|outlet_[12]";
+var GESTURE_TEXT = {
+  tap: gestureText(
+    "initial_switch_press|remote_button_(?:fast_)?short_(?:press|release)|remote_button_tap_known",
+    "press|release|single|fast_single|tap_known"
+  ),
+  hold: gestureText("remote_button_long_(?:press|release)", "hold|hold_release"),
+  double: gestureText("remote_button_(?:fast_)?double_press", "double|fast_double"),
+  triple: gestureText("remote_button_(?:fast_)?triple_press", "triple|fast_triple"),
+  quad: gestureText("remote_button_(?:fast_)?quadruple_press", "quadruple|fast_quadruple")
+};
+function gestureText(commands, suffixes) {
+  return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
+}
+function blueprintOf(config) {
+  const path4 = config.use_blueprint?.path;
+  return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
+}
+function bodyOf(config) {
+  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
+  return JSON.stringify(body);
+}
+var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+function hearsButtons(config, refs) {
+  return asList(config.triggers ?? config.trigger).some((raw) => {
+    if (!raw || typeof raw !== "object") return false;
+    const t = raw;
+    const kind = t.trigger ?? t.platform;
+    if (kind === "mqtt") {
+      const topic = String(t.topic ?? "");
+      return topic.includes("control4/event") || topic.endsWith("/action") || !!refs.ieee && topic.toLowerCase().includes(refs.ieee);
+    }
+    if (kind === "event") return String(t.event_type ?? "").startsWith("control4");
+    if (kind === "state")
+      return asList(t.entity_id).some((e) => e === refs.eventsEntity || typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
+    if (kind === "device") return t.device_id === refs.id;
+    return false;
+  });
+}
+function buttonsIn(text2, count) {
+  const found = /* @__PURE__ */ new Set();
+  for (const m of text2.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
+  for (const m of text2.matchAll(/(?:\\?"|')(top|bottom|outlet_[12])(?:\\?"|')/g)) found.add(buttonOfEvent(m[1]));
+  for (const m of text2.matchAll(new RegExp(`\\b(${BUTTON_NAME})_(?:press|release|single|double|triple|quadruple|hold|fast_[a-z]+|tap_known)\\b`, "g")))
+    found.add(buttonOfEvent(m[1]));
+  return [...found].filter((n) => n >= 1 && n <= count).sort((a, b) => a - b);
+}
+var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
+function useOf(a, refs) {
+  const body = bodyOf(a.config);
+  const lower = body.toLowerCase();
+  const mine = new Set(refs.entities);
+  const named = lower.includes(refs.id) || !!refs.ieee && lower.includes(refs.ieee) || [...body.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].some((m) => mine.has(m[0]));
+  if (!named) return void 0;
+  const blueprint = blueprintOf(a.config);
+  let hears = null;
+  let leds = null;
+  if (blueprint === null) {
+    if (hearsButtons(a.config, refs)) hears = { gestures: GESTURES.filter((g) => GESTURE_TEXT[g].test(body)), buttons: buttonsIn(body, refs.buttons) };
+    const setsLeds = /\bled_status\b/.test(body) || refs.entities.some((e) => LED_SETTING.test(e) && body.includes(e));
+    leds = setsLeds ? "sets" : /\bled_(?:effect|stop)\b/.test(body) ? "flashes" : null;
+  } else if (blueprint === "c4_kp_led_notify") {
+    leds = "flashes";
+  }
+  return { id: a.id, entityId: a.entityId, alias: a.alias, enabled: a.enabled, blueprint, hears, leds };
+}
+function usesOf(refs, others) {
+  return others.flatMap((a) => useOf(a, refs) ?? []).sort((x, y) => x.alias.localeCompare(y.alias));
 }
 
 // src/model/led-preview.ts
@@ -10887,6 +11055,14 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
   const worked = /* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
+  const loads = new Set(own);
+  const refs = {
+    id: summary.id,
+    ieee: summary.ieee,
+    eventsEntity: summary.eventsEntity,
+    entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
+    buttons: labels.length
+  };
   return {
     ...summary,
     profile,
@@ -10898,6 +11074,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     sharedWith: sharedWith(snap, catalogue2, summary, worked),
     // what its automation writes is marked only while the automation is on
     settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
+    others: usesOf(refs, snap.others),
     ...keycaps ? { keycaps } : {},
     appearance: look
   };
@@ -10913,7 +11090,7 @@ var defaultDeps = {
   log: (line) => console.log(line)
 };
 function liveStore(ep, deps = defaultDeps) {
-  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], z2m: {} };
+  let snap = { devices: [], areas: [], entities: [], states: {}, automations: [], remoteAutomations: [], automationIds: [], others: [], z2m: {} };
   let blueprintPaths = [];
   let remotePaths = [];
   let held = /* @__PURE__ */ new Map();
@@ -10954,6 +11131,25 @@ function liveStore(ep, deps = defaultDeps) {
     await command({ type: "subscribe_events", event_type: eventType });
   };
   const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  async function readOthers(skip) {
+    const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
+    const read = await Promise.all(
+      entities2.map(async (entity) => {
+        const res = await command({ type: "automation/config", entity_id: entity }).catch(() => void 0);
+        if (!res?.config || typeof res.config !== "object") return void 0;
+        const config = res.config;
+        const s = snap.states[entity];
+        return {
+          id: config.id === void 0 || config.id === null ? null : String(config.id),
+          entityId: entity,
+          alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
+          enabled: s?.state === "on",
+          config
+        };
+      })
+    );
+    return read.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
+  }
   async function readAutomations() {
     const list = await command({ type: "blueprint/list", domain: "automation" });
     const paths = Object.keys(list ?? {});
@@ -10993,7 +11189,8 @@ function liveStore(ep, deps = defaultDeps) {
     held = configs;
     referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
     const byId = (a, b) => a.id.localeCompare(b.id);
-    snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId) };
+    const others = await readOthers(new Set([...automations, ...remotes].map((a) => a.entity_id)));
+    snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), others };
   }
   const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);
   async function readEverything() {
@@ -11093,6 +11290,11 @@ function liveStore(ep, deps = defaultDeps) {
         c4.enabled = next?.state === "on";
         emit({ kind: "inventory" });
       }
+      const other = snap.others.find((a) => a.entityId === entity);
+      if (other && before?.state !== next?.state) {
+        other.enabled = next?.state === "on";
+        emit({ kind: "inventory" });
+      }
     });
     await subscribe("automation_reloaded", () => {
       readAutomations().then(
@@ -11136,7 +11338,7 @@ function liveStore(ep, deps = defaultDeps) {
           () => {
             backoff = 1e3;
             deps.log(
-              `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${Object.keys(snap.states).length} entities`
+              `Control4 Studio: live: ${snap.automations.length} c4_device automations, ${snap.remoteAutomations.length} remote automations, ${snap.others.length} other automations, ${Object.keys(snap.states).length} entities`
             );
             readyGate.open();
           },

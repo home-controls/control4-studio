@@ -2,12 +2,14 @@
  * A made-up house for the demo (`npm run demo`) and the tests: the 35 anonymized c4_device automations of
  * test/fixtures, each on a device of the model its inputs suggest, plus one device of every other model without an
  * automation, and one without its events entity; and two remotes, an SR260 set up with c4_remote and an SR250 still on
- * the older remote blueprints. Names, areas and states are invented.
+ * the older remote blueprints. A few other automations use its devices as a house's do: written-out holds on Keypad 1
+ * and Dimmer 20 (whose c4_device holds are off), an APD120's LED look, an LED alert and an activity timer. Names, areas and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
 import type {Inputs} from "../model/device-config";
 import type {EntityState} from "../model/led-preview";
+import type {OtherAutomation} from "../model/other-automations";
 import type {C4Automation, DeviceEntry, EntityEntry, HaSnapshot, RemoteAutomation} from "./inventory";
 
 const AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
@@ -301,6 +303,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         ["scene.bright", "Bright"],
     ])
         states[e] = {state: "off", attributes: {friendly_name: name}};
+    const others = demoOthers();
+    for (const a of others) states[a.entityId] = {state: a.enabled ? "on" : "off", attributes: {friendly_name: a.alias, id: a.id}};
     return {
         devices,
         areas: AREAS.map((name, i) => ({area_id: `area_${i}`, name})),
@@ -308,7 +312,8 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         states,
         automations,
         remoteAutomations,
-        automationIds: [...automations, ...remoteAutomations].map((a) => a.id),
+        automationIds: [...automations, ...remoteAutomations, ...others].flatMap((a) => (a.id ? [a.id] : [])),
+        others,
         // the first keypad's keycaps are set (five, the last double height); the others are not
         z2m: Object.fromEntries(
             devices.flatMap((d) => {
@@ -319,6 +324,106 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             }),
         ),
     };
+}
+
+/** The demo device numbered `n` (in the order demoSnapshot adds them): its device id and IEEE. */
+const demoDevice = (n: number) => ({id: n.toString(16).padStart(32, "0"), ieee: `0x000fff00${n.toString(16).padStart(8, "0")}`});
+
+/** A written-out automation that hears one device's holds on control4-z2m's shared topic, as a house writes one. */
+function holdAutomation(id: string, alias: string, ieee: string, slots: Record<string, unknown>, actions: unknown[]): OtherAutomation {
+    return {
+        id,
+        entityId: `automation.${id}`,
+        alias,
+        enabled: true,
+        config: {
+            id,
+            alias,
+            triggers: [{trigger: "mqtt", topic: "control4/event"}],
+            conditions: [
+                {
+                    condition: "template",
+                    value_template: `{{ trigger.payload_json.get('ieee') == '${ieee}' and trigger.payload_json.get('command') in ['remote_button_long_press', 'remote_button_long_release'] }}`,
+                },
+            ],
+            actions: [
+                {variables: {slots, evt: "{{ trigger.payload_json }}"}},
+                {condition: "template", value_template: "{{ evt.get('button') in slots }}"},
+                ...actions,
+            ],
+            mode: "restart",
+        },
+    };
+}
+
+/** The demo house's other automations. Keypad 9, which the README's screenshots show, has none. */
+function demoOthers(): OtherAutomation[] {
+    const keypad1 = demoDevice(1);
+    const dimmer20 = demoDevice(20);
+    return [
+        holdAutomation(
+            "keypad_1_hold_to_dim",
+            "Keypad 1 hold to dim",
+            keypad1.ieee,
+            {
+                button_1: ["light.light_1"],
+                button_2: ["light.light_2", "light.light_3"],
+                button_4: ["light.light_6"],
+                button_5: ["light.light_1", "light.light_2"],
+            },
+            [{action: "mqtt.publish", data: {topic: "zigbee2mqtt/group_1/set", payload: '{"brightness_move": 70}'}}],
+        ),
+        holdAutomation("dimmer_20_fan_hold", "Dimmer 20 hold for fan speed", dimmer20.ieee, {button_1: "up", button_2: "down"}, [
+            {action: "fan.increase_speed", target: {entity_id: "fan.fan_1"}},
+        ]),
+        {
+            id: "keypad_led_door_open",
+            entityId: "automation.keypad_led_door_open",
+            alias: "Keypad LED door open",
+            enabled: true,
+            config: {
+                id: "keypad_led_door_open",
+                alias: "Keypad LED door open",
+                use_blueprint: {
+                    path: "control4/c4_kp_led_notify.yaml",
+                    input: {keypads: [keypad1.id], watch_entities: ["binary_sensor.door_1"], buttons: "4", color: "red"},
+                },
+            },
+        },
+        {
+            // the APD120's LED colours by day and night, written out before its c4_device automation watched its light
+            id: "dimmer_14_led_look",
+            entityId: "automation.dimmer_14_led_look",
+            alias: "Dimmer 14 LED look",
+            enabled: true,
+            config: {
+                id: "dimmer_14_led_look",
+                alias: "Dimmer 14 LED look",
+                triggers: [{trigger: "state", entity_id: "light.dimmer_14"}],
+                actions: [
+                    {
+                        action: "mqtt.publish",
+                        data: {
+                            topic: `control4/${demoDevice(14).ieee}/set`,
+                            payload:
+                                '{"led_status": {"buttons": "button_1,button_2", "color": "{{ \'Cyan\' if is_state(\'light.dimmer_14\', \'on\') else \'Magenta\' }}"}}',
+                        },
+                    },
+                ],
+            },
+        },
+        {
+            id: "downstairs_activity",
+            entityId: "automation.downstairs_activity",
+            alias: "Downstairs activity",
+            enabled: true,
+            config: {
+                id: "downstairs_activity",
+                alias: "Downstairs activity",
+                use_blueprint: {path: "custom/activity_timer.yaml", input: {c4_devices: [keypad1.id, dimmer20.id], minutes: 30}},
+            },
+        },
+    ];
 }
 
 /** The demo house's looks (src/server/appearance.ts): one keypad in Black with its engravings, one in Light Almond. */

@@ -7,6 +7,7 @@ import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
 import type {EntityState} from "../../src/model/led-preview";
+import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
 import {
     type CatalogueJson,
@@ -28,7 +29,7 @@ import {
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
-import {ButtonList, EngravingField, FinishPicker, LoadPill, PaddleMode, TapModes} from "./device-parts";
+import {AutomationNames, ButtonList, EngravingField, FinishPicker, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -73,6 +74,22 @@ function Group({title, children}: {title: string; children: preact.ComponentChil
             <h3 class="group-title t-overline">{title}</h3>
             {children}
         </div>
+    );
+}
+
+/**
+ * A note under a row that another automation handles too (a hold, a tap, the LEDs): it names them, and with `warn`
+ * (this automation acts there as well) is a warning while any of them is on.
+ */
+function Elsewhere({uses, lead, tail = "", warn = false}: {uses: readonly OtherUse[]; lead: string; tail?: string; warn?: boolean}) {
+    if (uses.length === 0) return null;
+    const both = warn && uses.some((u) => u.enabled);
+    return (
+        <p class={`elsewhere t-small${both ? " warn" : ""}`}>
+            <Icon name={both ? "alert" : "link"} size={14} class="inline-icon" />
+            {lead} <AutomationNames uses={uses} live={meta.value?.mode === "live"} />
+            {both ? tail : ""}.
+        </p>
     );
 }
 
@@ -138,6 +155,14 @@ function ButtonEditor({
         });
     const options = ((modeInput?.selector.options ?? []) as {label: string; value: string}[]).map((o) => ({value: o.value, label: o.label}));
     const custom = b.mode !== "scene" && b.tap.kind !== "none";
+    // what other automations do with this button and the device's LEDs
+    const others = d.others ?? [];
+    const runs = (g: "tap" | "hold" | "double" | "triple" | "quad") => runsOn(others, n, g);
+    const ledSetters = others.filter((u) => u.leds === "sets");
+    const moreTap = (g: "double" | "triple" | "quad", word: string) => {
+        const here = b[g].kind !== "none";
+        return <Elsewhere uses={runs(g)} lead={`A ${word} tap ${here ? "also runs" : "runs"}`} tail=", as well as the action here" warn={here} />;
+    };
     return (
         <section class="card button-editor" aria-label={label}>
             <div class="card-head">
@@ -176,6 +201,7 @@ function ButtonEditor({
             <Group title="A tap">
                 <Row label="Does" help={modeInput?.description}>
                     <TapModes value={b.mode} options={options} onChange={setMode} />
+                    <Elsewhere uses={runs("tap")} lead="A tap also runs" />
                 </Row>
                 {b.mode === "scene" ? (
                     <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
@@ -193,6 +219,7 @@ function ButtonEditor({
                 )}
                 <Row label="Hold to dim" help={cat.inputs[`b${n}_hold`]?.description}>
                     <Toggle on={b.hold} onChange={(hold) => setButton({hold})} label="Hold to dim" />
+                    <Elsewhere uses={runs("hold")} lead="Holding it runs" tail=", as well as this hold to dim" warn={b.hold} />
                 </Row>
                 {b.hold && styles.length > 0 && (
                     <Row label="Hold style" help={styleInput?.description}>
@@ -211,16 +238,22 @@ function ButtonEditor({
             <Group title="More taps">
                 <Row label="Double">
                     <ActionEditor action={b.double} onChange={(double) => setButton({double})} />
+                    {moreTap("double", "double")}
                 </Row>
                 <Row label="Triple">
                     <ActionEditor action={b.triple} onChange={(triple) => setButton({triple})} />
+                    {moreTap("triple", "triple")}
                 </Row>
                 <Row label="Quadruple">
                     <ActionEditor action={b.quad} onChange={(quad) => setButton({quad})} />
+                    {moreTap("quad", "quadruple")}
                 </Row>
             </Group>
             {d.profile.leds && (
                 <Group title="Its LED">
+                    {ledSetters.length > 0 && (
+                        <Elsewhere uses={ledSetters} lead="This device's LEDs are also set by" tail=", so they may not show these colours" warn />
+                    )}
                     <Row label="Lights for" help={cat.inputs[`b${n}_watch`]?.description}>
                         {b.mode === "room_off" || b.mode === "room_master" ? (
                             <span class="muted">Every button's targets and the Room extras</span>
@@ -669,6 +702,7 @@ export function DevicePage({id}: {id: string}) {
                     />
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
                     <PaddleMode paddle={d.paddle ?? []} labels={d.buttons.map((b) => b.label)} sharedWith={d.sharedWith ?? []} />
+                    <OtherAutomations uses={d.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}

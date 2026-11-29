@@ -918,6 +918,38 @@ details.more[open] > :not(summary) {
 .action-editor > .select {
     align-self: flex-start;
 }
+/* a simple form's own fields: a level and a fade, a fan's speed, an event's type, and data rows */
+.simple-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--muted);
+}
+div.simple-fields {
+    flex-direction: column;
+    align-items: stretch;
+}
+div.simple-fields > .seg {
+    align-self: flex-start;
+}
+.data-rows {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.data-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.data-row .text-input {
+    flex: 1;
+    min-width: 0;
+}
+.data-rows > .btn {
+    align-self: flex-start;
+}
 .yaml-input {
     width: 100%;
     padding: var(--space-2) var(--space-3);
@@ -1475,6 +1507,44 @@ details.more[open] > :not(summary) {
     display: inline-block;
     vertical-align: -2px;
     margin-right: var(--space-1);
+}
+
+/* the other automations that use a device, under its drawing, and a note under a button row that one of them handles */
+.other-automations {
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-2);
+    color: var(--muted);
+}
+.other-automations p,
+.other-automations ul {
+    margin: 0;
+    line-height: 1.45;
+}
+.other-automations ul {
+    padding-left: calc(14px + var(--space-1));
+    list-style: none;
+}
+/* an icon inside a line of text */
+.inline-icon {
+    display: inline-block;
+    vertical-align: -2px;
+    margin-right: var(--space-1);
+}
+.other-automations a,
+.other-automations .automation-name,
+.elsewhere a,
+.elsewhere .automation-name {
+    color: var(--text);
+}
+.elsewhere {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.45;
+}
+.elsewhere.warn {
+    color: var(--warn);
 }
 
 /* the remote page's screen editor: its setting groups one under the other inside its card */
