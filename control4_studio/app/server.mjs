@@ -114,17 +114,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path3) {
-      const ctrl = callVisitor(key, node, visitor, path3);
+    function visit_(key, node, visitor, path4) {
+      const ctrl = callVisitor(key, node, visitor, path4);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path3, ctrl);
-        return visit_(key, ctrl, visitor, path3);
+        replaceNode(key, path4, ctrl);
+        return visit_(key, ctrl, visitor, path4);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path3 = Object.freeze(path3.concat(node));
+          path4 = Object.freeze(path4.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path3);
+            const ci = visit_(i, node.items[i], visitor, path4);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -135,13 +135,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path3 = Object.freeze(path3.concat(node));
-          const ck = visit_("key", node.key, visitor, path3);
+          path4 = Object.freeze(path4.concat(node));
+          const ck = visit_("key", node.key, visitor, path4);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path3);
+          const cv = visit_("value", node.value, visitor, path4);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -162,17 +162,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path3) {
-      const ctrl = await callVisitor(key, node, visitor, path3);
+    async function visitAsync_(key, node, visitor, path4) {
+      const ctrl = await callVisitor(key, node, visitor, path4);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path3, ctrl);
-        return visitAsync_(key, ctrl, visitor, path3);
+        replaceNode(key, path4, ctrl);
+        return visitAsync_(key, ctrl, visitor, path4);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path3 = Object.freeze(path3.concat(node));
+          path4 = Object.freeze(path4.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path3);
+            const ci = await visitAsync_(i, node.items[i], visitor, path4);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -183,13 +183,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path3 = Object.freeze(path3.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path3);
+          path4 = Object.freeze(path4.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path4);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path3);
+          const cv = await visitAsync_("value", node.value, visitor, path4);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -216,23 +216,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path3) {
+    function callVisitor(key, node, visitor, path4) {
       if (typeof visitor === "function")
-        return visitor(key, node, path3);
+        return visitor(key, node, path4);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path3);
+        return visitor.Map?.(key, node, path4);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path3);
+        return visitor.Seq?.(key, node, path4);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path3);
+        return visitor.Pair?.(key, node, path4);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path3);
+        return visitor.Scalar?.(key, node, path4);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path3);
+        return visitor.Alias?.(key, node, path4);
       return void 0;
     }
-    function replaceNode(key, path3, node) {
-      const parent = path3[path3.length - 1];
+    function replaceNode(key, path4, node) {
+      const parent = path4[path4.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -844,10 +844,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path3, value) {
+    function collectionFromPath(schema, path4, value) {
       let v = value;
-      for (let i = path3.length - 1; i >= 0; --i) {
-        const k = path3[i];
+      for (let i = path4.length - 1; i >= 0; --i) {
+        const k = path4[i];
         if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
           const a = [];
           a[k] = v;
@@ -866,7 +866,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path3) => path3 == null || typeof path3 === "object" && !!path3[Symbol.iterator]().next().done;
+    var isEmptyPath = (path4) => path4 == null || typeof path4 === "object" && !!path4[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -896,11 +896,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path3, value) {
-        if (isEmptyPath(path3))
+      addIn(path4, value) {
+        if (isEmptyPath(path4))
           this.add(value);
         else {
-          const [key, ...rest] = path3;
+          const [key, ...rest] = path4;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -914,8 +914,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path3) {
-        const [key, ...rest] = path3;
+      deleteIn(path4) {
+        const [key, ...rest] = path4;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -929,8 +929,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path3, keepScalar) {
-        const [key, ...rest] = path3;
+      getIn(path4, keepScalar) {
+        const [key, ...rest] = path4;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -948,8 +948,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path3) {
-        const [key, ...rest] = path3;
+      hasIn(path4) {
+        const [key, ...rest] = path4;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -959,8 +959,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path3, value) {
-        const [key, ...rest] = path3;
+      setIn(path4, value) {
+        const [key, ...rest] = path4;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -3475,9 +3475,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path3, value) {
+      addIn(path4, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path3, value);
+          this.contents.addIn(path4, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3552,14 +3552,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path3) {
-        if (Collection.isEmptyPath(path3)) {
+      deleteIn(path4) {
+        if (Collection.isEmptyPath(path4)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path3) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path4) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3574,10 +3574,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path3, keepScalar) {
-        if (Collection.isEmptyPath(path3))
+      getIn(path4, keepScalar) {
+        if (Collection.isEmptyPath(path4))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path3, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path4, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3588,10 +3588,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path3) {
-        if (Collection.isEmptyPath(path3))
+      hasIn(path4) {
+        if (Collection.isEmptyPath(path4))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path3) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path4) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3608,13 +3608,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path3, value) {
-        if (Collection.isEmptyPath(path3)) {
+      setIn(path4, value) {
+        if (Collection.isEmptyPath(path4)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path3), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path4), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path3, value);
+          this.contents.setIn(path4, value);
         }
       }
       /**
@@ -5575,9 +5575,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path3) => {
+    visit.itemAtPath = (cst, path4) => {
       let item = cst;
-      for (const [field, index] of path3) {
+      for (const [field, index] of path4) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5586,23 +5586,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path3) => {
-      const parent = visit.itemAtPath(cst, path3.slice(0, -1));
-      const field = path3[path3.length - 1][0];
+    visit.parentCollection = (cst, path4) => {
+      const parent = visit.itemAtPath(cst, path4.slice(0, -1));
+      const field = path4[path4.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path3, item, visitor) {
-      let ctrl = visitor(item, path3);
+    function _visit(path4, item, visitor) {
+      let ctrl = visitor(item, path4);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path3.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path4.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -5613,10 +5613,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path3);
+            ctrl = ctrl(item, path4);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path3) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path4) : ctrl;
     }
     exports.visit = visit;
   }
@@ -6918,14 +6918,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs3 = this.flowScalar(this.type);
+              const fs4 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs3, sep: [] });
+                map.items.push({ start, key: fs4, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs3);
+                this.stack.push(fs4);
               } else {
-                Object.assign(it, { key: fs3, sep: [] });
+                Object.assign(it, { key: fs4, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -7053,13 +7053,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs3 = this.flowScalar(this.type);
+              const fs4 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs3, sep: [] });
+                fc.items.push({ start: [], key: fs4, sep: [] });
               else if (it.sep)
-                this.stack.push(fs3);
+                this.stack.push(fs4);
               else
-                Object.assign(it, { key: fs3, sep: [] });
+                Object.assign(it, { key: fs4, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -7368,9 +7368,9 @@ var require_dist = __commonJS({
 });
 
 // src/server/main.ts
-import fs2 from "node:fs";
+import fs3 from "node:fs";
 import http from "node:http";
-import path2 from "node:path";
+import path3 from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
@@ -9177,9 +9177,156 @@ function buttonOfEvent(name) {
   return m ? Number(m[1]) : 0;
 }
 
-// src/server/backups.ts
+// src/server/appearance.ts
 import fs from "node:fs";
 import path from "node:path";
+
+// src/model/appearance.ts
+var FINISHES = {
+  White: {
+    plate: ["#fbfaf7", "#ecebe6"],
+    cap: ["#ffffff", "#f3f2ee", "#dcd9d2"],
+    line: "#cfcbc2",
+    opening: "#d9d5cc",
+    ink: "#6d6a63",
+    unlit: "#b9b5ac",
+    dark: false
+  },
+  "Snow White": {
+    plate: ["#ffffff", "#f1f2f3"],
+    cap: ["#ffffff", "#f7f8f9", "#e1e3e5"],
+    line: "#d3d6d9",
+    opening: "#dfe1e3",
+    ink: "#676b70",
+    unlit: "#bfc3c7",
+    dark: false
+  },
+  Ivory: {
+    plate: ["#f7f0de", "#e9dfc7"],
+    cap: ["#fbf5e6", "#efe6cf", "#d9cdb0"],
+    line: "#cfc2a3",
+    opening: "#d8ccae",
+    ink: "#6f6550",
+    unlit: "#bdb092",
+    dark: false
+  },
+  "Light Almond": {
+    plate: ["#f1e8d8", "#e2d7c3"],
+    cap: ["#f6eee0", "#e9dfcc", "#d3c6ad"],
+    line: "#c9bba0",
+    opening: "#d2c5aa",
+    ink: "#6b604d",
+    unlit: "#b6a98e",
+    dark: false
+  },
+  Biscuit: {
+    plate: ["#ece0c9", "#dccdb1"],
+    cap: ["#f1e6d1", "#e3d6bc", "#cbbb9b"],
+    line: "#c1af8e",
+    opening: "#cbba98",
+    ink: "#665a44",
+    unlit: "#ad9e80",
+    dark: false
+  },
+  Aluminum: {
+    plate: ["#d9dbdd", "#b4b7ba"],
+    cap: ["#e4e6e8", "#c9ccce", "#a7aaad"],
+    line: "#9a9da0",
+    opening: "#a3a6a9",
+    ink: "#45484b",
+    unlit: "#8d9093",
+    dark: false
+  },
+  Brown: {
+    plate: ["#5e4838", "#443327"],
+    cap: ["#6a5241", "#58432f", "#3e2e22"],
+    line: "#33251b",
+    opening: "#3a2b20",
+    ink: "#d9c8b4",
+    unlit: "#2c2018",
+    dark: true
+  },
+  Black: {
+    plate: ["#333336", "#1e1e20"],
+    cap: ["#3c3c40", "#2c2c2f", "#1b1b1d"],
+    line: "#141416",
+    opening: "#161618",
+    ink: "#c9c9cc",
+    unlit: "#101012",
+    dark: true
+  }
+};
+var DEFAULT_FINISH = "White";
+var ENGRAVING_MAX = 32;
+function cleanAppearance(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = x;
+  const out = {};
+  if (typeof o.finish === "string" && o.finish in FINISHES && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
+  if (o.engravings && typeof o.engravings === "object") {
+    const engravings = {};
+    for (const [k, v] of Object.entries(o.engravings)) {
+      if (!/^[1-6]$/.test(k) || typeof v !== "string") continue;
+      const text = v.replace(/\s+/g, " ").trim().slice(0, ENGRAVING_MAX);
+      if (text) engravings[k] = text;
+    }
+    if (Object.keys(engravings).length) out.engravings = engravings;
+  }
+  return out.finish || out.engravings ? out : null;
+}
+
+// src/server/appearance.ts
+function keep(read, write) {
+  return {
+    all: () => structuredClone(read()),
+    get: (id) => structuredClone(read()[id] ?? null),
+    set(id, look) {
+      const all = read();
+      const clean = cleanAppearance(look);
+      if (clean) all[id] = clean;
+      else delete all[id];
+      write(all);
+      return structuredClone(clean);
+    }
+  };
+}
+function memoryAppearances(start = {}) {
+  let held = structuredClone(start);
+  return keep(
+    () => held,
+    (all) => {
+      held = all;
+    }
+  );
+}
+function fileAppearances(file) {
+  let held;
+  const read = () => {
+    if (held) return held;
+    try {
+      const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+      held = {};
+      for (const [id, v] of Object.entries(raw)) {
+        const clean = cleanAppearance(v);
+        if (clean) held[id] = clean;
+      }
+    } catch {
+      held = {};
+    }
+    return held;
+  };
+  return keep(read, (all) => {
+    held = all;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
+    fs.renameSync(tmp, file);
+  });
+}
+
+// src/server/backups.ts
+import fs2 from "node:fs";
+import path2 from "node:path";
 var KEEP = 10;
 var noBackups = { write: () => {
 }, list: () => [] };
@@ -9197,19 +9344,19 @@ var safe = (id) => id.replace(/[^a-z0-9_]/gi, "_");
 function fileBackups(dir) {
   return {
     write(id, config) {
-      const folder = path.join(dir, safe(id));
-      fs.mkdirSync(folder, { recursive: true });
+      const folder = path2.join(dir, safe(id));
+      fs2.mkdirSync(folder, { recursive: true });
       const at = (/* @__PURE__ */ new Date()).toISOString();
-      fs.writeFileSync(path.join(folder, `${at.replace(/[:.]/g, "-")}.json`), JSON.stringify({ at, config }, null, 2));
-      const files2 = fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
-      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs.rmSync(path.join(folder, f));
+      fs2.writeFileSync(path2.join(folder, `${at.replace(/[:.]/g, "-")}.json`), JSON.stringify({ at, config }, null, 2));
+      const files2 = fs2.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs2.rmSync(path2.join(folder, f));
     },
     list(id) {
-      const folder = path.join(dir, safe(id));
-      if (!fs.existsSync(folder)) return [];
-      return fs.readdirSync(folder).filter((f) => f.endsWith(".json")).sort().reverse().flatMap((f) => {
+      const folder = path2.join(dir, safe(id));
+      if (!fs2.existsSync(folder)) return [];
+      return fs2.readdirSync(folder).filter((f) => f.endsWith(".json")).sort().reverse().flatMap((f) => {
         try {
-          return [JSON.parse(fs.readFileSync(path.join(folder, f), "utf8"))];
+          return [JSON.parse(fs2.readFileSync(path2.join(folder, f), "utf8"))];
         } catch {
           return [];
         }
@@ -9221,9 +9368,9 @@ function fileBackups(dir) {
 // src/server/blueprint-check.ts
 import { createHash } from "node:crypto";
 var sha256 = (text) => createHash("sha256").update(text).digest("hex");
-function compareBlueprints(path3, installed, bundled, bundledVersion) {
+function compareBlueprints(path4, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
-  const base = { path: path3, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  const base = { path: path4, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
   if (installed === void 0) return { ...base, readable: false, same: false };
   const installedHash = sha256(installed);
   if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
@@ -9348,6 +9495,10 @@ function demoSnapshot(fixtures) {
     )
   };
 }
+var DEMO_LOOKS = {
+  [9 .toString(16).padStart(32, "0")]: { finish: "Black", engravings: { "1": "Hall", "2": "Stairs", "3": "Porch lights", "4": "Good night" } },
+  [1 .toString(16).padStart(32, "0")]: { finish: "Light Almond" }
+};
 
 // src/server/ha.ts
 function endpointFromEnv(env) {
@@ -9472,11 +9623,75 @@ function sceneProblems(b) {
   return problems;
 }
 
-// src/model/led-preview.ts
+// src/model/live-state.ts
 var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
+var GONE = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
+function loadsOf(b, config) {
+  if (b.mode === "room_off" || b.mode === "room_master") return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
+  if (b.mode === "scene" && b.tap.kind === "scene") return b.tap.lights.map((l) => l.entity);
+  return b.targets;
+}
+function percent(s) {
+  const b = s?.attributes?.brightness;
+  return typeof b === "number" && Number.isFinite(b) ? Math.max(1, Math.round(b / 2.55)) : void 0;
+}
+function loadState(loads, states) {
+  if (loads.length === 0) return null;
+  let on = 0;
+  let unavailable = 0;
+  for (const e of loads) {
+    const s = states[e]?.state;
+    if (s === void 0 || GONE.has(s)) unavailable++;
+    else if (ON_STATES.has(s)) on++;
+  }
+  const total = loads.length;
+  const level = total === 1 && on === 1 ? percent(states[loads[0]]) : void 0;
+  let text;
+  if (unavailable === total) text = "Unavailable";
+  else if (total === 1) text = on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
+  else if (on === 0) text = "All off";
+  else if (on === total) text = "All on";
+  else text = `${on} of ${total} on`;
+  return { on, total, unavailable, ...level !== void 0 ? { level } : {}, text };
+}
+function buttonLoad(b, config, states) {
+  return loadState(loadsOf(b, config), states);
+}
+var MODE_VERB = {
+  toggle: "Toggles",
+  on: "Turns on",
+  off: "Turns off",
+  brighten: "Brightens",
+  dim: "Dims"
+};
+function namesText(names) {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names[0]} + ${names.length - 1} more`;
+}
+function tapText(b, nameOf) {
+  if (b.mode === "room_off") return "Turns the room off";
+  if (b.mode === "room_master") return "Room master: off, or all on";
+  if (b.mode === "scene") {
+    const n = b.tap.kind === "scene" ? b.tap.lights.length : 0;
+    return n ? `Scene: ${n} light${n === 1 ? "" : "s"}` : "Scene, with no lights yet";
+  }
+  if (b.tap.kind !== "none") return "Runs its own tap action";
+  if (b.targets.length === 0) return "Not set up";
+  return `${MODE_VERB[b.mode] ?? "Controls"} ${namesText(b.targets.map(nameOf))}`;
+}
+function deviceLoad(config, states, nameOf) {
+  const loads = [...new Set(config.buttons.flatMap((b) => b.mode === "room_off" || b.mode === "room_master" ? [] : loadsOf(b, config)))];
+  const s = loadState(loads, states);
+  if (!s || loads.length !== 1) return s;
+  return { ...s, text: `${nameOf(loads[0])} \xB7 ${s.text}` };
+}
+
+// src/model/led-preview.ts
+var ON_STATES2 = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 var num = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 function ledIsOn(b, config, states) {
-  const isOn = (e) => ON_STATES.has(states[e]?.state ?? "");
+  const isOn = (e) => ON_STATES2.has(states[e]?.state ?? "");
   if (b.watch.length === 0 && b.mode === "scene") {
     if (b.tap.kind !== "scene") return false;
     return b.tap.lights.every((l) => {
@@ -9493,16 +9708,24 @@ function ledIsOn(b, config, states) {
   if (watched.length === 0) return false;
   return config.settings.led_match === "all" ? watched.every(isOn) : watched.some(isOn);
 }
+var SAME_AS_DAY = "(same as day)";
 function ledLook(b, config, states, night) {
   const on = ledIsOn(b, config, states);
   const s = config.settings;
-  if (night && s.night_enabled === true) return { on, colour: on ? b.nightOn : b.nightOff, brightness: num(s.night_brightness, 10) };
+  if (night && s.night_enabled === true) {
+    const colour = on ? b.nightOn : b.nightOff;
+    return { on, colour: colour === SAME_AS_DAY ? on ? b.on : b.off : colour, brightness: num(s.night_brightness, 10) };
+  }
   return { on, colour: on ? b.on : b.off, brightness: on ? num(s.led_on_brightness, 75) : num(s.led_off_brightness, 15) };
 }
 
 // src/model/preview.ts
 var MODE_WORD = { room_off: "Room off", room_master: "Room", scene: "Scene" };
-function captionOf(profile, b, label, nameOf) {
+function engravable(profile) {
+  return profile.kind === "keypad" || profile.kind === "fan";
+}
+function captionOf(profile, b, label, nameOf, engraving) {
+  if (engraving && engravable(profile)) return engraving;
   if (profile.kind !== "keypad") return label;
   if (MODE_WORD[b.mode]) return MODE_WORD[b.mode];
   if (b.targets.length) return nameOf(b.targets[0]);
@@ -9511,12 +9734,16 @@ function captionOf(profile, b, label, nameOf) {
 function drawnButtons(o) {
   return o.labels.map((label, i) => {
     const b = o.config.buttons[i];
+    const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : void 0;
     return {
       number: i + 1,
       label,
-      caption: captionOf(o.profile, b, label, o.nameOf),
+      caption: captionOf(o.profile, b, label, o.nameOf, engraving),
+      ...engraving ? { engraved: true } : {},
       led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
-      problem: sceneProblems(b).length > 0
+      problem: sceneProblems(b).length > 0,
+      does: tapText(b, o.nameOf),
+      load: buttonLoad(b, o.config, o.states)
     };
   });
 }
@@ -9561,8 +9788,8 @@ function keypadButtons(profile, usedButtons) {
 }
 
 // src/server/inventory.ts
-function isC4DevicePath(path3) {
-  return /(^|\/)c4_device\.yaml$/.test(path3);
+function isC4DevicePath(path4) {
+  return /(^|\/)c4_device\.yaml$/.test(path4);
 }
 var ieeeOf = (d) => d.identifiers.find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1].slice("zigbee2mqtt_".length).toLowerCase() ?? null;
 function listDevices(snap) {
@@ -9633,20 +9860,23 @@ function keycapsOf(snap, ieee) {
     beyond: caps ? [...new Set(caps.map((c) => c.button))].filter((n) => n > 6) : []
   };
 }
-function devicePreviews(snap, catalogue2) {
+function devicePreviews(snap, catalogue2, looks2 = {}) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   for (const summary of listDevices(snap)) {
     const { profile, config, labels, keycaps } = setupOf(snap, summary, catalogue2);
+    const look = looks2[summary.id];
     out[summary.id] = {
-      buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf }),
+      buttons: drawnButtons({ profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings }),
       backlight: backlightOf(summary.model, config, false),
-      caps: keycaps?.caps ?? null
+      caps: keycaps?.caps ?? null,
+      finish: look?.finish ?? null,
+      load: summary.automation ? deviceLoad(config, snap.states, nameOf) : null
     };
   }
   return out;
 }
-function deviceDetail(snap, id, catalogue2) {
+function deviceDetail(snap, id, catalogue2, look = null) {
   const summary = listDevices(snap).find((d) => d.id === id);
   if (!summary || !profileOf(summary.model)) return void 0;
   const { profile, inputs, config, labels, keycaps } = setupOf(snap, summary, catalogue2);
@@ -9656,7 +9886,7 @@ function deviceDetail(snap, id, catalogue2) {
     const s = snap.states[e];
     if (s) entities[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
-  return { ...summary, profile, buttons, config, entities, ...keycaps ? { keycaps } : {} };
+  return { ...summary, profile, buttons, config, entities, ...keycaps ? { keycaps } : {}, appearance: look };
 }
 
 // src/server/live.ts
@@ -9707,13 +9937,13 @@ function liveStore(ep, deps = defaultDeps) {
     subscriptions.set(id, fn);
     await command({ type: "subscribe_events", event_type: eventType });
   };
-  const rest = async (path3, init) => deps.fetch(`${ep.rest}${path3}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
   async function readAutomations() {
     const list = await command({ type: "blueprint/list", domain: "automation" });
     blueprintPaths = Object.keys(list ?? {}).filter(isC4DevicePath);
     const entities = /* @__PURE__ */ new Set();
-    for (const path3 of blueprintPaths) {
-      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path3 });
+    for (const path4 of blueprintPaths) {
+      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
       for (const e of related?.automation ?? []) entities.add(e);
     }
     const automations = [];
@@ -9725,15 +9955,15 @@ function liveStore(ep, deps = defaultDeps) {
         const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
         if (!res.ok) return;
         const config = await res.json();
-        const path3 = config.use_blueprint?.path;
-        if (!path3 || !isC4DevicePath(path3)) return;
+        const path4 = config.use_blueprint?.path;
+        if (!path4 || !isC4DevicePath(path4)) return;
         configs.set(id, config);
         automations.push({
           id,
           entity_id: entity,
           alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
           enabled: snap.states[entity]?.state === "on",
-          path: path3,
+          path: path4,
           inputs: config.use_blueprint?.input ?? {}
         });
       })
@@ -9975,9 +10205,9 @@ function liveStore(ep, deps = defaultDeps) {
         });
       }
     },
-    async installBlueprint(path3, yaml, sourceUrl2) {
+    async installBlueprint(path4, yaml, sourceUrl2) {
       await ready();
-      await command({ type: "blueprint/save", domain: "automation", path: path3, yaml, source_url: sourceUrl2, allow_override: true });
+      await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, source_url: sourceUrl2, allow_override: true });
       await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
     },
     mqtt,
@@ -10752,9 +10982,9 @@ var INGRESS_PROXY = "172.30.32.2";
 var PORT = Number(process.env.PORT ?? 8099);
 var MAX_BODY = 1e6;
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
-var here = path2.dirname(fileURLToPath(import.meta.url));
-var STATIC = path2.join(here, "static");
-var bundledBlueprint = fs2.readFileSync(path2.join(here, "c4_device.yaml"), "utf8");
+var here = path3.dirname(fileURLToPath(import.meta.url));
+var STATIC = path3.join(here, "static");
+var bundledBlueprint = fs3.readFileSync(path3.join(here, "c4_device.yaml"), "utf8");
 var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
@@ -10772,17 +11002,18 @@ function makeUpdater() {
 var z2m = makeUpdater();
 var BLUEPRINTS = "/homeassistant/blueprints/automation";
 var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
-  const file = path2.resolve(BLUEPRINTS, p);
-  if (!file.startsWith(BLUEPRINTS + path2.sep)) return void 0;
+  const file = path3.resolve(BLUEPRINTS, p);
+  if (!file.startsWith(BLUEPRINTS + path3.sep)) return void 0;
   try {
-    return await fs2.promises.readFile(file, "utf8");
+    return await fs3.promises.readFile(file, "utf8");
   } catch {
     return void 0;
   }
 });
-var blueprintBackups = inAddon ? "/data/blueprint-backups" : path2.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.4.2"}/blueprints/c4_device.yaml`;
-var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path2.resolve(here, "..", "..", ".data", "backups"));
+var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
+var sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${"0.5.0"}/blueprints/c4_device.yaml`;
+var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
+var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -10839,7 +11070,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.4.2", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.5.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
@@ -10847,16 +11078,16 @@ async function api(method, route, req, res) {
     const snap2 = await store.snapshot();
     const at = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
     const installed = await installedBlueprint(at);
-    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.4.2"));
+    if (method === "GET" && route === "blueprint") return send(req, res, 200, compareBlueprints(at, installed, bundledBlueprint, "0.5.0"));
     if (method !== "POST" || route !== "blueprint/install") return send(req, res, 405, { error: "Not that way." });
     if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
     if (installed !== void 0 && !demoHouse) {
-      fs2.mkdirSync(blueprintBackups, { recursive: true });
-      fs2.writeFileSync(path2.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path2.basename(at)}`), installed);
+      fs3.mkdirSync(blueprintBackups, { recursive: true });
+      fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
     }
     await store.installBlueprint(at, bundledBlueprint, sourceUrl);
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.4.2"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), bundledBlueprint, "0.5.0"));
   }
   if (route === "z2m" || route === "z2m/update") {
     if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
@@ -10889,6 +11120,14 @@ async function api(method, route, req, res) {
     await store.setDeviceOptions(d.ieee, { button_layout: layoutText(positions), button_numbering: "fitted" });
     return send(req, res, 200, { ok: true });
   }
+  const look = /^devices\/([0-9a-f]{32})\/appearance$/.exec(route);
+  if (look) {
+    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
+    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change a device's look from Control4 Studio's page." });
+    const body = await readBody(req);
+    if (!listDevices(await store.snapshot()).some((x) => x.id === look[1])) return send(req, res, 404, { error: "No such Control4 device." });
+    return send(req, res, 200, { appearance: looks.set(look[1], body) });
+  }
   const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
   if (save) {
     if (method !== "POST") return send(req, res, 405, { error: "POST only." });
@@ -10898,14 +11137,14 @@ async function api(method, route, req, res) {
   }
   if (method !== "GET") return send(req, res, 405, { error: "GET only." });
   const snap = await store.snapshot();
-  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue) });
+  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
   if (route === "entities") {
     const entities = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({ entity_id: e, name: String(s.attributes?.friendly_name ?? e), state: s.state, brightness: s.attributes?.brightness })).sort((a, b) => a.name.localeCompare(b.name));
     return send(req, res, 200, { entities });
   }
   const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
   if (detail) {
-    const device = deviceDetail(snap, detail[1], catalogue);
+    const device = deviceDetail(snap, detail[1], catalogue, looks.get(detail[1]));
     demoHouse?.noteOpened(detail[1]);
     if (!device) return send(req, res, 404, { error: "No such Control4 device." });
     const id = device.automation?.id;
@@ -10918,19 +11157,19 @@ async function api(method, route, req, res) {
 var files = /* @__PURE__ */ new Map();
 function serveStatic(req, urlPath, res) {
   const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
-  const file = path2.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path2.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+  const file = path3.resolve(STATIC, rel);
+  if (!file.startsWith(STATIC + path3.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
   let body = files.get(file);
   if (!body) {
-    if (!fs2.existsSync(file) || !fs2.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
-    body = fs2.readFileSync(file);
+    if (!fs3.existsSync(file) || !fs3.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+    body = fs3.readFileSync(file);
     files.set(file, body);
   }
   sendBody(
     req,
     res,
     200,
-    TYPES[path2.extname(file)] ?? "application/octet-stream",
+    TYPES[path3.extname(file)] ?? "application/octet-stream",
     body,
     rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
   );
@@ -10954,5 +11193,5 @@ var server = http.createServer((req, res) => {
   serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.4.2"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.5.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

@@ -4,6 +4,7 @@
  * automation, and one without its events entity. Names, areas and states are invented.
  */
 
+import type {Appearance} from "../model/appearance";
 import type {Inputs} from "../model/device-config";
 import type {EntityState} from "../model/led-preview";
 import type {C4Automation, DeviceEntry, EntityEntry, HaSnapshot} from "./inventory";
@@ -120,3 +121,9 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         ),
     };
 }
+
+/** The demo house's looks (src/server/appearance.ts): one keypad in Black with its engravings, one in Light Almond. */
+export const DEMO_LOOKS: Record<string, Appearance> = {
+    [(9).toString(16).padStart(32, "0")]: {finish: "Black", engravings: {"1": "Hall", "2": "Stairs", "3": "Porch lights", "4": "Good night"}},
+    [(1).toString(16).padStart(32, "0")]: {finish: "Light Almond"},
+};

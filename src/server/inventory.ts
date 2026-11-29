@@ -4,10 +4,12 @@
  * snapshot comes from Home Assistant (ha.ts) or the demo (demo.ts).
  */
 
+import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import type {EntityState} from "../model/led-preview";
+import {deviceLoad, type LoadState} from "../model/live-state";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 
@@ -113,6 +115,8 @@ export interface DeviceDetail extends DeviceSummary {
     entities: Record<string, {name: string; state: string; attributes: Record<string, unknown>}>;
     /** A KC120277's keycaps; undefined for other models. */
     keycaps?: Keycaps;
+    /** Its finish and engravings as Studio keeps them; null when none are set. */
+    appearance: Appearance | null;
 }
 
 /** Whether a blueprint path is c4_device's (`control4/c4_device.yaml`, `c4_device.yaml`, ...). */
@@ -209,22 +213,36 @@ export function keycapsOf(snap: HaSnapshot, ieee: string | null): Keycaps {
     };
 }
 
-/** What each device's drawing shows by day, from its saved automation and the states now: for the device list. */
-export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue): Record<string, {buttons: DrawnButton[]; backlight: number | null; caps: Cap[] | null}> {
+/** What a device's drawing shows in the device list. */
+export interface DevicePreview {
+    buttons: DrawnButton[];
+    backlight: number | null;
+    caps: Cap[] | null;
+    /** Its finish's name, when one is set in Studio. */
+    finish: string | null;
+    /** What its buttons control, at a glance; null when it controls nothing (or has no automation). */
+    load: LoadState | null;
+}
+
+/** What each device's drawing shows by day, from its saved automation, the states now and its look: for the device list. */
+export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Readonly<Record<string, Appearance>> = {}): Record<string, DevicePreview> {
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
-    const out: Record<string, {buttons: DrawnButton[]; backlight: number | null; caps: Cap[] | null}> = {};
+    const out: Record<string, DevicePreview> = {};
     for (const summary of listDevices(snap)) {
         const {profile, config, labels, keycaps} = setupOf(snap, summary, catalogue);
+        const look = looks[summary.id];
         out[summary.id] = {
-            buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf}),
+            buttons: drawnButtons({profile, labels, config, states: snap.states, night: false, nameOf, engravings: look?.engravings}),
             backlight: backlightOf(summary.model, config, false),
             caps: keycaps?.caps ?? null,
+            finish: look?.finish ?? null,
+            load: summary.automation ? deviceLoad(config, snap.states, nameOf) : null,
         };
     }
     return out;
 }
 
-export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue): DeviceDetail | undefined {
+export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue, look: Appearance | null = null): DeviceDetail | undefined {
     const summary = listDevices(snap).find((d) => d.id === id);
     if (!summary || !profileOf(summary.model)) return undefined;
     const {profile, inputs, config, labels, keycaps} = setupOf(snap, summary, catalogue);
@@ -234,5 +252,5 @@ export function deviceDetail(snap: HaSnapshot, id: string, catalogue: Catalogue)
         const s = snap.states[e];
         if (s) entities[e] = {name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {}};
     }
-    return {...summary, profile, buttons, config, entities, ...(keycaps ? {keycaps} : {})};
+    return {...summary, profile, buttons, config, entities, ...(keycaps ? {keycaps} : {}), appearance: look};
 }

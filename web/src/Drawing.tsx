@@ -5,8 +5,12 @@
 //
 // LEDs fade between colours, the room fades into night, and a key moves under a click (style.css; none of it with
 // prefers-reduced-motion). `mini` draws a small picture for the device list: nothing in it is clickable.
+//
+// The plastic is drawn in the device's finish (White unless one is set in Studio), and a keycap's engraving is the
+// text set in Studio, else what the button does, wrapped onto two lines when it needs them.
 import type {ComponentChildren} from "preact";
 import {useRef} from "preact/hooks";
+import {DEFAULT_FINISH, FINISHES, finishOf, wrapEngraving} from "../../src/model/appearance";
 import type {Cap} from "../../src/model/keycaps";
 import type {DrawnButton} from "../../src/model/preview";
 import {PALETTE} from "../../src/model/profiles";
@@ -27,7 +31,14 @@ interface Props {
     caps?: Cap[] | null;
     /** A button just pressed on the wall: its key flashes (`at` restarts the flash for each press). */
     flash?: {button: number; at: number} | null;
+    /** The device's finish (FINISHES); White when none is set. */
+    finish?: string | null;
+    /** A button pointed at elsewhere on the page (the button list): its key is marked. */
+    highlight?: number | null;
 }
+
+/** A finish's name as it goes in an element id. */
+const finishId = (name: string) => name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
 
 /**
  * The gradients and filters every drawing uses, drawn once in the page: the device list shows dozens of drawings, and
@@ -37,20 +48,27 @@ export function DrawingDefs() {
     return (
         <svg width="0" height="0" aria-hidden="true" style={{position: "absolute"}}>
             <defs>
-                <linearGradient id="c4s-plate" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" class="plate-top" />
-                    <stop offset="1" class="plate-bottom" />
-                </linearGradient>
-                <linearGradient id="c4s-cap" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0" class="cap-top" />
-                    <stop offset="0.85" class="cap-mid" />
-                    <stop offset="1" class="cap-bottom" />
-                </linearGradient>
-                <linearGradient id="c4s-paddle" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" class="cap-mid" />
-                    <stop offset="0.5" class="cap-top" />
-                    <stop offset="1" class="cap-mid" />
-                </linearGradient>
+                {Object.entries(FINISHES).map(([name, f]) => {
+                    const id = finishId(name);
+                    return (
+                        <g key={id}>
+                            <linearGradient id={`c4s-plate-${id}`} x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stop-color={f.plate[0]} />
+                                <stop offset="1" stop-color={f.plate[1]} />
+                            </linearGradient>
+                            <linearGradient id={`c4s-cap-${id}`} x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0" stop-color={f.cap[0]} />
+                                <stop offset="0.85" stop-color={f.cap[1]} />
+                                <stop offset="1" stop-color={f.cap[2]} />
+                            </linearGradient>
+                            <linearGradient id={`c4s-paddle-${id}`} x1="0" y1="0" x2="1" y2="0">
+                                <stop offset="0" stop-color={f.cap[1]} />
+                                <stop offset="0.5" stop-color={f.cap[0]} />
+                                <stop offset="1" stop-color={f.cap[1]} />
+                            </linearGradient>
+                        </g>
+                    );
+                })}
                 <filter id="c4s-halo" x="-50%" y="-50%" width="200%" height="200%">
                     <feGaussianBlur stdDeviation="2" />
                 </filter>
@@ -119,6 +137,7 @@ function Hit({
     onSelect,
     children,
     flash,
+    highlight,
 }: {
     b: DrawnButton;
     x: number;
@@ -130,10 +149,15 @@ function Hit({
     onSelect?: (n: number) => void;
     children?: ComponentChildren;
     flash?: boolean;
+    highlight?: boolean;
 }) {
+    const marks = `${b.problem ? " problem" : ""}${flash ? " flash" : ""}${highlight ? " pointed" : ""}`;
+    const title = [b.caption && b.caption !== b.label ? `${b.label}: ${b.caption}` : b.label, b.does, b.load ? `Now: ${b.load.text}` : ""]
+        .filter(Boolean)
+        .join("\n");
     if (!onSelect)
         return (
-            <g class={`hit${b.problem ? " problem" : ""}${flash ? " flash" : ""}`}>
+            <g class={`hit${marks}`}>
                 {children}
                 <rect x={x} y={y} width={w} height={h} rx={rx} class="hit-area" />
             </g>
@@ -141,11 +165,11 @@ function Hit({
     return (
         // biome-ignore lint/a11y/useSemanticElements: an SVG shape can't be a <button>; role, tabIndex and keys make it one
         <g
-            class={`hit${selected ? " selected" : ""}${b.problem ? " problem" : ""}${flash ? " flash" : ""}`}
+            class={`hit${selected ? " selected" : ""}${marks}`}
             role="button"
             tabIndex={selected ? 0 : -1}
             data-button={b.number}
-            aria-label={b.caption ? `${b.label}: ${b.caption}` : b.label}
+            aria-label={title.replace(/\n/g, ". ")}
             aria-pressed={selected}
             onClick={() => onSelect(b.number)}
             onKeyDown={(e) => {
@@ -155,7 +179,7 @@ function Hit({
                 }
             }}
         >
-            <title>{b.caption ? `${b.label}: ${b.caption}` : b.label}</title>
+            <title>{title}</title>
             {children}
             <rect x={x} y={y} width={w} height={h} rx={rx} class="hit-area" />
         </g>
@@ -166,21 +190,27 @@ function Hit({
 function Keycap({x, y, w, h}: {x: number; y: number; w: number; h: number}) {
     return (
         <g>
-            <rect x={x} y={y} width={w} height={h} rx={3} fill="url(#c4s-cap)" class="cap" />
+            <rect x={x} y={y} width={w} height={h} rx={3} style={{fill: "var(--c4-cap-fill)"}} class="cap" />
             <rect x={x + 1} y={y + 0.8} width={w - 2} height={1.4} rx={0.7} class="cap-edge" />
             <rect x={x + 1} y={y + h - 3.2} width={w - 2} height={2.4} rx={1} class="cap-lip" />
         </g>
     );
 }
 
-/** A key's engraving: what the button does, shortened to fit. */
-type Engraving = {x: number; y: number; text: string; small?: boolean};
-const engraving = (x: number, y: number, w: number, h: number, caption: string, small?: boolean): Engraving => ({
-    x: x + w / 2,
-    y: y + h / 2 + 3.5,
-    text: (caption.length > (small ? 9 : 15) ? `${caption.slice(0, small ? 8 : 14)}…` : caption).toUpperCase(),
-    small,
-});
+/** A key's engraving: its text in lines that fit the key, centred on it. */
+type Engraving = {x: number; y: number; lines: string[]; small?: boolean};
+/** Roughly how wide an engraved letter is with its spacing, and the line height, at the normal and small sizes. */
+const LETTER = {normal: 6.1, small: 5.4};
+const LINE = {normal: 10, small: 9};
+function engraving(x: number, y: number, w: number, h: number, caption: string, small?: boolean): Engraving {
+    const size = small ? "small" : "normal";
+    const perLine = Math.max(3, Math.floor((w - 8) / LETTER[size]));
+    const maxLines = h >= 2 * LINE[size] + 6 ? 2 : 1;
+    const lines = wrapEngraving(caption, perLine, maxLines);
+    // the block of lines centred on the key; 3.5 lowers a capital's baseline to the key's middle
+    const top = y + h / 2 + 3.5 - ((lines.length - 1) * LINE[size]) / 2;
+    return {x: x + w / 2, y: top, lines, small};
+}
 
 /** The parts of one drawing: what sits under the night shade, the engravings, and the LED spots above it. */
 type Parts = {body: ComponentChildren[]; spots: Spot[]; engravings: Engraving[]};
@@ -210,6 +240,7 @@ function stackedKeys(p: Props, round: boolean): Parts {
                 selected={p.selected === b.number}
                 onSelect={p.onSelect}
                 flash={p.flash?.button === b.number}
+                highlight={p.highlight === b.number}
             >
                 <Keycap x={x} y={y} w={w} h={kh} />
             </Hit>,
@@ -262,6 +293,7 @@ function capKeys(p: Props, caps: Cap[]): Parts {
                 selected={p.selected === c.button}
                 onSelect={known ? p.onSelect : undefined}
                 flash={p.flash?.button === c.button}
+                highlight={p.highlight === c.button}
             >
                 <Keycap x={x} y={y} w={w} h={h} />
             </Hit>,
@@ -298,6 +330,7 @@ function gridKeys(p: Props, columns: number): Parts {
                 selected={p.selected === b.number}
                 onSelect={p.onSelect}
                 flash={p.flash?.button === b.number}
+                highlight={p.highlight === b.number}
             >
                 <Keycap x={x} y={y} w={kw} h={kh} />
             </Hit>,
@@ -317,7 +350,7 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
     const y = OPEN.y + 4;
     const w = OPEN.w - 8;
     const h = OPEN.h - 8 - strip;
-    body.push(<rect x={x} y={y} width={w} height={h} rx={4} fill="url(#c4s-paddle)" class="cap" />);
+    body.push(<rect x={x} y={y} width={w} height={h} rx={4} style={{fill: "var(--c4-paddle-fill)"}} class="cap" />);
     body.push(<rect x={x + 1.5} y={y + 1} width={w - 3} height={1.6} rx={0.8} class="cap-edge" />);
     body.push(<rect x={x + 1.5} y={y + h - 3.5} width={w - 3} height={2.6} rx={1} class="cap-lip" />);
     if (strip) {
@@ -338,6 +371,7 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
                 selected={p.selected === b.number}
                 onSelect={p.onSelect}
                 flash={p.flash?.button === b.number}
+                highlight={p.highlight === b.number}
             >
                 <text x={x + w / 2} y={hy + h / 4 + 4} class="paddle-label">
                     {b.label.toUpperCase()}
@@ -357,7 +391,7 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
 function outlet(p: Props): Parts {
     const body: ComponentChildren[] = [];
     const spots: Spot[] = [];
-    body.push(<rect x={28} y={52} width={W - 56} height={H - 96} rx={18} fill="url(#c4s-plate)" class="module" />);
+    body.push(<rect x={28} y={52} width={W - 56} height={H - 96} rx={18} style={{fill: "var(--c4-plate-fill)"}} class="module" />);
     body.push(<rect x={28} y={52} width={W - 56} height={58} rx={18} class="module-top" />);
     body.push(<circle cx={W - 62} cy={81} r={7} class="module-button" />);
     p.buttons.slice(0, 2).forEach((b, i) => {
@@ -375,6 +409,7 @@ function outlet(p: Props): Parts {
                 selected={p.selected === b.number}
                 onSelect={p.onSelect}
                 flash={p.flash?.button === b.number}
+                highlight={p.highlight === b.number}
             >
                 <rect x={cx - 26} y={cy - 38} width={52} height={70} rx={10} class="receptacle" />
                 <rect x={cx - 13} y={cy - 22} width={5} height={17} rx={1.5} class="slot" />
@@ -395,7 +430,11 @@ function Engravings({list}: {list: Engraving[]}) {
         <g pointer-events="none">
             {list.map((e) => (
                 <text x={e.x} y={e.y} class={`engraving${e.small ? " small" : ""}`}>
-                    {e.text}
+                    {e.lines.map((line, i) => (
+                        <tspan x={e.x} dy={i === 0 ? 0 : LINE[e.small ? "small" : "normal"]}>
+                            {line}
+                        </tspan>
+                    ))}
                 </text>
             ))}
         </g>
@@ -432,11 +471,27 @@ export function Drawing(p: Props) {
         requestAnimationFrame(() => svg.current?.querySelector<SVGGElement>(`[data-button="${next}"]`)?.focus());
     };
     const summary = p.buttons.map((b) => (b.caption ? `${b.label}: ${b.caption}` : b.label)).join(", ");
+    const finishName = p.finish && FINISHES[p.finish] ? p.finish : DEFAULT_FINISH;
+    const f = finishOf(finishName);
+    const fid = finishId(finishName);
+    const look = {
+        "--c4-plate-fill": `url(#c4s-plate-${fid})`,
+        "--c4-cap-fill": `url(#c4s-cap-${fid})`,
+        "--c4-paddle-fill": `url(#c4s-paddle-${fid})`,
+        "--c4-line": f.line,
+        "--c4-opening": f.opening,
+        "--c4-ink": f.ink,
+        "--c4-unlit": f.unlit,
+        "--c4-face": f.cap[1],
+        "--c4-face-top": f.cap[0],
+        "--c4-shade": f.cap[2],
+    };
     return (
         // biome-ignore lint/a11y/useSemanticElements: the drawing's buttons, grouped; an <svg> can't be a <fieldset>
         <svg
             ref={svg}
-            class={`drawing ${p.night ? "night" : "day"}${p.mini ? " mini" : ""}`}
+            class={`drawing ${p.night ? "night" : "day"}${p.mini ? " mini" : ""}${f.dark ? " dark" : ""}`}
+            style={look}
             viewBox={`0 0 ${W} ${H}`}
             role={p.mini ? "img" : "group"}
             aria-label={p.mini ? summary : "The device's buttons: arrow keys move between them"}
@@ -444,7 +499,7 @@ export function Drawing(p: Props) {
         >
             {kind !== "LOZ-5S1-W" && (
                 <g filter={p.mini ? undefined : "url(#c4s-drop)"}>
-                    <rect x={16} y={14} width={W - 32} height={H - 28} rx={14} fill="url(#c4s-plate)" class="plate" />
+                    <rect x={16} y={14} width={W - 32} height={H - 28} rx={14} style={{fill: "var(--c4-plate-fill)"}} class="plate" />
                     <rect x={OPEN.x - 1.5} y={OPEN.y - 1.5} width={OPEN.w + 3} height={OPEN.h + 3} rx={6} class="opening" />
                 </g>
             )}

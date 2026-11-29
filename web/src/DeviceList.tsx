@@ -1,9 +1,14 @@
-// Every Control4 device c4_device takes, by area: each as a card with a small drawing of it, its LEDs as they are now,
-// whether it is set up, and what is wrong. Hovering or focusing a card reads its page ahead, so opening it is instant.
+// Every Control4 device c4_device takes, by area: each as a card with a small drawing of it in its finish, its LEDs as
+// they are now, what it controls and whether that is on, whether it is set up, and what is wrong. Filters narrow the
+// list to what is on now, what isn't set up, or what needs attention. Hovering or focusing a card reads its page
+// ahead, so opening it is instant.
 import {useState} from "preact/hooks";
-import {type DeviceSummary, devices, lastPress, prefetchDevice, previews} from "./api";
+import {type DeviceSummary, devices, lastPress, type Preview, prefetchDevice, previews} from "./api";
 import {Drawing} from "./Drawing";
-import {Empty, Search, Stat} from "./kit/ui";
+import {LoadPill} from "./device-parts";
+import {Empty, Search, Seg, Stat} from "./kit/ui";
+
+type Filter = "all" | "on" | "unset" | "problems";
 
 function DeviceCard({d}: {d: DeviceSummary}) {
     const p = previews.value[d.id];
@@ -11,7 +16,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
     const status = !d.automation ? "unset" : d.automation.enabled ? "ok" : "off";
     return (
         <a
-            class={`card device-card${d.problems.length ? " has-problem" : ""}`}
+            class={`card device-card${d.problems.length ? " has-problem" : ""}${p?.load?.on ? " is-on" : ""}`}
             href={`#/device/${d.id}`}
             onMouseEnter={() => prefetchDevice(d.id)}
             onFocus={() => prefetchDevice(d.id)}
@@ -25,6 +30,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
                         night={false}
                         backlight={p.backlight}
                         caps={p.caps}
+                        finish={p.finish}
                         flash={press ? {button: press.button, at: press.at} : null}
                         mini
                     />
@@ -35,41 +41,78 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             <span class="device-meta">
                 <b class="device-name">{d.name}</b>
                 <small class="t-small">{d.modelName}</small>
-                <span class="status t-small" title={d.problems.join(" ") || undefined}>
-                    <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
-                    {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
-                </span>
+                {p?.load ? (
+                    <span class="device-load">
+                        <LoadPill load={p.load} />
+                    </span>
+                ) : (
+                    <span class="status t-small" title={d.problems.join(" ") || undefined}>
+                        <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
+                        {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                    </span>
+                )}
+                {p?.load && (d.problems.length > 0 || status !== "ok") && (
+                    <span class="status t-small" title={d.problems.join(" ") || undefined}>
+                        <span class={`dot ${d.problems.length ? "bad" : "warn"}`} />
+                        {d.problems.length ? "Needs attention" : "Turned off"}
+                    </span>
+                )}
             </span>
         </a>
     );
 }
 
+const matches = (f: Filter, d: DeviceSummary, p: Preview | undefined) =>
+    f === "all" || (f === "on" && !!p?.load?.on) || (f === "unset" && !d.automation) || (f === "problems" && d.problems.length > 0);
+
 export function DeviceList() {
     const [q, setQ] = useState("");
+    const [filter, setFilter] = useState<Filter>("all");
     const all = devices.value;
     if (!all) return null;
+    const pv = previews.value;
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const shown = all.filter((d) => words.every((w) => `${d.name} ${d.area ?? ""} ${d.model} ${d.modelName}`.toLowerCase().includes(w)));
+    const shown = all
+        .filter((d) => matches(filter, d, pv[d.id]))
+        .filter((d) => words.every((w) => `${d.name} ${d.area ?? ""} ${d.model} ${d.modelName}`.toLowerCase().includes(w)));
     const areas = [...new Set(shown.map((d) => d.area ?? "No area"))];
     const problems = all.filter((d) => d.problems.length).length;
+    const unset = all.filter((d) => !d.automation).length;
+    const on = all.filter((d) => pv[d.id]?.load?.on).length;
+    const why = filter === "on" ? "is on right now" : filter === "unset" ? "is waiting to be set up" : filter === "problems" ? "needs attention" : "";
     return (
         <div class="page">
             <div class="page-head">
                 <div>
                     <h1>Devices</h1>
-                    <p class="lede">Every Control4 wall device in the house, as it looks right now. Pick one to set it up.</p>
+                    <p class="lede">
+                        Every Control4 wall device in the house, live: its LEDs and what it controls, as they are right now. Pick one to set it up.
+                    </p>
                 </div>
                 <div class="toolbar">
-                    <Search value={q} onInput={setQ} placeholder="Search devices" />
+                    <Search value={q} onInput={setQ} placeholder="Search devices or rooms" />
                 </div>
             </div>
             <div class="stats">
                 <Stat label="Devices" value={all.length} />
-                <Stat label="Set up" value={all.filter((d) => d.automation).length} tone="ok" />
-                <Stat label="Not set up" value={all.filter((d) => !d.automation).length} />
+                <Stat label="On now" value={on} tone={on ? "ok" : undefined} />
+                <Stat label="Not set up" value={unset} />
                 <Stat label="Need attention" value={problems} tone={problems ? "bad" : undefined} />
             </div>
-            {shown.length === 0 && <Empty>No device matches “{q}”.</Empty>}
+            <div class="list-filters">
+                <Seg
+                    label="Show"
+                    value={filter}
+                    onChange={setFilter}
+                    options={[
+                        {v: "all", label: `All ${all.length}`},
+                        {v: "on", label: `On now ${on}`},
+                        {v: "unset", label: `Not set up ${unset}`},
+                        {v: "problems", label: `Need attention ${problems}`},
+                    ]}
+                />
+            </div>
+            {shown.length === 0 && <Empty>{q ? `No device matches “${q}”${why ? ` and ${why}` : ""}.` : `Nothing ${why || "here"}.`}</Empty>}
             <div class="areas">
                 {areas.map((area) => (
                     <section class="area" key={area}>

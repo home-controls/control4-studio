@@ -171,53 +171,38 @@
     display: block;
     margin: 0 auto;
 }
-.plate-top {
-    stop-color: #fbfaf7;
-}
-.plate-bottom {
-    stop-color: #ecebe6;
-}
 .drawing .plate {
-    stroke: #dcd8cf;
+    stroke: var(--c4-line);
     stroke-width: 1;
 }
 .drawing .opening {
-    fill: #d9d5cc;
-}
-.cap-top {
-    stop-color: #ffffff;
-}
-.cap-mid {
-    stop-color: #f3f2ee;
-}
-.cap-bottom {
-    stop-color: #dcd9d2;
+    fill: var(--c4-opening);
 }
 .drawing .cap {
-    stroke: #cfcbc2;
+    stroke: var(--c4-line);
     stroke-width: 0.8;
 }
 .drawing .cap-edge {
-    fill: #ffffff;
+    fill: var(--c4-face-top);
     opacity: 0.9;
 }
 .drawing .cap-lip {
-    fill: #c9c5bc;
+    fill: var(--c4-shade);
     opacity: 0.55;
 }
 .drawing .strip {
-    fill: #e4e1da;
-    stroke: #d2cec5;
+    fill: var(--c4-face);
+    stroke: var(--c4-line);
     stroke-width: 0.6;
 }
 .drawing .window {
-    fill: #3a3936;
+    fill: #2a2927;
     opacity: 0.75;
 }
 .drawing .engraving {
     font: 600 8.5px var(--font);
     letter-spacing: 0.06em;
-    fill: #6d6a63;
+    fill: var(--c4-ink);
     text-anchor: middle;
 }
 .drawing .engraving.small {
@@ -226,37 +211,44 @@
 .drawing .paddle-label {
     font: 600 8px var(--font);
     letter-spacing: 0.1em;
-    fill: #a19d94;
+    fill: var(--c4-ink);
+    opacity: 0.6;
     text-anchor: middle;
 }
 .drawing .led-well {
-    fill: #c8c4bb;
+    fill: var(--c4-line);
     opacity: 0.6;
 }
 .drawing .led-unlit {
-    fill: #b9b5ac;
+    fill: var(--c4-unlit);
 }
 .drawing .module {
-    stroke: #d6d2c9;
+    stroke: var(--c4-line);
     stroke-width: 1;
 }
 .drawing .module-top {
-    fill: #f6f5f1;
-    stroke: #dedad2;
+    fill: var(--c4-face);
+    stroke: var(--c4-line);
     stroke-width: 0.8;
 }
 .drawing .module-button {
-    fill: #f2f1ed;
-    stroke: #c9c5bc;
+    fill: var(--c4-face);
+    stroke: var(--c4-line);
     stroke-width: 1;
 }
 .drawing .receptacle {
-    fill: #f7f6f2;
-    stroke: #d3cfc6;
+    fill: var(--c4-face-top);
+    stroke: var(--c4-line);
     stroke-width: 1;
 }
 .drawing .slot {
-    fill: #3b3a37;
+    fill: #262523;
+}
+.drawing.dark .slot {
+    fill: #070707;
+}
+.drawing:not(.mini) .cap {
+    transition: fill 0.35s ease;
 }
 /* a key moves under a click, as the real one does */
 .drawing .hit {
@@ -280,6 +272,14 @@
 }
 .drawing .hit:hover .hit-area {
     fill: rgb(0 0 0 / 0.035);
+}
+.drawing.dark .hit:hover .hit-area {
+    fill: rgb(255 255 255 / 0.05);
+}
+/* a button pointed at in the button list */
+.drawing .hit.pointed .hit-area {
+    stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+    fill: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .drawing .hit:focus-visible .hit-area {
     stroke: var(--accent);
@@ -933,7 +933,8 @@ details.more[open] > :not(summary) {
 /* ---------------------------------------------------------------- motion */
 
 .route {
-    animation: route-in 0.22s ease-out both;
+    /* backwards, not both: a transform kept after it ends would make the page the save bar's frame, not the screen */
+    animation: route-in 0.22s ease-out backwards;
 }
 @keyframes route-in {
     from {
@@ -976,5 +977,333 @@ details.more[open] > :not(summary) {
     }
     .device-card:hover {
         transform: none;
+    }
+}
+
+/* ---------------------------------------------------------------- live state: what a button controls, now */
+
+.load-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1\.5);
+    height: 22px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    transition:
+        background 0.3s ease,
+        color 0.3s ease;
+}
+.load-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--off);
+    transition:
+        background 0.3s ease,
+        box-shadow 0.3s ease;
+}
+.load-pill.on {
+    background: color-mix(in srgb, #ffb300 16%, transparent);
+    color: var(--text);
+}
+.load-pill.on .load-dot {
+    background: #ffb300;
+    box-shadow: 0 0 6px #ffb300;
+}
+.load-pill.gone {
+    color: var(--bad);
+}
+.load-pill.gone .load-dot {
+    background: var(--bad);
+}
+.load-level {
+    width: 28px;
+    height: 4px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+    overflow: hidden;
+}
+.load-level > span {
+    display: block;
+    height: 100%;
+    background: #ffb300;
+    transition: width 0.4s ease;
+}
+
+.led-dot {
+    flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+    background: var(--surface-3);
+    transition:
+        background 0.45s ease,
+        box-shadow 0.45s ease,
+        opacity 0.45s ease;
+}
+.led-dot.none {
+    border-style: dashed;
+    background: transparent;
+}
+
+/* the live button list under the drawing */
+.button-list {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2) 0 0;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.button-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2\.5, 10px);
+    padding: var(--space-1\.5) var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    transition:
+        background 0.15s ease,
+        border-color 0.15s ease;
+}
+.button-row:hover {
+    background: var(--surface-2);
+}
+.button-row:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.button-row.current {
+    background: var(--accent-soft);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.button-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.button-row-name,
+.button-row-does {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.button-row-name b {
+    font-weight: 500;
+}
+.button-row-does {
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+.button-row.problem .button-row-does {
+    color: var(--bad);
+}
+
+/* the finish swatches */
+.finish-picker {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    flex-wrap: wrap;
+}
+.finishes {
+    display: inline-flex;
+    gap: var(--space-1\.5);
+    flex-wrap: wrap;
+}
+.finish {
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid;
+    cursor: pointer;
+    transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease;
+}
+.finish:hover {
+    transform: scale(1.12);
+}
+.finish.current {
+    box-shadow:
+        0 0 0 2px var(--surface),
+        0 0 0 4px var(--accent);
+}
+.finish:disabled {
+    cursor: progress;
+}
+.finish-name {
+    color: var(--muted);
+}
+
+/* the device page's drawing: a little smaller, so the live list sits beside the editor */
+.drawing-card {
+    max-height: calc(100vh - var(--space-6));
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.drawing-card > .drawing {
+    max-width: 270px;
+}
+
+/* the button editor's title: the button, what a tap does and what that is doing now */
+.button-title {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+    margin-right: auto;
+}
+.button-now {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex-wrap: wrap;
+}
+
+/* the Tap mode as cards */
+.tap-modes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: var(--space-2);
+}
+.tap-mode {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-2\.5, 10px);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--muted);
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+    transition:
+        border-color 0.15s ease,
+        background 0.15s ease,
+        color 0.15s ease;
+}
+.tap-mode:hover {
+    border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+    color: var(--text);
+}
+.tap-mode:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}
+.tap-mode.current {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+.tap-mode svg {
+    flex: none;
+    margin-top: 1px;
+}
+.tap-mode-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+}
+.tap-mode-text b {
+    color: var(--text);
+    font-weight: 500;
+}
+.tap-mode-text small {
+    color: var(--muted);
+    line-height: 1.3;
+}
+
+.engraving-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.engraving-input {
+    width: 100%;
+    max-width: 320px;
+    height: var(--control-h, 32px);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.engraving-input::placeholder {
+    text-transform: none;
+    letter-spacing: 0;
+}
+.row-action {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: var(--space-1);
+}
+
+/* the device list: filters, and the live line on each card */
+.list-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0 0 var(--space-4);
+}
+.device-load {
+    margin-top: var(--space-1);
+}
+.device-load .load-pill {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.device-card.is-on {
+    border-color: color-mix(in srgb, #ffb300 35%, var(--border));
+}
+/* a dark finish on a dark page: a faint light rim keeps the plate and keys apart from the background */
+.drawing.dark .plate,
+.drawing.dark .module {
+    stroke: rgb(255 255 255 / 0.16);
+}
+.drawing.dark .cap {
+    stroke: rgb(255 255 255 / 0.1);
+}
+.drawing.dark .cap-edge {
+    opacity: 0.35;
+}
+.device-load .load-level {
+    display: none;
+}
+/* a night colour that follows the day one */
+.colour-btn.inherits {
+    border-style: dashed;
+    color: var(--muted);
+}
+.swatch-btn.same-as-day {
+    color: #000;
+    border-style: dashed;
+}
+@media (max-width: 760px) {
+    /* one column: the drawing card scrolls with the page, and the drawing leaves room for the list under it */
+    .drawing-card {
+        max-height: none;
+        overflow: visible;
+    }
+    .drawing-card > .drawing {
+        max-width: 210px;
     }
 }

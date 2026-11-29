@@ -8,7 +8,17 @@ Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 
 - what each button does on a tap, a double, triple or quadruple tap, and a hold;
 - what its LED shows, in the colour and brightness the current states give it, by day and by night;
+- what each button controls and whether that is on right now, in the list under the drawing (pointing at a row marks
+  its key);
 - the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold.
+
+The device list shows each device's LEDs and what it controls, live, and filters to what is on now, what isn't set
+up, and what needs attention.
+
+**Finish and engravings.** Pick the device's finish under its drawing, and type a key's engraving in the button
+editor (keypads and the fan controller), so the drawing looks like the wall. Studio keeps these itself, in
+`/data/appearance.json`: they never change the device or its automation, and they are saved as soon as you pick or
+type them.
 
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple
 and quadruple taps, hold to dim, and its LED. The device-wide settings are below. **Save** writes the device's
@@ -59,5 +69,4 @@ many instances are behind.
 
 - The LED colours are a preview from the current states. LED follow, Night Dim and the pressed and fault colours are
   not drawn.
-- A configurable keypad (C4-KC120277) shows the buttons its automation uses; its real keycap layout, set in
-  Zigbee2MQTT, comes in a later version.
+- A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.

@@ -10,6 +10,7 @@
  * GET api/events: server-sent events, state changes and "the list changed" (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
  * POST api/devices/<id>/save, api/z2m/update, with the X-C4S header (a form on another site cannot send one).
+ * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
  */
 
 import fs from "node:fs";
@@ -22,9 +23,10 @@ import fixtures from "../../test/fixtures/c4-device-automations.json";
 import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
+import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
 import {compareBlueprints} from "./blueprint-check";
-import {demoSnapshot} from "./demo";
+import {DEMO_LOOKS, demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {type LiveStore, liveStore} from "./live";
@@ -82,6 +84,10 @@ const blueprintBackups = inAddon ? "/data/blueprint-backups" : path.resolve(here
 /** Where Home Assistant says the installed blueprint came from: this release's copy. */
 const sourceUrl = `https://github.com/home-controls/control4-studio/blob/v${__VERSION__}/blueprints/c4_device.yaml`;
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
+/** Each device's finish and engravings: Studio's own, in /data (memory for the demo). */
+const looks: Appearances = !endpoint
+    ? memoryAppearances(demo ? DEMO_LOOKS : {})
+    : fileAppearances(inAddon ? "/data/appearance.json" : path.resolve(here, "..", "..", ".data", "appearance.json"));
 
 const TYPES: Record<string, string> = {
     ".html": "text/html; charset=utf-8",
@@ -199,6 +205,15 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return send(req, res, 200, {ok: true});
     }
 
+    const look = /^devices\/([0-9a-f]{32})\/appearance$/.exec(route);
+    if (look) {
+        if (method !== "POST") return send(req, res, 405, {error: "POST only."});
+        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Change a device's look from Control4 Studio's page."});
+        const body = await readBody(req);
+        if (!listDevices(await store.snapshot()).some((x) => x.id === look[1])) return send(req, res, 404, {error: "No such Control4 device."});
+        return send(req, res, 200, {appearance: looks.set(look[1], body)});
+    }
+
     const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
     if (save) {
         if (method !== "POST") return send(req, res, 405, {error: "POST only."});
@@ -209,7 +224,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (method !== "GET") return send(req, res, 405, {error: "GET only."});
 
     const snap = await store.snapshot();
-    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue)});
+    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all())});
     if (route === "entities") {
         const entities = Object.entries(snap.states)
             .filter(([e]) => !UNPICKABLE.test(e))
@@ -219,7 +234,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     }
     const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
     if (detail) {
-        const device = deviceDetail(snap, detail[1], catalogue);
+        const device = deviceDetail(snap, detail[1], catalogue, looks.get(detail[1]));
         demoHouse?.noteOpened(detail[1]);
         if (!device) return send(req, res, 404, {error: "No such Control4 device."});
         const id = device.automation?.id;

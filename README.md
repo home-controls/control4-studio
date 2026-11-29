@@ -33,10 +33,11 @@ against it. When control4-z2m adds something new, this repository picks it up wi
 
 ## What it can do
 
-Version 0.4.2. Studio:
+Version 0.5.0. Studio:
 
-- lists every Control4 device the `c4_device` blueprint works with, drawn with its buttons and LEDs, by day and by
-  night, with the LEDs following the house live;
+- lists every Control4 device the `c4_device` blueprint works with, drawn in its finish with its buttons, engravings
+  and LEDs, by day and by night, with the LEDs following the house live;
+- says, live, what each button controls and whether that is on now, on the device page and in the device list;
 - edits what each button does on a tap, multi-tap and hold, its Scenes and LEDs, and the device-wide settings;
 - finds a button: press it on the wall and it flashes on the drawing;
 - shows a configurable keypad (C4-KC120277) with its real keycaps, and sets them;

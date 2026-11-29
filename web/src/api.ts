@@ -2,15 +2,14 @@
 // page's copy of what it said: the device list with each device's preview, the device pages already opened (shown at
 // once when opened again, then refreshed), the entity list, and the live events that keep them current.
 import {signal} from "@preact/signals";
+import type {Appearance} from "../../src/model/appearance";
 import type {BlueprintStatus} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
-import type {Cap} from "../../src/model/keycaps";
-import type {DrawnButton} from "../../src/model/preview";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
-import type {DeviceDetail, DeviceSummary} from "../../src/server/inventory";
+import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/inventory";
 
-export type {DeviceDetail, DeviceSummary, InstanceView, JobView, Overview};
+export type {Appearance, DeviceDetail, DeviceSummary, InstanceView, JobView, Overview};
 
 /** What the server says about itself. */
 export interface Meta {
@@ -26,13 +25,8 @@ export interface CatalogueJson {
     inputs: Record<string, CatalogueInput>;
 }
 
-/** What a device's drawing shows in the list. */
-export interface Preview {
-    buttons: DrawnButton[];
-    backlight: number | null;
-    /** A KC120277's keycaps, when its layout is known. */
-    caps: Cap[] | null;
-}
+/** What a device's drawing shows in the list: its buttons, backlight, keycaps, finish and what it controls now. */
+export type Preview = DevicePreview;
 
 export type {BlueprintStatus};
 
@@ -179,6 +173,17 @@ async function post<T>(path: string, body: unknown): Promise<{ok: true; body: T}
 /** Sets a KC120277's keycaps in Zigbee2MQTT (its button_layout, numbered by keycap). */
 export function setKeycaps(id: string, layout: string) {
     return post<{ok: true}>(`devices/${id}/keycaps`, {layout});
+}
+
+/** Sets a device's finish and engravings (kept by Studio); answers what was kept, or an error. */
+export async function saveAppearance(id: string, look: Appearance): Promise<{ok: true; appearance: Appearance | null} | {ok: false; error: string}> {
+    const r = await post<{appearance: Appearance | null}>(`devices/${id}/appearance`, look);
+    if (!r.ok) return r;
+    // the open page and the list draw it at once
+    const d = details.value[id];
+    if (d) details.value = {...details.value, [id]: {...d, device: {...d.device, appearance: r.body.appearance}}};
+    refreshListSoon(100);
+    return {ok: true, appearance: r.body.appearance};
 }
 
 /** Whether Home Assistant's c4_device blueprint is the one Studio was built with. */
