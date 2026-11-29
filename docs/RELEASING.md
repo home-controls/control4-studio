@@ -41,6 +41,11 @@ The Release workflow checks the tag against the files and that the commit is on 
 runners, and waits for approval in the `release` environment before it makes the GitHub release (a pre-release for an
 RC). Run by hand (Actions, Release, Run workflow), it is a dry run that publishes nothing.
 
+It then moves the branches Home Assistant installs from, because its add-on store follows a branch, never a GitHub
+release: `prerelease` gets every RC and release (with the add-on's version set to the RC's own, `x.y.z-rcN`, by
+`tools/ha-channels.mjs`, so each RC shows as an update), and `stable` gets each release. A test Home Assistant with
+`https://github.com/home-controls/control4-studio#prerelease` added as a repository is offered the RC as an update.
+
 When the RC is good, tag the same commit `vx.y.z` the same way.
 
 ## Images

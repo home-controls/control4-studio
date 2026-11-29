@@ -2,6 +2,9 @@
 
 ## 0.5.0
 
+- Install from Home Assistant's add-on store, on a channel: add
+  `https://github.com/home-controls/control4-studio#stable` for releases, or `#prerelease` for release candidates too
+  (each one offered as an update). Each release moves those branches.
 - Live: under each drawing, every button in a list with its LED, what a tap does ("Toggles Kitchen") and what that
   is doing now ("On · 45%", "2 of 3 on", "Unavailable"). Pointing at a row marks its key on the drawing; a click picks
   it. The button editor's title says the same for the button being edited.

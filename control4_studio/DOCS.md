@@ -26,6 +26,13 @@ c4_device automation (a new one for a device that has none); it is a normal Home
 opens in Home Assistant's own editor. If someone changed it there since you opened it, Save stops and asks you to
 reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 
+## Releases and pre-releases
+
+Home Assistant installs Control4 Studio from a branch of its repository: add
+`https://github.com/home-controls/control4-studio#stable` for releases, or `#prerelease` for each release candidate as
+well (shown as **Control4 Studio (pre-releases)**). To change channel, remove one repository and add the other: Home
+Assistant counts them as two add-ons, so the new one starts without the old one's finishes, engravings and backups.
+
 ## What it needs
 
 - The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device hears a
