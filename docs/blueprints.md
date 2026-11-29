@@ -75,8 +75,29 @@ fan controller and the LOZ-5S1-W outlet. Each press wakes only its own device's 
     held. The SW120277 is a relay, so nothing ramps.
   - A half that drives its load gets no hold-to-dim from `c4_device`.
 
-**Holding a button** ramps its lights. On a keypad, fan or outlet button: bright lights go down, dim lights go up. On
-a paddle: the top half brightens, the bottom half dims.
+**Holding a button** ramps its lights until you let go. On a keypad, fan or outlet button: bright lights go down, dim
+lights go up. On a paddle: the top half brightens, the bottom half dims. Each button's **Hold style** says how:
+
+- **Stepped** (the default): a new brightness every **Hold tick** (6 % every 0.4 s unless you change them). It works
+  with any light, and it brings every light of the button to one level.
+- **Smooth:** a Zigbee2MQTT level move. When the hold starts, `c4_device` sends `{"brightness_move": rate}` to each
+  light's Zigbee2MQTT topic, and the lights ramp by themselves; letting go sends `{"brightness_move": "stop"}`. A
+  Zigbee2MQTT group gets one message, so all its bulbs ramp together. **Smooth hold speed** sets the rate (25 %/s:
+  about 4 s from the bottom to full). Each lit light moves from its own level, and lights that are off stay off. If
+  every one of them is off, brightening turns them on from the bottom.
+
+**What the Smooth hold needs:** lights on Zigbee2MQTT that take a level move, such as most Zigbee bulbs and Zigbee2MQTT
+groups of them. A Home Assistant light group is looked through to the lights in it. Where each move goes:
+
+- A Zigbee2MQTT group: `<base topic>/<group id>/set`. Zigbee2MQTT writes its base topic into the group's Home
+  Assistant device, so a group on any Zigbee2MQTT instance needs nothing set.
+- A bulb: `<base topic>/<IEEE address>/set`, with the base topic from the **Zigbee2MQTT base topic** setting
+  (`zigbee2mqtt` unless you change it). Set it to the base topic of the instance that has the device's bulbs.
+
+A Smooth button still steps the lights that can't take a move: a light that isn't on Zigbee2MQTT, a Control4 dimmer's
+own load, an on/off light, and one light of a device that has several. A button with both kinds glides some lights,
+steps the rest, and stops them all when you let go. Some dimmers on Zigbee2MQTT ignore `brightness_move` (several
+Tuya-based ones do). `c4_device` can't tell them apart from other lights, so pick Stepped for those buttons.
 
 **LEDs.**
 
