@@ -530,6 +530,22 @@ describe("what the live store tells pages", () => {
         store.close();
     });
 
+    it("passes on a change to what an LED alert watches, whatever its domain, and marks it: the drawings show the alert", async () => {
+        vi.useFakeTimers();
+        const ha = fakeHa({alert: true});
+        (ha.configs["1700000000001"] as {use_blueprint: {input: Record<string, unknown>}}).use_blueprint.input.watch_entities = ["sensor.washer"];
+        const store = liveStore(ep, ha.deps);
+        await vi.waitFor(() => store.snapshot());
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        ha.fire("state_changed", {entity_id: "sensor.washer", new_state: {entity_id: "sensor.washer", state: "done", attributes: {}}});
+        // a sensor no alert watches is not passed on: a house has many, and they change all the time
+        ha.fire("state_changed", {entity_id: "sensor.power", new_state: {entity_id: "sensor.power", state: "12", attributes: {}}});
+        await vi.advanceTimersByTimeAsync(300);
+        expect(events).toEqual([{kind: "states", states: {"sensor.washer": {state: "done"}}, list: true}]);
+        store.close();
+    });
+
     it("marks a batch that touches a Control4 device's own load, but not one of its settings", async () => {
         vi.useFakeTimers();
         const ha = fakeHa();
