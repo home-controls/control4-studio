@@ -1,4 +1,4 @@
-// Builds the add-on's app/ folder, which is committed so Home Assistant builds the add-on without Node tools:
+// Builds the add-on's app/ folder, which is committed so the add-on's image is built without Node tools:
 // the web page (Vite, from web/), the server (esbuild, from src/server/) and the blueprints it reads (c4_device,
 // c4_remote and c4_kp_led_notify, which it edits automations of, and the older remote blueprints).
 //

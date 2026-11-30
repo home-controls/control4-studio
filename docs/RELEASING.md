@@ -50,11 +50,61 @@ When the RC is good, tag the same commit `vx.y.z` the same way.
 
 ## Images
 
-While `control4_studio/config.yaml` names no `image:`, Home Assistant builds the add-on from this repository's files,
-and a release has no images. To publish images, add `image: ghcr.io/home-controls/{arch}-control4-studio` to
-`config.yaml` in the release PR: the workflow then builds both architectures, each on its own runner, pushes them to
-GitHub's registry with signed build provenance, and checks they can be pulled without signing in (make the packages
-public once, after the first push).
+Home Assistant doesn't build the add-on, it pulls a ready-made image. `control4_studio/config.yaml` names it:
+`image: ghcr.io/home-controls/{arch}-control4-studio`, so `ghcr.io/home-controls/amd64-control4-studio` or
+`ghcr.io/home-controls/aarch64-control4-studio`. The tag Home Assistant asks for is the version `config.yaml` states
+on the branch it follows.
+
+For every release candidate and release, the workflow builds both images, each on its own runner, from the base
+images `base-images.yaml` pins. It pushes them to GitHub's registry with signed build provenance, before the approval.
+
+- **The tag is the version being published.** A release candidate's image is tagged `x.y.z-rcN`, the version
+  `tools/ha-channels.mjs` writes on `prerelease`. A release's is tagged `x.y.z`, which `stable` and `prerelease` both
+  state, so both channels pull the same image. `latest` moves only on a release.
+- **Nothing is published without its images.** After the approval, and before it makes the GitHub release or moves a
+  branch, the Publish job checks that both images can be pulled without signing in, the way Home Assistant pulls them.
+- **A dry run** builds both images and pushes nothing.
+
+### Once: make the two packages public
+
+A new package on GitHub's registry starts private, and Home Assistant can't pull a private image. So the first
+release candidate with images (`v0.8.0-rc1`) pushes the two packages, and its Publish job then fails at "Images are
+public", naming the image it could not pull. Nothing has been published at that point: no GitHub release, no branch
+moved.
+
+1. Open the organisation's **Packages**, then `amd64-control4-studio`: **Package settings**, **Change visibility**,
+   **Public**. Do the same for `aarch64-control4-studio`. (The organisation's own package settings have to allow public
+   packages.)
+2. Re-run the failed Publish job and approve it again.
+
+Later releases push to the same two packages, which stay public.
+
+### Checking where an image came from
+
+```sh
+gh attestation verify oci://ghcr.io/home-controls/amd64-control4-studio:x.y.z --repo home-controls/control4-studio
+```
+
+It passes only for an image a workflow of this repository built, and prints the commit and the run. Add
+`--signer-workflow home-controls/control4-studio/.github/workflows/release.yml` to accept only the Release workflow.
+
+### A build of your own
+
+With `image:` set, Home Assistant pulls an image for a copy in `/addons/` too. To have it build your files instead,
+put a `#` in front of the `image:` line in the copy's `config.yaml`, as Home Assistant's
+[Local app testing](https://developers.home-assistant.io/docs/apps/testing) says. It then builds the copy's
+`Dockerfile` on the Home Assistant machine, with the base image `build.yaml` names.
+
+## The watchdog
+
+The image has a Docker `HEALTHCHECK` (`control4_studio/Dockerfile`): every 30 seconds Docker asks the server for
+`api/meta`, from inside the container. Three misses in a row, about two minutes, make the container unhealthy, and
+Home Assistant restarts an unhealthy add-on whose **Watchdog** switch is on. CI's `image` job stops the server inside
+the image and checks that the container turns unhealthy.
+
+It is a `HEALTHCHECK` and not `watchdog:` in `config.yaml`, because Home Assistant's add-on linter (CI's `addon` job)
+refuses `watchdog:` as obsolete, and Home Assistant's own add-ons use a `HEALTHCHECK`. Inside Home Assistant the server
+answers only Ingress, so the check gets a 403 there: any answer shows the server is running.
 
 ## Base images
 
