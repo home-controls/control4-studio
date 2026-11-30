@@ -183,8 +183,9 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # Before anything is published: a version Home Assistant is offered must have an image it can pull. A new
-      # package starts private, so the first release candidate stops here until both are made public
-      # (docs/RELEASING.md, "Images"). The registry answers an anonymous request for a private package's token with 403.
+      # package starts private, so the first release candidate stops here unless both were made public while the run
+      # waited for approval (docs/RELEASING.md, "Images"). The registry answers an anonymous request for a private
+      # package's token with 403.
       - name: Images are public (Home Assistant pulls them without signing in)
         if: needs.info.outputs.image != ''
         env:

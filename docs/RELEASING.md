@@ -79,9 +79,10 @@ git tag vx.y.z-rc1 && git push origin vx.y.z-rc1
 ```
 
 The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
-runners, and waits for approval in the `release` environment before it makes the GitHub release (a pre-release for an
-RC): approve it on the run's page (Review deployments). Run by hand (Actions, Release, Run workflow), it is a dry run
-that publishes nothing, and it asks for no release candidate.
+runners, builds and pushes the add-on's images (see [Images](#images)), and waits for approval in the `release`
+environment before it makes the GitHub release (a pre-release for an RC): approve it on the run's page (Review
+deployments). Run by hand (Actions, Release, Run workflow), it is a dry run that publishes nothing, and it asks for no
+release candidate.
 
 It then moves the branches Home Assistant installs from, because its add-on store follows a branch, never a GitHub
 release: `prerelease` gets every RC and release (with the add-on's version set to the RC's own, `x.y.z-rcN`, by
@@ -135,21 +136,27 @@ images `base-images.yaml` pins. It pushes them to GitHub's registry with signed 
 - **The tag is the version being published.** A release candidate's image is tagged `x.y.z-rcN`, the version
   `tools/ha-channels.mjs` writes on `prerelease`. A release's is tagged `x.y.z`, which `stable` and `prerelease` both
   state, so both channels pull the same image. `latest` moves only on a release.
+- **A release's image is built again.** It comes from the same commit and the same pinned base as its candidate's, but
+  it is a new build, not the candidate's image under another tag. The Node that Alpine installs is not pinned, so it
+  can be a newer one than the candidate ran.
 - **Nothing is published without its images.** After the approval, and before it makes the GitHub release or moves a
   branch, the Publish job checks that both images can be pulled without signing in, the way Home Assistant pulls them.
 - **A dry run** builds both images and pushes nothing.
 
 ### Once: make the two packages public
 
-A new package on GitHub's registry starts private, and Home Assistant can't pull a private image. So the first
-release candidate with images (`v0.8.0-rc1`) pushes the two packages, and its Publish job then fails at "Images are
-public", naming the image it could not pull. Nothing has been published at that point: no GitHub release, no branch
-moved.
+A new package on GitHub's registry starts private, and Home Assistant can't pull a private image. The first release
+candidate with images (`v0.8.0-rc1`) creates the two packages when it pushes them, before its Publish job asks for
+approval. So, with that run waiting for approval:
 
 1. Open the organisation's **Packages**, then `amd64-control4-studio`: **Package settings**, **Change visibility**,
    **Public**. Do the same for `aarch64-control4-studio`. (The organisation's own package settings have to allow public
    packages.)
-2. Re-run the failed Publish job and approve it again.
+2. Then approve the run.
+
+Approved too early, the Publish job fails at "Images are public", naming the image it could not pull. Nothing has been
+published at that point: no GitHub release, no branch moved. Make the packages public, re-run the failed job and
+approve it again.
 
 Later releases push to the same two packages, which stay public.
 
