@@ -108,7 +108,8 @@ Control4 Studio is one npm project at the root:
 - `tools/`: `build.mjs` (the build), the blueprint and package generators (`gen-c4-device.mjs`, `port-zha-*.mjs`) and
   their test helpers, `sync-contract.mjs` and `contract-status.mjs` (the contract's copy and where it stands in
   control4-z2m), `privacy-check.mjs`, `ha-channels.mjs` (the pre-release channel's add-on version, for the release
-  workflow), `release_info.py` (the only Python file) and `base_digest.sh`.
+  workflow), `release-candidate.mjs` (a release tag has a release candidate tag on its commit, for the release
+  workflow too), `release_info.py` (the only Python file) and `base_digest.sh`.
 
 Generated, copied or committed, and so not linted or formatted by hand (`biome.json` excludes them):
 
