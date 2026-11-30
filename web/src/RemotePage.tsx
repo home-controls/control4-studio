@@ -49,7 +49,8 @@ import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
 
-const draftKey = (id: string) => `c4s.remote-draft.${id}`;
+/** Where the browser keeps a remote's unsaved changes (App.tsx removes them when a page that failed is reloaded without them). */
+export const draftKey = (id: string) => `c4s.remote-draft.${id}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** c4_remote's rules as the model takes them. */

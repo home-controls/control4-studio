@@ -241,7 +241,7 @@ Where things are:
 | Folder | What's in it |
 | --- | --- |
 | `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, and moving a remote from the older blueprints. No I/O. |
-| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API. |
+| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API (`main.ts`), the routes that change something and their one guard (`routes.ts`), and how a request is answered and a failed one logged (`answers.ts`). |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
 | `control4_studio/` | The add-on. Its `app/` is the build, committed so Home Assistant needs no Node tools. CI fails if it's stale. |
 | `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |

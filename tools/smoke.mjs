@@ -38,12 +38,15 @@ let requests = 0;
  */
 const ONLY_IN_HOME_ASSISTANT = ["GET /static/fonts/roboto/", "GET /favicon.ico"];
 
+// an error's description goes on to say where it was thrown, in the built page's one long line: the start says enough
+const start = (text) => text.split("\n").slice(0, 4).join("\n");
+// a part of the page that throws while it draws comes this way: the page shows what went wrong in its place and writes
+// the error to the console (web/src/PageError.tsx), so nothing is left uncaught
 on("Runtime.consoleAPICalled", ({type, args}) => {
-    if (type === "error" || type === "assert") problems.push(`console.${type}: ${args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`);
+    if (type === "error" || type === "assert") problems.push(`console.${type}: ${start(args.map((a) => a.value ?? a.description ?? a.type).join(" "))}`);
 });
-// an exception's description goes on to say where it was thrown, in the built page's one long line: the start says enough
 on("Runtime.exceptionThrown", ({exceptionDetails: d}) => {
-    problems.push(`uncaught: ${(d.exception?.description ?? d.text).split("\n").slice(0, 4).join("\n")}`);
+    problems.push(`uncaught: ${start(d.exception?.description ?? d.text)}`);
 });
 // what the browser itself logs as an error (a blocked script, say); failed requests are told in full below
 on("Log.entryAdded", ({entry}) => {
