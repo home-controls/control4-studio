@@ -7372,7 +7372,6 @@ import fs3 from "node:fs";
 import http from "node:http";
 import path3 from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 
 // test/fixtures/c4-device-automations.json
 var c4_device_automations_default = [
@@ -9765,6 +9764,81 @@ function planRemoteMove(r) {
   }
   const replaces = r.automations.filter((a) => a.enabled && !stillRun.has(a.id) && (a.blueprint !== "c4_sr260_menu_dispatcher" || shown.has(a.id))).map((a) => a.id);
   return { inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes)], replaces };
+}
+
+// src/server/answers.ts
+import { gzipSync } from "node:zlib";
+var MAX_BODY = 1e6;
+var RequestError = class extends Error {
+  status;
+  constructor(status, message) {
+    super(message);
+    this.name = "RequestError";
+    this.status = status;
+  }
+};
+var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+function sendBody(req, res, status, type, body, cache) {
+  const raw = typeof body === "string" ? Buffer.from(body) : body;
+  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
+  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {} });
+  res.end(gz ? gzipSync(raw) : raw);
+}
+var sendJson = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
+var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
+function logFailure(req, status, message, thrown) {
+  const path4 = (req.url ?? "/").split("?")[0];
+  const line = `Control4 Studio: ${req.method ?? "GET"} ${path4} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
+  if (status < 500) return console.log(line);
+  console.error(line);
+  if (thrown === void 0 || isOwnMessage(thrown)) return;
+  if (thrown instanceof Error && thrown.stack) console.error(thrown.stack);
+  if (thrown instanceof Error && thrown.cause !== void 0) console.error(`  caused by: ${String(thrown.cause)}`);
+}
+var errorOf = (body) => String(body?.error ?? "");
+function send(req, res, status, body) {
+  if (status >= 400) logFailure(req, status, errorOf(body));
+  sendJson(req, res, status, body);
+}
+function refuse(req, res, status, text2) {
+  logFailure(req, status, text2);
+  sendBody(req, res, status, "text/plain", text2, "no-store");
+}
+function sendThrown(req, res, e) {
+  const status = e instanceof RequestError ? e.status : 502;
+  const message = e instanceof Error ? e.message : String(e);
+  logFailure(req, status, message, e instanceof RequestError ? void 0 : e);
+  if (res.headersSent) res.end();
+  else sendJson(req, res, status, { error: message });
+}
+function decoded(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new RequestError(400, "request address can't be read");
+  }
+}
+function readBody(req, max = MAX_BODY) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      if (size > max) return;
+      size += c.length;
+      if (size <= max) return void chunks.push(c);
+      chunks.length = 0;
+      reject(new RequestError(413, "request too large"));
+    });
+    req.on("end", () => {
+      if (size > max) return;
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new RequestError(400, "request is not JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
 }
 
 // src/server/appearance.ts
@@ -12405,6 +12479,31 @@ function movePlan(snap, remoteId, rules, defaults) {
   };
 }
 
+// src/server/routes.ts
+var POST_ROUTES = {
+  /** A blueprint: c4_device's without a name (as the page has always asked for it), else the one named. */
+  install: { path: /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))\/install$/, elsewhere: "Install from Control4 Studio's page." },
+  z2mUpdate: { path: /^z2m\/update$/, elsewhere: "Update from Control4 Studio's page." },
+  keycaps: { path: /^devices\/([0-9a-f]{32})\/keycaps$/, elsewhere: "Set keycaps from Control4 Studio's page." },
+  appearance: { path: /^devices\/([0-9a-f]{32})\/appearance$/, elsewhere: "Change a device's look from Control4 Studio's page." },
+  save: { path: /^devices\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." },
+  /** A new LED alert or an edit (`alerts/save`), or one taken off or deleted (`alerts/<alert id>/remove`). */
+  alert: { path: /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/, elsewhere: "Change LED alerts from Control4 Studio's page." },
+  setting: { path: /^devices\/([0-9a-f]{32})\/setting$/, elsewhere: "Change a device's settings from Control4 Studio's page." },
+  remoteSave: { path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." }
+};
+var POST_ROUTE_NAMES = Object.keys(POST_ROUTES);
+function postRoute(path4, method, headers2) {
+  for (const name of POST_ROUTE_NAMES) {
+    const m = POST_ROUTES[name].path.exec(path4);
+    if (!m) continue;
+    if (method !== "POST") return { status: 405, error: "POST only." };
+    if (headers2["x-c4s"] !== "1") return { status: 403, error: POST_ROUTES[name].elsewhere };
+    return { name, of: m.slice(1) };
+  }
+  return method === "GET" ? void 0 : { status: 405, error: "GET only." };
+}
+
 // src/server/z2m-deploy.ts
 import { createHash as createHash3 } from "node:crypto";
 var FILE = "control4.mjs";
@@ -13003,7 +13102,6 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
 // src/server/main.ts
 var INGRESS_PROXY = "172.30.32.2";
 var PORT = Number(process.env.PORT ?? 8099);
-var MAX_BODY = 1e6;
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
 var here = path3.dirname(fileURLToPath(import.meta.url));
 var STATIC = path3.join(here, "static");
@@ -13043,6 +13141,7 @@ function makeUpdater() {
   return updater(d.mqtt, d.releases);
 }
 var z2m = makeUpdater();
+var NO_MQTT = "No MQTT through Home Assistant: is its MQTT integration set up?";
 var BLUEPRINTS = "/homeassistant/blueprints/automation";
 var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   const file = path3.resolve(BLUEPRINTS, p);
@@ -13066,34 +13165,11 @@ var TYPES = {
   ".woff2": "font/woff2",
   ".json": "application/json"
 };
-var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
-function sendBody(req, res, status, type, body, cache) {
-  const raw = typeof body === "string" ? Buffer.from(body) : body;
-  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
-  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {} });
-  res.end(gz ? gzipSync(raw) : raw);
-}
-var send = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on("data", (c) => {
-      size += c.length;
-      if (size > MAX_BODY) {
-        reject(new Error("request too large"));
-        req.destroy();
-      } else chunks.push(c);
-    });
-    req.on("end", () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch {
-        reject(new Error("request is not JSON"));
-      }
-    });
-    req.on("error", reject);
-  });
+async function blueprintAt(house, name) {
+  const snap = await house.snapshot();
+  const devicePath = await house.blueprintPath(snap) ?? "control4-z2m/c4_device.yaml";
+  const at = name === "c4_device" ? devicePath : await house.blueprintPath(snap, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
+  return { at, installed: await installedBlueprint(at) };
 }
 function events(req, res) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
@@ -13119,17 +13195,12 @@ async function api(method, route, req, res) {
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
-  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(\/install)?$/.exec(route);
-  if (bp) {
-    const name = bp[1] ?? "c4_device";
-    const install = !!bp[2];
-    const snap2 = await store.snapshot();
-    const devicePath = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
-    const at = name === "c4_device" ? devicePath : await store.blueprintPath(snap2, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
-    const installed = await installedBlueprint(at);
-    if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.0"));
-    if (method !== "POST" || !install) return send(req, res, 405, { error: "Not that way." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Install from Control4 Studio's page." });
+  const post = postRoute(route, method, req.headers);
+  if (post && post.name === void 0) return send(req, res, post.status, { error: post.error });
+  const of = post?.of[0] ?? "";
+  if (post?.name === "install") {
+    const name = post.of[0] ?? "c4_device";
+    const { at, installed } = await blueprintAt(store, name);
     if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
     if (installed !== void 0 && !demoHouse) {
       fs3.mkdirSync(blueprintBackups, { recursive: true });
@@ -13138,11 +13209,8 @@ async function api(method, route, req, res) {
     await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
     return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.0"));
   }
-  if (route === "z2m" || route === "z2m/update") {
-    if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
-    if (method === "GET" && route === "z2m") return send(req, res, 200, await z2m.overview());
-    if (method !== "POST" || route !== "z2m/update") return send(req, res, 405, { error: "Not that way." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Update from Control4 Studio's page." });
+  if (post?.name === "z2mUpdate") {
+    if (!z2m) return send(req, res, 501, { error: NO_MQTT });
     const body = await readBody(req);
     const offered = (await z2m.overview()).releases;
     if (typeof body.tag !== "string" || !offered.some((r) => r.tag === body.tag))
@@ -13156,57 +13224,47 @@ async function api(method, route, req, res) {
       return send(req, res, 409, { error: e.message });
     }
   }
-  const keycaps = /^devices\/([0-9a-f]{32})\/keycaps$/.exec(route);
-  if (keycaps) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Set keycaps from Control4 Studio's page." });
+  if (post?.name === "keycaps") {
     const body = await readBody(req);
     const positions = parsePositions(body.layout);
     if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, { error: "That is not a layout a KC120277's kit makes." });
-    const d = listDevices(await store.snapshot()).find((x) => x.id === keycaps[1]);
+    const d = listDevices(await store.snapshot()).find((x) => x.id === of);
     if (!d || d.model !== "C4-KC120277" || !d.ieee) return send(req, res, 404, { error: "No such configurable keypad." });
     if (!store.setDeviceOptions) return send(req, res, 501, { error: "This server can't set Zigbee2MQTT options." });
     await store.setDeviceOptions(d.ieee, { button_layout: layoutText(positions), button_numbering: "fitted" });
     return send(req, res, 200, { ok: true });
   }
-  const look = /^devices\/([0-9a-f]{32})\/appearance$/.exec(route);
-  if (look) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change a device's look from Control4 Studio's page." });
+  if (post?.name === "appearance") {
     const body = await readBody(req);
-    if (!listDevices(await store.snapshot()).some((x) => x.id === look[1])) return send(req, res, 404, { error: "No such Control4 device." });
-    return send(req, res, 200, { appearance: looks.set(look[1], body) });
+    if (!listDevices(await store.snapshot()).some((x) => x.id === of)) return send(req, res, 404, { error: "No such Control4 device." });
+    return send(req, res, 200, { appearance: looks.set(of, body) });
   }
-  const save = /^devices\/([0-9a-f]{32})\/save$/.exec(route);
-  if (save) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Save from Control4 Studio's page." });
-    const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
+  if (post?.name === "save") {
+    const result = await saveDevice(store, catalogue, of, await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  const alert = /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/.exec(route);
-  if (alert) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change LED alerts from Control4 Studio's page." });
+  if (post?.name === "alert") {
     const body = await readBody(req);
-    const result = alert[2] ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups) : await saveAlert(store, alertCatalogue, alert[1], body, backups);
+    const alert = post.of[1];
+    const result = alert ? await removeAlert(store, alertCatalogue, of, decoded(alert), body, backups) : await saveAlert(store, alertCatalogue, of, body, backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  const setting = /^devices\/([0-9a-f]{32})\/setting$/.exec(route);
-  if (setting) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Change a device's settings from Control4 Studio's page." });
-    const result = await setDeviceSetting(store, catalogue, setting[1], await readBody(req));
+  if (post?.name === "setting") {
+    const result = await setDeviceSetting(store, catalogue, of, await readBody(req));
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  const saveR = /^remotes\/([0-9a-f]{32})\/save$/.exec(route);
-  if (saveR) {
-    if (method !== "POST") return send(req, res, 405, { error: "POST only." });
-    if (req.headers["x-c4s"] !== "1") return send(req, res, 403, { error: "Save from Control4 Studio's page." });
-    const result = await saveRemote(store, remoteRules, saveR[1], await readBody(req), backups);
+  if (post?.name === "remoteSave") {
+    const result = await saveRemote(store, remoteRules, of, await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  if (method !== "GET") return send(req, res, 405, { error: "GET only." });
+  post;
+  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))$/.exec(route);
+  if (bp) {
+    const name = bp[1] ?? "c4_device";
+    const { at, installed } = await blueprintAt(store, name);
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.0"));
+  }
+  if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, { error: NO_MQTT });
   const snap = await store.snapshot();
   if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
   if (route === "entities") {
@@ -13251,12 +13309,12 @@ async function api(method, route, req, res) {
 }
 var files = /* @__PURE__ */ new Map();
 function serveStatic(req, urlPath, res) {
-  const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
+  const rel = urlPath === "/" ? "index.html" : decoded(urlPath).replace(/^\/+/, "");
   const file = path3.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path3.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+  if (!file.startsWith(STATIC + path3.sep)) return refuse(req, res, 404, "Not found");
   let body = files.get(file);
   if (!body) {
-    if (!fs3.existsSync(file) || !fs3.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+    if (!fs3.existsSync(file) || !fs3.statSync(file).isFile()) return refuse(req, res, 404, "Not found");
     body = fs3.readFileSync(file);
     files.set(file, body);
   }
@@ -13271,21 +13329,19 @@ function serveStatic(req, urlPath, res) {
 }
 var server = http.createServer((req, res) => {
   const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
-  if (inAddon && remote !== INGRESS_PROXY) {
-    res.writeHead(403, { "Content-Type": "text/plain" });
-    return res.end("Open Control4 Studio from Home Assistant's sidebar.");
+  if (inAddon && remote !== INGRESS_PROXY) return refuse(req, res, 403, "Open Control4 Studio from Home Assistant's sidebar.");
+  try {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const m = /^\/api\/(.+)$/.exec(url.pathname);
+    if (m) {
+      api(req.method ?? "GET", m[1], req, res).catch((e) => sendThrown(req, res, e));
+      return;
+    }
+    if (req.method !== "GET") return refuse(req, res, 405, "GET only");
+    serveStatic(req, url.pathname, res);
+  } catch (e) {
+    sendThrown(req, res, e);
   }
-  const url = new URL(req.url ?? "/", "http://localhost");
-  const m = /^\/api\/(.+)$/.exec(url.pathname);
-  if (m) {
-    api(req.method ?? "GET", m[1], req, res).catch((e) => send(req, res, 502, { error: e.message }));
-    return;
-  }
-  if (req.method !== "GET") {
-    res.writeHead(405, { "Content-Type": "text/plain" });
-    return res.end("GET only");
-  }
-  serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
   console.log(`Control4 Studio ${"0.7.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);

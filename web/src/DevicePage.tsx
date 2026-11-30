@@ -44,7 +44,8 @@ import {LedAlerts} from "./LedAlerts";
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
 
-const draftKey = (id: string) => `c4s.draft.${id}`;
+/** Where the browser keeps a device's unsaved changes (App.tsx removes them when a page that failed is reloaded without them). */
+export const draftKey = (id: string) => `c4s.draft.${id}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The catalogue as the model takes it. */

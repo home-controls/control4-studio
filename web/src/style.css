@@ -1095,6 +1095,15 @@ div.simple-fields > .seg {
     color: var(--info);
 }
 
+/* ---------------------------------------------------------------- a page that could not be drawn (PageError) */
+
+.page-error pre {
+    margin: 0 0 var(--space-3);
+    color: var(--bad);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* ---------------------------------------------------------------- motion */
 
 .route {

@@ -153,6 +153,18 @@ many instances are behind.
 - **Needs:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and `advanced.enable_external_js`
   on in each instance's settings (an instance with it off is listed, but left alone).
 
+## When something goes wrong
+
+- **A message in the corner** says what a save, an install or an update was told when it failed. **Something went
+  wrong** there means Studio hit an error it didn't expect; reload the page if it keeps happening.
+- **"This page couldn't be shown"** takes a page's place when Studio fails to draw it. It shows the error, **Reload**,
+  and a way back to the device list. Anything not saved on that page is lost.
+- **The add-on's log** (the add-on's **Log** tab in Home Assistant) has a line for every request that failed: what
+  was asked, the status it was answered with and what it was told, such as
+  `Control4 Studio: POST /api/z2m/update answered 400: That is not a control4-z2m release on offer.` A line that says
+  `failed 502` is Home Assistant not answering or refusing, or an error in Studio (then the lines under it say where).
+  The log never holds what a request carried (a set-up, a token). Add the lines when you report a problem.
+
 ## Limits
 
 - The LED colours are a preview from the current states. LED follow, Night Dim, LED alerts and the pressed and fault
