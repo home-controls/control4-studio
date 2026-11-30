@@ -4,7 +4,9 @@
  * automation, and one without its events entity; two remotes, an SR260 set up with c4_remote and an SR250 still on
  * the older remote blueprints; and three LED alerts (c4_kp_led_notify), one of them shared by two devices. A few other
  * automations use its devices as a house's do: written-out holds on Keypad 1 and Dimmer 20 (whose c4_device holds are
- * off), an APD120's LED look and an activity timer. Names, areas and states are invented.
+ * off), an APD120's LED look and an activity timer. For the devices' health: every third device has Zigbee2MQTT's
+ * last_seen and linkquality sensors enabled (the others have them disabled, as Zigbee2MQTT leaves them), the remotes
+ * report their battery, one dimmer is offline and a third remote's battery is low. Names, areas and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
@@ -128,8 +130,8 @@ function demoSettings(model: string): DemoSetting[] {
     }
 }
 
-/** The demo house, from the fixture automations' inputs. */
-export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
+/** The demo house, from the fixture automations' inputs. `now` is the time its devices were last seen before. */
+export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
     const devices: DeviceEntry[] = [];
     const entities: EntityEntry[] = [];
     const states: Record<string, EntityState> = {};
@@ -196,6 +198,27 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             });
             states[entity_id] = {state, attributes: {...attributes, friendly_name: `${name} ${label}`}};
         }
+        // when Zigbee2MQTT last heard from it, and how well: sensors it makes disabled, which one device in three and the
+        // remotes have enabled
+        const seen = n % 3 === 0 || /^C4-SR/.test(model);
+        const readings: [string, string, string, Record<string, unknown>][] = [
+            ["last_seen", "Last seen", new Date(now - Math.round(rand(`${name} seen`) * 90) * 60_000).toISOString(), {device_class: "timestamp"}],
+            ["linkquality", "Linkquality", String(40 + Math.round(rand(`${name} lqi`) * 200)), {unit_of_measurement: "lqi", state_class: "measurement"}],
+        ];
+        for (const [key, label, state, attributes] of readings) {
+            const entity_id = `sensor.${slug}_${key}`;
+            entities.push({
+                entity_id,
+                device_id: id,
+                unique_id: `${ieee}_${key}_zigbee2mqtt`,
+                platform: "mqtt",
+                disabled_by: seen ? null : "integration",
+                entity_category: "diagnostic",
+                original_name: label,
+            });
+            // a disabled entity has no state
+            if (seen) states[entity_id] = {state, attributes: {...attributes, friendly_name: `${name} ${label}`}};
+        }
         return d;
     };
     fixtures.forEach((inputs, i) => {
@@ -226,7 +249,13 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     // Two remotes, with their screens' text entities as control4-z2m exposes them (only an SR260 has a text colour),
     // and the players they drive: an SR260 set up with c4_remote, an SR250 still on the older remote blueprints.
     const remoteAutomations: RemoteAutomation[] = [];
-    const addRemote = (model: "C4-SR250B" | "C4-SR260", name: string, area: number, screen: {room: string; source: string; color?: string}) => {
+    const addRemote = (
+        model: "C4-SR250B" | "C4-SR260",
+        name: string,
+        area: number,
+        screen: {room: string; source: string; color?: string},
+        battery: number,
+    ) => {
         const d = addDevice(model, name);
         d.area_id = `area_${area}`;
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -241,13 +270,26 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             entities.push({entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config"});
             states[entity_id] = {state, attributes: {friendly_name: `${name} ${label}`}};
         }
+        // a remote runs on batteries, and reports how full they are
+        entities.push({
+            entity_id: `sensor.${slug}_battery`,
+            device_id: d.id,
+            unique_id: `${ieee}_battery_zigbee2mqtt`,
+            platform: "mqtt",
+            disabled_by: null,
+            entity_category: "diagnostic",
+        });
+        states[`sensor.${slug}_battery`] = {
+            state: String(battery),
+            attributes: {device_class: "battery", unit_of_measurement: "%", state_class: "measurement", friendly_name: `${name} Battery`},
+        };
         return d;
     };
     const remoteAutomation = (blueprint: RemoteAutomation["blueprint"], id: string, alias: string, inputs: Inputs) =>
         remoteAutomations.push({id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint});
     const box = "media_player.living_room_tv_box";
     const tv = "media_player.bedroom_tv";
-    const sr260 = addRemote("C4-SR260", "Living room remote", 2, {room: "Living room", source: "YouTube", color: "#00ff00"});
+    const sr260 = addRemote("C4-SR260", "Living room remote", 2, {room: "Living room", source: "YouTube", color: "#00ff00"}, 84);
     remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
         remote: sr260.id,
         preset: "apple_tv",
@@ -263,7 +305,7 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         menu_1_kind: "entities",
         menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"],
     });
-    const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, {room: "Bedroom 1", source: ""});
+    const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, {room: "Bedroom 1", source: ""}, 61);
     remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
         remote: sr250.id,
         nav_remote: "remote.bedroom_tv",
@@ -272,6 +314,20 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     });
     remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", {remote: sr250.id, watch_player: tv});
     remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", {remote: sr250.id});
+    // A device in trouble of each kind, added last so the devices before keep their ids: a remote not set up yet whose
+    // battery is low, and a dimmer that is off the network. With Zigbee2MQTT's availability on, Home Assistant has every
+    // entity Zigbee2MQTT made for an offline device as unavailable; its Control4 events entity stays as it was.
+    addRemote("C4-SR260", "Office remote", 9, {room: "Office", source: ""}, 12);
+    const unplugged = addDevice("C4-DIM1-Z", "Unplugged dimmer");
+    for (const e of entities) {
+        if (e.device_id !== unplugged.id || e.unique_id.endsWith("_control4_event")) continue;
+        // it had its last_seen and linkquality enabled, to find out why it drops off: they are unavailable with the rest
+        e.disabled_by = null;
+        states[e.entity_id] = {
+            state: "unavailable",
+            attributes: {friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}`},
+        };
+    }
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],

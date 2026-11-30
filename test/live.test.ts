@@ -6,6 +6,8 @@ import path from "node:path";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {readCatalogue} from "../src/model/catalogue";
+import {OFFLINE} from "../src/model/device-health";
+import {listDevices} from "../src/server/inventory";
 import {type LiveDeps, type LiveEvent, liveStore, type Socket} from "../src/server/live";
 import {setDeviceSetting} from "../src/server/store";
 
@@ -540,6 +542,63 @@ describe("what the live store tells pages", () => {
             await vi.advanceTimersByTimeAsync(300);
         }
         expect(events.map((e) => e.kind === "states" && e.list)).toEqual([true, false]);
+        store.close();
+    });
+});
+
+describe("a device that goes offline, live", () => {
+    /** The hall keypad's own entities, as Zigbee2MQTT made them: all of them go unavailable with it. */
+    const OWN = ["light.hall_own", "switch.hall_setting"];
+    const setUp = async () => {
+        vi.useFakeTimers();
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        await vi.waitFor(() => store.snapshot());
+        const events: LiveEvent[] = [];
+        store.subscribe((e) => events.push(e));
+        const change = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) =>
+            ha.fire("state_changed", {entity_id, new_state: {entity_id, state, attributes}});
+        const lists = () => events.filter((e) => e.kind === "inventory").length;
+        return {store, change, lists};
+    };
+
+    it("says the list changed once when every entity of a Control4 device goes unavailable, and once when they come back", async () => {
+        const {store, change, lists} = await setUp();
+        for (const e of OWN) change(e, "on");
+        await vi.advanceTimersByTimeAsync(600);
+        expect(lists()).toBe(0);
+        expect(listDevices(await store.snapshot())[0].problems).not.toContain(OFFLINE);
+        // Zigbee2MQTT gives the device up: Home Assistant makes each of its entities unavailable, one after the other
+        for (const e of OWN) change(e, "unavailable");
+        expect(lists()).toBe(0);
+        await vi.advanceTimersByTimeAsync(600);
+        expect(lists()).toBe(1);
+        const offline = listDevices(await store.snapshot())[0];
+        expect(offline.health.offline).toBe(true);
+        expect(offline.problems).toContain(OFFLINE);
+        // it is plugged in again
+        for (const e of OWN) change(e, "off");
+        await vi.advanceTimersByTimeAsync(600);
+        expect(lists()).toBe(2);
+        expect(listDevices(await store.snapshot())[0].problems).not.toContain(OFFLINE);
+        store.close();
+    });
+
+    it("says nothing for presses, for when a device was last seen, or for one entity of several going unavailable", async () => {
+        const {store, change, lists} = await setUp();
+        for (const e of OWN) change(e, "on");
+        for (let press = 0; press < 20; press++) {
+            change("event.hall_keypad_control4_events", `2026-11-29T12:00:${String(press).padStart(2, "0")}.000+00:00`, {
+                event_type: "remote_button_short_press",
+            });
+            change("sensor.hall_keypad_last_seen", `2026-11-29T12:00:${String(press).padStart(2, "0")}+00:00`, {device_class: "timestamp"});
+        }
+        change("light.hall_own", "unavailable");
+        // a battery somewhere else in the house: looked at, and no Control4 device's
+        change("sensor.phone_battery", "55", {device_class: "battery"});
+        change("sensor.phone_battery", "54", {device_class: "battery"});
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(lists()).toBe(0);
         store.close();
     });
 });
