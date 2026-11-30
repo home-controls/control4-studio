@@ -17,6 +17,7 @@ import {
     removeAlert,
     saveAlert,
 } from "./api";
+import {useEarlierCopies} from "./blueprint-copies";
 import {EntityPicker, nameOf, SettingControl} from "./controls";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -293,16 +294,20 @@ function AlertEditor({
     );
 }
 
-/** Says when Home Assistant has no c4_kp_led_notify, or another copy of it, with an install of Studio's. */
+/**
+ * Says when Home Assistant has no c4_kp_led_notify, or another copy of it, with an install of Studio's, and the earlier
+ * copies Studio has kept, to put one back.
+ */
 function AlertBlueprintBanner({needed}: {needed: boolean}) {
     const [busy, setBusy] = useState(false);
+    const earlier = useEarlierCopies("c4_kp_led_notify");
     const b = alertBlueprint.value;
     if (!b || b.same) return null;
     const missing = !b.readable;
     const install = async () => {
         const ok = await confirmIt({
             title: "Install Studio's LED alert blueprint?",
-            body: `This ${missing ? "adds" : "replaces"} blueprints/automation/${b.path} in Home Assistant${missing ? "" : " with the copy"} from Control4 Studio ${b.bundledVersion}, and reloads automations.${missing ? "" : " Every c4_kp_led_notify automation then runs on it. The replaced file is kept in the add-on's backups."}`,
+            body: `This ${missing ? "adds" : "replaces"} blueprints/automation/${b.path} in Home Assistant${missing ? "" : " with the copy"} from Control4 Studio ${b.bundledVersion}, and reloads automations.${missing ? "" : " Every c4_kp_led_notify automation then runs on it. The copy it replaces is kept, and can be put back."}`,
             confirm: "Install",
             danger: !missing,
         });
@@ -319,10 +324,12 @@ function AlertBlueprintBanner({needed}: {needed: boolean}) {
                 {missing
                     ? `Home Assistant doesn't have Studio's c4_kp_led_notify blueprint (or Studio can't read it)${needed ? ": install it to add an alert." : "."}`
                     : `Home Assistant's c4_kp_led_notify blueprint differs from the one Studio was built with (Control4 Studio ${b.bundledVersion}).${newer}`}
+                {earlier.link}
             </span>
             <button type="button" class="btn small" onClick={install} disabled={busy}>
                 {busy ? "Installing…" : "Install Studio's copy"}
             </button>
+            {earlier.list}
         </div>
     );
 }

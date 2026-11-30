@@ -1,7 +1,8 @@
 // The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
 // device list, Need attention with the offline device, a device's page, a change to a button and Save, an earlier
-// version loaded and saved back, a remote's page and the Zigbee2MQTT tab.
+// version loaded and saved back, a remote's page, Studio's blueprint installed and the earlier copy put back, and the
+// Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
@@ -111,6 +112,10 @@ const EDITING = ".page.editing:not([aria-busy])";
 const HOLD = `.button-editor button[role="switch"][aria-label="Hold to dim"]`;
 const holdIs = (on) => `${q(HOLD)}?.getAttribute("aria-checked") === "${on}"`;
 const unsaved = `${q(".save-bar .btn.primary")} && !${q(".save-bar .btn.primary")}.disabled`;
+/** A blueprint's banner, the blueprints' earlier copies at the foot of the device list, and the yes to a question that replaces something. */
+const BLUEPRINT_BANNER = ".banner.blueprint-banner";
+const EARLIER_COPIES = "details.earlier-copies";
+const ANSWER_YES = ".dialog .dialog-btns .btn.danger";
 
 /** Whether button 1 of the keypad held to dim before the test changed it. */
 let heldBefore;
@@ -183,6 +188,36 @@ const steps = [
             await click("The remote's card", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
             await see("the remote's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(remote.name)}`);
             await see("the remote's drawing", q(`${EDITING} .drawing-card svg`));
+        },
+    ],
+    [
+        "install Studio's blueprint, then put the earlier copy back",
+        async () => {
+            // the demo house starts with an older c4_device than Studio's: the banner offers Studio's copy
+            const same = async () => (await api("blueprint")).same;
+            const install = withText(`${BLUEPRINT_BANNER} button`, "Install Studio's copy");
+            const kept = `${q(EARLIER_COPIES)}?.querySelector('.copy-list[data-blueprint="c4_device"] li button')`;
+            await click("The Devices tab", q(`nav[aria-label="Pages"] a[href="#/devices"]`));
+            await see("the device list, and the blueprint's banner", `${q(`a[href="#/device/${DEMO_KEYPAD}"]`)} && ${install}`);
+            if (await same()) throw new Error("The demo house's c4_device is Studio's already, under a banner that says it differs.");
+            await click("Install Studio's copy", install);
+            await see("the question before the install", q(ANSWER_YES));
+            await click("Install", q(ANSWER_YES));
+            await see("the install to finish: no banner", `!${q(BLUEPRINT_BANNER)} && !${q(ANSWER_YES)}`);
+            if (!(await same())) throw new Error("Installed, but the server doesn't have Studio's copy.");
+
+            // with the banner gone, the copy the install replaced is at the foot of the list
+            await see("Earlier blueprint copies, with what the install replaced", kept);
+            await click("Earlier blueprint copies", `${q(EARLIER_COPIES)}?.querySelector("summary")`);
+            await see("Earlier blueprint copies to open", `${q(EARLIER_COPIES)}?.open`);
+            await click("Put back", kept);
+            await see("the question before the put-back", q(ANSWER_YES));
+            await click("Put back, in answer", q(ANSWER_YES));
+            await see("the put-back to finish: the banner again, with both copies", withText(`${BLUEPRINT_BANNER} button`, "Earlier copies (2)"));
+            if (await same()) throw new Error("Put back, but the server still has Studio's copy.");
+            const {backups} = await api("blueprints/c4_device/backups");
+            if (backups.length !== 2 || !backups[0].studios || !backups[1].current)
+                throw new Error(`Put back, but the copies kept aren't Studio's, then the one put back: ${JSON.stringify(backups)}`);
         },
     ],
     [

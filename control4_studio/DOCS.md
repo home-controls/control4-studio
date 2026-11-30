@@ -61,7 +61,8 @@ it. Its automation's settings are below. Under **Day / night**, **Night follows*
 (a house Night Mode) instead of the clock, and **Use on every device** saves it on every other device's automation.
 **Save** writes the device's c4_device automation (a new one for a device that has none); it is a normal Home Assistant
 automation, which still opens in Home Assistant's own editor. If someone changed it there since you opened it, Save
-stops and asks you to reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**.
+stops and asks you to reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**; a
+save Home Assistant refuses keeps none.
 
 **Other automations.** Studio edits a device's c4_device automation and its LED alerts, but a house often has others
 that use the same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its
@@ -158,8 +159,14 @@ the same repository, but Studio doesn't install them. To use them, see
   and writes it to Zigbee2MQTT (`button_layout`, numbered by keycap); button numbers can change, so check each
   button after (**Check buttons**). The split up/down pair's halves are drawn left = position 6, right = 7; which
   is up is not confirmed on this model.
-- **Blueprint:** if Home Assistant's c4_device or c4_remote blueprint differs from Studio's copy, or isn't there, a
-  banner says so and can install Studio's copy. The replaced file is kept in the add-on's `/data/blueprint-backups`.
+- **Blueprint:** if Home Assistant's c4_device, c4_remote or c4_kp_led_notify blueprint differs from Studio's copy, or
+  isn't there, a banner says so and can install Studio's copy. Studio keeps the copy each install replaced, the last 10
+  of each blueprint (in the add-on's `/data/blueprint-backups`).
+- **Putting a blueprint back:** to go back to a copy an install replaced, click **Earlier copies** in the blueprint's
+  banner. Once Home Assistant's copy matches Studio's the banner is gone: open **Earlier blueprint copies** at the foot
+  of the device list instead. Each copy says when it was replaced and how it differs from Studio's (the inputs only one
+  of them has, and the defaults that differ). **Put back** asks first, then replaces the blueprint in Home Assistant
+  with that copy and reloads automations. The copy it replaces is kept too, so a put-back can itself be put back.
 
 ## Zigbee2MQTT: keeping control4-z2m up to date
 
