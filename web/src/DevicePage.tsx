@@ -38,6 +38,7 @@ import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
 import {AutomationNames, ButtonList, EngravingField, FinishPicker, LeftList, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
 import {EveryDevice} from "./every-device";
+import {HealthChips} from "./HealthChips";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
@@ -857,6 +858,7 @@ export function DevicePage({id}: {id: string}) {
                         {p}
                     </Chip>
                 ))}
+                <HealthChips health={d.health} />
                 {restored && dirty && <Chip tone="info">Your unsaved changes from before are back</Chip>}
                 {changedThere && (
                     <Chip tone="warn" icon="alert">
