@@ -548,7 +548,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         },
         async installBlueprint(path, yaml, sourceUrl) {
             await ready();
-            await command({type: "blueprint/save", domain: "automation", path, yaml, source_url: sourceUrl, allow_override: true});
+            await command({type: "blueprint/save", domain: "automation", path, yaml, ...(sourceUrl ? {source_url: sourceUrl} : {}), allow_override: true});
             // automations that use it read it again
             await command({type: "call_service", domain: "automation", service: "reload", service_data: {}});
         },

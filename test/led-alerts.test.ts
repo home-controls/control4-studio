@@ -8,7 +8,7 @@ import {describe, expect, it} from "vitest";
 import {readCatalogue} from "../src/model/catalogue";
 import type {Inputs} from "../src/model/device-config";
 import {alertButtons, alertProblems, alertSummary, buttonsText, colourName, newAlert, readAlert, writeAlert} from "../src/model/led-alert";
-import {memoryBackups} from "../src/server/backups";
+import {type Backups, memoryBackups} from "../src/server/backups";
 import {demoSnapshot} from "../src/server/demo";
 import {listDevices} from "../src/server/inventory";
 import {alertsOf, removeAlert, saveAlert} from "../src/server/led-alerts";
@@ -206,5 +206,56 @@ describe("a device's LED alerts", () => {
         expect((await store.snapshot()).automationIds).not.toContain(view.id);
         expect(backups.list(view.id)[0].config).toEqual(before);
         expect(await removeAlert(store, catalogue, device.id, view.id, {baseHash: "none"})).toMatchObject({ok: false, status: 404});
+    });
+
+    it("leaves no backup of an edit, a removal or a deletion Home Assistant refused", async () => {
+        const refusal = async () => {
+            throw new Error("Home Assistant refused");
+        };
+        // an edit is a save; taking an alert off one of its devices is one too (Dimmer 12's), off its only device a deletion
+        for (const name of ["Dimmer 20", "Dimmer 12"]) {
+            const {store, device} = await house(name);
+            const [view] = alertsOf(await store.snapshot(), device.id, catalogue);
+            const backups = memoryBackups();
+            const before = await store.storedConfig(view.id);
+            const baseHash = configHash(before);
+            const refusing: Store = {...store, save: refusal, deleteAutomation: refusal};
+            const edit = {id: view.id, alias: view.alias, alert: {...view.alert, leadIn: 4}, baseHash};
+            expect(await saveAlert(refusing, catalogue, device.id, edit, backups), name).toMatchObject({ok: false, status: 502});
+            expect(await removeAlert(refusing, catalogue, device.id, view.id, {baseHash}, backups), name).toMatchObject({ok: false, status: 502});
+            expect(await store.storedConfig(view.id), name).toEqual(before);
+            expect(backups.list(view.id), name).toEqual([]);
+        }
+        // a deletion Home Assistant refused says what it said
+        const {store, device} = await house("Dimmer 2");
+        const [view] = alertsOf(await store.snapshot(), device.id, catalogue);
+        const backups = memoryBackups();
+        const before = await store.storedConfig(view.id);
+        const refusing: Store = {...store, deleteAutomation: refusal};
+        expect(await removeAlert(refusing, catalogue, device.id, view.id, {baseHash: configHash(before)}, backups)).toEqual({
+            ok: false,
+            status: 502,
+            error: "Home Assistant refused",
+        });
+        expect(await store.storedConfig(view.id)).toEqual(before);
+        expect(backups.list(view.id)).toEqual([]);
+    });
+
+    it("deletes nothing when the backup can't be kept, and says why", async () => {
+        const {store, device} = await house("Dimmer 2");
+        const [view] = alertsOf(await store.snapshot(), device.id, catalogue);
+        const before = await store.storedConfig(view.id);
+        const full: Backups = {
+            ...memoryBackups(),
+            write: () => {
+                throw new Error("EROFS: read-only file system");
+            },
+        };
+        expect(await removeAlert(store, catalogue, device.id, view.id, {baseHash: configHash(before)}, full)).toEqual({
+            ok: false,
+            status: 500,
+            error: "Nothing was changed: Studio couldn't keep a copy of what this replaces (EROFS: read-only file system).",
+        });
+        expect(await store.storedConfig(view.id)).toEqual(before);
     });
 });

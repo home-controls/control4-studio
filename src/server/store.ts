@@ -2,24 +2,25 @@
  * Where the add-on reads and writes automations: Home Assistant (live.ts), or the demo house in memory, so the editor
  * can be tried without touching a real one. Saving is `saveDevice` (a c4_device automation) and `saveRemote` (a
  * c4_remote one), and an LED alert's in led-alerts.ts: the stale check, the backup, the write and the read-back
- * (`saveSetUp`), the same for each, and for both stores.
+ * (`saveSetUp`), the same for each, and for both stores. A save Home Assistant refuses leaves no backup (backups.ts,
+ * `replacing`).
  */
 
+import type {StudioBlueprint} from "../model/blueprint-status";
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
 import {type DeviceSetting, isSetTo, settingService} from "../model/device-settings";
 import {isLedAlertPath} from "../model/led-alert";
 import {remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
-import {type Backups, noBackups} from "./backups";
+import {BackupError, type Backups, noBackups, replacing} from "./backups";
 import {control4OwnLoads, deviceDetail, type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
 import {listRemotes} from "./remotes";
 import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
 import type {MqttLink} from "./z2m-updater";
 
-/** The blueprints Studio edits automations of: a device's, a remote's, and the LED alerts'. */
-export type StudioBlueprint = "c4_device" | "c4_remote" | "c4_kp_led_notify";
+export type {StudioBlueprint};
 
 /** Reads and writes automations. */
 export interface Store {
@@ -39,8 +40,11 @@ export interface Store {
     subscribe?(fn: (e: LiveEvent) => void): () => void;
     /** Sets a Zigbee2MQTT device's options (a KC120277's keycaps), and waits for Zigbee2MQTT to take them. */
     setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
-    /** Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. */
-    installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
+    /**
+     * Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. `sourceUrl` is where
+     * Home Assistant then says it came from; without one, it keeps what the blueprint itself says (a copy put back).
+     */
+    installBlueprint?(path: string, yaml: string, sourceUrl?: string): Promise<void>;
     /** Turns an automation off: it stays, as it was, and can be turned on again. */
     turnOffAutomation?(entityId: string): Promise<void>;
     /**
@@ -191,7 +195,7 @@ export interface RemoteSaveRequest {
  */
 export type SaveResult =
     | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]; deleted?: boolean}
-    | {ok: false; status: 400 | 404 | 409 | 502; error: string};
+    | {ok: false; status: 400 | 404 | 409 | 500 | 502; error: string};
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -234,7 +238,9 @@ function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
 
 /**
  * Saves a set-up: stops if its automation changed since the editor read it, keeps a backup of the old one, writes the
- * new one (a new automation when it had none), and reads it back.
+ * new one (a new automation when it had none), and reads it back. The backup is written first, and a save is never sent
+ * without it (500, saying why: the editor keeps the edits); a save Home Assistant refuses takes it back, so only a save
+ * that went through uses one of an automation's backups.
  */
 export async function saveSetUp(
     store: Store,
@@ -256,11 +262,16 @@ export async function saveSetUp(
     } catch (e) {
         return {ok: false, status: 400, error: (e as Error).message};
     }
-    if (o.existingId && current) backups.write(o.existingId, current);
     try {
-        await store.save(plan.id, plan.config);
+        await replacing({
+            backups,
+            id: o.existingId ?? plan.id,
+            keep: () => (o.existingId && current ? backups.write(o.existingId, current) : undefined),
+            write: () => store.save(plan.id, plan.config),
+            unchanged: async () => configHash(await store.storedConfig(plan.id)) === o.baseHash,
+        });
     } catch (e) {
-        return {ok: false, status: 502, error: (e as Error).message};
+        return {ok: false, status: e instanceof BackupError ? 500 : 502, error: (e as Error).message};
     }
     const readBack = await store.storedConfig(plan.id);
     if (!sameInputs(plan.config, readBack))

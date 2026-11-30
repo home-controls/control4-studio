@@ -114,17 +114,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path4) {
-      const ctrl = callVisitor(key, node, visitor, path4);
+    function visit_(key, node, visitor, path5) {
+      const ctrl = callVisitor(key, node, visitor, path5);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path4, ctrl);
-        return visit_(key, ctrl, visitor, path4);
+        replaceNode(key, path5, ctrl);
+        return visit_(key, ctrl, visitor, path5);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path4 = Object.freeze(path4.concat(node));
+          path5 = Object.freeze(path5.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path4);
+            const ci = visit_(i, node.items[i], visitor, path5);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -135,13 +135,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path4 = Object.freeze(path4.concat(node));
-          const ck = visit_("key", node.key, visitor, path4);
+          path5 = Object.freeze(path5.concat(node));
+          const ck = visit_("key", node.key, visitor, path5);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path4);
+          const cv = visit_("value", node.value, visitor, path5);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -162,17 +162,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path4) {
-      const ctrl = await callVisitor(key, node, visitor, path4);
+    async function visitAsync_(key, node, visitor, path5) {
+      const ctrl = await callVisitor(key, node, visitor, path5);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path4, ctrl);
-        return visitAsync_(key, ctrl, visitor, path4);
+        replaceNode(key, path5, ctrl);
+        return visitAsync_(key, ctrl, visitor, path5);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path4 = Object.freeze(path4.concat(node));
+          path5 = Object.freeze(path5.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path4);
+            const ci = await visitAsync_(i, node.items[i], visitor, path5);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -183,13 +183,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path4 = Object.freeze(path4.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path4);
+          path5 = Object.freeze(path5.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path5);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path4);
+          const cv = await visitAsync_("value", node.value, visitor, path5);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -216,23 +216,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path4) {
+    function callVisitor(key, node, visitor, path5) {
       if (typeof visitor === "function")
-        return visitor(key, node, path4);
+        return visitor(key, node, path5);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path4);
+        return visitor.Map?.(key, node, path5);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path4);
+        return visitor.Seq?.(key, node, path5);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path4);
+        return visitor.Pair?.(key, node, path5);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path4);
+        return visitor.Scalar?.(key, node, path5);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path4);
+        return visitor.Alias?.(key, node, path5);
       return void 0;
     }
-    function replaceNode(key, path4, node) {
-      const parent = path4[path4.length - 1];
+    function replaceNode(key, path5, node) {
+      const parent = path5[path5.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -844,10 +844,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path4, value) {
+    function collectionFromPath(schema, path5, value) {
       let v = value;
-      for (let i = path4.length - 1; i >= 0; --i) {
-        const k2 = path4[i];
+      for (let i = path5.length - 1; i >= 0; --i) {
+        const k2 = path5[i];
         if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
           const a = [];
           a[k2] = v;
@@ -866,7 +866,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path4) => path4 == null || typeof path4 === "object" && !!path4[Symbol.iterator]().next().done;
+    var isEmptyPath = (path5) => path5 == null || typeof path5 === "object" && !!path5[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -896,11 +896,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path4, value) {
-        if (isEmptyPath(path4))
+      addIn(path5, value) {
+        if (isEmptyPath(path5))
           this.add(value);
         else {
-          const [key, ...rest] = path4;
+          const [key, ...rest] = path5;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -914,8 +914,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path4) {
-        const [key, ...rest] = path4;
+      deleteIn(path5) {
+        const [key, ...rest] = path5;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -929,8 +929,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path4, keepScalar) {
-        const [key, ...rest] = path4;
+      getIn(path5, keepScalar) {
+        const [key, ...rest] = path5;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -948,8 +948,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path4) {
-        const [key, ...rest] = path4;
+      hasIn(path5) {
+        const [key, ...rest] = path5;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -959,8 +959,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path4, value) {
-        const [key, ...rest] = path4;
+      setIn(path5, value) {
+        const [key, ...rest] = path5;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -3475,9 +3475,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path4, value) {
+      addIn(path5, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path4, value);
+          this.contents.addIn(path5, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3552,14 +3552,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path4) {
-        if (Collection.isEmptyPath(path4)) {
+      deleteIn(path5) {
+        if (Collection.isEmptyPath(path5)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path4) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path5) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3574,10 +3574,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path4, keepScalar) {
-        if (Collection.isEmptyPath(path4))
+      getIn(path5, keepScalar) {
+        if (Collection.isEmptyPath(path5))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path4, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path5, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3588,10 +3588,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path4) {
-        if (Collection.isEmptyPath(path4))
+      hasIn(path5) {
+        if (Collection.isEmptyPath(path5))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path4) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path5) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3608,13 +3608,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path4, value) {
-        if (Collection.isEmptyPath(path4)) {
+      setIn(path5, value) {
+        if (Collection.isEmptyPath(path5)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path4), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path5), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path4, value);
+          this.contents.setIn(path5, value);
         }
       }
       /**
@@ -5575,9 +5575,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path4) => {
+    visit.itemAtPath = (cst, path5) => {
       let item = cst;
-      for (const [field, index] of path4) {
+      for (const [field, index] of path5) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5586,23 +5586,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path4) => {
-      const parent = visit.itemAtPath(cst, path4.slice(0, -1));
-      const field = path4[path4.length - 1][0];
+    visit.parentCollection = (cst, path5) => {
+      const parent = visit.itemAtPath(cst, path5.slice(0, -1));
+      const field = path5[path5.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path4, item, visitor) {
-      let ctrl = visitor(item, path4);
+    function _visit(path5, item, visitor) {
+      let ctrl = visitor(item, path5);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path4.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path5.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -5613,10 +5613,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path4);
+            ctrl = ctrl(item, path5);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path4) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path5) : ctrl;
     }
     exports.visit = visit;
   }
@@ -6918,14 +6918,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs4 = this.flowScalar(this.type);
+              const fs5 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs4, sep: [] });
+                map.items.push({ start, key: fs5, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs4);
+                this.stack.push(fs5);
               } else {
-                Object.assign(it, { key: fs4, sep: [] });
+                Object.assign(it, { key: fs5, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -7053,13 +7053,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs4 = this.flowScalar(this.type);
+              const fs5 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs4, sep: [] });
+                fc.items.push({ start: [], key: fs5, sep: [] });
               else if (it.sep)
-                this.stack.push(fs4);
+                this.stack.push(fs5);
               else
-                Object.assign(it, { key: fs4, sep: [] });
+                Object.assign(it, { key: fs5, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -7368,9 +7368,9 @@ var require_dist = __commonJS({
 });
 
 // src/server/main.ts
-import fs3 from "node:fs";
+import fs4 from "node:fs";
 import http from "node:http";
-import path3 from "node:path";
+import path4 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // test/fixtures/c4-device-automations.json
@@ -9788,8 +9788,8 @@ function sendBody(req, res, status, type, body, cache) {
 var sendJson = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
 var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
 function logFailure(req, status, message, thrown) {
-  const path4 = (req.url ?? "/").split("?")[0];
-  const line = `Control4 Studio: ${req.method ?? "GET"} ${path4} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
+  const path5 = (req.url ?? "/").split("?")[0];
+  const line = `Control4 Studio: ${req.method ?? "GET"} ${path5} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
   if (status < 500) return console.log(line);
   console.error(line);
   if (thrown === void 0 || isOwnMessage(thrown)) return;
@@ -9941,12 +9941,12 @@ function cleanAppearance(x) {
 }
 
 // src/server/appearance.ts
-function keep(read, write) {
+function keep(read2, write) {
   return {
-    all: () => structuredClone(read()),
-    get: (id) => structuredClone(read()[id] ?? null),
+    all: () => structuredClone(read2()),
+    get: (id) => structuredClone(read2()[id] ?? null),
     set(id, look) {
-      const all = read();
+      const all = read2();
       const clean = cleanAppearance(look);
       if (clean) all[id] = clean;
       else delete all[id];
@@ -9966,7 +9966,7 @@ function memoryAppearances(start = {}) {
 }
 function fileAppearances(file) {
   let held;
-  const read = () => {
+  const read2 = () => {
     if (held) return held;
     try {
       const raw = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -9980,7 +9980,7 @@ function fileAppearances(file) {
     }
     return held;
   };
-  return keep(read, (all) => {
+  return keep(read2, (all) => {
     held = all;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.tmp`;
@@ -9993,35 +9993,65 @@ function fileAppearances(file) {
 import fs2 from "node:fs";
 import path2 from "node:path";
 var KEEP = 10;
-var noBackups = { write: () => {
+var noBackups = { write: () => "", remove: () => {
+}, prune: () => {
 }, list: () => [] };
-function memoryBackups() {
+var stampOf = (at) => at.replace(/[:.]/g, "-");
+var atOf = (stamp) => stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, "T$1:$2:$3.$4Z");
+var STAMP = String.raw`\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z`;
+function freeTime(taken, now = Date.now()) {
+  let t = now;
+  while (taken(new Date(t).toISOString())) t++;
+  return new Date(t).toISOString();
+}
+function memoryKept() {
   const kept = /* @__PURE__ */ new Map();
+  const of = (id) => kept.get(id) ?? [];
   return {
-    write(id, config) {
-      const list2 = [{ at: (/* @__PURE__ */ new Date()).toISOString(), config: structuredClone(config) }, ...kept.get(id) ?? []];
-      kept.set(id, list2.slice(0, KEEP));
+    write(id, value) {
+      const at = freeTime((t) => of(id).some((b) => b.at === t));
+      kept.set(id, [{ at, value: structuredClone(value) }, ...of(id)]);
+      return at;
     },
-    list: (id) => structuredClone(kept.get(id) ?? [])
+    remove(id, at) {
+      kept.set(
+        id,
+        of(id).filter((b) => b.at !== at)
+      );
+    },
+    prune(id) {
+      kept.set(id, of(id).slice(0, KEEP));
+    },
+    list: (id) => structuredClone(of(id))
   };
+}
+function memoryBackups() {
+  const kept = memoryKept();
+  return { ...kept, list: (id) => kept.list(id).map((b) => ({ at: b.at, config: b.value })) };
 }
 var safe = (id) => id.replace(/[^a-z0-9_]/gi, "_");
 function fileBackups(dir) {
+  const folderOf = (id) => path2.join(dir, safe(id));
+  const fileOf = (id, at) => path2.join(folderOf(id), `${stampOf(at)}.json`);
+  const filesOf = (id) => fs2.existsSync(folderOf(id)) ? fs2.readdirSync(folderOf(id)).filter((f) => f.endsWith(".json")).sort() : [];
   return {
     write(id, config) {
-      const folder = path2.join(dir, safe(id));
-      fs2.mkdirSync(folder, { recursive: true });
-      const at = (/* @__PURE__ */ new Date()).toISOString();
-      fs2.writeFileSync(path2.join(folder, `${at.replace(/[:.]/g, "-")}.json`), JSON.stringify({ at, config }, null, 2));
-      const files2 = fs2.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
-      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs2.rmSync(path2.join(folder, f));
+      fs2.mkdirSync(folderOf(id), { recursive: true });
+      const at = freeTime((t) => fs2.existsSync(fileOf(id, t)));
+      fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
+      return at;
+    },
+    remove(id, at) {
+      if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs2.rmSync(fileOf(id, at), { force: true });
+    },
+    prune(id) {
+      const files2 = filesOf(id);
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs2.rmSync(path2.join(folderOf(id), f));
     },
     list(id) {
-      const folder = path2.join(dir, safe(id));
-      if (!fs2.existsSync(folder)) return [];
-      return fs2.readdirSync(folder).filter((f) => f.endsWith(".json")).sort().reverse().flatMap((f) => {
+      return filesOf(id).reverse().flatMap((f) => {
         try {
-          return [JSON.parse(fs2.readFileSync(path2.join(folder, f), "utf8"))];
+          return [JSON.parse(fs2.readFileSync(path2.join(folderOf(id), f), "utf8"))];
         } catch {
           return [];
         }
@@ -10029,6 +10059,39 @@ function fileBackups(dir) {
     }
   };
 }
+var BackupError = class extends Error {
+  constructor(cause) {
+    super(`Nothing was changed: Studio couldn't keep a copy of what this replaces (${cause instanceof Error ? cause.message : String(cause)}).`);
+    this.name = "BackupError";
+  }
+};
+async function replacing(o) {
+  let at;
+  try {
+    at = o.keep();
+  } catch (e) {
+    throw new BackupError(e);
+  }
+  let written;
+  try {
+    written = await o.write();
+  } catch (e) {
+    try {
+      if (at !== void 0 && await o.unchanged()) o.backups.remove(o.id, at);
+    } catch {
+    }
+    throw e;
+  }
+  try {
+    if (at !== void 0) o.backups.prune(o.id);
+  } catch {
+  }
+  return written;
+}
+
+// src/server/blueprint-backups.ts
+import fs3 from "node:fs";
+import path3 from "node:path";
 
 // src/server/blueprint-check.ts
 var import_yaml3 = __toESM(require_dist(), 1);
@@ -10069,34 +10132,124 @@ function blueprintContent(yaml) {
   if (isRecord3(data.blueprint)) delete data.blueprint.source_url;
   return JSON.stringify(canonical(data));
 }
-function compareBlueprints(path4, installed, bundled, bundledVersion) {
+var studios = /* @__PURE__ */ new Map();
+function studiosCopy(bundled) {
+  let read2 = studios.get(bundled);
+  if (!read2) {
+    read2 = { content: blueprintContent(bundled), inputs: readCatalogue(bundled).inputs };
+    studios.set(bundled, read2);
+  }
+  return read2;
+}
+var saysStudios = (content, bundled) => content !== void 0 && content === studiosCopy(bundled).content;
+function inputDifferences(installed, bundled) {
+  let theirs;
+  try {
+    theirs = readCatalogue(installed).inputs;
+  } catch {
+    return { onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  }
+  const ours = studiosCopy(bundled).inputs;
+  return {
+    onlyInstalled: [...theirs.keys()].filter((k2) => !ours.has(k2)),
+    onlyBundled: [...ours.keys()].filter((k2) => !theirs.has(k2)),
+    changedDefaults: [...ours.keys()].filter((k2) => theirs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirs.get(k2)?.default))
+  };
+}
+function compareBlueprints(path5, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
-  const base = { path: path4, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  const base = { path: path5, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
   if (installed === void 0) return { ...base, readable: false, same: false };
   const installedHash = sha256(installed);
   if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
-  const theirs = blueprintContent(installed);
-  if (theirs !== void 0 && theirs === blueprintContent(bundled)) return { ...base, readable: true, same: true, installedHash };
-  let inputs;
-  try {
-    inputs = readCatalogue(installed).inputs;
-  } catch {
-    inputs = void 0;
-  }
-  const ours = readCatalogue(bundled).inputs;
-  if (!inputs) return { ...base, readable: true, same: false, installedHash };
-  const theirInputs = inputs;
-  return {
-    ...base,
-    readable: true,
-    same: false,
-    installedHash,
-    onlyInstalled: [...theirInputs.keys()].filter((k2) => !ours.has(k2)),
-    onlyBundled: [...ours.keys()].filter((k2) => !theirInputs.has(k2)),
-    changedDefaults: [...ours.keys()].filter(
-      (k2) => theirInputs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirInputs.get(k2)?.default)
-    )
+  if (saysStudios(blueprintContent(installed), bundled)) return { ...base, readable: true, same: true, installedHash };
+  return { ...base, readable: true, same: false, installedHash, ...inputDifferences(installed, bundled) };
+}
+
+// src/server/blueprint-backups.ts
+function memoryBlueprintBackups() {
+  const kept = memoryKept();
+  return { ...kept, list: (blueprint) => kept.list(blueprint).map((b) => ({ at: b.at, yaml: b.value })) };
+}
+function fileBlueprintBackups(dir) {
+  const fileOf = (blueprint, at) => path3.join(dir, `${stampOf(at)}-${blueprint}.yaml`);
+  const filesOf = (blueprint) => {
+    const name = new RegExp(`^${STAMP}-${blueprint}\\.yaml$`);
+    return fs3.existsSync(dir) ? fs3.readdirSync(dir).filter((f) => name.test(f)).sort() : [];
   };
+  return {
+    write(blueprint, yaml) {
+      fs3.mkdirSync(dir, { recursive: true });
+      const at = freeTime((t) => fs3.existsSync(fileOf(blueprint, t)));
+      fs3.writeFileSync(fileOf(blueprint, at), yaml);
+      return at;
+    },
+    remove(blueprint, at) {
+      if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs3.rmSync(fileOf(blueprint, at), { force: true });
+    },
+    prune(blueprint) {
+      const files2 = filesOf(blueprint);
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs3.rmSync(path3.join(dir, f));
+    },
+    list(blueprint) {
+      return filesOf(blueprint).reverse().flatMap((f) => {
+        try {
+          return [{ at: atOf(f.slice(0, -`-${blueprint}.yaml`.length)), yaml: fs3.readFileSync(path3.join(dir, f), "utf8") }];
+        } catch {
+          return [];
+        }
+      });
+    }
+  };
+}
+var read = /* @__PURE__ */ new Map();
+var saysOf = (yaml) => sha256(blueprintContent(yaml) ?? yaml);
+function readCopy(yaml, bundled) {
+  const key = `${sha256(bundled)} ${sha256(yaml)}`;
+  let copy = read.get(key);
+  if (!copy) {
+    const content = blueprintContent(yaml);
+    const studios2 = yaml === bundled || saysStudios(content, bundled);
+    const d = studios2 ? { onlyInstalled: [], onlyBundled: [], changedDefaults: [] } : inputDifferences(yaml, bundled);
+    copy = { says: sha256(content ?? yaml), studios: studios2, onlyCopy: d.onlyInstalled, onlyStudio: d.onlyBundled, changedDefaults: d.changedDefaults };
+    read.set(key, copy);
+  }
+  return copy;
+}
+async function copiesOf(backups2, blueprint, installed, bundled) {
+  const theirs = installed === void 0 ? void 0 : saysOf(installed);
+  const copies = [];
+  for (const b of backups2.list(blueprint)) {
+    const before = read.size;
+    const { says, ...differs } = readCopy(b.yaml, bundled);
+    copies.push({ at: b.at, current: says === theirs, ...differs });
+    if (read.size > before) await new Promise((next) => setImmediate(next));
+  }
+  return copies;
+}
+async function installCopy(store2, backups2, at, yaml, sourceUrl2) {
+  if (!store2.installBlueprint) return { ok: false, status: 501, error: "This server can't install blueprints." };
+  const install = store2.installBlueprint.bind(store2);
+  const replaced = at.replaced;
+  try {
+    await replacing({
+      backups: backups2,
+      id: at.blueprint,
+      keep: () => replaced === void 0 ? void 0 : backups2.write(at.blueprint, replaced),
+      write: () => install(at.path, yaml, sourceUrl2),
+      unchanged: async () => await at.read(at.path) === replaced
+    });
+  } catch (e) {
+    if (e instanceof BackupError) return { ok: false, status: 500, error: e.message };
+    throw e;
+  }
+  return { ok: true };
+}
+async function putBack(store2, backups2, at, time) {
+  if (typeof time !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  const copy = backups2.list(at.blueprint).find((b) => b.at === time);
+  if (!copy) return { ok: false, status: 404, error: `No such earlier copy of ${at.blueprint}. Reload to see the ones Studio has.` };
+  return installCopy(store2, backups2, at, copy.yaml);
 }
 
 // src/server/demo.ts
@@ -10899,8 +11052,8 @@ function gestureText(commands, suffixes) {
   return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
 }
 function blueprintOf(config) {
-  const path4 = config.use_blueprint?.path;
-  return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
+  const path5 = config.use_blueprint?.path;
+  return typeof path5 === "string" ? /([^/]+)\.yaml$/.exec(path5)?.[1] ?? path5 : null;
 }
 var readings = /* @__PURE__ */ new WeakMap();
 function readingOf(config) {
@@ -11574,15 +11727,15 @@ function sharedWith(snap, catalogue2, me, mine) {
   });
 }
 var REMOTE_BLUEPRINTS = ["c4_remote", ...OLDER_REMOTE_BLUEPRINTS];
-function remoteBlueprintOf(path4) {
-  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path4);
+function remoteBlueprintOf(path5) {
+  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path5);
   return m && REMOTE_BLUEPRINTS.includes(m[1]) ? m[1] : void 0;
 }
 function remoteInputOf(blueprint) {
   return blueprint === "c4_sr260_menu_dispatcher" ? "sr260_device" : "remote";
 }
-function isC4DevicePath(path4) {
-  return /(^|\/)c4_device\.yaml$/.test(path4);
+function isC4DevicePath(path5) {
+  return /(^|\/)c4_device\.yaml$/.test(path5);
 }
 var ieeeOf = (d) => d.identifiers.find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1].slice("zigbee2mqtt_".length).toLowerCase() ?? null;
 function eventsEntityOf(snap, deviceId, ieee) {
@@ -11714,9 +11867,9 @@ function houseOf(snap) {
 }
 function topicLights(lights, topic) {
   const parts = topic.toLowerCase().replace(/\/set(?:\/.*)?$/, "").split("/");
-  for (const path4 of [parts, parts.slice(0, -1)])
-    for (let i = 1; i < path4.length; i++) {
-      const found = lights.get(path4.slice(i).join("/"));
+  for (const path5 of [parts, parts.slice(0, -1)])
+    for (let i = 1; i < path5.length; i++) {
+      const found = lights.get(path5.slice(i).join("/"));
       if (found) return found;
     }
   return [];
@@ -11779,8 +11932,8 @@ function deviceDetail(snap, id, catalogue2, look = null) {
 
 // src/model/led-alert.ts
 var ALERT_BLUEPRINT = "c4_kp_led_notify";
-function isLedAlertPath(path4) {
-  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path4);
+function isLedAlertPath(path5) {
+  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
 }
 var INPUT = {
   devices: "keypads",
@@ -12025,7 +12178,7 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     c4_remote: bundledRemoteBlueprint,
     c4_kp_led_notify: bundledAlertBlueprint
   };
-  const which = (path4) => remoteBlueprintOf(path4) === "c4_remote" ? "c4_remote" : isLedAlertPath(path4) ? "c4_kp_led_notify" : "c4_device";
+  const which = (path5) => remoteBlueprintOf(path5) === "c4_remote" ? "c4_remote" : isLedAlertPath(path5) ? "c4_kp_led_notify" : "c4_device";
   let opened;
   setInterval(() => {
     const d = opened && snap.devices.find((x) => x.id === opened);
@@ -12052,9 +12205,9 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
       opened = id;
     },
     // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
-    installedBlueprint: async (path4) => remoteBlueprintOf(path4) && which(path4) !== "c4_remote" ? void 0 : installed[which(path4)],
-    async installBlueprint(path4, yaml) {
-      installed[which(path4)] = yaml;
+    installedBlueprint: async (path5) => remoteBlueprintOf(path5) && which(path5) !== "c4_remote" ? void 0 : installed[which(path5)],
+    async installBlueprint(path5, yaml) {
+      installed[which(path5)] = yaml;
     },
     async turnOffAutomation(entityId) {
       const a = all().find((x) => x.entity_id === entityId) ?? snap.others.find((x) => x.entityId === entityId);
@@ -12092,11 +12245,11 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
         return;
       }
       const entity = `automation.${id}`;
-      const path4 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
-      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path4, inputs: input };
-      const blueprint = remoteBlueprintOf(path4);
+      const path5 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
+      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path5, inputs: input };
+      const blueprint = remoteBlueprintOf(path5);
       if (blueprint) snap.remoteAutomations.push({ ...made, blueprint });
-      else if (isLedAlertPath(path4)) snap.ledAlerts.push(made);
+      else if (isLedAlertPath(path5)) snap.ledAlerts.push(made);
       else snap.automations.push(made);
       snap.automationIds.push(id);
       snap.states[entity] = { state: "on", attributes: { friendly_name: config.alias, id } };
@@ -12141,11 +12294,16 @@ async function saveSetUp(store2, o, backups2) {
   } catch (e) {
     return { ok: false, status: 400, error: e.message };
   }
-  if (o.existingId && current) backups2.write(o.existingId, current);
   try {
-    await store2.save(plan2.id, plan2.config);
+    await replacing({
+      backups: backups2,
+      id: o.existingId ?? plan2.id,
+      keep: () => o.existingId && current ? backups2.write(o.existingId, current) : void 0,
+      write: () => store2.save(plan2.id, plan2.config),
+      unchanged: async () => configHash(await store2.storedConfig(plan2.id)) === o.baseHash
+    });
   } catch (e) {
-    return { ok: false, status: 502, error: e.message };
+    return { ok: false, status: e instanceof BackupError ? 500 : 502, error: e.message };
   }
   const readBack = await store2.storedConfig(plan2.id);
   if (!sameInputs(plan2.config, readBack))
@@ -12411,11 +12569,17 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
       status: 409,
       error: "This LED alert's automation changed in Home Assistant since you opened it. Reload to see the new version."
     };
-  if (current) backups2.write(a.id, current);
+  const remove = store2.deleteAutomation.bind(store2);
   try {
-    await store2.deleteAutomation(a.id);
+    await replacing({
+      backups: backups2,
+      id: a.id,
+      keep: () => current ? backups2.write(a.id, current) : void 0,
+      write: () => remove(a.id),
+      unchanged: async () => configHash(await store2.storedConfig(a.id)) === body.baseHash
+    });
   } catch (e) {
-    return { ok: false, status: 502, error: e.message };
+    return { ok: false, status: e instanceof BackupError ? 500 : 502, error: e.message };
   }
   return { ok: true, id: a.id, created: false, baseHash: "none", deleted: true };
 }
@@ -12494,10 +12658,10 @@ function liveStore(ep, deps = defaultDeps) {
     subscriptions.set(id, fn);
     await command({ type: "subscribe_events", event_type: eventType });
   };
-  const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  const rest = async (path5, init) => deps.fetch(`${ep.rest}${path5}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
   async function readOthers(skip) {
     const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
-    const read = await Promise.all(
+    const read2 = await Promise.all(
       entities2.map(async (entity) => {
         const res = await command({ type: "automation/config", entity_id: entity }).catch(() => void 0);
         if (!res?.config || typeof res.config !== "object") return void 0;
@@ -12512,9 +12676,9 @@ function liveStore(ep, deps = defaultDeps) {
         };
       })
     );
-    return read.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
+    return read2.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
   }
-  const studios = (path4) => isC4DevicePath(path4) || !!remoteBlueprintOf(path4) || isLedAlertPath(path4);
+  const studios2 = (path5) => isC4DevicePath(path5) || !!remoteBlueprintOf(path5) || isLedAlertPath(path5);
   async function readAutomations() {
     const list2 = await command({ type: "blueprint/list", domain: "automation" });
     const paths = Object.keys(list2 ?? {});
@@ -12522,8 +12686,8 @@ function liveStore(ep, deps = defaultDeps) {
     remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
     alertPaths = paths.filter(isLedAlertPath);
     const entities2 = /* @__PURE__ */ new Set();
-    for (const path4 of paths.filter(studios)) {
-      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
+    for (const path5 of paths.filter(studios2)) {
+      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path5 });
       for (const e of related?.automation ?? []) entities2.add(e);
     }
     const automations = [];
@@ -12537,20 +12701,20 @@ function liveStore(ep, deps = defaultDeps) {
         const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
         if (!res.ok) return;
         const config = await res.json();
-        const path4 = config.use_blueprint?.path;
-        const blueprint = path4 ? remoteBlueprintOf(path4) : void 0;
-        if (!path4 || !studios(path4)) return;
+        const path5 = config.use_blueprint?.path;
+        const blueprint = path5 ? remoteBlueprintOf(path5) : void 0;
+        if (!path5 || !studios2(path5)) return;
         configs.set(id, config);
         const a = {
           id,
           entity_id: entity,
           alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
           enabled: snap.states[entity]?.state === "on",
-          path: path4,
+          path: path5,
           inputs: config.use_blueprint?.input ?? {}
         };
         if (blueprint) remotes.push({ ...a, blueprint });
-        else if (isLedAlertPath(path4)) alerts.push(a);
+        else if (isLedAlertPath(path5)) alerts.push(a);
         else automations.push(a);
       })
     );
@@ -12817,9 +12981,9 @@ function liveStore(ep, deps = defaultDeps) {
         });
       }
     },
-    async installBlueprint(path4, yaml, sourceUrl2) {
+    async installBlueprint(path5, yaml, sourceUrl2) {
       await ready();
-      await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, source_url: sourceUrl2, allow_override: true });
+      await command({ type: "blueprint/save", domain: "automation", path: path5, yaml, ...sourceUrl2 ? { source_url: sourceUrl2 } : {}, allow_override: true });
       await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
     },
     async turnOffAutomation(entityId) {
@@ -12925,6 +13089,8 @@ function movePlan(snap, remoteId, rules, defaults) {
 var POST_ROUTES = {
   /** A blueprint: c4_device's without a name (as the page has always asked for it), else the one named. */
   install: { path: /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))\/install$/, elsewhere: "Install from Control4 Studio's page." },
+  /** An earlier copy of a blueprint, put back in place of the one Home Assistant has (the body names it by its time). */
+  putBack: { path: /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/put-back$/, elsewhere: "Put a blueprint back from Control4 Studio's page." },
   z2mUpdate: { path: /^z2m\/update$/, elsewhere: "Update from Control4 Studio's page." },
   keycaps: { path: /^devices\/([0-9a-f]{32})\/keycaps$/, elsewhere: "Set keycaps from Control4 Studio's page." },
   appearance: { path: /^devices\/([0-9a-f]{32})\/appearance$/, elsewhere: "Change a device's look from Control4 Studio's page." },
@@ -12935,9 +13101,9 @@ var POST_ROUTES = {
   remoteSave: { path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." }
 };
 var POST_ROUTE_NAMES = Object.keys(POST_ROUTES);
-function postRoute(path4, method, headers2) {
+function postRoute(path5, method, headers2) {
   for (const name of POST_ROUTE_NAMES) {
-    const m = POST_ROUTES[name].path.exec(path4);
+    const m = POST_ROUTES[name].path.exec(path5);
     if (!m) continue;
     if (method !== "POST") return { status: 405, error: "POST only." };
     if (headers2["x-c4s"] !== "1") return { status: 403, error: POST_ROUTES[name].elsewhere };
@@ -13545,12 +13711,12 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
 var INGRESS_PROXY = "172.30.32.2";
 var PORT = Number(process.env.PORT ?? 8099);
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
-var here = path3.dirname(fileURLToPath(import.meta.url));
-var STATIC = path3.join(here, "static");
-var bundledBlueprint = fs3.readFileSync(path3.join(here, "c4_device.yaml"), "utf8");
+var here = path4.dirname(fileURLToPath(import.meta.url));
+var STATIC = path4.join(here, "static");
+var bundledBlueprint = fs4.readFileSync(path4.join(here, "c4_device.yaml"), "utf8");
 var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
-var bundledRemote = fs3.readFileSync(path3.join(here, "c4_remote.yaml"), "utf8");
+var bundledRemote = fs4.readFileSync(path4.join(here, "c4_remote.yaml"), "utf8");
 var remoteRules = readRemoteRules(bundledRemote);
 var remoteCatalogueJson = JSON.stringify({
   sections: remoteRules.catalogue.sections,
@@ -13560,14 +13726,14 @@ var remoteCatalogueJson = JSON.stringify({
   transportKeys: remoteRules.transportKeys,
   renamed: remoteRules.renamed
 });
-var bundledAlert = fs3.readFileSync(path3.join(here, "c4_kp_led_notify.yaml"), "utf8");
+var bundledAlert = fs4.readFileSync(path4.join(here, "c4_kp_led_notify.yaml"), "utf8");
 var alertCatalogue = readCatalogue(bundledAlert);
 var alertCatalogueJson = JSON.stringify({ sections: alertCatalogue.sections, inputs: Object.fromEntries(alertCatalogue.inputs) });
 var BUNDLED = { c4_device: bundledBlueprint, c4_remote: bundledRemote, c4_kp_led_notify: bundledAlert };
 var OLDER_BUNDLED = Object.fromEntries(
   OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
-    const file = path3.join(here, "older", `${b}.yaml`);
-    return fs3.existsSync(file) ? [[b, fs3.readFileSync(file, "utf8")]] : [];
+    const file = path4.join(here, "older", `${b}.yaml`);
+    return fs4.existsSync(file) ? [[b, fs4.readFileSync(file, "utf8")]] : [];
   })
 );
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
@@ -13586,18 +13752,18 @@ var z2m = makeUpdater();
 var NO_MQTT = "No MQTT through Home Assistant: is its MQTT integration set up?";
 var BLUEPRINTS = "/homeassistant/blueprints/automation";
 var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
-  const file = path3.resolve(BLUEPRINTS, p);
-  if (!file.startsWith(BLUEPRINTS + path3.sep)) return void 0;
+  const file = path4.resolve(BLUEPRINTS, p);
+  if (!file.startsWith(BLUEPRINTS + path4.sep)) return void 0;
   try {
-    return await fs3.promises.readFile(file, "utf8");
+    return await fs4.promises.readFile(file, "utf8");
   } catch {
     return void 0;
   }
 });
-var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
+var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
 var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.1"}/blueprints/${blueprint}.yaml`;
-var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
-var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
+var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
+var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -13610,9 +13776,15 @@ var TYPES = {
 async function blueprintAt(house, name) {
   const snap = await house.snapshot();
   const devicePath = await house.blueprintPath(snap) ?? "control4-z2m/c4_device.yaml";
-  const at = name === "c4_device" ? devicePath : await house.blueprintPath(snap, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
+  const at = name === "c4_device" ? devicePath : await house.blueprintPath(snap, name) ?? path4.posix.join(path4.posix.dirname(devicePath), `${name}.yaml`);
   return { at, installed: await installedBlueprint(at) };
 }
+var installing = (blueprint, at, replaced) => ({
+  blueprint,
+  path: at,
+  replaced,
+  read: installedBlueprint
+});
 function events(req, res) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(": live\n\n");
@@ -13643,12 +13815,16 @@ async function api(method, route, req, res) {
   if (post?.name === "install") {
     const name = post.of[0] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
-    if (installed !== void 0 && !demoHouse) {
-      fs3.mkdirSync(blueprintBackups, { recursive: true });
-      fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
-    }
-    await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
+    const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
+    if (!r.ok) return send(req, res, r.status, { error: r.error });
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
+  }
+  if (post?.name === "putBack") {
+    const name = post.of[0];
+    const body = await readBody(req);
+    const { at, installed } = await blueprintAt(store, name);
+    const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
+    if (!r.ok) return send(req, res, r.status, { error: r.error });
     return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
   }
   if (post?.name === "z2mUpdate") {
@@ -13706,6 +13882,12 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.1"));
   }
+  const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
+  if (copies) {
+    const name = copies[1];
+    const { at, installed } = await blueprintAt(store, name);
+    return send(req, res, 200, { path: at, backups: await copiesOf(blueprintCopies, name, installed, BUNDLED[name]) });
+  }
   if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, { error: NO_MQTT });
   const snap = await store.snapshot();
   if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
@@ -13752,19 +13934,19 @@ async function api(method, route, req, res) {
 var files = /* @__PURE__ */ new Map();
 function serveStatic(req, urlPath, res) {
   const rel = urlPath === "/" ? "index.html" : decoded(urlPath).replace(/^\/+/, "");
-  const file = path3.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path3.sep)) return refuse(req, res, 404, "Not found");
+  const file = path4.resolve(STATIC, rel);
+  if (!file.startsWith(STATIC + path4.sep)) return refuse(req, res, 404, "Not found");
   let body = files.get(file);
   if (!body) {
-    if (!fs3.existsSync(file) || !fs3.statSync(file).isFile()) return refuse(req, res, 404, "Not found");
-    body = fs3.readFileSync(file);
+    if (!fs4.existsSync(file) || !fs4.statSync(file).isFile()) return refuse(req, res, 404, "Not found");
+    body = fs4.readFileSync(file);
     files.set(file, body);
   }
   sendBody(
     req,
     res,
     200,
-    TYPES[path3.extname(file)] ?? "application/octet-stream",
+    TYPES[path4.extname(file)] ?? "application/octet-stream",
     body,
     rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
   );

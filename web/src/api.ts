@@ -3,7 +3,7 @@
 // once when opened again, then refreshed), the entity list, and the live events that keep them current.
 import {signal} from "@preact/signals";
 import type {Appearance} from "../../src/model/appearance";
-import type {BlueprintStatus} from "../../src/model/blueprint-status";
+import type {BlueprintCopies, BlueprintCopy, BlueprintStatus, StudioBlueprint} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
 import type {DeviceSetting} from "../../src/model/device-settings";
@@ -64,7 +64,7 @@ export interface CatalogueJson {
 /** What a device's drawing shows in the list: its buttons, backlight, keycaps, finish and what it controls now. */
 export type Preview = DevicePreview;
 
-export type {BlueprintStatus};
+export type {BlueprintCopies, BlueprintCopy, BlueprintStatus, StudioBlueprint};
 
 /** One LED alert on a device's page, with the hash of its stored config for the stale check. */
 export type LoadedAlert = AlertView & {baseHash: string};
@@ -315,6 +315,7 @@ export async function installBlueprint(): Promise<string | null> {
     const r = await post<BlueprintStatus>("blueprint/install", {});
     if (!r.ok) return r.error;
     blueprint.value = r.body;
+    loadBlueprintCopies("c4_device");
     return null;
 }
 
@@ -356,6 +357,7 @@ export async function installAlertBlueprint(): Promise<string | null> {
     const r = await post<BlueprintStatus>("blueprints/c4_kp_led_notify/install", {});
     if (!r.ok) return r.error;
     alertBlueprint.value = r.body;
+    loadBlueprintCopies("c4_kp_led_notify");
     return null;
 }
 
@@ -400,7 +402,37 @@ export async function installRemoteBlueprint(): Promise<string | null> {
     const r = await post<BlueprintStatus>("blueprints/c4_remote/install", {});
     if (!r.ok) return r.error;
     remoteBlueprint.value = r.body;
+    loadBlueprintCopies("c4_remote");
     return null;
+}
+
+/** The blueprints Studio installs, and where the page keeps what the check found for each. */
+export const STUDIO_BLUEPRINTS: StudioBlueprint[] = ["c4_device", "c4_remote", "c4_kp_led_notify"];
+const blueprintStatus = {c4_device: blueprint, c4_remote: remoteBlueprint, c4_kp_led_notify: alertBlueprint};
+
+/** Each blueprint's earlier copies, newest first: what installs and put-backs replaced (the last 10). None until read. */
+export const blueprintCopies = signal<Partial<Record<StudioBlueprint, BlueprintCopies>>>({});
+/** Reads a blueprint's earlier copies again, or all three's. */
+export async function loadBlueprintCopies(name?: StudioBlueprint): Promise<void> {
+    await Promise.all(
+        (name ? [name] : STUDIO_BLUEPRINTS).map(async (b) => {
+            try {
+                const copies = await get<BlueprintCopies>(`blueprints/${b}/backups`);
+                blueprintCopies.value = {...blueprintCopies.value, [b]: copies};
+            } catch {
+                // the list stays as it was
+            }
+        }),
+    );
+}
+
+/** Puts an earlier copy of a blueprint back into Home Assistant (the copy it replaces is kept, as an install's is). */
+export async function putBackBlueprint(name: StudioBlueprint, at: string): Promise<string | null> {
+    const r = await post<BlueprintStatus>(`blueprints/${name}/put-back`, {at});
+    if (r.ok) blueprintStatus[name].value = r.body;
+    // whether it went or not, the list says what Studio has now
+    await loadBlueprintCopies(name);
+    return r.ok ? null : r.error;
 }
 
 /** A select input's label for a value (`toggle` -> "Toggle the targets as one group"). */

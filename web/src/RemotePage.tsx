@@ -42,6 +42,7 @@ import {
     remoteDetails,
     saveRemote,
 } from "./api";
+import {useEarlierCopies} from "./blueprint-copies";
 import {ActionEditor, EntityPicker, nameOf, SettingControl} from "./controls";
 import {LeftList} from "./device-parts";
 import {HealthChips} from "./HealthChips";
@@ -609,16 +610,20 @@ function RemoteBackups({id, cat, onLoad}: {id: string; cat: RemoteCatalogueJson;
     );
 }
 
-/** Says when Home Assistant has no c4_remote yet, or another copy of it, with an install of Studio's (an older one is kept). */
+/**
+ * Says when Home Assistant has no c4_remote yet, or another copy of it, with an install of Studio's (an older one is
+ * kept), and the earlier copies Studio has kept, to put one back.
+ */
 function RemoteBlueprintBanner({needed}: {needed: boolean}) {
     const [busy, setBusy] = useState(false);
+    const earlier = useEarlierCopies("c4_remote");
     const b = remoteBlueprint.value;
     if (!b || b.same) return null;
     const missing = !b.readable;
     const install = async () => {
         const ok = await confirmIt({
             title: "Install Studio's c4_remote blueprint?",
-            body: `This ${missing ? "adds" : "replaces"} blueprints/automation/${b.path} in Home Assistant${missing ? "" : " with the copy"} from Control4 Studio ${b.bundledVersion}, and reloads automations.${missing ? "" : " Every c4_remote automation then runs on it. The replaced file is kept in the add-on's backups."}`,
+            body: `This ${missing ? "adds" : "replaces"} blueprints/automation/${b.path} in Home Assistant${missing ? "" : " with the copy"} from Control4 Studio ${b.bundledVersion}, and reloads automations.${missing ? "" : " Every c4_remote automation then runs on it. The copy it replaces is kept, and can be put back."}`,
             confirm: "Install",
             danger: !missing,
         });
@@ -634,10 +639,12 @@ function RemoteBlueprintBanner({needed}: {needed: boolean}) {
                 {missing
                     ? `Home Assistant doesn't have Studio's c4_remote blueprint (or Studio can't read it)${needed ? ": install it before saving this remote." : "."}`
                     : `Home Assistant's c4_remote blueprint differs from the one Studio was built with (Control4 Studio ${b.bundledVersion}).`}
+                {earlier.link}
             </span>
             <button type="button" class="btn small" onClick={install} disabled={busy}>
                 {busy ? "Installing…" : "Install Studio's copy"}
             </button>
+            {earlier.list}
         </div>
     );
 }
