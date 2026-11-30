@@ -1,7 +1,8 @@
 // Every Control4 device c4_device takes, and every remote c4_remote takes, by area: each as a card with a small drawing
 // of it (a wall device in its finish with its LEDs as they are now, a remote with its screen), what it controls or
 // shows, whether it is set up, and what is wrong. Filters narrow the list to what is on now, what isn't set up, or
-// what needs attention. Hovering or focusing a card reads its page ahead, so opening it is instant.
+// what needs attention. Hovering or focusing a card reads its page ahead, so opening it is instant. At the foot, the
+// blueprints' earlier copies, when Studio has kept any (blueprint-copies.tsx).
 import {useState} from "preact/hooks";
 import {remoteProfileOf} from "../../src/model/profiles";
 import {
@@ -18,6 +19,7 @@ import {
     remotePreviews,
     remotes,
 } from "./api";
+import {EarlierCopies} from "./blueprint-copies";
 import {Drawing} from "./Drawing";
 import {LoadPill, loadTitle} from "./device-parts";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
@@ -212,6 +214,7 @@ export function DeviceList() {
                     </section>
                 ))}
             </div>
+            <EarlierCopies />
         </div>
     );
 }

@@ -12,6 +12,8 @@
 const POST_ROUTES = {
     /** A blueprint: c4_device's without a name (as the page has always asked for it), else the one named. */
     install: {path: /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))\/install$/, elsewhere: "Install from Control4 Studio's page."},
+    /** An earlier copy of a blueprint, put back in place of the one Home Assistant has (the body names it by its time). */
+    putBack: {path: /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/put-back$/, elsewhere: "Put a blueprint back from Control4 Studio's page."},
     z2mUpdate: {path: /^z2m\/update$/, elsewhere: "Update from Control4 Studio's page."},
     keycaps: {path: /^devices\/([0-9a-f]{32})\/keycaps$/, elsewhere: "Set keycaps from Control4 Studio's page."},
     appearance: {path: /^devices\/([0-9a-f]{32})\/appearance$/, elsewhere: "Change a device's look from Control4 Studio's page."},
@@ -26,7 +28,7 @@ export type PostRoute = keyof typeof POST_ROUTES;
 
 export const POST_ROUTE_NAMES = Object.keys(POST_ROUTES) as PostRoute[];
 
-/** A request for a POST route, past its guard: the route's name and what its path names (a device's or remote's id, then an alert's). */
+/** A request for a POST route, past its guard: the route's name and what its path names (a device's or remote's id, then an alert's; or a blueprint). */
 export type Routed = {[N in PostRoute]: {name: N; of: (string | undefined)[]}}[PostRoute];
 
 /** A request refused before anything is read: 405 for the wrong method, 403 for a POST that isn't from Studio's page. */

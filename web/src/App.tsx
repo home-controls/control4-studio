@@ -10,6 +10,7 @@ import {
     liveConnected,
     loadAll,
     loadBlueprint,
+    loadBlueprintCopies,
     loadEntities,
     loadError,
     loadRemoteBlueprint,
@@ -17,6 +18,7 @@ import {
     meta,
     z2m,
 } from "./api";
+import {useEarlierCopies} from "./blueprint-copies";
 import {DeviceList} from "./DeviceList";
 import {DevicePage, draftKey as deviceDraftKey} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
@@ -42,6 +44,7 @@ export function App({embedded}: {embedded: boolean}) {
             loadEntities().catch(() => {});
             loadBlueprint();
             loadRemoteBlueprint();
+            loadBlueprintCopies();
             loadZ2m();
         });
         connectEvents();
@@ -110,23 +113,29 @@ export function App({embedded}: {embedded: boolean}) {
 
 /**
  * Says when Home Assistant's c4_device blueprint is not the one Studio was built with: which inputs differ, and an
- * install of Studio's copy (the old one is kept) on confirm.
+ * install of Studio's copy (the old one is kept) on confirm. It lists the earlier copies Studio has kept, to put one
+ * back (blueprint-copies.tsx).
  */
 function BlueprintBanner() {
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
+    const earlier = useEarlierCopies("c4_device");
     const b = blueprint.value;
     if (!b || b.same) return null;
     if (!b.readable)
         return (
-            <div class="banner info">
-                Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own (Control4 Studio {b.bundledVersion}).
+            <div class="banner info blueprint-banner">
+                <span>
+                    Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own (Control4 Studio {b.bundledVersion}).
+                    {earlier.link}
+                </span>
+                {earlier.list}
             </div>
         );
     const install = async () => {
         const ok = await confirmIt({
             title: "Install Studio's c4_device blueprint?",
-            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from Control4 Studio ${b.bundledVersion}, and reloads automations. Every c4_device automation then runs on it. The replaced file is kept in the add-on's backups.`,
+            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from Control4 Studio ${b.bundledVersion}, and reloads automations. Every c4_device automation then runs on it. The copy it replaces is kept, and can be put back.`,
             confirm: "Install",
             danger: true,
         });
@@ -149,6 +158,7 @@ function BlueprintBanner() {
                 <button type="button" class="link-btn" onClick={() => setOpen(!open)}>
                     {open ? "Hide" : "What differs"}
                 </button>
+                {earlier.link}
             </span>
             {open && (
                 <ul class="plain small">
@@ -161,6 +171,7 @@ function BlueprintBanner() {
             <button type="button" class="btn small" onClick={install} disabled={busy}>
                 {busy ? "Installing…" : "Install Studio's copy"}
             </button>
+            {earlier.list}
         </div>
     );
 }

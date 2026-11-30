@@ -184,7 +184,7 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
                 for (const [t, id] of mqttSubs) if (id === msg.subscription) mqttSubs.delete(t);
                 return reply(null);
             case "blueprint/save":
-                calls.push(`blueprint/save ${msg.path} ${String(msg.yaml).length}`);
+                calls.push(`blueprint/save ${msg.path} ${String(msg.yaml).length}${"source_url" in msg ? ` from ${msg.source_url}` : ""}`);
                 return reply(null);
             case "call_service": {
                 calls.push(`${msg.domain}.${msg.service}${msg.target ? ` ${JSON.stringify(msg.target)}` : ""}`);
@@ -619,6 +619,10 @@ describe("presses, keycaps and the blueprint", () => {
         const store = liveStore(ep, ha.deps);
         await store.snapshot();
         await store.installBlueprint?.("control4/c4_device.yaml", "blueprint: {}", "https://example/c4_device.yaml");
+        expect(ha.calls).toEqual(["blueprint/save control4/c4_device.yaml 13 from https://example/c4_device.yaml", "automation.reload"]);
+        // a copy put back names no source: Home Assistant keeps what the blueprint itself says
+        ha.calls.length = 0;
+        await store.installBlueprint?.("control4/c4_device.yaml", "blueprint: {}");
         expect(ha.calls).toEqual(["blueprint/save control4/c4_device.yaml 13", "automation.reload"]);
         store.close();
     });

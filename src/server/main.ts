@@ -17,11 +17,13 @@
  * GET api/events: server-sent events, state changes, "the list changed", button and key presses (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
  * GET api/blueprint (c4_device), api/blueprints/c4_remote, api/blueprints/c4_kp_led_notify: Home Assistant's copy
- *     against Studio's.
+ *     against Studio's. GET api/blueprints/<name>/backups: the earlier copies Studio keeps of one (the last 10), each
+ *     with how it differs from Studio's.
  * GET api/alert-catalogue: c4_kp_led_notify's inputs, for the LED alerts on a device's page (api/devices/<id> lists them).
  * POST, each one past the guard in routes.ts (POST only, with the X-C4S header: a form on another site cannot send
  *     one). Any other request to the API that isn't a GET is refused there, so a new POST route is an entry in its table.
  * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/<name>/install, api/z2m/update.
+ * POST api/blueprints/<name>/put-back ({at}): an earlier copy in place of Home Assistant's, which is kept as an install's is.
  * POST api/devices/<id>/alerts/save (a new LED alert or an edit), api/devices/<id>/alerts/<alert id>/remove.
  * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
  * POST api/devices/<id>/setting: one of a device's own settings ({entity, value}), set in Home Assistant at once; it
@@ -42,6 +44,7 @@ import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remot
 import {decoded, readBody, refuse, send, sendBody, sendThrown} from "./answers";
 import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
+import {type BlueprintBackups, copiesOf, fileBlueprintBackups, type Installing, installCopy, memoryBlueprintBackups, putBack} from "./blueprint-backups";
 import {compareBlueprints} from "./blueprint-check";
 import {DEMO_LOOKS, demoSnapshot} from "./demo";
 import {endpointFromEnv} from "./ha";
@@ -123,7 +126,10 @@ const installedBlueprint: InstalledBlueprint =
             return undefined;
         }
     });
-const blueprintBackups = inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups");
+/** Each blueprint's earlier copies, the last 10: Studio's own, in /data (memory for the demo). */
+const blueprintCopies: BlueprintBackups = !endpoint
+    ? memoryBlueprintBackups()
+    : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups"));
 /** Where Home Assistant says an installed blueprint came from: this release's copy. */
 const sourceUrl = (blueprint: StudioBlueprint) => `https://github.com/home-controls/control4-studio/blob/v${__VERSION__}/blueprints/${blueprint}.yaml`;
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
@@ -143,13 +149,21 @@ const TYPES: Record<string, string> = {
 };
 
 /** Where Home Assistant has one of Studio's blueprints (or would put it), and its text there when it can be read. */
-async function blueprintAt(house: Store, name: StudioBlueprint) {
+async function blueprintAt(house: Store, name: StudioBlueprint): Promise<{at: string; installed: string | undefined}> {
     const snap = await house.snapshot();
     const devicePath = (await house.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
     // a c4_remote or c4_kp_led_notify not installed yet goes beside c4_device
     const at = name === "c4_device" ? devicePath : ((await house.blueprintPath(snap, name)) ?? path.posix.join(path.posix.dirname(devicePath), `${name}.yaml`));
     return {at, installed: await installedBlueprint(at)};
 }
+
+/** A blueprint as an install or a put-back finds it (blueprint-backups.ts). */
+const installing = (blueprint: StudioBlueprint, at: string, replaced: string | undefined): Installing => ({
+    blueprint,
+    path: at,
+    replaced,
+    read: installedBlueprint,
+});
 
 /** Server-sent events: what the live store says, until the page goes away; a comment every 25 s keeps proxies open. */
 function events(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -185,13 +199,18 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         // api/blueprint/install is c4_device's (as the page has always asked for it)
         const name: StudioBlueprint = (post.of[0] as StudioBlueprint | undefined) ?? "c4_device";
         const {at, installed} = await blueprintAt(store, name);
-        if (!store.installBlueprint) return send(req, res, 501, {error: "This server can't install blueprints."});
-        // the replaced blueprint is kept, so it can be put back by hand
-        if (installed !== undefined && !demoHouse) {
-            fs.mkdirSync(blueprintBackups, {recursive: true});
-            fs.writeFileSync(path.join(blueprintBackups, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(at)}`), installed);
-        }
-        await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
+        // the replaced blueprint is kept, so it can be put back
+        const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
+        if (!r.ok) return send(req, res, r.status, {error: r.error});
+        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], __VERSION__));
+    }
+
+    if (post?.name === "putBack") {
+        const name = post.of[0] as StudioBlueprint;
+        const body = (await readBody(req)) as {at?: unknown} | null;
+        const {at, installed} = await blueprintAt(store, name);
+        const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
+        if (!r.ok) return send(req, res, r.status, {error: r.error});
         return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], __VERSION__));
     }
 
@@ -260,6 +279,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const name: StudioBlueprint = (bp[1] as StudioBlueprint | undefined) ?? "c4_device";
         const {at, installed} = await blueprintAt(store, name);
         return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
+    }
+    const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
+    if (copies) {
+        const name = copies[1] as StudioBlueprint;
+        const {at, installed} = await blueprintAt(store, name);
+        return send(req, res, 200, {path: at, backups: await copiesOf(blueprintCopies, name, installed, BUNDLED[name])});
     }
     if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, {error: NO_MQTT});
 
