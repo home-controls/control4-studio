@@ -23,7 +23,7 @@
  *   kp.on(press(1)).ramp?.moves     // {"zigbee2mqtt/0x00158d0001a2b3c4/set": {brightness_move_onoff: 64}}
  */
 
-import {type LedCall, type LedLook, ledLook, type Run, readRun} from "../tools/c4-device-run.mjs";
+import {type LedCall, type LedLook, ledLook, type Run, readRun} from "../src/model/c4-device-run";
 import {sequences} from "../tools/c4-scenarios.mjs";
 import {c4DeviceBlueprint, kindOf, substitute} from "./c4-device/blueprint";
 import {checkTime, fires, later, parseTime} from "./c4-device/clock";
@@ -35,7 +35,7 @@ import {type LoadCall, ownLoadSteps} from "./c4-device/own-load";
 import {type RoomNight, roomNightSteps} from "./c4-device/room-night";
 import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract";
 
-export type {Does, LedCall, LedLook, Run} from "../tools/c4-device-run.mjs";
+export type {Does, LedCall, LedLook, Run} from "../src/model/c4-device-run";
 export {C4TemplateError} from "./c4-device/engine";
 export type {FanHold} from "./c4-device/fan-hold";
 export type {Ramp} from "./c4-device/hold";

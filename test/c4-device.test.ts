@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {describe, expect, it} from "vitest";
+import {readRun} from "../src/model/c4-device-run";
 import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../src/model/profiles";
-import {readRun} from "../tools/c4-device-run.mjs";
 import {sequences} from "../tools/c4-scenarios.mjs";
 import {
     anyAction,
@@ -1326,7 +1326,7 @@ describe("Home Assistant's typing of rendered variables", () => {
     });
 });
 
-describe("a run read in the domain's words (tools/c4-device-run.mjs)", () => {
+describe("a run read in the domain's words (src/model/c4-device-run.ts)", () => {
     it("refuses a passing run whose variables say two things at once, or nothing", () => {
         expect(() => readRun({tid: "known", bi: 0, is_tap: true, early: true}, true)).toThrow(/tap and early commit/);
         expect(() => readRun({tid: "known", bi: 0}, true)).toThrow(/nothing to do/);

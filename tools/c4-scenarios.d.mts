@@ -1,5 +1,5 @@
 /** Types for tools/c4-scenarios.mjs (used by the tests). */
-import type {LedCall, TracedRun} from "./c4-device-run.mjs";
+import type {LedCall, TracedRun} from "../src/model/c4-device-run";
 
 interface Timed {
     /** When to publish it, ms after the sequence's first event. */
