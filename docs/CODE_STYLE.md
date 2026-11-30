@@ -119,7 +119,7 @@ Control4 Studio is one npm project at the root:
 Generated, copied or committed, and so not linted or formatted by hand (`biome.json` excludes them):
 
 - `control4_studio/app/` is the build (`npm run build`: the page, the bundled server and the blueprint copy),
-  committed so Home Assistant builds the add-on without Node's build tools. Commit it with the change that alters it;
+  committed so the add-on's image is built without Node's build tools. Commit it with the change that alters it;
   CI fails when the build changes the checkout.
 - `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`; the build runs its `check.mjs`.
 - Generated blueprints and packages say so at the top: change their generator (`tools/gen-c4-device.mjs`,
@@ -135,7 +135,7 @@ CI jobs (`.github/workflows/ci.yml`):
 | `node` | `Node: lint, types, tests, build` | the server, the page and their tests; the committed build must be this build |
 | `smoke` | `Browser: the page opens and saves` | the smoke test: the built page works in a browser, against the demo house |
 | `addon` | `Add-on: lint, base images` | `control4_studio/` is a Home Assistant add-on |
-| `image` | `Image (amd64)`, `Image (aarch64)` | the add-on image builds and its server starts, for each architecture |
+| `image` | `Image (amd64)`, `Image (aarch64)` | the add-on image builds and its server starts, for each architecture; its health check (the watchdog) sees a server that hangs |
 | `repo` | `Repository: version, lint, workflows, privacy` | `config.yaml` and `package.json` agree and the changelog has the version; Ruff on `tools/release_info.py`; zizmor; the contract copy is control4-z2m's (`tools/contract-status.mjs check`); the privacy check |
 
 `smoke` is this repository's own job, not one of the shared ones above. It always runs on GitHub's hosted runners,

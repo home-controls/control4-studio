@@ -79,9 +79,10 @@ git tag vx.y.z-rc1 && git push origin vx.y.z-rc1
 ```
 
 The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
-runners, and waits for approval in the `release` environment before it makes the GitHub release (a pre-release for an
-RC): approve it on the run's page (Review deployments). Run by hand (Actions, Release, Run workflow), it is a dry run
-that publishes nothing, and it asks for no release candidate.
+runners, builds and pushes the add-on's images (see [Images](#images)), and waits for approval in the `release`
+environment before it makes the GitHub release (a pre-release for an RC): approve it on the run's page (Review
+deployments). Run by hand (Actions, Release, Run workflow), it is a dry run that publishes nothing, and it asks for no
+release candidate.
 
 It then moves the branches Home Assistant installs from, because its add-on store follows a branch, never a GitHub
 release: `prerelease` gets every RC and release (with the add-on's version set to the RC's own, `x.y.z-rcN`, by
@@ -124,11 +125,67 @@ The release then waits for approval like the candidate did.
 
 ## Images
 
-While `control4_studio/config.yaml` names no `image:`, Home Assistant builds the add-on from this repository's files,
-and a release has no images. To publish images, add `image: ghcr.io/home-controls/{arch}-control4-studio` to
-`config.yaml` in the release PR: the workflow then builds both architectures, each on its own runner, pushes them to
-GitHub's registry with signed build provenance, and checks they can be pulled without signing in (make the packages
-public once, after the first push).
+Home Assistant doesn't build the add-on, it pulls a ready-made image. `control4_studio/config.yaml` names it:
+`image: ghcr.io/home-controls/{arch}-control4-studio`, so `ghcr.io/home-controls/amd64-control4-studio` or
+`ghcr.io/home-controls/aarch64-control4-studio`. The tag Home Assistant asks for is the version `config.yaml` states
+on the branch it follows.
+
+For every release candidate and release, the workflow builds both images, each on its own runner, from the base
+images `base-images.yaml` pins. It pushes them to GitHub's registry with signed build provenance, before the approval.
+
+- **The tag is the version being published.** A release candidate's image is tagged `x.y.z-rcN`, the version
+  `tools/ha-channels.mjs` writes on `prerelease`. A release's is tagged `x.y.z`, which `stable` and `prerelease` both
+  state, so both channels pull the same image. `latest` moves only on a release.
+- **A release's image is built again.** It comes from the same commit and the same pinned base as its candidate's, but
+  it is a new build, not the candidate's image under another tag. The Node that Alpine installs is not pinned, so it
+  can be a newer one than the candidate ran.
+- **Nothing is published without its images.** After the approval, and before it makes the GitHub release or moves a
+  branch, the Publish job checks that both images can be pulled without signing in, the way Home Assistant pulls them.
+- **A dry run** builds both images and pushes nothing.
+
+### Once: make the two packages public
+
+A new package on GitHub's registry starts private, and Home Assistant can't pull a private image. The first release
+candidate with images (`v0.8.0-rc1`) creates the two packages when it pushes them, before its Publish job asks for
+approval. So, with that run waiting for approval:
+
+1. Open the organisation's **Packages**, then `amd64-control4-studio`: **Package settings**, **Change visibility**,
+   **Public**. Do the same for `aarch64-control4-studio`. (The organisation's own package settings have to allow public
+   packages.)
+2. Then approve the run.
+
+Approved too early, the Publish job fails at "Images are public", naming the image it could not pull. Nothing has been
+published at that point: no GitHub release, no branch moved. Make the packages public, re-run the failed job and
+approve it again.
+
+Later releases push to the same two packages, which stay public.
+
+### Checking where an image came from
+
+```sh
+gh attestation verify oci://ghcr.io/home-controls/amd64-control4-studio:x.y.z --repo home-controls/control4-studio
+```
+
+It passes only for an image a workflow of this repository built, and prints the commit and the run. Add
+`--signer-workflow home-controls/control4-studio/.github/workflows/release.yml` to accept only the Release workflow.
+
+### A build of your own
+
+With `image:` set, Home Assistant pulls an image for a copy in `/addons/` too. To have it build your files instead,
+put a `#` in front of the `image:` line in the copy's `config.yaml`, as Home Assistant's
+[Local app testing](https://developers.home-assistant.io/docs/apps/testing) says. It then builds the copy's
+`Dockerfile` on the Home Assistant machine, with the base image `build.yaml` names.
+
+## The watchdog
+
+The image has a Docker `HEALTHCHECK` (`control4_studio/Dockerfile`): every 30 seconds Docker asks the server for
+`api/meta`, from inside the container. Three misses in a row, about two minutes, make the container unhealthy, and
+Home Assistant restarts an unhealthy add-on whose **Watchdog** switch is on. CI's `image` job stops the server inside
+the image and checks that the container turns unhealthy.
+
+It is a `HEALTHCHECK` and not `watchdog:` in `config.yaml`, because Home Assistant's add-on linter (CI's `addon` job)
+refuses `watchdog:` as obsolete, and Home Assistant's own add-ons use a `HEALTHCHECK`. Inside Home Assistant the server
+answers only Ingress, so the check gets a 403 there: any answer shows the server is running.
 
 ## Base images
 

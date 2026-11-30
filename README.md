@@ -171,9 +171,11 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
    https://github.com/home-controls/control4-studio#stable
    ```
 
-2. Find **Control4 Studio** in the store, install it, start it, and turn on **Show in sidebar**.
+2. Find **Control4 Studio** in the store, install it, start it, and turn on **Show in sidebar**. Turn on **Watchdog**
+   too: Home Assistant then restarts the add-on if it ever stops answering.
 
-Home Assistant offers each new version as an update.
+Home Assistant downloads the add-on ready to run, so nothing is built on your machine, and offers each new version as
+an update.
 
 <details>
 <summary>Want to try release candidates first?</summary>
@@ -185,7 +187,9 @@ To switch between the two, remove one repository and add the other, then install
 treats them as two different add-ons, so the new one starts without the old one's finishes, engravings and backups.
 
 Don't add the bare repository URL: `main` is work in progress. To run a build of your own, copy the
-`control4_studio/` folder to `/addons/` on the Home Assistant host and install it from Local apps.
+`control4_studio/` folder to `/addons/` on the Home Assistant host, put a `#` in front of the `image:` line in the
+copy's `config.yaml` (with it, Home Assistant downloads the released image instead of building your files), and
+install it from Local apps.
 
 </details>
 
@@ -243,7 +247,7 @@ Where things are:
 | `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, and moving a remote from the older blueprints. No I/O. |
 | `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API (`main.ts`), the routes that change something and their one guard (`routes.ts`), and how a request is answered and a failed one logged (`answers.ts`). |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
-| `control4_studio/` | The add-on. Its `app/` is the build, committed so Home Assistant needs no Node tools. CI fails if it's stale. |
+| `control4_studio/` | The add-on. Its `app/` is the build, committed so its image is built without Node's build tools. CI fails if it's stale. |
 | `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |
 | `contract/` | The pinned copy of control4-z2m's contract, and where it came from. Change it only with `npm run sync-contract`. |
 | `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`, `test/c4-remote.ts`). They run in Node; the page itself is run by the smoke test (`tools/smoke.mjs`). |

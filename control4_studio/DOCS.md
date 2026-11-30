@@ -106,6 +106,12 @@ Home Assistant installs Control4 Studio from a branch of its repository: add
 well (shown as **Control4 Studio (pre-releases)**). To change channel, remove one repository and add the other: Home
 Assistant counts them as two add-ons, so the new one starts without the old one's finishes, engravings and backups.
 
+## If it stops answering
+
+Turn on **Watchdog** on the add-on's page (**Settings → Apps → Control4 Studio**). Every 30 seconds the add-on is
+asked whether its server still answers. If it doesn't for about two minutes, or the add-on stops by itself, Home
+Assistant restarts it. With Watchdog off, a server that hangs stays that way until you restart the add-on.
+
 ## What it needs
 
 - The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device and
