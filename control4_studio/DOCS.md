@@ -17,6 +17,25 @@ Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 The device list shows each device's LEDs and what it controls, live, and filters to what is on now, what isn't set
 up, and what needs attention.
 
+**A device in trouble.** A device that is off the network says **Offline** on its card, and a remote whose battery is
+under 20 % says **Battery low**. Both count under **Need attention**, with a device that has no Control4 events entity
+or two automations. A device moves there as it happens, and back when it returns: the page does not need a refresh.
+The header of a device's page says the same, and where Zigbee2MQTT gives them, when it last heard from the device
+(**Last seen**), how well (**Link quality**, 0 to 255) and a remote's battery. Last seen and link quality are as they
+were when the page was read. Studio reads this from the entities Zigbee2MQTT makes for the device in Home Assistant,
+so each part shows only when Zigbee2MQTT gives it:
+
+- **Offline** needs `availability` turned on in Zigbee2MQTT (`availability: enabled: true`). Home Assistant then has
+  every entity of a device Zigbee2MQTT can't reach as unavailable, and that is what Studio looks for. Zigbee2MQTT gives
+  a mains device up after 10 minutes without an answer and a battery device (a remote) after 25 hours, unless
+  `availability` sets other times. With it off, no device is ever shown as offline. If every device is Offline at
+  once, look at Zigbee2MQTT itself: its entities go unavailable too when it stops.
+- **Last seen** needs `advanced.last_seen` set in Zigbee2MQTT (`ISO_8601`; it is `disable` until you set it), and the
+  device's **Last seen** entity enabled in Home Assistant, where Zigbee2MQTT leaves it disabled. While a device is
+  offline its Last seen entity is unavailable too, so Studio can't say when it was last heard from.
+- **Link quality** needs the device's **Linkquality** entity enabled in Home Assistant; it is disabled to start with too.
+- **Battery** is the remote's own battery entity, which is there without any setting.
+
 **Finish and engravings.** Pick the device's finish under its drawing, and type a key's engraving in the button
 editor (keypads and the fan controller), so the drawing looks like the wall. Studio keeps these itself, in
 `/data/appearance.json`: they never change the device or its automation, and they are saved as soon as you pick or
@@ -180,5 +199,7 @@ many instances are behind.
 - What another automation does with a device is read from its config, not run. A blueprint's automation shows only
   that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which
   flashes its LEDs.
+- Offline, last seen, link quality and battery follow what Zigbee2MQTT's documentation and source say it gives Home
+  Assistant. A real device has not been unplugged to see it yet.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are
   laid out from their key codes and product photos.

@@ -44,6 +44,7 @@ import {
 } from "./api";
 import {ActionEditor, EntityPicker, nameOf, SettingControl} from "./controls";
 import {LeftList} from "./device-parts";
+import {HealthChips} from "./HealthChips";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
@@ -972,6 +973,7 @@ export function RemotePage({id}: {id: string}) {
                             {p}
                         </Chip>
                     ))}
+                <HealthChips health={d.health} />
                 {restored && dirty && <Chip tone="info">Your unsaved changes from before are back</Chip>}
                 {changedThere && (
                     <Chip tone="warn" icon="alert">
