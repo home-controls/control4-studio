@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.7.1
+
+- **Moving in turns off only what you tick.** A move lists the old automations it can turn off, each with a link to it
+  in Home Assistant, and none is ticked to start with: Studio reads what an automation does, but not all that its
+  templates may do, so whether it has anything else to do is yours to say. Before, saving turned each of them off.
+- **Move into Studio offers only what it really replaces.** It offered to turn off an automation that wasn't
+  what c4_device would do: one that turns something else on when a dimmer's load goes off (or only had `turn_on` in its
+  id) was taken for **Keep its own load on**, and any automation that runs on a hold was taken for **Hold to dim**, even
+  one that runs a script. Now an automation moves only when everything in it is known to come over: a hold of this
+  device's buttons alone that only dims their Targets (or only steps their fan's speed), or one that turns the load it
+  watches back on, soon, fully and always. One that does anything more (a script on another button, a message, another
+  light, another remote's button, a time or a condition), or that can't be read, stays on and is listed with what to do
+  instead. Nothing was turned off without being listed first.
+- Nothing moves where c4_device wouldn't do it: a hold on a paddle that drives its own load, **Keep its own load on**
+  for a model without it or while the paddle drives the load, or into an automation that is turned off.
+- An automation that also works another Control4 device's buttons is never turned off by one device's move: it is
+  listed on each, to turn off once each is set up. Before, the first device's move turned it off and the second device
+  silently lost what it did for it. A hold that only sends something to another Control4 device (dims its load, lights
+  its LEDs) is no longer taken for one of that device's own holds.
+- A move you haven't saved yet stays with your unsaved changes when you leave the page and come back, so saving still
+  turns off what it replaces (before, the old automation stayed on beside the new hold). If the old automation was
+  turned off or changed meanwhile, saving just saves and the move is offered again as it then is. A move that only turns
+  the old automation off, its hold already being set up here, can be saved, and reloading the page ends a move.
+- An automation that sets a dimmer's Default On Brightness for the night is listed under **Doesn't move**, to set up
+  with Night dim. One that does several of these things has each listed. A device where nothing can move still shows
+  what other automations do and what to do about each, and the device list has a **Set up elsewhere** filter. The Tap
+  row warns when this automation acts on a tap too.
+- **The entity picker's menu** opens above the rows under it, as wide as its names and within the page. In a narrow
+  column, such as a remote's Player settings, it opened under the next row and wrapped each name word by word.
+
 ## 0.7.0
 
 Control4 Studio becomes the one place a Control4 wall device is set up: what else uses a device shows on its page,

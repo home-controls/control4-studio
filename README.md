@@ -64,7 +64,7 @@ A few things that help:
   night by itself. A dimmer whose load only powers smart bulbs can keep that load on.
 - **What else uses it:** another automation that uses the device, such as a hold-to-dim you wrote yourself or one
   that sets its LEDs, is listed under the drawing, and the button's setting says so: "Holding it runs “…”". Where
-  Studio can do the same itself, **Move into Studio** brings it in and turns the old automation off when you save (it's
+  Studio can do the same itself, **Move into Studio** brings it in and turns the old automation off when you save, if you tick it (it's
   never deleted).
 
 ### Preview it by day and by night

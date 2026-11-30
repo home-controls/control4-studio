@@ -728,9 +728,11 @@ details[open].setting-group > summary::before {
 .setting-group[open] > summary {
     margin-bottom: var(--space-2);
 }
+/* backwards, not both: an animation that stays applied keeps each row a stacking context of its own, and the rows
+   after an open entity picker then paint over its menu */
 .setting-group[open] > :not(summary),
 details.more[open] > :not(summary) {
-    animation: fold-in 0.18s ease-out both;
+    animation: fold-in 0.18s ease-out backwards;
 }
 
 /* the device's own settings: set as they change, so a row shows while its value is on its way */
@@ -805,10 +807,14 @@ details.more[open] > :not(summary) {
     color: var(--text);
 }
 .pick-menu {
+    /* its left edge is set where it opens (src/model/menu-place.ts: MENU_MARGIN) */
     position: absolute;
     z-index: 20;
-    left: 0;
-    right: 0;
+    /* as wide as its names, at least the field's width, within the page */
+    --pick-menu-margin: 16px;
+    min-width: 100%;
+    width: max-content;
+    max-width: min(26rem, calc(100vw - 2 * var(--pick-menu-margin)));
     top: calc(100% + var(--space-1));
     max-height: 260px;
     overflow-y: auto;
@@ -835,7 +841,14 @@ details.more[open] > :not(summary) {
 .pick-option:focus-visible {
     background: var(--surface-2);
 }
+.pick-option > span {
+    flex: 1 1 auto;
+    min-width: 0;
+}
 .pick-option small {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
     color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1613,6 +1626,21 @@ div.simple-fields > .seg {
 }
 .move-list li {
     margin: var(--space-1) 0;
+}
+.move-list.ticks {
+    padding-left: 0;
+    list-style: none;
+}
+.move-list.ticks li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+}
+.move-list.ticks label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
 }
 .move-list.left li::marker {
     color: var(--warn);

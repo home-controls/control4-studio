@@ -275,8 +275,9 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
     const device = listDevices(snap).find((d) => d.id === deviceId);
     if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
     const existingId = device.automation?.id;
-    // a move turns off only the automations its plan replaces
-    const turnOff = body.turnOff ?? [];
+    // a move turns off only the automations its plan replaces; one turned off or deleted since it started is done with
+    const on = new Set(snap.others.filter((a) => a.enabled).map((a) => a.entityId));
+    const turnOff = (body.turnOff ?? []).filter((e) => on.has(e));
     if (turnOff.length) {
         const replaces = new Set(deviceDetail(snap, deviceId, catalogue)?.move?.replaces.map((a) => a.entityId) ?? []);
         if (turnOff.some((e) => !replaces.has(e)))
@@ -301,19 +302,33 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
         },
         backups,
     );
-    return saved.ok && turnOff.length ? {...saved, ...(await turnAllOff(store, turnOff))} : saved;
+    return saved.ok && turnOff.length
+        ? {
+              ...saved,
+              ...(await turnAllOff(
+                  store,
+                  turnOff.map((e) => ({key: e, entityId: e})),
+              )),
+          }
+        : saved;
 }
 
-/** Turns each automation off (none is deleted), saying which were and which weren't. */
-async function turnAllOff(store: Store, entityIds: string[]): Promise<{turnedOff: string[]; stillOn: {id: string; error: string}[]}> {
+/**
+ * Turns each automation off (none is deleted), saying which were and which weren't, by the key the request named it by
+ * (a device's move names entity ids, a remote's move config ids).
+ */
+async function turnAllOff(
+    store: Store,
+    automations: {key: string; entityId: string}[],
+): Promise<{turnedOff: string[]; stillOn: {id: string; error: string}[]}> {
     const turnedOff: string[] = [];
     const stillOn: {id: string; error: string}[] = [];
-    for (const e of entityIds) {
+    for (const a of automations) {
         try {
-            await store.turnOffAutomation?.(e);
-            turnedOff.push(e);
+            await store.turnOffAutomation?.(a.entityId);
+            turnedOff.push(a.key);
         } catch (err) {
-            stillOn.push({id: e, error: (err as Error).message});
+            stillOn.push({id: a.key, error: (err as Error).message});
         }
     }
     return {turnedOff, stillOn};
@@ -353,17 +368,13 @@ export async function saveRemote(store: Store, rules: RemoteRules, remoteId: str
         backups,
     );
     if (!saved.ok || !turnOff.length) return saved;
-    const turnedOff: string[] = [];
-    const stillOn: {id: string; error: string}[] = [];
-    for (const id of turnOff) {
-        try {
-            await store.turnOffAutomation?.(older.get(id)?.entityId as string);
-            turnedOff.push(id);
-        } catch (e) {
-            stillOn.push({id, error: (e as Error).message});
-        }
-    }
-    return {...saved, turnedOff, stillOn};
+    return {
+        ...saved,
+        ...(await turnAllOff(
+            store,
+            turnOff.map((id) => ({key: id, entityId: older.get(id)?.entityId as string})),
+        )),
+    };
 }
 
 /** What setting one of a device's own settings answers: its state after, and whether the device reported the new value. */
