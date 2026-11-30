@@ -1102,6 +1102,23 @@ div.simple-fields > .seg {
     flex-basis: 100%;
     margin: var(--space-1) 0;
 }
+/* a blueprint's earlier copies: in its banner, and at the foot of the device list */
+.copy-list .copy-what {
+    color: var(--muted);
+}
+.banner .copy-list .copy-what {
+    color: inherit;
+    opacity: 0.85;
+}
+.earlier-copies {
+    margin-top: var(--space-5);
+}
+.earlier-copies section + section {
+    margin-top: var(--space-3);
+}
+.earlier-copies h3 {
+    margin: 0 0 var(--space-1);
+}
 /* the kit has warn and bad banners; this one only informs */
 .banner.info {
     background: var(--info-soft);

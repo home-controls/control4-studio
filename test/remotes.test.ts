@@ -172,6 +172,22 @@ describe("saving a remote", () => {
         expect(result.ok && result.baseHash).toBe(configHash(await store.storedConfig(id)));
     });
 
+    it("leaves no backup of a save Home Assistant refused", async () => {
+        const {store, remote, stored, config} = await setUp("Living room remote");
+        const backups = memoryBackups();
+        const id = remote.automation?.id ?? "";
+        config.keys.select.command = "OK";
+        const refusing: Store = {
+            ...store,
+            save: async () => {
+                throw new Error("Home Assistant refused the automation: Message malformed");
+            },
+        };
+        expect(await saveRemote(refusing, rules, remote.id, {config, baseHash: configHash(stored)}, backups)).toMatchObject({ok: false, status: 502});
+        expect(await store.storedConfig(id)).toEqual(stored);
+        expect(backups.list(id)).toEqual([]);
+    });
+
     it("stops when the automation changed since the editor read it", async () => {
         const {store, remote, stored, config} = await setUp("Living room remote");
         const id = remote.automation?.id ?? "";

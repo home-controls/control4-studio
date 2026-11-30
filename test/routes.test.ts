@@ -21,6 +21,7 @@ const FROM_STUDIO = {"x-c4s": "1"};
 /** A request path for each route. */
 const PATHS = {
     install: "blueprints/c4_remote/install",
+    putBack: "blueprints/c4_kp_led_notify/put-back",
     z2mUpdate: "z2m/update",
     keycaps: `devices/${ID}/keycaps`,
     appearance: `devices/${ID}/appearance`,
@@ -37,6 +38,7 @@ describe("the routes that change something", () => {
         for (const name of ["keycaps", "appearance", "save", "setting", "remoteSave"] as const) expect(of(PATHS[name])).toEqual({name, of: [ID]});
         expect(of(PATHS.install)).toEqual({name: "install", of: ["c4_remote"]});
         expect(of("blueprint/install")).toEqual({name: "install", of: [undefined]});
+        expect(of(PATHS.putBack)).toEqual({name: "putBack", of: ["c4_kp_led_notify"]});
         expect(of(PATHS.z2mUpdate)).toEqual({name: "z2mUpdate", of: []});
         // an LED alert: a new one or an edit, or one taken off or deleted by its id
         expect(of(`devices/${ID}/alerts/save`)).toEqual({name: "alert", of: [ID, undefined]});
@@ -55,6 +57,9 @@ describe("the routes that change something", () => {
         "blueprint",
         "blueprints/c4_remote",
         "blueprints/other/install",
+        "blueprints/c4_device/backups",
+        "blueprints/other/put-back",
+        "blueprint/put-back",
         "z2m",
         "meta",
         "something/new",

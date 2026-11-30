@@ -147,7 +147,7 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
   the layout, sends it to Zigbee2MQTT, and draws the real keycaps.
 - **Blueprint check:** Studio edits automations made from its `c4_device` and `c4_remote` blueprints. If the copy in
   Home Assistant differs from the one Studio ships, or isn't there yet, a banner says so and offers to install
-  Studio's copy (it keeps a backup of the old one).
+  Studio's copy. It keeps the copy each install replaced (the last 10), and **Put back** brings one back.
 
 [control4_studio/DOCS.md](control4_studio/DOCS.md) is the full guide to the add-on.
 
