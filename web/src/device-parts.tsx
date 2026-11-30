@@ -332,3 +332,16 @@ export function OtherAutomations({uses, labels, live}: {uses: readonly OtherUse[
         </div>
     );
 }
+
+/** What a move leaves as it is, by automation, and what to do instead. */
+export function LeftList({left}: {left: readonly {automation: string; what: string}[]}) {
+    return (
+        <ul class="move-list left">
+            {left.map((l) => (
+                <li key={l.automation + l.what}>
+                    <strong>{l.automation}:</strong> {l.what}
+                </li>
+            ))}
+        </ul>
+    );
+}

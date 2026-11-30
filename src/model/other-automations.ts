@@ -5,6 +5,7 @@
  * an LED is handled. Worked out from each automation's stored config, the way it reads, not by running it; pure.
  */
 
+import {asList, bodyOf, type Config, heardText, triggersOf} from "./automation-steps";
 import {buttonOfEvent} from "./keycaps";
 
 /** An automation that isn't c4_device's or a remote blueprint's, as Home Assistant's `automation/config` gives it. */
@@ -15,7 +16,8 @@ export interface OtherAutomation {
     alias: string;
     /** Whether it is on. */
     enabled: boolean;
-    config: Record<string, unknown>;
+    /** As stored, and never changed in place: what is read of it is kept (readingOf). */
+    config: Config;
 }
 
 export const GESTURES = ["tap", "hold", "double", "triple", "quad"] as const;
@@ -76,41 +78,83 @@ function gestureText(commands: string, suffixes: string): RegExp {
 }
 
 /** The blueprint (file name, no `.yaml`) an automation uses, or null for one written out. */
-function blueprintOf(config: Record<string, unknown>): string | null {
+function blueprintOf(config: Config): string | null {
     const path = (config.use_blueprint as {path?: unknown} | undefined)?.path;
     return typeof path === "string" ? (/([^/]+)\.yaml$/.exec(path)?.[1] ?? path) : null;
 }
 
-/** What an automation does, as text to search: everything but its name, description and other bookkeeping. */
-function bodyOf(config: Record<string, unknown>): string {
-    const {id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body} = config;
-    return JSON.stringify(body);
+/** An automation's config as text, and the entities the text names: read once, however many devices ask. */
+interface Reading {
+    body: string;
+    /** The body, and the part of it that decides when its calls run (automation-steps.ts), in lower case. */
+    lower: string;
+    heard: string;
+    entities: ReadonlySet<string>;
+    heardEntities: ReadonlySet<string>;
 }
 
-const asList = (x: unknown): unknown[] => (Array.isArray(x) ? x : x === undefined || x === null ? [] : [x]);
+const readings = new WeakMap<Config, Reading>();
 
-/** Whether a written-out automation has a trigger that hears this device's buttons. */
-function hearsButtons(config: Record<string, unknown>, refs: DeviceRefs): boolean {
-    return asList(config.triggers ?? config.trigger).some((raw) => {
-        if (!raw || typeof raw !== "object") return false;
-        const t = raw as Record<string, unknown>;
-        const kind = t.trigger ?? t.platform;
-        if (kind === "mqtt") {
-            const topic = String(t.topic ?? "");
-            // control4-z2m's shared topic, a Zigbee2MQTT action topic, or one that names the device
-            return topic.includes("control4/event") || topic.endsWith("/action") || (!!refs.ieee && topic.toLowerCase().includes(refs.ieee));
-        }
-        // the event dispatcher's control4_event (packages/control4_event_dispatcher.yaml)
-        if (kind === "event") return String(t.event_type ?? "").startsWith("control4");
-        if (kind === "state")
-            return asList(t.entity_id).some((e) => e === refs.eventsEntity || (typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e)));
-        if (kind === "device") return t.device_id === refs.id;
-        return false;
-    });
+function readingOf(config: Config): Reading {
+    let r = readings.get(config);
+    if (!r) {
+        const names = (text: string) => new Set([...text.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].map((m) => m[0]));
+        const body = bodyOf(config);
+        const heard = heardText(config);
+        r = {body, lower: body.toLowerCase(), heard: heard.toLowerCase(), entities: names(body), heardEntities: names(heard)};
+        readings.set(config, r);
+    }
+    return r;
+}
+
+/** Whether a text (in lower case) or the entities it names name a device. */
+const names = (text: string, entities: ReadonlySet<string>, refs: DeviceRefs) =>
+    text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee)) || refs.entities.some((e) => entities.has(e));
+
+/**
+ * What a trigger hears of a device's buttons: "own" for this device's alone, "shared" for a topic or event several devices
+ * share, null for nothing (or nothing Studio can see).
+ */
+export function triggerHears(t: Record<string, unknown>, refs: DeviceRefs): "own" | "shared" | null {
+    const kind = t.trigger ?? t.platform;
+    const text = JSON.stringify(t).toLowerCase();
+    const told = (text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee))) && !/!=|\b(?:not|or|else)\b/.test(text);
+    const events = (e: unknown) => e === refs.eventsEntity || (typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
+    if (kind === "mqtt") {
+        const topic = String(t.topic ?? "");
+        // one that names the device, control4-z2m's shared topic, or a Zigbee2MQTT action topic
+        if (refs.ieee && topic.toLowerCase().includes(refs.ieee)) return "own";
+        if (topic.includes("control4/event")) return told ? "own" : "shared";
+        return topic.endsWith("/action") ? "shared" : null;
+    }
+    // the event dispatcher's control4_event (packages/control4_event_dispatcher.yaml)
+    if (kind === "event") return String(t.event_type ?? "").startsWith("control4") ? (told ? "own" : "shared") : null;
+    if (kind === "state") return asList(t.entity_id).length && asList(t.entity_id).every(events) ? "own" : asList(t.entity_id).some(events) ? "shared" : null;
+    if (kind === "event.received") {
+        const target = (t.target ?? {}) as Record<string, unknown>;
+        const all = [...asList(target.entity_id), ...asList(target.device_id)];
+        const mine = all.filter((x) => x === refs.eventsEntity || x === refs.id);
+        const only = mine.length === all.length && Object.keys(target).every((k) => k === "entity_id" || k === "device_id");
+        return mine.length ? (only ? "own" : "shared") : null;
+    }
+    return kind === "device" && t.device_id === refs.id ? "own" : null;
+}
+
+/**
+ * Whether a written-out automation has a trigger that hears this device's buttons. A topic or event several devices share
+ * is heard for the devices the automation tells apart (in its triggers, conditions, variables and tests), not the ones it
+ * only sends something to.
+ */
+export function hearsButtons(config: Config, refs: DeviceRefs): boolean {
+    const hears = triggersOf(config).map((t) => triggerHears(t, refs));
+    if (hears.includes("own")) return true;
+    if (!hears.includes("shared")) return false;
+    const r = readingOf(config);
+    return names(r.heard, r.heardEntities, refs);
 }
 
 /** The Button numbers a text names (`button_3`, `'top'`, `bottom_hold` ...), up to the device's last. */
-function buttonsIn(text: string, count: number): number[] {
+export function buttonsIn(text: string, count: number): number[] {
     const found = new Set<number>();
     for (const m of text.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
     // a paddle's and outlet's own names, quoted or before a gesture; a fan's (high, low, off ...) only before a gesture
@@ -125,12 +169,8 @@ const LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
 
 /** How `a` uses the device `refs` names, or undefined when it doesn't name the device at all. */
 export function useOf(a: OtherAutomation, refs: DeviceRefs): OtherUse | undefined {
-    const body = bodyOf(a.config);
-    const lower = body.toLowerCase();
-    const mine = new Set(refs.entities);
-    const named =
-        lower.includes(refs.id) || (!!refs.ieee && lower.includes(refs.ieee)) || [...body.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].some((m) => mine.has(m[0]));
-    if (!named) return undefined;
+    const {body, lower, entities} = readingOf(a.config);
+    if (!names(lower, entities, refs)) return undefined;
     const blueprint = blueprintOf(a.config);
     let hears: OtherUse["hears"] = null;
     let leds: OtherUse["leds"] = null;

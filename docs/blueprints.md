@@ -243,7 +243,7 @@ SW120277. Control4 Studio sets them up from each device's page (**LED alerts**);
 - **Blink first:** an alert that shows until it clears can blink a few times as it starts, at the step time, and then
   show its effect: it catches the eye, then waits quietly (blink 6 times at 400 ms, then a solid colour). A DIM1-Z
   slows steps under about 400 ms, so give it 400 ms or more.
-- **At night:** with a **Night** entity (the house's Night Mode `input_boolean`, a `schedule`, a binary sensor), it
+- **At night:** with a **Night** entity (the house's Night Mode `input_boolean`, a `schedule`, a binary sensor or a switch), it
   shows at its night brightness while that entity is on, and changes over when night starts or ends.
 - **Priority:** two alerts on the same LEDs: the higher one shows (an equal one replaces). When one clears, the others
   check themselves again, so a washer and a dryer both finished go back to showing the other one. They come back by

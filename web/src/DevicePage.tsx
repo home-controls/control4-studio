@@ -7,8 +7,10 @@
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, holdWorks, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
-import {applyMove, type DeviceMove} from "../../src/model/device-move";
+import {applyMove, type DeviceMove, stillMoving} from "../../src/model/device-move";
+import {keepDraft, keptDraft, ticked} from "../../src/model/kept-draft";
 import type {EntityState} from "../../src/model/led-preview";
+import {loadsOf} from "../../src/model/live-state";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
 import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
@@ -32,7 +34,7 @@ import {
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
-import {AutomationNames, ButtonList, EngravingField, FinishPicker, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
+import {AutomationNames, ButtonList, EngravingField, FinishPicker, LeftList, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
 import {EveryDevice} from "./every-device";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
@@ -223,7 +225,12 @@ function ButtonEditor({
             <Group title="A tap">
                 <Row label="Does" help={modeInput?.description}>
                     <TapModes value={b.mode} options={options} onChange={setMode} />
-                    <Elsewhere uses={runs("tap")} lead="A tap also runs" />
+                    <Elsewhere
+                        uses={runs("tap")}
+                        lead="A tap also runs"
+                        tail=", as well as what the tap does here"
+                        warn={b.tap.kind !== "none" || loadsOf(b, draft).length > 0}
+                    />
                 </Row>
                 {b.mode === "scene" ? (
                     <Row label="Scene" help="Each light's state and level. The Scene's lights are also its Targets, so the two always agree.">
@@ -482,7 +489,7 @@ function MoveBanner({move, onMove}: {move: DeviceMove; onMove: () => void}) {
         <div class="banner info blueprint-banner">
             <span>
                 {count === 1 ? "Another automation sets up" : `${count} other automations set up`} part of this device. Move it into this automation: it comes
-                over as unsaved changes, for you to check here. Saving turns the old {move.replaces.length === 1 ? "one" : "ones"} off; none is deleted.
+                over as unsaved changes, for you to check here, and you pick which of the old ones saving turns off.
             </span>
             <button type="button" class="btn small primary" onClick={onMove}>
                 Move into Studio
@@ -491,8 +498,37 @@ function MoveBanner({move, onMove}: {move: DeviceMove; onMove: () => void}) {
     );
 }
 
-/** A move under way: what comes over, what saving turns off, and what doesn't move (with what to do instead). */
-function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
+/** For a device other automations set up in part, where nothing can move yet: what to do about each of them. */
+function MoveAdvice({move}: {move: DeviceMove}) {
+    const count = new Set(move.left.map((l) => l.automation)).size;
+    return (
+        <div class="banner info blueprint-banner move-advice">
+            <span>
+                {count === 1 ? "Another automation sets up" : `${count} other automations set up`} part of this device in a way Studio can't take over by
+                itself:
+                <LeftList left={move.left} />
+            </span>
+        </div>
+    );
+}
+
+/**
+ * A move under way: what comes over, the automations saving can turn off (those ticked; none is to start with), and what
+ * doesn't move (with what to do instead).
+ */
+function MovePanel({
+    move,
+    live,
+    off,
+    onOff,
+    onCancel,
+}: {
+    move: DeviceMove;
+    live: boolean;
+    off: readonly string[];
+    onOff: (entityIds: string[]) => void;
+    onCancel: () => void;
+}) {
     return (
         <section class="card move-card" aria-label="Moving into Studio">
             <div class="card-head">
@@ -501,7 +537,9 @@ function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
                     Cancel the move
                 </button>
             </div>
-            <p class="small muted">The editor below shows it as this automation does it. Check it, change what you like, then save.</p>
+            <p class="small muted">
+                The editor below shows it as this automation does it: a hold works the button's own Targets. Check it, change what you like, then save.
+            </p>
             <h3>Comes over</h3>
             <ul class="move-list">
                 {move.moved.map((m) => (
@@ -512,10 +550,30 @@ function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
             </ul>
             {move.replaces.length > 0 && (
                 <>
-                    <h3>Turned off when you save</h3>
-                    <ul class="move-list">
+                    <h3>Turn off when you save</h3>
+                    <p class="small muted">
+                        Tick one once you have looked at it and this is all it does: what else it did stops. Left on, it runs beside this automation. None is
+                        deleted.
+                    </p>
+                    <ul class="move-list ticks">
                         {move.replaces.map((a) => (
-                            <li key={a.entityId}>{a.alias}</li>
+                            <li key={a.entityId}>
+                                <label>
+                                    <input
+                                        type="checkbox"
+                                        checked={off.includes(a.entityId)}
+                                        onChange={(e) =>
+                                            onOff((e.target as HTMLInputElement).checked ? [...off, a.entityId] : off.filter((x) => x !== a.entityId))
+                                        }
+                                    />
+                                    {a.alias}
+                                </label>
+                                {live && a.id && (
+                                    <a href={`/config/automation/edit/${encodeURIComponent(a.id)}`} target="_top">
+                                        Look at it
+                                    </a>
+                                )}
+                            </li>
                         ))}
                     </ul>
                 </>
@@ -523,13 +581,7 @@ function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
             {move.left.length > 0 && (
                 <>
                     <h3>Doesn't move</h3>
-                    <ul class="move-list left">
-                        {move.left.map((l) => (
-                            <li key={l.automation + l.what}>
-                                <strong>{l.automation}:</strong> {l.what}
-                            </li>
-                        ))}
-                    </ul>
+                    <LeftList left={move.left} />
                 </>
             )}
         </section>
@@ -547,6 +599,9 @@ export function DevicePage({id}: {id: string}) {
     const [restored, setRestored] = useState(false);
     /** A move into Studio, applied to the draft and not saved yet. */
     const [moving, setMoving] = useState<DeviceMove | null>(null);
+    /** Which of the automations it replaces are ticked to turn off when saved: none until they are ticked. */
+    const [turnOff, setTurnOff] = useState<string[]>([]);
+    const off = ticked(moving, turnOff);
     const [selected, setSelected] = useState(1);
     const [nightChoice, setNight] = useState(false);
     const [finding, setFinding] = useState(false);
@@ -571,26 +626,30 @@ export function DevicePage({id}: {id: string}) {
             return;
         }
         setLoaded(r);
-        if (editing) return;
-        let start = r.device.config;
-        let back = false;
+        if (editing) {
+            // what it replaces may have been turned off or changed meanwhile
+            setMoving((m) => m && stillMoving(m, r.device.move ?? null));
+            return;
+        }
+        let text: string | null = null;
         try {
-            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: DeviceConfig} | null;
-            if (kept && kept.baseHash === r.baseHash && !same(kept.config, start)) {
-                start = kept.config;
-                back = true;
-            }
+            text = localStorage.getItem(draftKey(id));
         } catch {
             /* no storage: no draft */
         }
-        setRestored(back);
-        setDraft(structuredClone(start));
+        const kept = keptDraft(text, {baseHash: r.baseHash, config: r.device.config, move: r.device.move ?? null});
+        // a move that changes nothing here (it only turns the old automation off) has no draft to come back with
+        setMoving((m) => (kept ? kept.moving : m && stillMoving(m, r.device.move ?? null)));
+        if (kept) setTurnOff(kept.turnOff);
+        setRestored(!!kept);
+        setDraft(structuredClone(kept?.config ?? r.device.config));
     };
     const load = (fresh = false) =>
         loadDevice(id).then(
             (r) => {
                 if (fresh) {
                     setChangedThere(false);
+                    setMoving(null);
                     setLoaded(r);
                     setDraft(structuredClone(r.device.config));
                     setRestored(false);
@@ -621,15 +680,17 @@ export function DevicePage({id}: {id: string}) {
     }, [inventoryVersion.value]);
 
     const dirty = useMemo(() => !!loaded && !!draft && !same(draft, loaded.device.config), [loaded, draft]);
+    // a move may have nothing to change here and still turn the old automation off
+    const unsaved = dirty || off.length > 0;
     useEffect(() => {
         if (!loaded || !draft) return;
         try {
-            if (dirty) localStorage.setItem(draftKey(id), JSON.stringify({baseHash: loaded.baseHash, config: draft}));
+            if (dirty) localStorage.setItem(draftKey(id), keepDraft(loaded.baseHash, draft, moving, turnOff));
             else localStorage.removeItem(draftKey(id));
         } catch {
             /* no storage */
         }
-    }, [dirty, draft]);
+    }, [dirty, draft, moving, turnOff]);
     useEffect(() => {
         const warn = (e: BeforeUnloadEvent) => {
             if (dirty) e.preventDefault();
@@ -643,21 +704,16 @@ export function DevicePage({id}: {id: string}) {
         if (!loaded || !draft || saving) return;
         setSaving(true);
         setSaveError(null);
-        const r = await saveDevice(
-            id,
-            draft,
-            loaded.baseHash,
-            moving?.replaces.map((a) => a.entityId),
-        );
+        const r = await saveDevice(id, draft, loaded.baseHash, off);
         setSaving(false);
         if (!r.ok) {
             setSaveError(r.error);
             return;
         }
         if (moving) {
-            const off = r.turnedOff?.length ?? 0;
+            const done = r.turnedOff?.length ?? 0;
             const failed = r.stillOn?.length ?? 0;
-            if (off) toast(`Moved in: ${off} automation${off === 1 ? "" : "s"} turned off`, "ok");
+            if (done) toast(`Moved in: ${done} automation${done === 1 ? "" : "s"} turned off`, "ok");
             if (failed)
                 toast(
                     `${failed} automation${failed === 1 ? "" : "s"} couldn't be turned off: turn ${failed === 1 ? "it" : "them"} off in Home Assistant`,
@@ -677,7 +733,7 @@ export function DevicePage({id}: {id: string}) {
     // Ctrl / Cmd + S saves
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && dirty) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && unsaved) {
                 e.preventDefault();
                 save();
             }
@@ -706,14 +762,20 @@ export function DevicePage({id}: {id: string}) {
         if (!d.move) return;
         setDraft(applyMove(draft, d.move));
         setMoving(d.move);
+        setTurnOff([]);
+    };
+    /** An earlier version, in place of what is here: a move under way isn't part of it. */
+    const loadEarlier = (c: DeviceConfig) => {
+        setDraft({...c, device: d.id});
+        setMoving(null);
     };
     const cancelMove = () => {
         setDraft(structuredClone(d.config));
         setMoving(null);
     };
     const movable = !!d.move && (d.move.buttons.length > 0 || Object.keys(d.move.settings).length > 0 || d.move.replaces.length > 0);
-    // during a move, the automations it replaces are as good as off: no note or list names them
-    const replacing = new Set(moving?.replaces.map((a) => a.entityId) ?? []);
+    // during a move, the automations ticked to turn off are as good as off: no note or list names them
+    const replacing = new Set(off);
     const shown = replacing.size ? {...d, others: (d.others ?? []).filter((u) => !replacing.has(u.entityId))} : d;
 
     // the drawing follows the edits, and the lights as Home Assistant reports them (live)
@@ -792,7 +854,8 @@ export function DevicePage({id}: {id: string}) {
                 )}
             </div>
             {movable && !moving && d.move && <MoveBanner move={d.move} onMove={startMove} />}
-            {moving && <MovePanel move={moving} onCancel={cancelMove} />}
+            {!movable && !moving && d.move && d.move.left.length > 0 && <MoveAdvice move={d.move} />}
+            {moving && <MovePanel move={moving} live={meta.value?.mode === "live"} off={off} onOff={setTurnOff} onCancel={cancelMove} />}
             <div class="device-grid">
                 <div class="card drawing-card">
                     <div class="card-head">
@@ -910,10 +973,10 @@ export function DevicePage({id}: {id: string}) {
                         : {}),
                 }}
             >
-                {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
+                {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={loadEarlier} />}
             </Settings>
             <DeviceSettings id={id} settings={d.settings ?? []} onSet={() => load()} />
-            {(dirty || saveError || changedThere) && (
+            {(unsaved || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text t-label">
                         {saveError ? (
@@ -923,8 +986,8 @@ export function DevicePage({id}: {id: string}) {
                         ) : changedThere ? (
                             "Changed in Home Assistant while you were editing: reload to see it (your edits are dropped)"
                         ) : moving ? (
-                            moving.replaces.length ? (
-                                `Save to move it in: ${moving.replaces.length} automation${moving.replaces.length === 1 ? " is" : "s are"} turned off`
+                            off.length ? (
+                                `Save to move it in: ${off.length} automation${off.length === 1 ? " is" : "s are"} turned off`
                             ) : (
                                 "Save to move it in"
                             )
@@ -939,12 +1002,12 @@ export function DevicePage({id}: {id: string}) {
                             Reload
                         </button>
                     )}
-                    {dirty && (
+                    {unsaved && (
                         <button type="button" class="btn" onClick={discard} disabled={saving}>
                             Discard
                         </button>
                     )}
-                    {dirty && (
+                    {unsaved && (
                         <button type="button" class="btn primary" onClick={save} disabled={saving} title="Ctrl+S">
                             {saving ? "Saving…" : "Save"}
                         </button>

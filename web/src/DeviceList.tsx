@@ -23,7 +23,7 @@ import {LoadPill, loadTitle} from "./device-parts";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
 
-type Filter = "all" | "on" | "unset" | "problems";
+type Filter = "all" | "on" | "unset" | "problems" | "elsewhere";
 
 /** A remote's card: its screen as c4_remote has it now, and whether it is set up. */
 function RemoteCard({r}: {r: RemoteSummary}) {
@@ -125,7 +125,11 @@ function DeviceCard({d}: {d: DeviceSummary}) {
 const matches = (f: Filter, i: Item, p: Preview | undefined) => {
     const s = i.kind === "device" ? i.d : i.r;
     return (
-        f === "all" || (f === "on" && i.kind === "device" && !!p?.load?.on) || (f === "unset" && !s.automation) || (f === "problems" && s.problems.length > 0)
+        f === "all" ||
+        (f === "on" && i.kind === "device" && !!p?.load?.on) ||
+        (f === "unset" && !s.automation) ||
+        (f === "problems" && s.problems.length > 0) ||
+        (f === "elsewhere" && i.kind === "device" && !!p?.elsewhere)
     );
 };
 
@@ -149,7 +153,17 @@ export function DeviceList() {
     const problems = summaries.filter((s) => s.problems.length).length;
     const unset = summaries.filter((s) => !s.automation).length;
     const on = wall.filter((d) => pv[d.id]?.load?.on).length;
-    const why = filter === "on" ? "is on right now" : filter === "unset" ? "is waiting to be set up" : filter === "problems" ? "needs attention" : "";
+    const elsewhere = wall.filter((d) => pv[d.id]?.elsewhere).length;
+    const why =
+        filter === "on"
+            ? "is on right now"
+            : filter === "unset"
+              ? "is waiting to be set up"
+              : filter === "problems"
+                ? "needs attention"
+                : filter === "elsewhere"
+                  ? "is set up in part by other automations"
+                  : "";
     return (
         <div class="page">
             <div class="page-head">
@@ -180,6 +194,8 @@ export function DeviceList() {
                         {v: "on", label: `On now ${on}`},
                         {v: "unset", label: `Not set up ${unset}`},
                         {v: "problems", label: `Need attention ${problems}`},
+                        // devices other automations still set up in part: open one to move it into Studio
+                        ...(elsewhere || filter === "elsewhere" ? [{v: "elsewhere" as const, label: `Set up elsewhere ${elsewhere}`}] : []),
                     ]}
                 />
             </div>
