@@ -9204,6 +9204,7 @@ var PROFILES = {
   },
   "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false }
 };
+var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-SW120277"]);
 function profileOf(modelId) {
   return modelId ? PROFILES[modelId] : void 0;
 }
@@ -9308,10 +9309,10 @@ function readRemoteConfig(inputs, rules) {
     const input = catalogue2.inputs.get(key);
     return structuredClone(input ? effective(inputs, input) : inputs[key]);
   };
-  const names = remoteKeyNames(catalogue2);
-  const keySet = new Set(names);
+  const names2 = remoteKeyNames(catalogue2);
+  const keySet = new Set(names2);
   const keys = {};
-  for (const key of names) {
+  for (const key of names2) {
     const command = value(`${key}_command`);
     const action = value(`${key}_action`);
     keys[key] = {
@@ -10654,6 +10655,148 @@ function sceneProblems(b) {
   return problems;
 }
 
+// src/model/automation-steps.ts
+var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+var isObject = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function bodyOf(config) {
+  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
+  return JSON.stringify(body);
+}
+var OTHERWISE = "otherwise";
+function callOf(step) {
+  const text2 = JSON.stringify(step);
+  if (typeof step.enabled === "string") return { service: "template", entities: [], wider: true, data: {}, text: text2 };
+  const service = step.action ?? step.service ?? step.service_template;
+  if (typeof service === "string") {
+    const target = isObject(step.target) ? step.target : {};
+    const sent = [step.data, step.data_template].filter((d) => d !== void 0);
+    const data = Object.assign({}, ...sent.map((d) => isObject(d) ? d : { template: d }));
+    const wide = ["area_id", "device_id", "floor_id", "label_id"];
+    return {
+      service,
+      entities: [target.entity_id, data.entity_id, step.entity_id].filter((e) => e !== void 0),
+      // a whole target in a template names who knows what
+      wider: wide.some((k2) => k2 in target || k2 in data) || step.target !== void 0 && !isObject(step.target),
+      data,
+      text: text2
+    };
+  }
+  if (step.stop !== void 0) return { service: "stop", entities: [], wider: false, data: {}, text: text2 };
+  if (typeof step.event === "string") return { service: "event", entities: [], wider: false, data: {}, text: text2 };
+  if (typeof step.scene === "string") return { service: "scene", entities: [step.scene], wider: false, data: {}, text: text2 };
+  if (typeof step.device_id === "string" && typeof step.type === "string" && step.condition === void 0 && step.trigger === void 0)
+    return { service: "device", entities: [step.entity_id], wider: true, data: {}, text: text2 };
+  return void 0;
+}
+var NESTED = ["choose", "sequence", "then", "else", "default", "parallel", "repeat"];
+function stepsOf(x) {
+  return asList(x).flatMap((step) => isObject(step) && step.enabled !== false ? [step, ...NESTED.flatMap((k2) => stepsOf(step[k2]))] : []);
+}
+var actionsOf = (config) => config.actions ?? config.action;
+var isCondition = (step) => typeof step === "string" || isObject(step) && ["condition", "and", "or", "not"].some((k2) => k2 in step);
+var conditions = (x) => asList(x).filter((c) => !isObject(c) || c.enabled !== false);
+function callsIn(x, when) {
+  let under = when;
+  return asList(x).flatMap((step) => {
+    if (isCondition(step)) {
+      under = [...under, ...conditions(step)];
+      return [];
+    }
+    if (!isObject(step) || step.enabled === false) return [];
+    const call = callOf(step);
+    if (call) return [{ ...call, when: under }];
+    const repeat = isObject(step.repeat) ? step.repeat : {};
+    const otherwise = [...under, OTHERWISE];
+    return [
+      ...asList(step.choose).flatMap((o) => isObject(o) ? callsIn(o.sequence, [...under, ...conditions(o.conditions)]) : []),
+      ...callsIn(step.default, otherwise),
+      ...callsIn(step.then, [...under, ...conditions(step.if)]),
+      ...callsIn(step.else, otherwise),
+      ...callsIn(step.sequence, under),
+      ...asList(step.parallel).flatMap((s) => callsIn(s, under)),
+      ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while)])
+    ];
+  });
+}
+function callsOf(config) {
+  return callsIn(actionsOf(config), conditions(config.conditions ?? config.condition));
+}
+function triggersOf(config) {
+  return asList(config.triggers ?? config.trigger).filter((t) => isObject(t) && t.enabled !== false);
+}
+function secondsOf(x) {
+  if (typeof x === "number") return x;
+  if (typeof x === "string") {
+    const m = /^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(x);
+    return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : void 0;
+  }
+  if (!isObject(x)) return void 0;
+  const each = { days: 86400, hours: 3600, minutes: 60, seconds: 1, milliseconds: 1e-3 };
+  const parts = Object.entries(x).map(([k2, v]) => k2 in each && /^\d+(\.\d+)?$/.test(String(v)) ? Number(v) * each[k2] : Number.NaN);
+  const sum = parts.reduce((a, b) => a + b, 0);
+  return Number.isNaN(sum) ? void 0 : sum;
+}
+function longestWait(config) {
+  const waits2 = [...triggersOf(config).map((t) => t.for), ...stepsOf(actionsOf(config)).map((s) => s.delay)].filter((w) => w !== void 0);
+  const each = waits2.map(secondsOf);
+  return each.includes(void 0) ? void 0 : Math.max(0, ...each);
+}
+function withoutCalls(x) {
+  if (Array.isArray(x)) return x.map(withoutCalls);
+  if (!isObject(x)) return x;
+  return callOf(x) ? {} : Object.fromEntries(Object.entries(x).map(([k2, v]) => [k2, NESTED.includes(k2) ? withoutCalls(v) : v]));
+}
+var SENT_ON = /[\w./-]+\/0x[0-9a-f]{16}\/(?:set|get)\b/gi;
+function heardText(config) {
+  const { action: _action, actions: _actions, ...rest } = config;
+  return bodyOf({ ...rest, actions: withoutCalls(actionsOf(config)) }).replace(SENT_ON, "");
+}
+var NOT_ENTITIES = /^(?:trigger|repeat|this|wait|loop|value_json)\./;
+var KINDS = /* @__PURE__ */ new Set(["action", "service", "trigger", "platform"]);
+var DOMAINS = /^(?:alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|counter|cover|date|datetime|device_tracker|event|fan|group|humidifier|image|input_\w+|lawn_mower|light|lock|media_player|notify|number|person|plant|proximity|remote|scene|schedule|script|select|sensor|siren|sun|switch|tag|text|time|timer|todo|update|vacuum|valve|water_heater|weather|zone)$/;
+function entitiesNamed(config) {
+  const text2 = JSON.stringify(JSON.parse(bodyOf(config)), (k2, v) => KINDS.has(k2) && typeof v === "string" ? void 0 : v);
+  const chains = [...text2.matchAll(/(?<![\w.\])])[a-z_]+(?:\.[a-z0-9_]+)+/g)].map((m) => m[0].replace(/^states\.(?=[a-z_]+\.)/, ""));
+  const variables = [config.variables, ...stepsOf(actionsOf(config)).map((s) => s.variables)].flatMap((v) => isObject(v) ? Object.keys(v) : []);
+  const isVariable = (c) => variables.some((v) => c.startsWith(`${v}.`) && !DOMAINS.test(v));
+  return [...new Set(chains.filter((c) => !NOT_ENTITIES.test(c) && !isVariable(c)).map((c) => c.split(".").slice(0, 2).join(".")))];
+}
+function valuesOf(config, variable) {
+  const sets = [config.variables, ...stepsOf(actionsOf(config)).map((s) => s.variables)];
+  return sets.flatMap((v) => isObject(v) && variable in v ? [v[variable]] : []);
+}
+function variableTexts(config) {
+  const steps2 = stepsOf(actionsOf(config));
+  const texts = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(texts) : isObject(x) ? Object.values(x).flatMap(texts) : [];
+  return texts([config.variables, ...steps2.map((s) => s.variables), ...steps2.map((s) => isObject(s.repeat) ? s.repeat.for_each : void 0)]);
+}
+var ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
+var CHOOSES = /^(?:\s*\|\s*(?:select|reject|unique|sort|list)\s*(?:\([^()]*\))?)*$/;
+function entitiesOf(x, config, watched, depth = 0) {
+  const all = (values) => {
+    const each = values.map((v) => entitiesOf(v, config, watched, depth + 1));
+    return each.length && each.every((e) => e !== void 0) ? each.flat() : void 0;
+  };
+  if (depth > 4) return void 0;
+  if (Array.isArray(x)) return all(x);
+  if (typeof x !== "string") return void 0;
+  const template = /^\s*\{\{-?\s*([^{}]*?)\s*-?\}\}\s*$/.exec(x);
+  if (!template) {
+    const ids = x.split(",").map((e) => e.trim());
+    return ids.every((e) => ENTITY.test(e)) ? ids : void 0;
+  }
+  const [, source, filters] = /^(\[[^[\]]*\]|[\w.]+)(.*)$/s.exec(template[1]) ?? [];
+  if (source === void 0 || !CHOOSES.test(filters)) return void 0;
+  if (/^trigger\.(?:entity_id|(?:to|from)_state\.entity_id)$/.test(source)) return [...watched];
+  if (source === "repeat.item")
+    return all(stepsOf(actionsOf(config)).flatMap((s) => isObject(s.repeat) && "for_each" in s.repeat ? [s.repeat.for_each] : []));
+  if (source.startsWith("[")) {
+    const items = source.slice(1, -1).split(",").map((e) => /^\s*(['"])([^'"]*)\1\s*$/.exec(e)?.[2]);
+    return items.every((e) => e !== void 0 && ENTITY.test(e)) ? items : void 0;
+  }
+  return /^\w+$/.test(source) ? all(valuesOf(config, source)) : void 0;
+}
+
 // src/model/other-automations.ts
 var GESTURES = ["tap", "hold", "double", "triple", "quad"];
 var BUTTON_NAME = "button_[0-9]+|top|bottom|high|medium_high|medium_low|low|off|outlet_[12]";
@@ -10674,26 +10817,47 @@ function blueprintOf(config) {
   const path4 = config.use_blueprint?.path;
   return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
 }
-function bodyOf(config) {
-  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
-  return JSON.stringify(body);
+var readings = /* @__PURE__ */ new WeakMap();
+function readingOf(config) {
+  let r = readings.get(config);
+  if (!r) {
+    const names2 = (text2) => new Set([...text2.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].map((m) => m[0]));
+    const body = bodyOf(config);
+    const heard = heardText(config);
+    r = { body, lower: body.toLowerCase(), heard: heard.toLowerCase(), entities: names2(body), heardEntities: names2(heard) };
+    readings.set(config, r);
+  }
+  return r;
 }
-var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+var names = (text2, entities2, refs) => text2.includes(refs.id) || !!refs.ieee && text2.includes(refs.ieee) || refs.entities.some((e) => entities2.has(e));
+function triggerHears(t, refs) {
+  const kind = t.trigger ?? t.platform;
+  const text2 = JSON.stringify(t).toLowerCase();
+  const told = (text2.includes(refs.id) || !!refs.ieee && text2.includes(refs.ieee)) && !/!=|\b(?:not|or|else)\b/.test(text2);
+  const events2 = (e) => e === refs.eventsEntity || typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e);
+  if (kind === "mqtt") {
+    const topic = String(t.topic ?? "");
+    if (refs.ieee && topic.toLowerCase().includes(refs.ieee)) return "own";
+    if (topic.includes("control4/event")) return told ? "own" : "shared";
+    return topic.endsWith("/action") ? "shared" : null;
+  }
+  if (kind === "event") return String(t.event_type ?? "").startsWith("control4") ? told ? "own" : "shared" : null;
+  if (kind === "state") return asList(t.entity_id).length && asList(t.entity_id).every(events2) ? "own" : asList(t.entity_id).some(events2) ? "shared" : null;
+  if (kind === "event.received") {
+    const target = t.target ?? {};
+    const all = [...asList(target.entity_id), ...asList(target.device_id)];
+    const mine = all.filter((x) => x === refs.eventsEntity || x === refs.id);
+    const only = mine.length === all.length && Object.keys(target).every((k2) => k2 === "entity_id" || k2 === "device_id");
+    return mine.length ? only ? "own" : "shared" : null;
+  }
+  return kind === "device" && t.device_id === refs.id ? "own" : null;
+}
 function hearsButtons(config, refs) {
-  return asList(config.triggers ?? config.trigger).some((raw) => {
-    if (!raw || typeof raw !== "object") return false;
-    const t = raw;
-    const kind = t.trigger ?? t.platform;
-    if (kind === "mqtt") {
-      const topic = String(t.topic ?? "");
-      return topic.includes("control4/event") || topic.endsWith("/action") || !!refs.ieee && topic.toLowerCase().includes(refs.ieee);
-    }
-    if (kind === "event") return String(t.event_type ?? "").startsWith("control4");
-    if (kind === "state")
-      return asList(t.entity_id).some((e) => e === refs.eventsEntity || typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
-    if (kind === "device") return t.device_id === refs.id;
-    return false;
-  });
+  const hears = triggersOf(config).map((t) => triggerHears(t, refs));
+  if (hears.includes("own")) return true;
+  if (!hears.includes("shared")) return false;
+  const r = readingOf(config);
+  return names(r.heard, r.heardEntities, refs);
 }
 function buttonsIn(text2, count) {
   const found = /* @__PURE__ */ new Set();
@@ -10705,11 +10869,8 @@ function buttonsIn(text2, count) {
 }
 var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
 function useOf(a, refs) {
-  const body = bodyOf(a.config);
-  const lower = body.toLowerCase();
-  const mine = new Set(refs.entities);
-  const named = lower.includes(refs.id) || !!refs.ieee && lower.includes(refs.ieee) || [...body.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)].some((m) => mine.has(m[0]));
-  if (!named) return void 0;
+  const { body, lower, entities: entities2 } = readingOf(a.config);
+  if (!names(lower, entities2, refs)) return void 0;
   const blueprint = blueprintOf(a.config);
   let hears = null;
   let leds = null;
@@ -10729,42 +10890,134 @@ function listWords(words) {
   return words.length <= 1 ? words[0] ?? "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 function buttonWords(numbers, labels) {
-  const names = numbers.map((n) => labels[n - 1] ?? `Button ${n}`);
-  if (names.length > 1 && names.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords(names.map((x) => x.slice(7)))}`;
-  return listWords(names);
+  const names2 = numbers.map((n) => labels[n - 1] ?? `Button ${n}`);
+  if (names2.length > 1 && names2.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords(names2.map((x) => x.slice(7)))}`;
+  return listWords(names2);
+}
+
+// src/model/move-shapes.ts
+var OTHER = /\b(?:now|utcnow|today_at|as_timestamp|time_since|time_until|relative_time|expand|(?:area|label|floor|device|integration)_\w+)\s*\(|\brandom\b|~/;
+var OTHERS = /\{%|\b(?:else|elif|iif|not|reject\w*)\b|!=/;
+var DIM = /^brightness_(?:move|step)(?:_onoff|_pct)?$/;
+function dims(c) {
+  const only = (data) => Object.keys(data).some((k2) => DIM.test(k2)) && Object.keys(data).every((k2) => DIM.test(k2) || k2 === "transition" || k2 === "entity_id");
+  if (c.service === "light.turn_on") return only(c.data);
+  if (c.service !== "mqtt.publish") return false;
+  const payload = c.data.payload;
+  if (typeof payload === "object" && payload !== null) return only(payload);
+  const text2 = String(payload ?? c.data.payload_template ?? "");
+  try {
+    return only(Object(JSON.parse(text2)));
+  } catch {
+    const keys = [...text2.matchAll(/["'](\w+)["']\s*:/g)].map((m) => [m[1], null]);
+    return only(Object.fromEntries(keys));
+  }
+}
+var stepsFan = (c) => /^fan\.(?:increase|decrease)_speed$/.test(c.service);
+function partsOf(c) {
+  const listed = (x) => (Array.isArray(x) ? x : [x]).filter((p) => p?.enabled !== false);
+  if ("and" in c) return { all: true, parts: listed(c.and) };
+  if ("or" in c) return { all: false, parts: listed(c.or) };
+  if (c.condition === "and") return { all: true, parts: listed(c.conditions) };
+  if (c.condition === "or") return { all: false, parts: listed(c.conditions) };
+  return null;
+}
+var templateOf = (c) => typeof c === "string" ? c : c?.condition === "template" ? String(c.value_template) : void 0;
+function plain(c) {
+  if (templateOf(c) !== void 0) return true;
+  if (typeof c !== "object" || c === null) return false;
+  const group = partsOf(c);
+  return group ? group.parts.every(plain) : c.condition === "trigger";
+}
+function tellsApart(c, refs) {
+  let text2 = templateOf(c)?.toLowerCase();
+  if (text2 === void 0) {
+    const group = typeof c === "object" && c !== null ? partsOf(c) : null;
+    return !!group && (group.all ? group.parts.some((p) => tellsApart(p, refs)) : group.parts.every((p) => tellsApart(p, refs)));
+  }
+  const is = new RegExp(`==\\s*\\\\?['"](?:${refs.id}|${refs.ieee})\\\\?['"]|['"](?:${refs.id}|${refs.ieee})\\\\?['"]\\s*==`);
+  if (/\bor\b/.test(text2)) for (let was = ""; was !== text2; ) [was, text2] = [text2, text2.replace(/\([^()]*\)/g, "")];
+  return is.test(text2) && !/\bor\b/.test(text2);
+}
+function holdShape(config, hears, refs, mine) {
+  if (hears.gestures.length !== 1 || hears.gestures[0] !== "hold" || !hears.buttons.length) return null;
+  const calls = callsOf(config);
+  const does = !calls.length ? null : calls.every(dims) ? "dims" : calls.every(stepsFan) ? "fan" : null;
+  const body = bodyOf(config);
+  if (!does || OTHER.test(body) || OTHERS.test(body)) return null;
+  const heard = triggersOf(config).map(
+    (t) => triggerHears(t, refs) === "shared" && String(t.topic ?? "").endsWith("/action") ? null : triggerHears(t, refs)
+  );
+  if (heard.includes(null)) return null;
+  const devices = [
+    ...heardText(config).toLowerCase().matchAll(/\b(?:0x[0-9a-f]{16}|[0-9a-f]{32})\b/g)
+  ].map((m) => m[0]);
+  if (devices.some((d) => d !== refs.ieee && d !== refs.id)) return null;
+  const when = calls.flatMap((c) => c.when);
+  if (!when.every((c) => c !== OTHERWISE && plain(c))) return null;
+  if (heard.includes("shared") && !calls.every((c) => c.when.some((w) => tellsApart(w, refs)))) return null;
+  const worked = new Set(calls.flatMap((c) => entitiesOf(c.entities, config, []) ?? []));
+  if (!entitiesNamed(config).every((e) => mine.has(e) || worked.has(e))) return null;
+  const at = (c) => c.when.reduce(
+    (left, w) => {
+      const named = buttonsIn(JSON.stringify(w), refs.buttons);
+      const both = left.filter((n) => named.includes(n));
+      return both.length ? both : left;
+    },
+    [...hears.buttons]
+  );
+  return { does, calls: calls.map((call) => ({ call, buttons: at(call) })) };
+}
+function worksOn(c, config, topicLights2) {
+  if (c.service !== "mqtt.publish") return { on: c.wider || !c.entities.length ? void 0 : entitiesOf(c.entities, config, []), picks: false };
+  const topic = String(c.data.topic ?? "");
+  if (!topic.includes("{{")) return { on: topicLights2(topic), picks: false };
+  if (/['"(]/.test(topic) || !variableTexts(config).length) return { on: void 0, picks: true };
+  return { on: variableTexts(config).flatMap((t) => topicLights2(t.includes("/") ? t : `/${t}`)), picks: true };
+}
+function onlyOff(c) {
+  const template = templateOf(c);
+  if (template !== void 0)
+    return /^\s*\{\{-?\s*(?:is_state\([^()]*,\s*['"]off['"]\s*\)|trigger\.to_state\.state\s*==\s*['"]off['"]|\w+\s*\|\s*(?:count|length)\s*>\s*0)\s*-?\}\}\s*$/.test(
+      template
+    );
+  const s = c;
+  return typeof s === "object" && s?.condition === "state" && s.state === "off" && s.for === void 0 && s.attribute === void 0;
+}
+function fullyOn(c) {
+  const { entity_id: _entity, transition: _transition, ...rest } = c.data;
+  return Object.entries(rest).every(([k2, v]) => k2 === "brightness_pct" && Number(v) === 100 || k2 === "brightness" && Number(v) === 255);
+}
+var waits = (config) => /"(?:wait_for_trigger|wait_template|while|until|count)":/.test(JSON.stringify(config.actions ?? config.action ?? []));
+var SOON = 60;
+function keepsOn(config, mine, watched) {
+  const calls = callsOf(config);
+  const on = calls.filter(
+    (c) => /^(?:light|switch|fan|homeassistant|.*\{\{.*)\.turn_on$/.test(c.service) || c.service === "device" && /"type":"turn_on"/.test(c.text)
+  );
+  const targets = on.map((c) => c.wider || !c.entities.length ? void 0 : entitiesOf(c.entities, config, watched));
+  if (!targets.some((t) => t?.some((e) => mine.includes(e)))) return targets.includes(void 0) ? "unclear" : null;
+  const only = calls.length === on.length && targets.every((t) => t?.every((e) => watched.includes(e))) && calls.every((c) => fullyOn(c) && c.when.every(onlyOff)) && (longestWait(config) ?? Number.POSITIVE_INFINITY) <= SOON && !OTHER.test(bodyOf(config)) && !waits(config) && triggersOf(config).every((t) => t.from === void 0 || t.from === "on") && entitiesNamed(config).every((e) => watched.includes(e));
+  return only ? "only" : "more";
+}
+function setsNumber(config, number2) {
+  const names2 = (text2) => new RegExp(`(?<![\\w.])${number2.replace(".", "\\.")}(?!\\w)`).test(text2);
+  const sets = callsOf(config).filter((c) => c.service === "number.set_value");
+  const targets = JSON.stringify(sets.map((c) => c.entities));
+  if (names2(targets)) return true;
+  if (!targets.includes("{{")) return false;
+  const { triggers: _triggers, trigger: _trigger, ...rest } = config;
+  return names2(bodyOf(rest));
 }
 
 // src/model/device-move.ts
-function bodyOf2(config) {
-  const { alias: _alias, description: _description, ...body } = config;
-  return JSON.stringify(body);
-}
-var asList2 = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
 function watchedOff(config) {
-  return asList2(config.triggers ?? config.trigger).flatMap((raw) => {
-    if (!raw || typeof raw !== "object") return [];
-    const t = raw;
-    if ((t.trigger ?? t.platform) !== "state" || t.to !== "off") return [];
-    return asList2(t.entity_id).filter((e) => typeof e === "string");
+  return triggersOf(config).flatMap((t) => {
+    if ((t.trigger ?? t.platform) !== "state" || !asList(t.to).includes("off")) return [];
+    return asList(t.entity_id).filter((e) => typeof e === "string");
   });
 }
-function holdLights(config, n) {
-  return holdTargets(config, n).filter((e) => e.startsWith("light."));
-}
-var FAN_SERVICES = /* @__PURE__ */ new Set([
-  "turn_on",
-  "turn_off",
-  "toggle",
-  "increase_speed",
-  "decrease_speed",
-  "set_percentage",
-  "set_preset_mode",
-  "oscillate",
-  "set_direction"
-]);
-function fansIn(body) {
-  return [...new Set([...body.matchAll(/\bfan\.(\w+)/g)].filter((m) => !FAN_SERVICES.has(m[1])).map((m) => m[0]))].sort();
-}
+var THEN = "then take that out of it, or turn it off if that is all it does";
 function planDeviceMove(o) {
   const configs = new Map(o.others.map((a) => [a.entityId, a.config]));
   const move = { buttons: [], settings: {}, moved: [], replaces: [], left: [] };
@@ -10772,75 +11025,94 @@ function planDeviceMove(o) {
   for (const u of o.uses) {
     const config = configs.get(u.entityId);
     if (!config || u.blueprint !== null || !u.enabled) continue;
-    const body = bodyOf2(config);
-    if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length) {
-      if (/\bfan\.(?:increase|decrease)_speed\b/.test(body)) {
-        if (!o.has("fan_hold_tick")) {
-          move.left.push({ automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet" });
-          continue;
-        }
-        const fans = fansIn(body);
-        const ok2 = u.hears.buttons.filter((n) => {
-          const targets = holdTargets(o.config, n);
-          return holdWorks(o.config, n) === "fan" && fans.length > 0 && fans.every((f) => targets.includes(f));
-        });
-        const without2 = u.hears.buttons.filter((n) => !ok2.includes(n));
-        const pending2 = ok2.filter((n) => !o.config.buttons[n - 1].hold);
-        for (const n of pending2) move.buttons.push({ n });
-        if (ok2.length)
-          move.moved.push({
-            automation: u.alias,
-            what: `Hold steps the fan's speed on ${buttonWords(ok2, o.labels)}${pending2.length ? "" : ", set up here already"}`
-          });
-        if (without2.length)
-          move.left.push({
-            automation: u.alias,
-            what: `steps a fan's speed while ${buttonWords(without2, o.labels)} ${without2.length === 1 ? "is" : "are"} held: make that fan ${without2.length === 1 ? "its" : "their"} Targets, with no light, first`
-          });
-        else replace(u);
-        continue;
-      }
-      const smooth = /\bbrightness_move(?:_onoff)?\b/.test(body) && o.has("b1_hold_style");
-      const ok = u.hears.buttons.filter((n) => holdLights(o.config, n).length > 0);
-      const without = u.hears.buttons.filter((n) => !ok.includes(n));
-      const pending = ok.filter((n) => !(o.config.buttons[n - 1].hold && (!smooth || o.config.buttons[n - 1].holdStyle === "smooth")));
-      for (const n of pending) move.buttons.push({ n, ...smooth ? { holdStyle: "smooth" } : {} });
-      if (ok.length)
-        move.moved.push({
-          automation: u.alias,
-          what: pending.length ? `Hold to dim on ${buttonWords(ok, o.labels)}${smooth ? ", Smooth" : ""}` : `Hold to dim on ${buttonWords(ok, o.labels)} is set up here already`
-        });
-      if (without.length)
-        move.left.push({
-          automation: u.alias,
-          what: `holds ${buttonWords(without, o.labels)}, which have no lights here to dim: give them Targets first`
-        });
-      else replace(u);
+    const leave = (what) => move.left.push({ automation: u.alias, what });
+    const shared = u.hears ? o.alsoHeard(u.entityId) : [];
+    if (shared.length) {
+      leave(`also works ${listWords([...shared])}: set this up on each of them here, then turn it off`);
       continue;
     }
-    if (u.leds === "sets")
-      move.left.push({ automation: u.alias, what: "sets its LED colours: set each button's LED watches and colours here, then turn it off" });
-    else if (u.leds === "flashes")
-      move.left.push({ automation: u.alias, what: "flashes its LEDs for an alert: make it an LED alert here, then take its LED steps out" });
-    else if (u.hears)
-      move.left.push({
-        automation: u.alias,
-        what: `runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}: set that up on the button here, then turn it off`
-      });
+    const buttons = u.hears?.buttons ?? [];
+    const targets = (n) => holdTargets(o.config, n);
+    const hold = u.hears && holdShape(config, u.hears, o.refs, /* @__PURE__ */ new Set([...o.refs.entities, ...buttons.flatMap(targets)]));
+    if (hold) {
+      const fan = hold.does === "fan";
+      if (fan && !o.has("fan_hold_tick")) {
+        leave("steps a fan's speed while held, which c4_device's hold can't do yet");
+        continue;
+      }
+      const works = hold.calls.map(({ call, buttons: at }) => ({ at, ...worksOn(call, config, o.topicLights) }));
+      const isTheirs = (w, e) => w.picks ? w.at.some((n) => targets(n).includes(e)) : w.at.every((n) => targets(n).includes(e));
+      if (works.some((w) => w.on === void 0)) {
+        leave(`${fan ? "steps a fan's speed" : "dims lights"} on a hold, which can't be read here: set the button's Targets and hold here, ${THEN}`);
+        continue;
+      }
+      const elsewhere = [...new Set(works.flatMap((w) => (w.on ?? []).filter((e) => !isTheirs(w, e))))];
+      if (!fan && elsewhere.length) {
+        leave(
+          `dims ${listWords(elsewhere)} on a hold of a button whose Targets here don't include ${elsewhere.length === 1 ? "it" : "them"}: make that the same first`
+        );
+        continue;
+      }
+      const drives = buttons.filter((n) => o.paddle[n - 1] === true);
+      if (drives.length) {
+        leave(`holds ${buttonWords(drives, o.labels)}, which the paddle drives its own load with: a hold does nothing else here`);
+        continue;
+      }
+      const ok = buttons.filter(
+        (n) => holdWorks(o.config, n) === (fan ? "fan" : "lights") && !works.some((w) => !w.picks && w.at.includes(n) && w.on?.some((e) => !targets(n).includes(e)))
+      );
+      const without = buttons.filter((n) => !ok.includes(n));
+      const smooth = !fan && /\bbrightness_move(?:_onoff)?\b/.test(bodyOf(config)) && o.has("b1_hold_style");
+      const pending = ok.filter((n) => !(o.config.buttons[n - 1].hold && (!smooth || o.config.buttons[n - 1].holdStyle === "smooth")));
+      const one2 = without.length === 1;
+      if (without.length && fan)
+        leave(
+          `steps a fan's speed while ${buttonWords(without, o.labels)} ${one2 ? "is" : "are"} held: make that fan ${one2 ? "its" : "their"} Targets, with no light, first`
+        );
+      else if (without.length)
+        leave(
+          `holds ${buttonWords(without, o.labels)}, which ${one2 ? "has" : "have"} no lights here to dim: give ${one2 ? "it" : "them"} Targets first`
+        );
+      else {
+        for (const n of pending) move.buttons.push({ n, ...smooth ? { holdStyle: "smooth" } : {} });
+        const on = `${fan ? "Hold steps the fan's speed" : "Hold to dim"} on ${buttonWords(ok, o.labels)}`;
+        move.moved.push({ automation: u.alias, what: pending.length ? `${on}${smooth ? ", Smooth" : ""}` : `${on}, set up here already` });
+        replace(u);
+      }
+      continue;
+    }
+    if (o.has("night_dim_when") && o.refs.entities.some((e) => /^number\..*_default_on_brightness$/.test(e) && setsNumber(config, e)))
+      leave(`sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), ${THEN}`);
+    if (u.leds === "sets") leave(`sets its LEDs: set its LED look here (what each button's LED watches, its colours and night look), ${THEN}`);
+    if (u.leds === "flashes") leave(`flashes its LEDs for an alert: make it an LED alert here, ${THEN}`);
+    if (u.hears) leave(`runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}: set that up on its button here, ${THEN}`);
   }
   for (const a of o.others) {
     if (a.config.use_blueprint !== void 0 || !a.enabled) continue;
     const watched = watchedOff(a.config);
-    if (!watched.some((e) => o.ownLoads.includes(e)) || !/turn_on/.test(bodyOf2(a.config))) continue;
+    const mine = watched.filter((e) => o.ownLoads.includes(e));
+    const keeps = mine.length && o.keepsLoad ? keepsOn(a.config, mine, watched) : null;
+    if (!keeps) continue;
+    const already = o.config.settings.keep_load_on === true;
+    if (keeps !== "only") {
+      if (already || !o.has("keep_load_on")) continue;
+      move.left.push({
+        automation: a.alias,
+        what: keeps === "more" ? `turns this device's load back on, and does more or only sometimes: turn Keep its own load on on here, ${THEN}` : `turns something on when this device's load goes off, which can't be read here: if it is that load, turn Keep its own load on on here, ${THEN}`
+      });
+      continue;
+    }
     if (!o.has("keep_load_on")) {
       move.left.push({ automation: a.alias, what: "keeps this device's load on, which needs a newer c4_device blueprint" });
       continue;
     }
-    if (o.paddle.length && o.paddle.every((x) => x === true)) {
-      move.left.push({ automation: a.alias, what: "keeps the load on, but the paddle drives it: turn Paddle controls local load off first" });
+    if (!o.paddle.length || !o.paddle.every((x) => x === false)) {
+      move.left.push({
+        automation: a.alias,
+        what: "keeps the load on, which Keep its own load on does only while the paddle doesn't drive it: set that first (Paddle controls local load off, or both halves event_only)"
+      });
       continue;
     }
-    const already = o.config.settings.keep_load_on === true;
     if (!already) move.settings.keep_load_on = true;
     const rest = watched.filter((e) => !o.ownLoads.includes(e) && !o.keptOn.has(e));
     if (already && rest.length) continue;
@@ -10849,6 +11121,10 @@ function planDeviceMove(o) {
       what: rest.length ? `Keep its own load on (it also keeps ${rest.length} other load${rest.length === 1 ? "" : "s"} on, so it stays on until those devices have moved too)` : already ? "Keep its own load on is set up here already" : "Keep its own load on"
     });
     if (!rest.length) move.replaces.push({ id: a.id, entityId: a.entityId, alias: a.alias });
+  }
+  if (!o.runs && (move.moved.length || move.replaces.length)) {
+    const left = move.moved.map((m) => ({ ...m, what: `${m.what}: moves once this device's automation is on` }));
+    return { buttons: [], settings: {}, moved: [], replaces: [], left: [...left, ...move.left] };
   }
   if (!move.buttons.length && !Object.keys(move.settings).length && !move.replaces.length && !move.left.length) return null;
   return move;
@@ -10900,10 +11176,10 @@ var MODE_VERB = {
   brighten: "Brightens",
   dim: "Dims"
 };
-function namesText(names) {
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names[0]} + ${names.length - 1} more`;
+function namesText(names2) {
+  if (names2.length <= 1) return names2[0] ?? "";
+  if (names2.length === 2) return `${names2[0]} and ${names2[1]}`;
+  return `${names2[0]} + ${names2.length - 1} more`;
 }
 var blank = (b) => b.targets.length === 0 && b.watch.length === 0 && b.led.length === 0 && [b.tap, b.double, b.triple, b.quad].every((a) => a.kind === "none") && (b.roomNight ?? "none") === "none";
 function tapText(b, nameOf, kind, own = []) {
@@ -11134,8 +11410,9 @@ function deviceSettings(snap, deviceId, deviceName, automation) {
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
 var OWN_LOAD = /^(light|switch|fan)\./;
+var isOwnLoad = (e) => !e.disabled_by && !e.entity_category && OWN_LOAD.test(e.entity_id);
 function ownLoads(snap, deviceId) {
-  return snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by && !e.entity_category && OWN_LOAD.test(e.entity_id)).map((e) => e.entity_id).sort();
+  return snap.entities.filter((e) => e.device_id === deviceId && isOwnLoad(e)).map((e) => e.entity_id).sort();
 }
 function control4OwnLoads(snap) {
   const c4 = new Set(snap.devices.filter((d) => profileOf(d.model_id)).map((d) => d.id));
@@ -11278,8 +11555,9 @@ function keycapsOf(snap, ieee) {
 function devicePreviews(snap, catalogue2, looks2 = {}) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
-  for (const summary of listDevices(snap)) {
-    const { profile, config, labels, keycaps, drives, ownByButton } = setupOf(snap, summary, catalogue2);
+  const house = houseOf(snap);
+  for (const summary of house.devices) {
+    const { profile, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
     const look = looks2[summary.id];
     out[summary.id] = {
       buttons: drawnButtons({
@@ -11297,18 +11575,71 @@ function devicePreviews(snap, catalogue2, looks2 = {}) {
       caps: keycaps?.caps ?? null,
       finish: look?.finish ?? null,
       // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
-      load: deviceLoad(config, snap.states, nameOf, ownByButton)
+      load: deviceLoad(config, snap.states, nameOf, ownByButton),
+      elsewhere: elsewhereOf(snap, house, summary, catalogue2, { config, labels, own, drives }).move !== null
     };
   }
   return out;
 }
-function keptOnElsewhere(snap, deviceId) {
-  return new Set(
-    snap.automations.filter((a) => a.inputs.keep_load_on === true && typeof a.inputs.c4_device === "string" && a.inputs.c4_device !== deviceId).flatMap((a) => ownLoads(snap, a.inputs.c4_device))
+function houseOf(snap) {
+  const devices = listDevices(snap);
+  const entities2 = new Map(devices.map((d) => [d.id, []]));
+  for (const e of snap.entities) if (e.device_id) entities2.get(e.device_id)?.push(e);
+  const refs = new Map(
+    devices.map((d) => [
+      d.id,
+      { id: d.id, ieee: d.ieee, eventsEntity: d.eventsEntity, entities: (entities2.get(d.id) ?? []).filter((e) => !isOwnLoad(e)).map((e) => e.entity_id) }
+    ])
   );
+  const keeps = (d) => KEEPS_OWN_LOAD.has(d.model) && snap.automations.some((a) => a.enabled && a.inputs.c4_device === d.id && a.inputs.keep_load_on === true) && paddleDrives(snap, d.id, d.model, 2).every((x) => x === false);
+  const keptOn = new Set(devices.filter(keeps).flatMap((d) => ownLoads(snap, d.id)));
+  const lights = /* @__PURE__ */ new Map();
+  for (const e of snap.entities)
+    if (e.device_id && e.entity_id.startsWith("light.") && !e.disabled_by) lights.set(e.device_id, [...lights.get(e.device_id) ?? [], e.entity_id]);
+  const zigbeeLights = /* @__PURE__ */ new Map();
+  for (const d of snap.devices) {
+    const mine = d.identifiers.some(([domain, id]) => domain === "mqtt" && id.startsWith("zigbee2mqtt_")) ? lights.get(d.id) : void 0;
+    for (const name of mine ? [d.name, ieeeOf(d)] : []) if (name && mine) zigbeeLights.set(name.toLowerCase(), mine);
+  }
+  return { devices, refs, keptOn, zigbeeLights };
+}
+function topicLights(lights, topic) {
+  const parts = topic.toLowerCase().replace(/\/set(?:\/.*)?$/, "").split("/");
+  for (const path4 of [parts, parts.slice(0, -1)])
+    for (let i = 1; i < path4.length; i++) {
+      const found = lights.get(path4.slice(i).join("/"));
+      if (found) return found;
+    }
+  return [];
+}
+function elsewhereOf(snap, house, summary, catalogue2, s) {
+  const named = (id) => ({ ...house.refs.get(id), buttons: s.labels.length });
+  const refs = named(summary.id);
+  const others = usesOf(refs, snap.others);
+  const alsoHeard = (entityId) => {
+    const a = snap.others.find((x) => x.entityId === entityId);
+    return a ? house.devices.filter((d) => d.id !== summary.id && hearsButtons(a.config, named(d.id))).map((d) => d.name) : [];
+  };
+  const move = planDeviceMove({
+    uses: others,
+    others: snap.others,
+    config: s.config,
+    labels: s.labels,
+    ownLoads: s.own,
+    paddle: s.drives,
+    keptOn: house.keptOn,
+    refs,
+    runs: summary.automation?.enabled ?? true,
+    keepsLoad: KEEPS_OWN_LOAD.has(summary.model),
+    topicLights: (topic) => topicLights(house.zigbeeLights, topic),
+    alsoHeard,
+    has: (key) => catalogue2.inputs.has(key)
+  });
+  return { others, move };
 }
 function deviceDetail(snap, id, catalogue2, look = null) {
-  const summary = listDevices(snap).find((d) => d.id === id);
+  const house = houseOf(snap);
+  const summary = house.devices.find((d) => d.id === id);
   if (!summary || !profileOf(summary.model)) return void 0;
   const { profile, inputs, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
   const buttons = labels.map((label, i) => ({ number: i + 1, label, problems: sceneProblems(config.buttons[i]) }));
@@ -11318,15 +11649,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
   }
   const worked = /* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...own]);
-  const loads = new Set(own);
-  const refs = {
-    id: summary.id,
-    ieee: summary.ieee,
-    eventsEntity: summary.eventsEntity,
-    entities: snap.entities.filter((e) => e.device_id === summary.id && !loads.has(e.entity_id)).map((e) => e.entity_id),
-    buttons: labels.length
-  };
-  const others = usesOf(refs, snap.others);
+  const { others, move } = elsewhereOf(snap, house, summary, catalogue2, { config, labels, own, drives });
   return {
     ...summary,
     profile,
@@ -11339,16 +11662,7 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     // what its automation writes is marked only while the automation is on
     settings: deviceSettings(snap, summary.id, summary.name, summary.automation?.enabled ? config.settings : null),
     others,
-    move: planDeviceMove({
-      uses: others,
-      others: snap.others,
-      config,
-      labels,
-      ownLoads: own,
-      paddle: drives,
-      keptOn: keptOnElsewhere(snap, summary.id),
-      has: (key) => catalogue2.inputs.has(key)
-    }),
+    move,
     ...keycaps ? { keycaps } : {},
     appearance: look
   };
@@ -11733,7 +12047,8 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
   const device = listDevices(snap).find((d) => d.id === deviceId);
   if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
   const existingId = device.automation?.id;
-  const turnOff = body.turnOff ?? [];
+  const on = new Set(snap.others.filter((a) => a.enabled).map((a) => a.entityId));
+  const turnOff = (body.turnOff ?? []).filter((e) => on.has(e));
   if (turnOff.length) {
     const replaces = new Set(deviceDetail(snap, deviceId, catalogue2)?.move?.replaces.map((a) => a.entityId) ?? []);
     if (turnOff.some((e) => !replaces.has(e)))
@@ -11757,17 +12072,23 @@ async function saveDevice(store2, catalogue2, deviceId, body, backups2 = noBacku
     },
     backups2
   );
-  return saved.ok && turnOff.length ? { ...saved, ...await turnAllOff(store2, turnOff) } : saved;
+  return saved.ok && turnOff.length ? {
+    ...saved,
+    ...await turnAllOff(
+      store2,
+      turnOff.map((e) => ({ key: e, entityId: e }))
+    )
+  } : saved;
 }
-async function turnAllOff(store2, entityIds) {
+async function turnAllOff(store2, automations) {
   const turnedOff = [];
   const stillOn = [];
-  for (const e of entityIds) {
+  for (const a of automations) {
     try {
-      await store2.turnOffAutomation?.(e);
-      turnedOff.push(e);
+      await store2.turnOffAutomation?.(a.entityId);
+      turnedOff.push(a.key);
     } catch (err) {
-      stillOn.push({ id: e, error: err.message });
+      stillOn.push({ id: a.key, error: err.message });
     }
   }
   return { turnedOff, stillOn };
@@ -11800,17 +12121,13 @@ async function saveRemote(store2, rules, remoteId, body, backups2 = noBackups) {
     backups2
   );
   if (!saved.ok || !turnOff.length) return saved;
-  const turnedOff = [];
-  const stillOn = [];
-  for (const id of turnOff) {
-    try {
-      await store2.turnOffAutomation?.(older.get(id)?.entityId);
-      turnedOff.push(id);
-    } catch (e) {
-      stillOn.push({ id, error: e.message });
-    }
-  }
-  return { ...saved, turnedOff, stillOn };
+  return {
+    ...saved,
+    ...await turnAllOff(
+      store2,
+      turnOff.map((id) => ({ key: id, entityId: older.get(id)?.entityId }))
+    )
+  };
 }
 var SETTLE_MS = 5e3;
 function valueProblem(s, value) {
@@ -11866,7 +12183,7 @@ async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = S
 // src/server/led-alerts.ts
 var devicesOf = (a, catalogue2) => readAlert(a.inputs, catalogue2).devices;
 function alertsOf(snap, deviceId, catalogue2) {
-  const names = new Map(listDevices(snap).map((d) => [d.id, d.name]));
+  const names2 = new Map(listDevices(snap).map((d) => [d.id, d.name]));
   return snap.ledAlerts.filter((a) => devicesOf(a, catalogue2).includes(deviceId)).map((a) => {
     const alert = readAlert(a.inputs, catalogue2);
     return {
@@ -11875,7 +12192,7 @@ function alertsOf(snap, deviceId, catalogue2) {
       alias: a.alias,
       enabled: a.enabled,
       alert,
-      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names.get(d) ?? "A device Studio doesn't list" }))
+      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names2.get(d) ?? "A device Studio doesn't list" }))
     };
   }).sort((x, y) => x.alias.localeCompare(y.alias));
 }
@@ -13153,7 +13470,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.0"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.1"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -13189,7 +13506,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.7.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.7.1", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -13207,7 +13524,7 @@ async function api(method, route, req, res) {
       fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
     }
     await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.0"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
   }
   if (post?.name === "z2mUpdate") {
     if (!z2m) return send(req, res, 501, { error: NO_MQTT });
@@ -13262,7 +13579,7 @@ async function api(method, route, req, res) {
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.0"));
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.1"));
   }
   if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, { error: NO_MQTT });
   const snap = await store.snapshot();
@@ -13344,5 +13661,5 @@ var server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.7.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.7.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

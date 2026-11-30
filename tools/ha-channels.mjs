@@ -5,6 +5,9 @@
 //                becomes the candidate's own (0.5.0-rc3), so Home Assistant offers each candidate as an update, and
 //                the release after it (0.5.0 is newer than 0.5.0-rc3); the add-on and the repository say they are the
 //                pre-release channel, as Home Assistant's docs ask of a repository added with "#<branch>".
+// Home Assistant pulls the add-on's image as <config.yaml's image>:<config.yaml's version>. The image's name and the
+// slug stay as they are, so the release workflow pushes one image per architecture and version, tagged with the same
+// version it passes here: a candidate's own on prerelease, and a release's on both branches.
 //
 //   node tools/ha-channels.mjs prerelease <version>     rewrites control4_studio/config.yaml and repository.yaml
 import fs from "node:fs";

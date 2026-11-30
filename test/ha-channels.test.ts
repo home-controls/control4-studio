@@ -26,6 +26,19 @@ describe("the pre-release channel", () => {
         expect(prereleaseFiles("0.5.0", config, repository).config).toMatch(/^slug: control4_studio$/m);
     });
 
+    // Home Assistant pulls <image>:<version>, both as config.yaml states them; the release workflow pushes
+    // ghcr.io/<owner>/<arch>-<name>:<the version it publishes>, and hands that same version to prereleaseFiles
+    it("leaves the image's name alone, so a candidate is pulled by its own version and a release by the same tag on either channel", () => {
+        const pulled = (text: string, arch: string) =>
+            `${/^image: *(\S+)$/m.exec(text)?.[1].replace("{arch}", arch)}:${/^version: *"([^"]+)"$/m.exec(text)?.[1]}`;
+        const stable = config.replace(/^version: .+$/m, 'version: "0.8.0"');
+        expect(pulled(prereleaseFiles("0.8.0-rc1", stable, repository).config, "aarch64")).toBe("ghcr.io/home-controls/aarch64-control4-studio:0.8.0-rc1");
+        for (const arch of ["amd64", "aarch64"]) {
+            expect(pulled(stable, arch)).toBe(`ghcr.io/home-controls/${arch}-control4-studio:0.8.0`);
+            expect(pulled(prereleaseFiles("0.8.0", stable, repository).config, arch)).toBe(pulled(stable, arch));
+        }
+    });
+
     it("marks a name once, however often it runs", () => {
         const once = prereleaseFiles("0.5.0-rc3", config, repository);
         const twice = prereleaseFiles("0.5.0", once.config, once.repository);

@@ -95,6 +95,41 @@ describe("which automations use a device", () => {
         expect(useOf(action, PADDLE)?.hears).toEqual({gestures: ["hold"], buttons: [1]});
     });
 
+    it("hears a device on a shared topic only where it is told apart, not where something is sent to it", () => {
+        const other: DeviceRefs = {...KEYPAD, id: "b".repeat(32), ieee: "0x000fff0000009999", eventsEntity: null, entities: ["select.other_led_1_idle_color"]};
+        const sends = (...actions: unknown[]) => {
+            const a = holdOnSharedTopic('["button_1"]');
+            a.config.actions = [...(a.config.actions as unknown[]), ...actions];
+            return a;
+        };
+        for (const action of [
+            {action: "mqtt.publish", data: {topic: `zigbee2mqtt/${other.ieee}/set`, payload: '{"brightness_move": 70}'}},
+            {action: "light.turn_on", target: {device_id: other.id}},
+            {service: "select.select_option", entity_id: "select.other_led_1_idle_color", data: {option: "Blue"}},
+            {if: "{{ true }}", then: [{device_id: other.id, domain: "light", type: "turn_on", entity_id: "light.x"}]},
+        ]) {
+            expect(useOf(sends(action), KEYPAD)?.hears?.gestures, JSON.stringify(action)).toEqual(["hold"]);
+            const u = useOf(sends(action), other);
+            expect(u, JSON.stringify(action)).toBeDefined();
+            expect(u?.hears, JSON.stringify(action)).toBeNull();
+        }
+        // the event dispatcher's control4_event is as shared, until its event data names one
+        const dispatched = (event_data?: Record<string, unknown>) =>
+            automation({
+                triggers: [{trigger: "event", event_type: "control4_event", ...(event_data ? {event_data} : {})}],
+                actions: [{action: "light.turn_on", target: {device_id: other.id}}],
+            });
+        expect(useOf(dispatched(), other)?.hears).toBeNull();
+        expect(useOf(dispatched({device_id: other.id}), other)?.hears).not.toBeNull();
+        // told apart by a condition of a step, a variable or a trigger, it is heard
+        for (const step of [
+            {if: `{{ evt.ieee == '${other.ieee}' }}`, then: [{action: "light.toggle", target: {entity_id: "light.x"}}]},
+            {choose: [{conditions: `{{ evt.device_id == '${other.id}' }}`, sequence: []}]},
+            {variables: {slots: {[other.ieee ?? ""]: {button_1: "light.x"}}}},
+        ])
+            expect(useOf(sends(step), other)?.hears, JSON.stringify(step)).not.toBeNull();
+    });
+
     it("reads gestures from what the automation does, not from its name or description", () => {
         const u = useOf(
             automation({

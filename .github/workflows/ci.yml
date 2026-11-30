@@ -3,7 +3,8 @@
 #   node   Node: lint, types, tests, build     Biome, tsc, Vitest, the build, and the committed add-on build is this one
 #   smoke  Browser: the page opens and saves   the built page, used in headless Chrome against the demo house
 #   addon  Add-on: lint, base images           Home Assistant's add-on linter; base-images.yaml pins build.yaml's bases
-#   image  Image (<arch>)                      the add-on image builds for each architecture and starts inside it
+#   image  Image (<arch>)                      the add-on image builds for each architecture and starts inside it, and
+#                                              its health check (the watchdog) sees a server that hangs
 #   repo   Repository: version, lint, ...      version files and changelog, Ruff, zizmor, the privacy check
 # Read-only: the only secret is the privacy patterns.
 #
@@ -65,7 +66,7 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      # control4_studio/app/ is committed (Home Assistant builds the add-on from it without Node's build tools), so the
+      # control4_studio/app/ is committed (the add-on's image is built from it without Node's build tools), so the
       # build must leave the checkout as it found it
       - name: The committed build is this build
         run: |
@@ -153,6 +154,22 @@ jobs:
             | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
           echo "image answers version '$got', config.yaml says '$want'"
           [ -n "$got" ] && [ "$got" = "$want" ]
+      # The image's own HEALTHCHECK, with the server started as Home Assistant starts it (a SUPERVISOR_TOKEN makes it
+      # answer only Ingress): healthy while the server answers, unhealthy once it stops answering. Only the pace is
+      # changed here (a check every 2 s, one miss), so the step takes seconds.
+      - name: The watchdog sees a server that hangs (the image's health check)
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker run -d --name addon --platform "$PLATFORM" -e SUPERVISOR_TOKEN=ci \
+            --health-interval=2s --health-retries=1 addon-under-test >/dev/null
+          health() { docker inspect -f '{{.State.Health.Status}}' addon; }
+          becomes() { for _ in $(seq 60); do [ "$(health)" = "$1" ] && return 0; sleep 1; done; return 1; }
+          becomes healthy || { echo "::error::the add-on never became healthy: $(health)"; docker logs addon; exit 1; }
+          echo "running: $(health)"
+          docker exec addon sh -c 'kill -STOP "$(pidof node)"'
+          becomes unhealthy || { echo "::error::a server that stopped answering stayed $(health)"; exit 1; }
+          echo "server stopped answering: $(health)"
 
   repo:
     name: "Repository: version, lint, workflows, privacy"
