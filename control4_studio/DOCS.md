@@ -8,14 +8,20 @@ which its c4_remote blueprint works with (see **Remotes** below).
 Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
 
 - what each button does on a tap, a double, triple or quadruple tap, and a hold;
-- what its LED shows, in the colour and brightness the current states give it, by day and by night;
+- what its LED shows, in the colour and brightness the current states give it, by day and by night: on and off, the
+  Fault colour (something it watches can't be reached, or a Scene's set-up is wrong), the lights' own brightness with
+  **ON brightness follows the lights**, and the night look, which waits for the room lights to go off when
+  **Only once the room lights are off** is on. **Night** is picked for you while the entity **Night follows** names is
+  on;
+- the LED alert it shows now, on the LEDs the alert names, in its colour and with its effect, and named under the
+  drawing. Of several alerts the one with the highest priority shows, as on the device;
 - what each button controls and whether that is on right now, in the list under the drawing (pointing at a row marks
   its key);
 - the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold;
 - the device's own settings, which Zigbee2MQTT exposes for it (see **Device settings** below).
 
-The device list shows each device's LEDs and what it controls, live, and filters to what is on now, what isn't set
-up, and what needs attention.
+The device list shows each device's LEDs and what it controls, live, with the LED alert it shows, and filters to
+what is on now, what isn't set up, and what needs attention.
 
 **A device in trouble.** A device that is off the network says **Offline** on its card, and a remote whose battery is
 under 20 % says **Battery low**. Both count under **Need attention**, with a device that has no Control4 events entity
@@ -193,8 +199,14 @@ many instances are behind.
 
 ## Limits
 
-- The LED colours are a preview from the current states. LED follow, Night Dim, LED alerts and the pressed and fault
-  colours are not drawn.
+- The LEDs are drawn from the current states by c4_device's own rules, copied (a test checks each against the
+  blueprint). Not drawn: the pressed colour, an alert that plays a set number of cycles and the blinks before an alert
+  (**Blink first**), which all show for a moment; a button that lights other LEDs than its own (**Other LEDs**); and an
+  alert whose LEDs are numbered by slot on a configurable keypad (the page names it). A room's own Night Mode switch
+  isn't read: pick **Night** to see its look. An alert's chase, bounce and fill are drawn as a wave. **Night dim**
+  changes what a tap does, not an LED: with **ON brightness follows the lights**, the LED shows the level the lights
+  came on at.
+- Of two alerts with the same priority the device shows whichever came last; Studio draws one and names the other.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
 - What another automation does with a device is read from its config, not run. A blueprint's automation shows only
   that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which

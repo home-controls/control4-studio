@@ -9,11 +9,12 @@ import {readCatalogue} from "../src/model/catalogue";
 import type {Inputs} from "../src/model/device-config";
 import {keypadButtons, PROFILES} from "../src/model/profiles";
 import {demoSnapshot} from "../src/server/demo";
-import {deviceDetail, isC4DevicePath, listDevices} from "../src/server/inventory";
+import {deviceDetail, devicePreviews, isC4DevicePath, listDevices} from "../src/server/inventory";
 
 const ROOT = path.resolve(__dirname, "..");
 const catalogue = readCatalogue(fs.readFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), "utf8"));
 const fixtures: Inputs[] = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "c4-device-automations.json"), "utf8"));
+const alertCatalogue = readCatalogue(fs.readFileSync(path.join(ROOT, "blueprints", "c4_kp_led_notify.yaml"), "utf8"));
 const demo = () => demoSnapshot(fixtures);
 
 describe("the device list", () => {
@@ -75,5 +76,63 @@ describe("one device in full", () => {
 
     it("is undefined for a device that is not a Control4 one c4_device takes", () => {
         expect(deviceDetail(demo(), "0".repeat(32), catalogue)).toBeUndefined();
+    });
+});
+
+describe("the device list's drawings, in the demo house", () => {
+    const drawn = (snap = demo()) => {
+        const previews = devicePreviews(snap, catalogue, {}, alertCatalogue);
+        return (name: string) => previews[listDevices(snap).find((d) => d.name === name)?.id ?? ""];
+    };
+
+    it("draw the alert a device shows on the LEDs it names, and say which", () => {
+        const of = drawn();
+        const washer = of("Dimmer 2");
+        expect(washer.buttons.map((b) => b.led?.alert?.name)).toEqual([undefined, "Washer finished"]);
+        expect(washer.buttons[1].led).toMatchObject({colour: "Orange", brightness: 70, alert: {effect: "solid"}});
+        expect(washer.alert).toBe("Washer finished is showing: orange on Bottom.");
+        expect(of("Dimmer 20").buttons[1].led).toEqual({
+            colour: "Red",
+            brightness: 60,
+            alert: {name: "Garage door open", effect: "pulse", speed: 150, index: 0, of: 1},
+        });
+        // the front door is locked: its alert shows on neither of its devices
+        expect([of("Dimmer 12").alert, of("Keypad 1").alert]).toEqual([null, null]);
+    });
+
+    it("stop drawing an alert once it clears, or its automation is turned off", () => {
+        const cleared = demo();
+        cleared.states["binary_sensor.washer_finished"] = {state: "off"};
+        expect(drawn(cleared)("Dimmer 2").alert).toBeNull();
+        const off = demo();
+        for (const a of off.ledAlerts) a.enabled = false;
+        expect(drawn(off)("Dimmer 2").buttons.every((b) => !b.led?.alert)).toBe(true);
+    });
+
+    it("draw no alert when the alert blueprint's inputs aren't given", () => {
+        const snap = demo();
+        const id = listDevices(snap).find((d) => d.name === "Dimmer 2")?.id ?? "";
+        expect(devicePreviews(snap, catalogue)[id].alert).toBeNull();
+    });
+
+    it("draw a Scene whose set-up is wrong in the Fault colour", () => {
+        const fault = drawn()("Dimmer 23");
+        expect(fault.buttons[0]).toMatchObject({problem: true, led: {colour: "Red", brightness: 75, fault: true}});
+        expect(fault.buttons[1].led?.fault).toBeUndefined();
+    });
+
+    it("draw LED follow: the LED at its light's brightness", () => {
+        // light.light_36 is at 64 of 255: 25 %
+        expect(drawn()("Dimmer 19").buttons[0].led).toEqual({colour: "Cyan", brightness: 25});
+    });
+
+    it("draw the night look while the entity Night follows names is on", () => {
+        const snap = demo();
+        snap.states["input_boolean.night_mode"] = {state: "on"};
+        const of = drawn(snap);
+        // Dimmer 19's night follows it: its night colour, at the night brightness
+        expect(of("Dimmer 19").buttons[0].led).toEqual({colour: "Red", brightness: 7});
+        // Dimmer 23's night is by the clock: drawn by day
+        expect(of("Dimmer 23").buttons[1].led).toEqual(drawn()("Dimmer 23").buttons[1].led);
     });
 });
