@@ -113,12 +113,11 @@ export async function openDemo(name) {
         "--disable-extensions",
         // a page kept for Back would keep its live-updates stream, and six of them use up the browser's connections
         "--disable-features=BackForwardCache",
-        ...(process.platform === "linux" ? ["--disable-gpu"] : []),
         "about:blank",
     ]);
     /** Polls `get` as `until` does, and gives up at once when the server or the browser has stopped, saying why. */
     const untilUp = async (what, program, get) => {
-        // a minute: a browser's first start on a CI runner has taken 17 s
+        // a minute: the browser's first start on a new CI runner has taken from 8 to 17 s (a desktop takes under one)
         const v = await until(what, async () => (program.ended() ? "stopped" : get()), 60_000);
         if (v !== "stopped") return v;
         // the last of what it wrote arrives just after it ends
