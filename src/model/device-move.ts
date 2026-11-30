@@ -3,13 +3,14 @@
  * from what other-automations.ts reads of each. A written-out hold that dims becomes c4_device's hold on those buttons
  * (Smooth when the automation sends Zigbee level moves); one that steps a fan's speed becomes the fan hold; an automation
  * that turns a dimmer's load back on for its smart bulbs becomes "Keep its own load on". The page applies the move as
- * unsaved changes; saving turns the automations it replaces off (none is deleted). An automation that also works another
- * Control4 device's buttons is never turned off by one device's move. What it can't take over is listed with what to do
- * instead. Pure.
+ * unsaved changes; saving turns the automations it replaces off (none is deleted). One is replaced only when everything
+ * it does comes over: one that does more (a script on another button, a message, another light), one that can't be read,
+ * and one that also works another Control4 device's buttons stay on, and are listed with what to do instead. Pure.
  */
 
+import {asList, bodyOf, type Call, type Config, callsOf, entitiesNamed, entitiesOf} from "./automation-steps";
 import {type DeviceConfig, holdTargets, holdWorks} from "./device-config";
-import {asList, bodyOf, buttonWords, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
+import {buttonWords, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
 
 /** One button's part of a move: hold to dim on, in a style. */
 export interface ButtonMove {
@@ -53,50 +54,59 @@ export interface MoveInput {
     ownLoads: readonly string[];
     /** Whether each paddle half drives its own load (inventory's paddleDrives); null where there is no setting. */
     paddle: readonly (boolean | null)[];
-    /** Own loads of other Control4 devices whose c4_device automation already keeps them on. */
+    /** The own loads c4_device automations already keep on, this device's among them when it does. */
     keptOn: ReadonlySet<string>;
     /** Its entities other than its own loads (other-automations.ts's DeviceRefs.entities): its settings among them. */
     entities: readonly string[];
-    /** The other Control4 devices an automation also uses, by the automation's entity id (none when only this one). */
-    sharedWith: (automation: string) => readonly string[];
+    /** The other Control4 devices whose buttons an automation also hears, by its entity id (none when only this one's). */
+    alsoHeard: (automation: string) => readonly string[];
     /** Whether the c4_device blueprint has an input (catalogue.ts), so a move uses only what it can save. */
     has: (input: string) => boolean;
 }
 
-/** Every step of an automation's actions that has \`key\`, nested ones (if, choose, repeat, parallel ...) included. */
-function stepsWith(x: unknown, key: (step: Record<string, unknown>) => boolean): Record<string, unknown>[] {
-    if (Array.isArray(x)) return x.flatMap((y) => stepsWith(y, key));
-    if (!x || typeof x !== "object") return [];
-    const step = x as Record<string, unknown>;
-    const nested = Object.values(step).flatMap((y) => stepsWith(y, key));
-    return key(step) ? [step, ...nested] : nested;
-}
+/** A call that dims lights: it sends level moves or brightness steps. */
+const dims = (c: Call) => (c.service === "mqtt.publish" || c.service.startsWith("light.")) && /\bbrightness_(?:move(?:_onoff)?|step(?:_pct)?)\b/.test(c.text);
 
-/**
- * Whether an automation turns one of \`loads\` on: a turn_on step whose target names it, or whose target is a template
- * while one of its variables steps names it (a list of loads, picked from when it runs).
- */
-function turnsOn(config: Record<string, unknown>, loads: readonly string[]): boolean {
-    const actions = config.actions ?? config.action;
-    const names = (text: string) => loads.some((l) => new RegExp(`(^|[^a-z0-9_.])${l.replace(".", "\\.")}($|[^a-z0-9_])`).test(text));
-    const listed = names(JSON.stringify(stepsWith(actions, (s) => s.variables !== undefined).map((s) => s.variables)));
-    return stepsWith(actions, (s) => /\.turn_on$/.test(String(s.action ?? s.service ?? ""))).some((s) => {
-        const target = JSON.stringify([s.target, (s.data as Record<string, unknown> | undefined)?.entity_id, s.entity_id]);
-        return names(target) || (target.includes("{{") && listed);
-    });
-}
-
-/** A written-out hold that dims lights: one that sends level moves or brightness steps. */
-const DIMS = /\bbrightness_(?:move(?:_onoff)?|step(?:_pct)?)\b/;
+/** A call that steps a fan's speed. */
+const stepsFan = (c: Call) => /^fan\.(?:increase|decrease)_speed$/.test(c.service);
 
 /** The entities a written-out automation's state triggers watch turn off (`to: "off"`). */
-function watchedOff(config: Record<string, unknown>): string[] {
+function watchedOff(config: Config): string[] {
     return asList(config.triggers ?? config.trigger).flatMap((raw) => {
         if (!raw || typeof raw !== "object") return [];
         const t = raw as Record<string, unknown>;
-        if ((t.trigger ?? t.platform) !== "state" || t.to !== "off") return [];
+        if ((t.trigger ?? t.platform) !== "state" || t.to !== "off" || t.enabled === false) return [];
         return asList(t.entity_id).filter((e): e is string => typeof e === "string");
     });
+}
+
+/**
+ * Whether an automation that watches loads go off turns `mine`, which are among them, back on: "only" when that is all it
+ * does, and it names nothing but the loads it watches; "more" when it does something else too, or only under conditions;
+ * "unclear" when what it turns on can't be read; null when it turns something else on, or nothing.
+ */
+function keepsOn(config: Config, mine: readonly string[], watched: readonly string[]): "only" | "more" | "unclear" | null {
+    const calls = callsOf(config);
+    const on = calls.filter(
+        (c) => /^(?:light|switch|fan|homeassistant)\.turn_on$/.test(c.service) || (c.service === "device" && /"type":"turn_on"/.test(c.text)),
+    );
+    const targets = on.map((c) => (c.wider || !c.entities.length ? undefined : entitiesOf(c.entities, config, watched)));
+    if (!targets.some((t) => t?.some((e) => mine.includes(e)))) return targets.includes(undefined) ? "unclear" : null;
+    const only =
+        calls.length === on.length && targets.every((t) => t?.every((e) => watched.includes(e))) && entitiesNamed(config).every((e) => watched.includes(e));
+    return only ? "only" : "more";
+}
+
+/** Whether an automation sets a number: a number.set_value whose target names it, or a template a variable or list names it for. */
+function setsNumber(config: Config, number: string): boolean {
+    const names = (text: string) => new RegExp(`(?<![\\w.])${number.replace(".", "\\.")}(?!\\w)`).test(text);
+    const sets = callsOf(config).filter((c) => c.service === "number.set_value");
+    const targets = JSON.stringify(sets.map((c) => c.entities));
+    if (names(targets)) return true;
+    if (!targets.includes("{{")) return false;
+    // its triggers say what starts it, not what it sets
+    const {triggers: _triggers, trigger: _trigger, ...rest} = config;
+    return names(bodyOf(rest));
 }
 
 /** The lights a button's hold ramps: its Targets', or every button's for a Room off / Room master button. */
@@ -134,17 +144,19 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
         const body = bodyOf(config);
         // one automation working several devices' buttons stays on until it is done with by hand: one device's move
         // turning it off would leave the others' buttons without what it does for them
-        const shared = o.sharedWith(u.entityId);
-        if (shared.length && u.hears) {
+        const shared = u.hears ? o.alsoHeard(u.entityId) : [];
+        if (shared.length) {
             move.left.push({
                 automation: u.alias,
                 what: `also works ${listWords([...shared])}: set this up on each of them here, then turn it off`,
             });
             continue;
         }
-        // a written-out hold: it hears holds only, on buttons it names
-        const fanHold = /\bfan\.(?:increase|decrease)_speed\b/.test(body);
-        if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length && (fanHold || DIMS.test(body))) {
+        // a written-out hold: it hears holds only, on buttons it names, and all it does is dim, or step a fan's speed
+        const calls = callsOf(config);
+        const fanHold = calls.length > 0 && calls.every(stepsFan);
+        const dimHold = calls.length > 0 && calls.every(dims);
+        if (u.hears && u.hears.gestures.length === 1 && u.hears.gestures[0] === "hold" && u.hears.buttons.length && (fanHold || dimHold)) {
             if (fanHold) {
                 if (!o.has("fan_hold_tick")) {
                     move.left.push({automation: u.alias, what: "steps a fan's speed while held, which c4_device's hold can't do yet"});
@@ -172,6 +184,17 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
                 else replace(u);
                 continue;
             }
+            // the lights it names, as far as they can be read: c4_device dims its buttons' Targets
+            const named = calls.filter((c) => c.service.startsWith("light.")).flatMap((c) => entitiesOf(c.entities, config, []) ?? []);
+            const mine = u.hears.buttons.flatMap((n) => holdLights(o.config, n));
+            const elsewhere = [...new Set(named)].filter((e) => !mine.includes(e));
+            if (elsewhere.length) {
+                move.left.push({
+                    automation: u.alias,
+                    what: `dims ${listWords(elsewhere)} on a hold, which ${elsewhere.length === 1 ? "is" : "are"} none of its buttons' Targets here: make ${elsewhere.length === 1 ? "it one" : "them theirs"} first`,
+                });
+                continue;
+            }
             const smooth = /\bbrightness_move(?:_onoff)?\b/.test(body) && o.has("b1_hold_style");
             const ok = u.hears.buttons.filter((n) => holdLights(o.config, n).length > 0);
             const without = u.hears.buttons.filter((n) => !ok.includes(n));
@@ -193,24 +216,26 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
             else replace(u);
             continue;
         }
+        // what it does here that Studio can do instead, each on its own: one of several is taken out, not turned off
+        const left: {what: string; done: string}[] = [];
         // the night on-level a house sets from outside (a dimmer's Default On Brightness): Night dim does that here
-        const onLevel = o.entities.filter((e) => /_default_on_brightness$/.test(e) && body.includes(e));
-        if (onLevel.length && o.has("night_dim_when") && !u.hears && !u.leds) {
-            move.left.push({
-                automation: u.alias,
-                what: "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), then take that step out of it",
+        if (o.has("night_dim_when") && o.entities.some((e) => /^number\..*_default_on_brightness$/.test(e) && setsNumber(config, e)))
+            left.push({
+                what: "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels)",
+                done: "take that step out of it",
             });
-            continue;
+        if (u.leds === "sets") left.push({what: "sets its LED colours: set each button's LED watches and colours here", done: "turn it off"});
+        if (u.leds === "flashes") left.push({what: "flashes its LEDs for an alert: make it an LED alert here", done: "take its LED steps out"});
+        if (u.hears) {
+            const runs = `runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}`;
+            const more = calls.some(dims) ? "dim" : calls.some(stepsFan) ? "step a fan's speed" : null;
+            left.push({
+                what: more ? `${runs}, and does more than ${more}: set that up on its buttons here` : `${runs}: set that up on the button here`,
+                done: "turn it off",
+            });
         }
-        if (u.leds === "sets")
-            move.left.push({automation: u.alias, what: "sets its LED colours: set each button's LED watches and colours here, then turn it off"});
-        else if (u.leds === "flashes")
-            move.left.push({automation: u.alias, what: "flashes its LEDs for an alert: make it an LED alert here, then take its LED steps out"});
-        else if (u.hears)
-            move.left.push({
-                automation: u.alias,
-                what: `runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}: set that up on the button here, then turn it off`,
-            });
+        for (const l of left)
+            move.left.push({automation: u.alias, what: `${l.what}, then ${left.length > 1 && l.done === "turn it off" ? "take that out of it" : l.done}`});
     }
     // an automation that turns this device's own load back on when it goes off: Keep its own load on. It names only
     // the load, so it isn't among the device's uses: every written-out automation is looked at.
@@ -219,7 +244,21 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
         const watched = watchedOff(a.config);
         // it watches this device's load go off, and turns that load (not something else) back on
         const mine = watched.filter((e) => o.ownLoads.includes(e));
-        if (!mine.length || !turnsOn(a.config, mine)) continue;
+        const keeps = mine.length ? keepsOn(a.config, mine, watched) : null;
+        if (!keeps) continue;
+        const already = o.config.settings.keep_load_on === true;
+        if (keeps !== "only") {
+            // set up here already, or not offered by this blueprint: nothing to do about it here
+            if (already || !o.has("keep_load_on")) continue;
+            move.left.push({
+                automation: a.alias,
+                what:
+                    keeps === "more"
+                        ? "turns this device's load back on, and does more: turn Keep its own load on on here, then take that step out of it"
+                        : "turns something on when this device's load goes off, which can't be read here: if it is that load, turn Keep its own load on on here, then turn it off",
+            });
+            continue;
+        }
         if (!o.has("keep_load_on")) {
             move.left.push({automation: a.alias, what: "keeps this device's load on, which needs a newer c4_device blueprint"});
             continue;
@@ -228,7 +267,6 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
             move.left.push({automation: a.alias, what: "keeps the load on, but the paddle drives it: turn Paddle controls local load off first"});
             continue;
         }
-        const already = o.config.settings.keep_load_on === true;
         if (!already) move.settings.keep_load_on = true;
         const rest = watched.filter((e) => !o.ownLoads.includes(e) && !o.keptOn.has(e));
         // set up here already and others still need it: nothing to move
@@ -245,6 +283,18 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
     }
     if (!move.buttons.length && !Object.keys(move.settings).length && !move.replaces.length && !move.left.length) return null;
     return move;
+}
+
+/**
+ * A move under way, when its device is read again: it turns off only the automations that still can be (one may have been
+ * turned off, changed or deleted meanwhile). Null when none is left of those it had: what it changed stays, as edits.
+ */
+export function stillMoving(kept: DeviceMove, now: DeviceMove | null): DeviceMove | null {
+    const gone = kept.replaces.filter((a) => !now?.replaces.some((b) => b.entityId === a.entityId));
+    if (!gone.length) return kept;
+    if (gone.length === kept.replaces.length) return null;
+    const without = (a: {automation: string}) => !gone.some((g) => g.alias === a.automation);
+    return {...kept, replaces: kept.replaces.filter((a) => !gone.includes(a)), moved: kept.moved.filter(without)};
 }
 
 /** A move applied to a set-up: the editor's draft with each moved button's hold on and the moved settings set. */

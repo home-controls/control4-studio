@@ -5,7 +5,7 @@ import {parse, stringify} from "yaml";
 import type {CatalogueInput} from "../../src/model/catalogue";
 import type {Action, SceneLight} from "../../src/model/device-config";
 import {SAME_AS_DAY} from "../../src/model/led-preview";
-import {menuFlips, pageRight} from "../../src/model/menu-place";
+import {menuShift} from "../../src/model/menu-place";
 import {PALETTE} from "../../src/model/profiles";
 import {
     type PlainValue,
@@ -48,8 +48,8 @@ export function EntityPicker({
     const [open, setOpen] = useState(false);
     const box = useRef<HTMLDivElement>(null);
     const menu = useRef<HTMLDivElement>(null);
-    // the menu is as wide as its names: one that would run off the page opens from the field's right edge instead
-    const [flip, setFlip] = useState(false);
+    // the menu is as wide as its names: one that would run off the page opens further left
+    const [shift, setShift] = useState(0);
     useEffect(() => {
         if (!open) return;
         const off = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
@@ -74,9 +74,9 @@ export function EntityPicker({
     const shownNames = matches.map((e) => e.entity_id).join(" ");
     useLayoutEffect(() => {
         if (!open || !menu.current || !box.current) return;
-        const page = document.querySelector("main");
-        const right = page ? pageRight({left: page.getBoundingClientRect().left, clientWidth: page.clientWidth}) : document.documentElement.clientWidth;
-        setFlip(menuFlips(box.current.getBoundingClientRect().left, menu.current.offsetWidth, right));
+        const page = document.querySelector("main") ?? document.documentElement;
+        const left = box.current.getBoundingClientRect().left + box.current.clientLeft;
+        setShift(menuShift(left, menu.current.offsetWidth, {left: page.getBoundingClientRect().left, clientWidth: page.clientWidth}));
     }, [open, shownNames]);
     const add = (e: EntityInfo) => {
         onChange(multiple ? [...value, e.entity_id] : [e.entity_id]);
@@ -113,7 +113,7 @@ export function EntityPicker({
                 />
             )}
             {open && matches.length > 0 && (
-                <div class={`pick-menu${flip ? " flip" : ""}`} role="listbox" ref={menu}>
+                <div class="pick-menu" role="listbox" ref={menu} style={{left: `${shift}px`, transformOrigin: `${-shift}px 0`}}>
                     {matches.map((e) => (
                         <button type="button" role="option" class="pick-option" onClick={() => add(e)}>
                             <span>{e.name}</span>

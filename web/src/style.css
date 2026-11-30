@@ -807,10 +807,10 @@ details.more[open] > :not(summary) {
     color: var(--text);
 }
 .pick-menu {
+    /* its left edge is set where it opens (src/model/menu-place.ts: MENU_MARGIN) */
     position: absolute;
     z-index: 20;
-    left: 0;
-    /* as wide as its names, at least the field's width, within the page (src/model/menu-place.ts: MENU_MARGIN) */
+    /* as wide as its names, at least the field's width, within the page */
     --pick-menu-margin: 16px;
     min-width: 100%;
     width: max-content;
@@ -853,12 +853,6 @@ details.more[open] > :not(summary) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-/* a menu that would run off the page's right edge opens from the field's right edge */
-.pick-menu.flip {
-    left: auto;
-    right: 0;
-    transform-origin: top right;
 }
 
 /* the LED colour picker */

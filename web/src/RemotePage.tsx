@@ -43,6 +43,7 @@ import {
     saveRemote,
 } from "./api";
 import {ActionEditor, EntityPicker, nameOf, SettingControl} from "./controls";
+import {LeftList} from "./device-parts";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
@@ -674,13 +675,7 @@ function MovePanel({plan, onCancel}: {plan: MovePlan; onCancel: () => void}) {
             {plan.left.length > 0 && (
                 <>
                     <h3>Doesn't move</h3>
-                    <ul class="move-list left">
-                        {plan.left.map((l) => (
-                            <li key={l.automation + l.what}>
-                                <strong>{l.automation}:</strong> {l.what}
-                            </li>
-                        ))}
-                    </ul>
+                    <LeftList left={plan.left} />
                 </>
             )}
             {plan.changes.length > 0 && (

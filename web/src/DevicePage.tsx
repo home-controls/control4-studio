@@ -7,8 +7,10 @@
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, holdWorks, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
-import {applyMove, type DeviceMove} from "../../src/model/device-move";
+import {applyMove, type DeviceMove, stillMoving} from "../../src/model/device-move";
+import {keepDraft, keptDraft} from "../../src/model/kept-draft";
 import type {EntityState} from "../../src/model/led-preview";
+import {loadsOf} from "../../src/model/live-state";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
 import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
@@ -32,7 +34,7 @@ import {
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
-import {AutomationNames, ButtonList, EngravingField, FinishPicker, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
+import {AutomationNames, ButtonList, EngravingField, FinishPicker, LeftList, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
 import {EveryDevice} from "./every-device";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
@@ -226,7 +228,7 @@ function ButtonEditor({
                         uses={runs("tap")}
                         lead="A tap also runs"
                         tail=", as well as what the tap does here"
-                        warn={b.targets.length > 0 || b.tap.kind !== "none" || b.mode === "room_off" || b.mode === "room_master"}
+                        warn={b.tap.kind !== "none" || loadsOf(b, draft).length > 0}
                     />
                 </Row>
                 {b.mode === "scene" ? (
@@ -497,18 +499,13 @@ function MoveBanner({move, onMove}: {move: DeviceMove; onMove: () => void}) {
 
 /** For a device other automations set up in part, where nothing can move yet: what to do about each of them. */
 function MoveAdvice({move}: {move: DeviceMove}) {
+    const count = new Set(move.left.map((l) => l.automation)).size;
     return (
         <div class="banner info blueprint-banner move-advice">
             <span>
-                {move.left.length === 1 ? "Another automation sets up" : `${move.left.length} other automations set up`} part of this device in a way Studio
-                can't take over by itself:
-                <ul class="move-list left">
-                    {move.left.map((l) => (
-                        <li key={l.automation + l.what}>
-                            <strong>{l.automation}:</strong> {l.what}
-                        </li>
-                    ))}
-                </ul>
+                {count === 1 ? "Another automation sets up" : `${count} other automations set up`} part of this device in a way Studio can't take over by
+                itself:
+                <LeftList left={move.left} />
             </span>
         </div>
     );
@@ -546,13 +543,7 @@ function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
             {move.left.length > 0 && (
                 <>
                     <h3>Doesn't move</h3>
-                    <ul class="move-list left">
-                        {move.left.map((l) => (
-                            <li key={l.automation + l.what}>
-                                <strong>{l.automation}:</strong> {l.what}
-                            </li>
-                        ))}
-                    </ul>
+                    <LeftList left={move.left} />
                 </>
             )}
         </section>
@@ -594,22 +585,21 @@ export function DevicePage({id}: {id: string}) {
             return;
         }
         setLoaded(r);
-        if (editing) return;
-        let start = r.device.config;
-        let back = false;
+        if (editing) {
+            // what it replaces may have been turned off or changed meanwhile
+            setMoving((m) => m && stillMoving(m, r.device.move ?? null));
+            return;
+        }
+        let text: string | null = null;
         try {
-            // a move under way comes back with its draft, so saving still turns off what it replaces
-            const kept = JSON.parse(localStorage.getItem(draftKey(id)) ?? "null") as {baseHash: string; config: DeviceConfig; moving?: DeviceMove} | null;
-            if (kept && kept.baseHash === r.baseHash && !same(kept.config, start)) {
-                start = kept.config;
-                setMoving(kept.moving ?? null);
-                back = true;
-            }
+            text = localStorage.getItem(draftKey(id));
         } catch {
             /* no storage: no draft */
         }
-        setRestored(back);
-        setDraft(structuredClone(start));
+        const kept = keptDraft(text, {baseHash: r.baseHash, config: r.device.config, move: r.device.move ?? null});
+        if (kept) setMoving(kept.moving);
+        setRestored(!!kept);
+        setDraft(structuredClone(kept?.config ?? r.device.config));
     };
     const load = (fresh = false) =>
         loadDevice(id).then(
@@ -649,7 +639,7 @@ export function DevicePage({id}: {id: string}) {
     useEffect(() => {
         if (!loaded || !draft) return;
         try {
-            if (dirty) localStorage.setItem(draftKey(id), JSON.stringify({baseHash: loaded.baseHash, config: draft, ...(moving ? {moving} : {})}));
+            if (dirty) localStorage.setItem(draftKey(id), keepDraft(loaded.baseHash, draft, moving));
             else localStorage.removeItem(draftKey(id));
         } catch {
             /* no storage */

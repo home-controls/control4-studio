@@ -45,7 +45,7 @@ import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
 import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
-import {POST_ROUTES, refused} from "./routes";
+import {postRoute} from "./routes";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {demoZ2m} from "./z2m-demo";
@@ -195,20 +195,24 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
 
+    // what changes something is answered only past its guard (routes.ts), by the name that gives it
+    const post = postRoute(route, method, req.headers);
+    if (post && post.name === undefined) return send(req, res, post.status, {error: post.error});
+    /** The device or remote the route names. */
+    const of = post?.of[0] ?? "";
+
     // api/blueprint is c4_device's (as the page has always asked for it); api/blueprints/<name> is either
-    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(\/install)?$/.exec(route);
+    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(?:\/install)?$/.exec(route);
     if (bp) {
         const name: StudioBlueprint = (bp[1] as StudioBlueprint | undefined) ?? "c4_device";
-        const install = !!bp[2];
         const snap = await store.snapshot();
         const devicePath = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
         // a c4_remote or c4_kp_led_notify not installed yet goes beside c4_device
         const at =
             name === "c4_device" ? devicePath : ((await store.blueprintPath(snap, name)) ?? path.posix.join(path.posix.dirname(devicePath), `${name}.yaml`));
         const installed = await installedBlueprint(at);
-        if (method === "GET" && !install) return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
-        if (method !== "POST" || !install) return send(req, res, 405, {error: "Not that way."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Install from Control4 Studio's page."});
+        if (method === "GET") return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
+        if (post?.name !== "install") return send(req, res, 405, {error: "Not that way."});
         if (!store.installBlueprint) return send(req, res, 501, {error: "This server can't install blueprints."});
         // the replaced blueprint is kept, so it can be put back by hand
         if (installed !== undefined && !demoHouse) {
@@ -221,9 +225,8 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
 
     if (route === "z2m" || route === "z2m/update") {
         if (!z2m) return send(req, res, 501, {error: "No MQTT through Home Assistant: is its MQTT integration set up?"});
-        if (method === "GET" && route === "z2m") return send(req, res, 200, await z2m.overview());
-        if (method !== "POST" || route !== "z2m/update") return send(req, res, 405, {error: "Not that way."});
-        if (req.headers["x-c4s"] !== "1") return send(req, res, 403, {error: "Update from Control4 Studio's page."});
+        if (method === "GET") return send(req, res, 200, await z2m.overview());
+        if (post?.name !== "z2mUpdate") return send(req, res, 405, {error: "Not that way."});
         const body = (await readBody(req)) as {tag?: unknown; bases?: unknown};
         const offered = (await z2m.overview()).releases;
         if (typeof body.tag !== "string" || !offered.some((r) => r.tag === body.tag))
@@ -238,61 +241,44 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         }
     }
 
-    const keycaps = POST_ROUTES.keycaps.exec(route);
-    if (keycaps) {
-        const no = refused("keycaps", method, req.headers);
-        if (no) return send(req, res, no.status, {error: no.error});
+    if (post?.name === "keycaps") {
         const body = (await readBody(req)) as {layout?: unknown};
         const positions = parsePositions(body.layout);
         if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, {error: "That is not a layout a KC120277's kit makes."});
-        const d = listDevices(await store.snapshot()).find((x) => x.id === keycaps[1]);
+        const d = listDevices(await store.snapshot()).find((x) => x.id === of);
         if (!d || d.model !== "C4-KC120277" || !d.ieee) return send(req, res, 404, {error: "No such configurable keypad."});
         if (!store.setDeviceOptions) return send(req, res, 501, {error: "This server can't set Zigbee2MQTT options."});
         await store.setDeviceOptions(d.ieee, {button_layout: layoutText(positions), button_numbering: "fitted"});
         return send(req, res, 200, {ok: true});
     }
 
-    const look = POST_ROUTES.appearance.exec(route);
-    if (look) {
-        const no = refused("appearance", method, req.headers);
-        if (no) return send(req, res, no.status, {error: no.error});
+    if (post?.name === "appearance") {
         const body = await readBody(req);
-        if (!listDevices(await store.snapshot()).some((x) => x.id === look[1])) return send(req, res, 404, {error: "No such Control4 device."});
-        return send(req, res, 200, {appearance: looks.set(look[1], body)});
+        if (!listDevices(await store.snapshot()).some((x) => x.id === of)) return send(req, res, 404, {error: "No such Control4 device."});
+        return send(req, res, 200, {appearance: looks.set(of, body)});
     }
 
-    const save = POST_ROUTES.save.exec(route);
-    if (save) {
-        const no = refused("save", method, req.headers);
-        if (no) return send(req, res, no.status, {error: no.error});
-        const result = await saveDevice(store, catalogue, save[1], await readBody(req), backups);
+    if (post?.name === "save") {
+        const result = await saveDevice(store, catalogue, of, await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
-    const alert = POST_ROUTES.alert.exec(route);
-    if (alert) {
-        const no = refused("alert", method, req.headers);
-        if (no) return send(req, res, no.status, {error: no.error});
+    if (post?.name === "alert") {
         const body = await readBody(req);
-        const result = alert[2]
-            ? await removeAlert(store, alertCatalogue, alert[1], decodeURIComponent(alert[2]), body, backups)
-            : await saveAlert(store, alertCatalogue, alert[1], body, backups);
+        const alert = post.of[1];
+        const result = alert
+            ? await removeAlert(store, alertCatalogue, of, decodeURIComponent(alert), body, backups)
+            : await saveAlert(store, alertCatalogue, of, body, backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
-    const setting = POST_ROUTES.setting.exec(route);
-    if (setting) {
-        const no = refused("setting", method, req.headers);
-        if (no) return send(req, res, no.status, {error: no.error});
-        const result = await setDeviceSetting(store, catalogue, setting[1], await readBody(req));
+    if (post?.name === "setting") {
+        const result = await setDeviceSetting(store, catalogue, of, await readBody(req));
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
 
-    const saveR = POST_ROUTES.remoteSave.exec(route);
-    if (saveR) {
-        const no = refused("remoteSave", method, req.headers);
-        if (no) return send(req, res, no.status, {error: no.error});
-        const result = await saveRemote(store, remoteRules, saveR[1], await readBody(req), backups);
+    if (post?.name === "remoteSave") {
+        const result = await saveRemote(store, remoteRules, of, await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
     if (method !== "GET") return send(req, res, 405, {error: "GET only."});
