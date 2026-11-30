@@ -228,6 +228,7 @@ You need Node 22 or later.
 ```sh
 npm ci --ignore-scripts
 npm run check         # lint, typecheck, tests, build
+npm run smoke         # build, then use the page in a headless browser, against the demo house (needs Chrome or Edge)
 npm run demo          # build, then serve a made-up demo house on http://127.0.0.1:8099
 npm run dev           # the page with hot reload (http://localhost:5173), against npm run demo
 npm run screenshots   # retake the screenshots in this README from the demo house (needs Chrome or Edge)
@@ -245,8 +246,8 @@ Where things are:
 | `control4_studio/` | The add-on. Its `app/` is the build, committed so Home Assistant needs no Node tools. CI fails if it's stale. |
 | `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |
 | `contract/` | The pinned copy of control4-z2m's contract, and where it came from. Change it only with `npm run sync-contract`. |
-| `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`, `test/c4-remote.ts`). |
-| `tools/` | The build, the contract sync, the blueprint generators, the screenshots, and the live Home Assistant tools. |
+| `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`, `test/c4-remote.ts`). They run in Node; the page itself is run by the smoke test (`tools/smoke.mjs`). |
+| `tools/` | The build, the contract sync, the blueprint generators, the smoke test, the screenshots, and the live Home Assistant tools. |
 | `docs/` | The guides, the plans, and the README's screenshots (`docs/images/`). |
 
 **Nothing personal goes in this repository**: no names of people, rooms or houses, no hostnames, IP addresses or
