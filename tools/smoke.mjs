@@ -1,0 +1,204 @@
+// The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
+// in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
+// device list, a device's page, a change to a button and Save, an earlier version loaded and saved back, a remote's
+// page and the Zigbee2MQTT tab.
+//
+// It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
+// reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
+//
+// A piece of work that adds something to the page adds its step to `steps` below.
+import {DEMO_KEYPAD, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
+
+/** Says which step failed and why, and makes this run a failure. */
+function failed(step, why) {
+    console.error(`FAILED  ${step}\n${why.replace(/^(?=.)/gm, "        ")}`);
+    process.exitCode = 1;
+}
+
+const started = Date.now();
+const {base, cdp, stop} = await openDemo("smoke").catch((e) => {
+    failed("starting the demo house and the browser", e.message);
+    process.exit();
+});
+const {send, evaluate, on} = cdp;
+
+/** What the browser reported that a working page never causes. */
+const problems = [];
+/** The requests under way, by the browser's id for each. */
+const inFlight = new Map();
+let requests = 0;
+/**
+ * What only Home Assistant has, so the demo house answers 404: Home Assistant's own Roboto font, for a computer
+ * without one (web/src/kit/fonts-ha.css), and the tab's icon, which the browser asks for by itself (inside Home
+ * Assistant the page is in its frame, and the tab is Home Assistant's).
+ */
+const ONLY_IN_HOME_ASSISTANT = ["GET /static/fonts/roboto/", "GET /favicon.ico"];
+
+on("Runtime.consoleAPICalled", ({type, args}) => {
+    if (type === "error" || type === "assert") problems.push(`console.${type}: ${args.map((a) => a.value ?? a.description ?? a.type).join(" ")}`);
+});
+// an exception's description goes on to say where it was thrown, in the built page's one long line: the start says enough
+on("Runtime.exceptionThrown", ({exceptionDetails: d}) => {
+    problems.push(`uncaught: ${(d.exception?.description ?? d.text).split("\n").slice(0, 4).join("\n")}`);
+});
+// what the browser itself logs as an error (a blocked script, say); failed requests are told in full below
+on("Log.entryAdded", ({entry}) => {
+    if (entry.level === "error" && entry.source !== "network") problems.push(`browser: ${entry.text}${entry.url ? ` (${entry.url})` : ""}`);
+});
+on("Network.requestWillBeSent", ({requestId, request, type}) => {
+    requests++;
+    // the live-updates stream stays open for as long as the page does
+    inFlight.set(requestId, {what: `${request.method} ${request.url.replace(base, "/")}`, stream: type === "EventSource"});
+});
+on("Network.responseReceived", ({requestId, response}) => {
+    const what = inFlight.get(requestId)?.what ?? response.url;
+    const expected = response.status === 404 && ONLY_IN_HOME_ASSISTANT.some((o) => what.startsWith(o));
+    if (response.status >= 400 && !expected) problems.push(`${what} was answered ${response.status}`);
+});
+on("Network.loadingFinished", ({requestId}) => inFlight.delete(requestId));
+on("Network.loadingFailed", ({requestId, errorText, canceled}) => {
+    // cancelled is the page's own doing (it left before an answer came), not a failure
+    if (!canceled) problems.push(`${inFlight.get(requestId)?.what ?? "a request"} failed: ${errorText}`);
+    inFlight.delete(requestId);
+});
+
+/** Throws what the browser reported, if anything. */
+function check() {
+    if (problems.length) throw new Error(problems.join("\n"));
+}
+
+/** Waits until `expression` is true on the page; a problem the browser reports ends the wait at once. */
+async function see(what, expression) {
+    await until(what, async () => problems.length > 0 || (await evaluate(`!!(${expression})`)));
+    check();
+}
+
+/** Waits until every request but the live-updates stream has its answer. */
+async function quiet() {
+    await until("the page's requests to finish", () => problems.length > 0 || [...inFlight.values()].every((r) => r.stream));
+    check();
+}
+
+/** Clicks the element `expression` finds, as the page's own handlers see a click. */
+async function click(what, expression) {
+    const missing = await evaluate(`(() => {
+        const e = ${expression};
+        if (!e) return "isn't on the page";
+        if (e.disabled) return "is disabled";
+        e.scrollIntoView({block: "center"});
+        e.click();
+    })()`);
+    if (missing) throw new Error(`${what} ${missing}.`);
+}
+
+const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+/** The first `selector` whose text has `text` in it. */
+const withText = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))`;
+/** What the server answers the page for `path`, now. */
+const api = (path) => evaluate(`fetch("api/${path}", {cache: "no-store"}).then((r) => r.json())`);
+/** Whether button 1 of the keypad holds to dim, as the server has it. */
+const storedHold = async () => (await api(`devices/${DEMO_KEYPAD}`)).device.config.buttons[0].hold;
+
+/** A device's or a remote's page, drawn: not its skeleton, and with its drawing. */
+const EDITING = ".page.editing:not([aria-busy])";
+const HOLD = `.button-editor button[role="switch"][aria-label="Hold to dim"]`;
+const holdIs = (on) => `${q(HOLD)}?.getAttribute("aria-checked") === "${on}"`;
+const unsaved = `${q(".save-bar .btn.primary")} && !${q(".save-bar .btn.primary")}.disabled`;
+
+/** Whether button 1 of the keypad held to dim before the test changed it. */
+let heldBefore;
+
+const steps = [
+    [
+        "the device list",
+        async () => {
+            await send("Page.navigate", {url: base});
+            await see("the device list", `${q(`a[href="#/device/${DEMO_KEYPAD}"] svg.drawing`)} && ${q(`a[href="#/remote/${DEMO_REMOTE}"]`)}`);
+        },
+    ],
+    [
+        "a device's page",
+        async () => {
+            const {device} = await api(`devices/${DEMO_KEYPAD}`);
+            await click("The keypad's card", q(`a[href="#/device/${DEMO_KEYPAD}"]`));
+            await see("the device's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(device.name)}`);
+            await see("the device's drawing and its button editor", `${q(`${EDITING} .drawing-card svg.drawing`)} && ${q(HOLD)}`);
+        },
+    ],
+    [
+        "change a button and save",
+        async () => {
+            heldBefore = await storedHold();
+            await see("button 1 as the server has it", holdIs(heldBefore));
+            await click("Hold to dim", q(HOLD));
+            await see("the change in the editor, and Save", `${holdIs(!heldBefore)} && ${unsaved}`);
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")} && ${holdIs(!heldBefore)}`);
+            if ((await storedHold()) !== !heldBefore) throw new Error("Saved, but the server doesn't have the change.");
+        },
+    ],
+    [
+        "load an earlier version",
+        async () => {
+            const earlier = withText("details.setting-group", "Earlier versions");
+            await see("Earlier versions, with what the save replaced", `${earlier}?.querySelector("li button")`);
+            await click("Earlier versions", `${earlier}?.querySelector("summary")`);
+            await see("Earlier versions to open", `${earlier}?.open`);
+            await click("Load into the editor", `${earlier}?.querySelector("li button")`);
+            await see("the earlier version in the editor, and Save", `${holdIs(heldBefore)} && ${unsaved}`);
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")} && ${holdIs(heldBefore)}`);
+            if ((await storedHold()) !== heldBefore) throw new Error("Saved, but the server doesn't have the earlier version.");
+        },
+    ],
+    [
+        "a remote's page",
+        async () => {
+            const {remote} = await api(`remotes/${DEMO_REMOTE}`);
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the device list", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
+            await click("The remote's card", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
+            await see("the remote's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(remote.name)}`);
+            await see("the remote's drawing", q(`${EDITING} .drawing-card svg`));
+        },
+    ],
+    [
+        "the Zigbee2MQTT tab",
+        async () => {
+            await click("The Zigbee2MQTT tab", q(`nav[aria-label="Pages"] a[href="#/zigbee2mqtt"]`));
+            await see("the Zigbee2MQTT instances", `${q("main h1")}?.textContent === "Zigbee2MQTT" && ${q("main table tbody tr")}`);
+        },
+    ],
+];
+
+// a browser that stops answering would be waited on for ever: CI must hear of it
+setTimeout(() => {
+    failed("the whole run", "Not done after two minutes: the browser has stopped answering.");
+    stop().finally(() => process.exit());
+}, 120_000).unref();
+
+let failure = null;
+try {
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await send("Log.enable");
+    await send("Network.enable");
+    for (const [name, run] of steps) {
+        try {
+            await run();
+            await quiet();
+            // a page that draws nothing has no text: the shell's own tabs don't count
+            if (!(await evaluate(`${q("main")}?.innerText.trim()`))) throw new Error("The page is blank.");
+            console.log(`ok      ${name}`);
+        } catch (e) {
+            // what the browser reported says more than the wait it cut short
+            failure = {name, why: problems.length ? problems.join("\n") : e.message};
+            break;
+        }
+    }
+} finally {
+    await stop();
+}
+
+if (failure) failed(failure.name, failure.why);
+else console.log(`The page opens and saves: ${steps.length} steps, ${requests} requests, ${((Date.now() - started) / 1000).toFixed(1)} s.`);

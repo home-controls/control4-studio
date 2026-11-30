@@ -18,7 +18,8 @@
     "sync-contract": "node tools/sync-contract.mjs",
     "demo": "node tools/build.mjs && node control4_studio/app/server.mjs --demo",
     "dev": "vite --config web/vite.config.ts",
-    "screenshots": "node tools/build.mjs && node tools/screenshots.mjs"
+    "screenshots": "node tools/build.mjs && node tools/screenshots.mjs",
+    "smoke": "node tools/build.mjs && node tools/smoke.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

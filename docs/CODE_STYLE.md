@@ -104,11 +104,16 @@ Control4 Studio is one npm project at the root:
   the root `tsconfig.json`; `web/` is the page (Preact, built by Vite), checked by `web/tsconfig.json`. Both are in the
   root npm project, so the CI job is `node`, not `web`: `npm run typecheck` runs `tsc` for each.
 - `test/`: Vitest (`npm test`), with fixtures in `test/fixtures/` (excluded from Biome: they are recorded data).
+  The tests run in Node. The page is run by the smoke test, `npm run smoke` (`tools/smoke.mjs`): it builds, opens
+  the demo house in a headless Chrome or Edge and uses it, and fails on a console error, an uncaught exception, a
+  failed request or a part of the page that isn't drawn. A change that adds to the page adds a step to it.
 - `blueprints/`, `packages/`: the Home Assistant blueprints and packages, checked against `contract/control4-z2m.json`.
 - `tools/`: `build.mjs` (the build), the blueprint and package generators (`gen-c4-device.mjs`, `port-zha-*.mjs`) and
   their test helpers, `sync-contract.mjs` and `contract-status.mjs` (the contract's copy and where it stands in
   control4-z2m), `privacy-check.mjs`, `ha-channels.mjs` (the pre-release channel's add-on version, for the release
-  workflow), `release_info.py` (the only Python file) and `base_digest.sh`.
+  workflow), `smoke.mjs` (the smoke test) and `screenshots.mjs` (the README's screenshots), which share
+  `browser.mjs` (the demo house, a headless browser and the DevTools protocol, with no library), `release_info.py`
+  (the only Python file) and `base_digest.sh`.
 
 Generated, copied or committed, and so not linted or formatted by hand (`biome.json` excludes them):
 
@@ -127,9 +132,13 @@ CI jobs (`.github/workflows/ci.yml`):
 | Job | Check name | Why here |
 | --- | --- | --- |
 | `node` | `Node: lint, types, tests, build` | the server, the page and their tests; the committed build must be this build |
+| `smoke` | `Browser: the page opens and saves` | the smoke test: the built page works in a browser, against the demo house |
 | `addon` | `Add-on: lint, base images` | `control4_studio/` is a Home Assistant add-on |
 | `image` | `Image (amd64)`, `Image (aarch64)` | the add-on image builds and its server starts, for each architecture |
 | `repo` | `Repository: version, lint, workflows, privacy` | `config.yaml` and `package.json` agree and the changelog has the version; Ruff on `tools/release_info.py`; zizmor; the contract copy is control4-z2m's (`tools/contract-status.mjs check`); the privacy check |
+
+`smoke` is this repository's own job, not one of the shared ones above. It always runs on GitHub's hosted runners,
+which have Chrome; the self-hosted runner may not.
 
 Besides the two shared workflows, this repository has a third, `.github/workflows/contract-follow.yml` (hourly, and
 by hand). It keeps the contract copy pinned to where control4-z2m really has it: it opens a pull request that re-pins
@@ -146,6 +155,7 @@ and `<zizmor>` are the versions `.github/ci/requirements.txt` pins):
 npm ci --ignore-scripts
 npm run check                     # lint, typecheck, tests, build, as the node job runs them
 git status --short                # empty after the build: control4_studio/app/ is up to date
+npm run smoke                     # the smoke job: the page in a headless Chrome or Edge ($CHROME names another)
 uvx ruff@<ruff> check . && uvx ruff@<ruff> format --check .
 uv run --python 3.12 tools/release_info.py
 uvx zizmor@<zizmor> --persona regular --min-severity medium .github/workflows
