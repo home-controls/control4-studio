@@ -1,5 +1,5 @@
 // The live store (src/server/live.ts) against a fake Home Assistant: it reads once, serves from memory, follows
-// state changes and automation reloads, reconnects, and sets a device's own settings.
+// state changes and automation reloads, reconnects, sets a device's own settings, and reads an automation's runs.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -9,6 +9,7 @@ import {readCatalogue} from "../src/model/catalogue";
 import {OFFLINE} from "../src/model/device-health";
 import {listDevices} from "../src/server/inventory";
 import {type LiveDeps, type LiveEvent, liveStore, type Socket} from "../src/server/live";
+import {recentRuns} from "../src/server/runs";
 import {setDeviceSetting} from "../src/server/store";
 
 const ep = {rest: "http://ha/api", ws: "ws://ha/websocket", token: "t"};
@@ -96,6 +97,12 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
     /** A service call Home Assistant refuses, with this message, when set. */
     let refuse: string | undefined;
     const configReads: string[] = [];
+    /** The traces Home Assistant has, as trace/get gives each; trace/list gives their short form. */
+    const traces: Record<string, unknown>[] = [];
+    /** Runs trace/list still names that trace/get no longer finds: a newer run replaced them in between. */
+    const replaced = new Set<string>();
+    /** Why Home Assistant refuses trace/list, when set. */
+    let noTraces: string | undefined;
     let z2mAnswer: "ok" | "error" | "silent" = "ok";
     const send = (msg: unknown) => queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify(msg)}));
     const mqtt = (topic: string, payload: unknown) => {
@@ -231,6 +238,23 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
                 });
             case "search/related":
                 return reply({automation: related[String(msg.item_id)] ?? []});
+            case "trace/list":
+                if (noTraces)
+                    return queueMicrotask(() =>
+                        socket?.onmessage?.({
+                            data: JSON.stringify({type: "result", id: msg.id, success: false, error: {code: "unauthorized", message: noTraces}}),
+                        }),
+                    );
+                return reply(traces.filter((t) => t.item_id === msg.item_id).map(({trace: _steps, ...short}) => short));
+            case "trace/get": {
+                const found = replaced.has(String(msg.run_id)) ? undefined : traces.find((t) => t.item_id === msg.item_id && t.run_id === msg.run_id);
+                if (found) return reply(found);
+                return queueMicrotask(() =>
+                    socket?.onmessage?.({
+                        data: JSON.stringify({type: "result", id: msg.id, success: false, error: {code: "not_found", message: "The trace could not be found"}}),
+                    }),
+                );
+            }
             case "automation/config": {
                 configReads.push(String(msg.entity_id));
                 const id = (states.find((x) => x.entity_id === msg.entity_id)?.attributes as {id?: string} | undefined)?.id;
@@ -293,6 +317,11 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
             refuse = message;
         },
         configReads,
+        traces,
+        replaced,
+        set noTraces(message: string | undefined) {
+            noTraces = message;
+        },
         get mqttTopics() {
             return [...mqttSubs.keys()];
         },
@@ -744,6 +773,94 @@ describe("a device's own settings, live", () => {
         const r = await setDeviceSetting(store, catalogue, DEVICE, {entity: "switch.hall_setting", value: true});
         expect(r).toEqual({ok: true, entity: "switch.hall_setting", state: "on", confirmed: true});
         expect(ha.calls).toEqual(['switch.turn_on {"entity_id":"switch.hall_setting"}']);
+        store.close();
+    });
+});
+
+describe("a device's runs, live", () => {
+    /** A real trace (test/fixtures), as the hall keypad's automation's: its id, and when it started. */
+    const trace = (name: string, runId: string, start: string, more: Record<string, unknown> = {}) => {
+        const t = JSON.parse(fs.readFileSync(path.resolve(__dirname, "fixtures", `c4-device-trace-${name}.json`), "utf8"));
+        return {...t, item_id: "c4_hall", run_id: runId, timestamp: {start, finish: start}, ...more};
+    };
+    const asked = (ha: ReturnType<typeof fakeHa>) => ha.socket?.sent.filter((m) => String(m.type).startsWith("trace/")).map(({id: _id, ...m}) => m);
+
+    it("asks Home Assistant for the automation's traces, then for each one, as its own trace page does", async () => {
+        const ha = fakeHa();
+        ha.traces.push(trace("tap", "run-tap", "2026-11-25T04:00:03.844398+00:00"), trace("led", "run-led", "2026-11-25T04:00:04.711417+00:00"));
+        const store = liveStore(ep, ha.deps);
+        const runs = await store.runs?.("c4_hall");
+        expect(asked(ha)).toEqual([
+            {type: "trace/list", domain: "automation", item_id: "c4_hall"},
+            {type: "trace/get", domain: "automation", item_id: "c4_hall", run_id: "run-led"},
+            {type: "trace/get", domain: "automation", item_id: "c4_hall", run_id: "run-tap"},
+        ]);
+        expect(runs?.map((r) => [r.summary.run_id, Object.keys((r.trace as {trace: object}).trace).length > 0])).toEqual([
+            ["run-led", true],
+            ["run-tap", true],
+        ]);
+        store.close();
+    });
+
+    it("answers a device's runs newest first, each in words, with its automation for the links", async () => {
+        const ha = fakeHa();
+        ha.traces.push(
+            trace("tap", "run-tap", "2026-11-25T04:00:03.844398+00:00"),
+            trace("failed", "run-failed", "2026-11-25T04:00:04.187889+00:00"),
+            trace("led", "run-led", "2026-11-25T04:00:04.711417+00:00"),
+        );
+        const store = liveStore(ep, ha.deps);
+        const result = await recentRuns(store, await store.snapshot(), DEVICE);
+        expect(result).toMatchObject({ok: true, automation: "c4_hall", kept: 5});
+        expect(result.ok && result.runs.map((r) => [r.id, r.button, r.did, r.outcome])).toEqual([
+            ["run-led", null, "LEDs", "did"],
+            ["run-failed", 3, "Nothing", "nothing"],
+            ["run-tap", 3, "Tap", "did"],
+        ]);
+        // what it acted on, by the names Home Assistant has (it has none for these two)
+        expect(result.ok && result.runs[2].acts).toEqual([{what: "Turned off", on: ["light.one", "light.two"]}]);
+        store.close();
+    });
+
+    it("leaves out what is not a run, and a run a newer one replaced since the list was read", async () => {
+        const ha = fakeHa();
+        ha.traces.push(
+            trace("tap", "run-tap", "2026-11-25T04:00:03.844398+00:00"),
+            // a trigger that looked at a change and did not start the automation: Home Assistant lists it, marked
+            trace("failed", "run-not", "2026-11-25T04:00:04.187889+00:00", {not_triggered: true, script_execution: "not_triggered"}),
+            trace("led", "run-gone", "2026-11-25T03:00:00.000000+00:00"),
+        );
+        ha.replaced.add("run-gone");
+        const store = liveStore(ep, ha.deps);
+        expect((await store.runs?.("c4_hall"))?.map((r) => r.summary.run_id)).toEqual(["run-tap"]);
+        expect(asked(ha)?.map((m) => m.run_id)).toEqual([undefined, "run-tap", "run-gone"]);
+        store.close();
+    });
+
+    it("reads no more than the newest 25 of an automation that keeps more", async () => {
+        const ha = fakeHa();
+        for (let i = 0; i < 30; i++) ha.traces.push(trace("failed", `run-${i}`, `2026-11-25T04:00:${String(i).padStart(2, "0")}.000000+00:00`));
+        const store = liveStore(ep, ha.deps);
+        const runs = await store.runs?.("c4_hall");
+        expect(runs).toHaveLength(25);
+        expect(runs?.[0].summary.run_id).toBe("run-29");
+        expect(runs?.at(-1)?.summary.run_id).toBe("run-5");
+        store.close();
+    });
+
+    it("says so when Home Assistant won't give the runs", async () => {
+        const ha = fakeHa();
+        ha.noTraces = "Unauthorized";
+        const store = liveStore(ep, ha.deps);
+        await expect(recentRuns(store, await store.snapshot(), DEVICE)).rejects.toThrow("Home Assistant didn't give this automation's runs: Unauthorized");
+        store.close();
+    });
+
+    it("answers 404 for a device that isn't one, and asks Home Assistant nothing", async () => {
+        const ha = fakeHa();
+        const store = liveStore(ep, ha.deps);
+        expect(await recentRuns(store, await store.snapshot(), "f".repeat(32))).toEqual({ok: false, status: 404, error: "No such Control4 device."});
+        expect(asked(ha)).toEqual([]);
         store.close();
     });
 });

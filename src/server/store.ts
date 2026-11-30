@@ -11,7 +11,9 @@ import {type DeviceSetting, isSetTo, settingService} from "../model/device-setti
 import {isLedAlertPath} from "../model/led-alert";
 import {remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
+import {STORED_TRACES, type StoredRun} from "../model/run-view";
 import {type Backups, noBackups} from "./backups";
+import {demoPress, demoRuns} from "./demo-runs";
 import {control4OwnLoads, deviceDetail, type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
 import {listRemotes} from "./remotes";
@@ -51,6 +53,11 @@ export interface Store {
     setSetting?(entity: string, value: boolean | number | string): Promise<void>;
     /** MQTT through Home Assistant: what the Zigbee2MQTT page reads and the control4-z2m updates send. */
     mqtt?: MqttLink;
+    /**
+     * An automation's runs that Home Assistant still has a trace of, each with its trace, in no order. Read now, every
+     * time: Home Assistant keeps them (its last few for each automation), Studio keeps none.
+     */
+    runs?(automationId: string): Promise<StoredRun[]>;
 }
 
 /** Reads an installed blueprint's text; undefined when the store can't see it. */
@@ -59,7 +66,8 @@ export type InstalledBlueprint = (path: string) => Promise<string | undefined>;
 /**
  * The demo house, in memory: saves change it until the server stops. Its c4_device blueprint is an older copy of
  * Studio's (one input fewer, one default different) until "installed"; its c4_remote is Studio's own. The device or
- * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried.
+ * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried; a device's
+ * press adds its runs to its automation's (demo-runs.ts), for the page's Recent list.
  */
 export function demoStore(
     make: () => HaSnapshot,
@@ -79,6 +87,15 @@ export function demoStore(
     const which = (path: string): StudioBlueprint =>
         remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : isLedAlertPath(path) ? "c4_kp_led_notify" : "c4_device";
     let opened: string | undefined;
+    /** Each c4_device automation's runs, made up when first asked for, and kept as Home Assistant would: the newest few (src/server/demo-runs.ts). */
+    const runs = new Map<string, StoredRun[]>();
+    let presses = 0;
+    const startOf = (r: StoredRun) => Date.parse(r.summary.timestamp.start);
+    const keepRuns = (id: string, all: StoredRun[]) => runs.set(id, all.sort((x, y) => startOf(x) - startOf(y)).slice(-STORED_TRACES));
+    const runsOf = (id: string, inputs: Record<string, unknown>): StoredRun[] => {
+        if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, Date.now()));
+        return runs.get(id) ?? [];
+    };
     setInterval(() => {
         const d = opened && snap.devices.find((x) => x.id === opened);
         if (!d || !listeners.size) return;
@@ -91,6 +108,9 @@ export function demoStore(
         }
         const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
         const button = 1 + Math.floor(Math.random() * buttons);
+        // the press's runs, as its automation would make them: Home Assistant keeps the newest few
+        const a = snap.automations.find((x) => x.inputs.c4_device === d.id);
+        if (a) keepRuns(a.id, [...runsOf(a.id, a.inputs), ...demoPress(a.id, a.inputs, button, presses++, Date.now())]);
         for (const fn of listeners) fn({kind: "press", device: d.id, button, event: "initial_switch_press"});
     }, 4_000).unref();
     const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
@@ -132,6 +152,10 @@ export function demoStore(
             }, 150).unref();
         },
         snapshot: async () => structuredClone(snap),
+        async runs(id) {
+            const a = snap.automations.find((x) => x.id === id);
+            return a ? structuredClone(runsOf(a.id, a.inputs)) : [];
+        },
         async storedConfig(id) {
             const a = all().find((x) => x.id === id);
             return a ? structuredClone({id: a.id, alias: a.alias, description: "", use_blueprint: {path: a.path, input: a.inputs}}) : undefined;

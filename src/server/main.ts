@@ -11,6 +11,8 @@
  *   node server.mjs --demo     the demo house, in memory: saves change it until the server stops
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
+ * GET api/devices/<id>/runs: what its buttons last did, its c4_device automation's runs that Home Assistant still has a
+ *     trace of, newest first, in words (runs.ts). Read from Home Assistant each time; Studio keeps none.
  * GET api/remote-catalogue, api/remotes, api/remotes/<id>, api/remotes/<id>/backups: the SR250 and SR260 remotes and
  *     their c4_remote automations. GET api/remotes/<id>/move: a remote's older automations as one c4_remote set-up (a
  *     save with turnOff then turns them off).
@@ -51,6 +53,7 @@ import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
 import {postRoute} from "./routes";
+import {recentRuns} from "./runs";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {demoZ2m} from "./z2m-demo";
@@ -277,6 +280,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
         return send(req, res, 200, {entities});
+    }
+    const ran = /^devices\/([0-9a-f]{32})\/runs$/.exec(route);
+    if (ran) {
+        const result = await recentRuns(store, snap, ran[1]);
+        if (!result.ok) return send(req, res, result.status, {error: result.error});
+        return send(req, res, 200, {automation: result.automation, runs: result.runs, kept: result.kept});
     }
     const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
     if (detail) {
