@@ -7,6 +7,7 @@
 import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
+import {type DeviceHealth, healthProblems} from "../model/device-health";
 import {type DeviceMove, planDeviceMove} from "../model/device-move";
 import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
@@ -17,6 +18,7 @@ import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 import {deviceSettings} from "./device-settings";
+import {healthOf} from "./health";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
 export interface DeviceEntry {
@@ -231,8 +233,10 @@ export interface DeviceSummary {
     automation: {id: string; entityId: string | null; alias: string; enabled: boolean} | null;
     /** Its Control4 events entity (control4-z2m's ADR 0005), which c4_device hears its buttons through. */
     eventsEntity: string | null;
-    /** What stops c4_device from working with it, in plain words. */
+    /** What stops c4_device from working with it, and what is wrong with the device itself (offline, battery low), in plain words. */
     problems: string[];
+    /** The device itself: offline, last seen, link quality, battery, as far as Zigbee2MQTT says (device-health.ts). */
+    health: DeviceHealth;
 }
 
 /** One button of a device, as the editor shows it. */
@@ -305,7 +309,8 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
         const events = eventsEntityOf(snap, d.id, ieee);
         const mine = snap.automations.filter((a) => a.inputs.c4_device === d.id);
         const a = mine[0];
-        const problems: string[] = [];
+        const health = healthOf(snap, d.id);
+        const problems: string[] = healthProblems(health);
         if (!events) problems.push(NO_EVENTS);
         if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
         out.push({
@@ -318,6 +323,7 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
             automation: a ? {id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled} : null,
             eventsEntity: events,
             problems,
+            health,
         });
     }
     const key = (s: DeviceSummary) => `${s.area ?? "￿"}\u0000${s.name}`.toLowerCase();
