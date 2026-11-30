@@ -1,9 +1,11 @@
 // Every Control4 device c4_device takes, and every remote c4_remote takes, by area: each as a card with a small drawing
 // of it (a wall device in its finish with its LEDs as they are now, a remote with its screen), what it controls or
 // shows, whether it is set up, and what is wrong. Filters narrow the list to what is on now, what isn't set up, or
-// what needs attention. Hovering or focusing a card reads its page ahead, so opening it is instant. At the foot, the
-// blueprints' earlier copies, when Studio has kept any (blueprint-copies.tsx).
+// what needs attention; a device that is offline or low on battery says so in a word, in place of "Needs attention".
+// Hovering or focusing a card reads its page ahead, so opening it is instant. At the foot, the blueprints' earlier
+// copies, when Studio has kept any (blueprint-copies.tsx).
 import {useState} from "preact/hooks";
+import {healthWord} from "../../src/model/device-health";
 import {remoteProfileOf} from "../../src/model/profiles";
 import {
     type DeviceSummary,
@@ -61,7 +63,13 @@ function RemoteCard({r}: {r: RemoteSummary}) {
                 </span>
                 <span class="status t-small" title={r.problems.join(" ") || undefined}>
                     <span class={`dot ${r.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
-                    {r.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                    {r.problems.length
+                        ? (healthWord(r.health) ?? "Needs attention")
+                        : status === "ok"
+                          ? "Set up"
+                          : status === "off"
+                            ? "Turned off"
+                            : "Not set up"}
                 </span>
             </span>
         </a>
@@ -116,7 +124,13 @@ function DeviceCard({d}: {d: DeviceSummary}) {
                 </span>
                 <span class="status t-small" title={d.problems.join(" ") || undefined}>
                     <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
-                    {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                    {d.problems.length
+                        ? (healthWord(d.health) ?? "Needs attention")
+                        : status === "ok"
+                          ? "Set up"
+                          : status === "off"
+                            ? "Turned off"
+                            : "Not set up"}
                 </span>
             </span>
         </a>

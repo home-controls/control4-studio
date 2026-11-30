@@ -1,13 +1,14 @@
 // The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
-// device list, a device's page, a change to a button and Save, an earlier version loaded and saved back, a remote's
-// page, Studio's blueprint installed and the earlier copy put back, and the Zigbee2MQTT tab.
+// device list, Need attention with the offline device, a device's page, a change to a button and Save, an earlier
+// version loaded and saved back, a remote's page, Studio's blueprint installed and the earlier copy put back, and the
+// Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
 //
 // A piece of work that adds something to the page adds its step to `steps` below.
-import {DEMO_KEYPAD, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
+import {DEMO_KEYPAD, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
 
 /** Says which step failed and why, and makes this run a failure. */
 function failed(step, why) {
@@ -128,12 +129,28 @@ const steps = [
         },
     ],
     [
+        "Need attention shows the offline device",
+        async () => {
+            const offline = `a[href="#/device/${DEMO_OFFLINE}"]`;
+            const status = (card) => `${q(`${card} .status`)}?.textContent`;
+            await click("The Need attention filter", withText(".list-filters button", "Need attention"));
+            await see("the offline dimmer under Need attention, saying Offline", `${status(offline)} === "Offline"`);
+            await see("the remote low on battery there too", `${status(`a[href="#/remote/${DEMO_LOW_REMOTE}"]`)} === "Battery low"`);
+            await see("a device with nothing wrong left out", `!${q(`a[href="#/device/${DEMO_KEYPAD}"]`)}`);
+            await click("The offline dimmer's card", q(offline));
+            await see("Offline in its page's header", withText(`${EDITING} .head-chips .chip.bad`, "Offline"));
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the whole device list again", q(`a[href="#/device/${DEMO_KEYPAD}"] svg.drawing`));
+        },
+    ],
+    [
         "a device's page",
         async () => {
             const {device} = await api(`devices/${DEMO_KEYPAD}`);
             await click("The keypad's card", q(`a[href="#/device/${DEMO_KEYPAD}"]`));
             await see("the device's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(device.name)}`);
             await see("the device's drawing and its button editor", `${q(`${EDITING} .drawing-card svg.drawing`)} && ${q(HOLD)}`);
+            await see("when it was last seen, in its header", withText(`${EDITING} .head-chips .chip`, "Last seen"));
         },
     ],
     [

@@ -10348,7 +10348,7 @@ function demoSettings(model) {
       return [];
   }
 }
-function demoSnapshot(fixtures) {
+function demoSnapshot(fixtures, now = Date.now()) {
   const devices = [];
   const entities2 = [];
   const states = {};
@@ -10402,6 +10402,24 @@ function demoSnapshot(fixtures) {
       });
       states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
     }
+    const seen = n % 3 === 0 || /^C4-SR/.test(model);
+    const readings2 = [
+      ["last_seen", "Last seen", new Date(now - Math.round(rand(`${name} seen`) * 90) * 6e4).toISOString(), { device_class: "timestamp" }],
+      ["linkquality", "Linkquality", String(40 + Math.round(rand(`${name} lqi`) * 200)), { unit_of_measurement: "lqi", state_class: "measurement" }]
+    ];
+    for (const [key, label, state, attributes] of readings2) {
+      const entity_id = `sensor.${slug2}_${key}`;
+      entities2.push({
+        entity_id,
+        device_id: id,
+        unique_id: `${ieee}_${key}_zigbee2mqtt`,
+        platform: "mqtt",
+        disabled_by: seen ? null : "integration",
+        entity_category: "diagnostic",
+        original_name: label
+      });
+      if (seen) states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
+    }
     return d;
   };
   fixtures.forEach((inputs, i) => {
@@ -10427,7 +10445,7 @@ function demoSnapshot(fixtures) {
     addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
   addDevice("C4-DIM1-Z", "Old extension dimmer", false);
   const remoteAutomations = [];
-  const addRemote = (model, name, area, screen) => {
+  const addRemote = (model, name, area, screen, battery) => {
     const d = addDevice(model, name);
     d.area_id = `area_${area}`;
     const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -10442,12 +10460,24 @@ function demoSnapshot(fixtures) {
       entities2.push({ entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config" });
       states[entity_id] = { state, attributes: { friendly_name: `${name} ${label}` } };
     }
+    entities2.push({
+      entity_id: `sensor.${slug2}_battery`,
+      device_id: d.id,
+      unique_id: `${ieee}_battery_zigbee2mqtt`,
+      platform: "mqtt",
+      disabled_by: null,
+      entity_category: "diagnostic"
+    });
+    states[`sensor.${slug2}_battery`] = {
+      state: String(battery),
+      attributes: { device_class: "battery", unit_of_measurement: "%", state_class: "measurement", friendly_name: `${name} Battery` }
+    };
     return d;
   };
   const remoteAutomation = (blueprint, id, alias, inputs) => remoteAutomations.push({ id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint });
   const box = "media_player.living_room_tv_box";
   const tv = "media_player.bedroom_tv";
-  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" });
+  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" }, 84);
   remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
     remote: sr260.id,
     preset: "apple_tv",
@@ -10463,7 +10493,7 @@ function demoSnapshot(fixtures) {
     menu_1_kind: "entities",
     menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"]
   });
-  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" });
+  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" }, 61);
   remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
     remote: sr250.id,
     nav_remote: "remote.bedroom_tv",
@@ -10472,6 +10502,16 @@ function demoSnapshot(fixtures) {
   });
   remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", { remote: sr250.id, watch_player: tv });
   remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", { remote: sr250.id });
+  addRemote("C4-SR260", "Office remote", 9, { room: "Office", source: "" }, 12);
+  const unplugged = addDevice("C4-DIM1-Z", "Unplugged dimmer");
+  for (const e of entities2) {
+    if (e.device_id !== unplugged.id || e.unique_id.endsWith("_control4_event")) continue;
+    e.disabled_by = null;
+    states[e.entity_id] = {
+      state: "unavailable",
+      attributes: { friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}` }
+    };
+  }
   for (const [e, name, state, attributes] of [
     [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
     ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -10807,6 +10847,51 @@ function sceneProblems(b) {
   if (b.watch.length > 0) problems.push("LED watches is set, so the LED follows those entities, not the Scene.");
   return problems;
 }
+
+// src/model/device-health.ts
+var LOW_BATTERY = 20;
+var UNAVAILABLE = "unavailable";
+var NO_VALUE = /* @__PURE__ */ new Set([UNAVAILABLE, "unknown", "none", ""]);
+var isEventsEntity = (e) => e.uniqueId.endsWith("_control4_event");
+var isProperty = (uniqueId, property) => new RegExp(`^0x[0-9a-f]{16}_${property}(_|$)`, "i").test(uniqueId);
+function numberOf(state, min, max) {
+  if (state === void 0 || NO_VALUE.has(state.trim().toLowerCase())) return void 0;
+  const n = Number(state);
+  return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
+}
+function lastSeenOf(state) {
+  if (state === void 0 || NO_VALUE.has(state.trim().toLowerCase())) return void 0;
+  const ms = /^\d+(\.\d+)?$/.test(state.trim()) ? Number(state) : Date.parse(state);
+  return Number.isFinite(ms) && ms >= Date.UTC(2001, 0, 1) ? new Date(ms).toISOString() : void 0;
+}
+function deviceHealth(entities2) {
+  const own = entities2.filter((e) => e.platform === "mqtt" && !e.disabled && e.state !== void 0 && !isEventsEntity(e));
+  const offline = own.length > 0 && own.every((e) => e.state === UNAVAILABLE);
+  const stateOf = (is) => own.find((e) => e.entityId.startsWith("sensor.") && is(e))?.state;
+  const lastSeen = lastSeenOf(stateOf((e) => isProperty(e.uniqueId, "last_seen")));
+  const linkQuality = numberOf(
+    stateOf((e) => isProperty(e.uniqueId, "linkquality")),
+    0,
+    255
+  );
+  const battery = numberOf(
+    stateOf((e) => e.deviceClass === "battery"),
+    0,
+    100
+  );
+  return {
+    offline,
+    ...lastSeen !== void 0 ? { lastSeen } : {},
+    ...linkQuality !== void 0 ? { linkQuality } : {},
+    ...battery !== void 0 ? { battery: Math.round(battery) } : {}
+  };
+}
+var batteryLow = (h) => h.battery !== void 0 && h.battery < LOW_BATTERY;
+var OFFLINE = "Offline: Home Assistant has it as unavailable. Check its power or batteries; if every device is offline, check Zigbee2MQTT.";
+function healthProblems(h) {
+  return [...h.offline ? [OFFLINE] : [], ...batteryLow(h) ? [`Battery low: ${h.battery} %.`] : []];
+}
+var healthMark = (h) => `${h.offline ? "offline" : "there"} ${h.battery ?? "-"}`;
 
 // src/model/automation-steps.ts
 var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
@@ -11559,6 +11644,28 @@ function deviceSettings(snap, deviceId, deviceName, automation) {
   return sortSettings(out);
 }
 
+// src/server/health.ts
+var healthEntity = (e, s) => ({
+  entityId: e.entity_id,
+  uniqueId: e.unique_id,
+  platform: e.platform,
+  disabled: !!e.disabled_by,
+  ...s ? { state: s.state } : {},
+  ...typeof s?.attributes?.device_class === "string" ? { deviceClass: s.attributes.device_class } : {}
+});
+function healthOf(snap, deviceId) {
+  return deviceHealth(snap.entities.filter((e) => e.device_id === deviceId).map((e) => healthEntity(e, snap.states[e.entity_id])));
+}
+function healthMarks(snap) {
+  const mine = new Map(snap.devices.filter((d) => profileOf(d.model_id) || remoteProfileOf(d.model_id)).map((d) => [d.id, []]));
+  for (const e of snap.entities) if (e.device_id) mine.get(e.device_id)?.push(healthEntity(e, snap.states[e.entity_id]));
+  return [...mine].map(([id, entities2]) => `${id} ${healthMark(deviceHealth(entities2))}`).join("\n");
+}
+function mayChangeHealth(before, next) {
+  if (before?.state === next?.state) return false;
+  return before?.state === "unavailable" || next?.state === "unavailable" || (next ?? before)?.attributes?.device_class === "battery";
+}
+
 // src/server/inventory.ts
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
@@ -11647,7 +11754,8 @@ function listDevices(snap) {
     const events2 = eventsEntityOf(snap, d.id, ieee);
     const mine = snap.automations.filter((a2) => a2.inputs.c4_device === d.id);
     const a = mine[0];
-    const problems = [];
+    const health = healthOf(snap, d.id);
+    const problems = healthProblems(health);
     if (!events2) problems.push(NO_EVENTS);
     if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
     out.push({
@@ -11659,7 +11767,8 @@ function listDevices(snap) {
       ieee,
       automation: a ? { id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled } : null,
       eventsEntity: events2,
-      problems
+      problems,
+      health
     });
   }
   const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
@@ -12012,7 +12121,8 @@ function listRemotes(snap) {
     const older = all.filter((a) => a.blueprint !== "c4_remote");
     const olderNames = (list2) => [...new Set(list2.map((a) => a.blueprint))].join(", ");
     const olderOn = older.filter((a) => a.enabled);
-    const problems = [];
+    const health = healthOf(snap, d.id);
+    const problems = healthProblems(health);
     if (!events2) problems.push(NO_EVENTS);
     if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
     if (mine.length && olderOn.length)
@@ -12029,7 +12139,8 @@ function listRemotes(snap) {
       automation: mine[0] ? refOf(mine[0]) : null,
       older: older.map((a) => ({ ...refOf(a), blueprint: a.blueprint })),
       eventsEntity: events2,
-      problems
+      problems,
+      health
     });
   }
   const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
@@ -12477,6 +12588,7 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
 var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 var READY_TIMEOUT = 2e4;
 var PUSH_EVERY = 250;
+var HEALTH_AFTER = 500;
 var defaultDeps = {
   connect: (url) => new WebSocket(url),
   fetch: (...a) => fetch(...a),
@@ -12523,6 +12635,17 @@ function liveStore(ep, deps = defaultDeps) {
       const own = control4OwnLoads(snap);
       emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e)) });
     }, PUSH_EVERY);
+  };
+  let healthTold = "";
+  let healthTimer;
+  const checkHealthSoon = () => {
+    healthTimer ??= setTimeout(() => {
+      healthTimer = void 0;
+      const now = healthMarks(snap);
+      if (now === healthTold) return;
+      healthTold = now;
+      emit({ kind: "inventory" });
+    }, HEALTH_AFTER);
   };
   const command = (msg) => new Promise((resolve, reject) => {
     if (!ws) return reject(new Error("not connected to Home Assistant"));
@@ -12612,6 +12735,7 @@ function liveStore(ep, deps = defaultDeps) {
     const byId = {};
     for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
     snap = { ...snap, devices, areas, entities: entities2, states: byId, automationIds: automationIdsOf(byId) };
+    healthTold = healthMarks(snap);
     await readAutomations();
   }
   const registryReads = {
@@ -12683,6 +12807,7 @@ function liveStore(ep, deps = defaultDeps) {
       if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
       else delete snap.states[entity];
       if (PUSHED.test(entity)) queueState(entity, next);
+      if (mayChangeHealth(before, next)) checkHealthSoon();
       if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
       if (!entity.startsWith("automation.")) return;
       if (!before !== !next) {

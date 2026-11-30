@@ -1,5 +1,6 @@
 // The add-on's view of the remotes (src/server/remotes.ts), and saving a remote's c4_remote automation through a store
-// (src/server/store.ts), on the demo house: an SR260 set up with c4_remote, an SR250 on the older remote blueprints.
+// (src/server/store.ts), on the demo house: an SR260 set up with c4_remote, an SR250 on the older remote blueprints,
+// and an SR260 not set up yet.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,19 +29,20 @@ const byName = (snap: HaSnapshot, name: string) => {
 };
 
 describe("the remote list", () => {
-    it("lists the SR250 and the SR260, room by room, with their automations, and no wall device", () => {
+    it("lists the SR250 and the SR260s, room by room, with their automations, and no wall device", () => {
         const snap = demo();
         const list = listRemotes(snap);
         expect(list.map((r) => [r.name, r.model, r.area])).toEqual([
             ["Bedroom remote", "C4-SR250B", "Bedroom 1"],
             ["Living room remote", "C4-SR260", "Living room"],
+            ["Office remote", "C4-SR260", "Office"],
         ]);
         const sr260 = byName(snap, "Living room remote");
         expect(sr260).toMatchObject({modelName: "SR260 remote", automation: {id: "c4_remote_living_room_remote", enabled: true}, older: [], problems: []});
         expect(sr260.eventsEntity).toBe("event.living_room_remote_control4_events");
         expect(sr260.ieee).toMatch(/^0x000fff00[0-9a-f]{8}$/);
         // the wall devices' list is as it was
-        expect(listDevices(snap)).toHaveLength(42);
+        expect(listDevices(snap)).toHaveLength(43);
     });
 
     it("names a remote set up with the older remote blueprints, and what moving it is for", () => {

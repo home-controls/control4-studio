@@ -18,6 +18,10 @@ export const demoId = (n) => n.toString(16).padStart(32, "0");
 export const DEMO_KEYPAD = demoId(0x09);
 /** The demo's SR260 remote, set up with c4_remote. */
 export const DEMO_REMOTE = demoId(0x2b);
+/** The demo's SR260 remote whose battery is low, not set up yet. */
+export const DEMO_LOW_REMOTE = demoId(0x2d);
+/** The demo's dimmer that is offline: every entity Zigbee2MQTT made for it is unavailable. */
+export const DEMO_OFFLINE = demoId(0x2e);
 
 export function findBrowser() {
     const candidates = [

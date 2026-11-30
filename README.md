@@ -32,6 +32,17 @@ The **Devices** page lists every Control4 wall device in the house, room by room
 LEDs and what it controls, live, so you can see what's on, what isn't set up yet, and what needs attention. Use
 the filters along the top to show just those.
 
+A device that has dropped off the network says **Offline** on its card, and a remote whose battery is under 20 % says
+**Battery low**. Both count under **Need attention**, and a device moves there as it happens. A device's page also
+shows when Zigbee2MQTT last heard from it and its link quality, and a remote's page its battery. Studio reads all of
+this from what Zigbee2MQTT gives Home Assistant, so it shows only what is turned on there:
+
+- **Offline** needs `availability` on in Zigbee2MQTT. Zigbee2MQTT then gives a mains device up after 10 minutes
+  without an answer, and a remote after 25 hours, unless you set other times.
+- **Last seen** needs `advanced.last_seen` set in Zigbee2MQTT (`ISO_8601`), and the device's **Last seen** entity
+  enabled in Home Assistant.
+- **Link quality** needs the device's **Linkquality** entity enabled in Home Assistant.
+
 ### Set up a button by clicking it
 
 Open a device and click a button on the drawing. Then choose:
@@ -162,6 +173,8 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
   automations listen to. Remote menus need control4-z2m 0.5.0 or later.
 - **For the Zigbee2MQTT tab:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and
   `advanced.enable_external_js` turned on in each instance's settings.
+- **To see a device that is offline:** `availability` turned on in Zigbee2MQTT, and for when it was last seen,
+  `advanced.last_seen` (see **See the whole house at a glance** above). Studio works without them.
 
 ## Install
 

@@ -5,7 +5,8 @@
  * other automation's config is read too, over the same WebSocket, for where else a device's buttons or LEDs are
  * handled. Every read is then served from memory.
  *
- * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe).
+ * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe), and
+ *   says the list changed when a Control4 device goes offline or comes back, or a remote's battery reports another level.
  * - `automation_reloaded` (after any automation is saved or reloaded) reads those automations again.
  * - A registry's `*_registry_updated` reads that registry again.
  * - A dropped connection reconnects, with a growing pause, and reads everything again.
@@ -18,6 +19,7 @@ import type {EntityState} from "../model/led-preview";
 import type {OtherAutomation} from "../model/other-automations";
 import {remoteProfileOf} from "../model/profiles";
 import type {HaEndpoint} from "./ha";
+import {healthMarks, mayChangeHealth} from "./health";
 import {
     type AreaEntry,
     type C4Automation,
@@ -39,7 +41,7 @@ export type LiveEvent =
      * c4_device automation names or a Control4 device's own load, so the device list's drawings and live state change.
      */
     | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
-    /** The set of devices, their automations or their Zigbee2MQTT options changed: read the list again. */
+    /** The set of devices, their automations, their Zigbee2MQTT options or a device's health changed: read the list again. */
     | {kind: "inventory"}
     /** A button was pressed on a Control4 device: its device id and Button number, as its events entity said. */
     | {kind: "press"; device: string; button: number; event: string}
@@ -79,6 +81,8 @@ const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|r
 const READY_TIMEOUT = 20_000;
 /** State changes are passed on to pages in batches, at most this often. */
 const PUSH_EVERY = 250;
+/** How long after an entity goes unavailable or comes back the devices' health is looked at: a device's entities all go together. */
+const HEALTH_AFTER = 500;
 
 const defaultDeps: LiveDeps = {
     connect: (url) => new WebSocket(url) as unknown as Socket,
@@ -133,6 +137,24 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             const own = control4OwnLoads(snap);
             emit({kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e))});
         }, PUSH_EVERY);
+    };
+
+    /** What the list shows of each Control4 device's health (healthMarks), as open pages last read it. */
+    let healthTold = "";
+    let healthTimer: ReturnType<typeof setTimeout> | undefined;
+    /**
+     * Looks at the Control4 devices' health a moment from now, once for a burst of changes, and says the list changed
+     * if any is offline that wasn't, back, or has another battery level. A device seen again or heard better says
+     * nothing: that changes with every press.
+     */
+    const checkHealthSoon = () => {
+        healthTimer ??= setTimeout(() => {
+            healthTimer = undefined;
+            const now = healthMarks(snap);
+            if (now === healthTold) return;
+            healthTold = now;
+            emit({kind: "inventory"});
+        }, HEALTH_AFTER);
     };
 
     const command = (msg: Record<string, unknown>): Promise<unknown> =>
@@ -239,6 +261,8 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         const byId: Record<string, EntityState> = {};
         for (const s of states) byId[s.entity_id] = {state: s.state, attributes: s.attributes};
         snap = {...snap, devices, areas, entities, states: byId, automationIds: automationIdsOf(byId)};
+        // pages read everything again after a reconnect (bridge/info says the list changed): health is as they will read it
+        healthTold = healthMarks(snap);
         await readAutomations();
     }
 
@@ -323,6 +347,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             if (next) snap.states[entity] = {state: next.state, attributes: next.attributes};
             else delete snap.states[entity];
             if (PUSHED.test(entity)) queueState(entity, next);
+            if (mayChangeHealth(before, next)) checkHealthSoon();
             if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
             if (!entity.startsWith("automation.")) return;
             if (!before !== !next) {
