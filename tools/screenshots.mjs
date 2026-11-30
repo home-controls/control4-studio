@@ -1,138 +1,32 @@
 // The README's screenshots, from the demo house: `npm run screenshots` (it builds first). It starts its own demo
-// server, drives a headless Chrome or Edge through the DevTools protocol, and writes the PNGs to docs/images/. Run it
-// again after a change to the page, and commit the images with it.
+// server, drives a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs, which says how the
+// browser is found), and writes the PNGs to docs/images/. Run it again after a change to the page, and commit the
+// images with it.
 //
 //   node tools/screenshots.mjs [--only <name>...]
-//
-// The browser is $CHROME if set, else the first Chrome, Edge or Chromium found in the usual places.
-import {spawn} from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import {fileURLToPath} from "node:url";
+import {DEMO_KEYPAD, DEMO_REMOTE, demoId, openDemo, ROOT, sleep, until} from "./browser.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "docs", "images");
-const SERVER_PORT = 8097;
-const DEBUG_PORT = 9337;
-const BASE = `http://127.0.0.1:${SERVER_PORT}/`;
 const WIDTH = 1280;
 const HEIGHT = 820;
 
-/** The demo house's device ids are its device numbers, in hex. */
-const device = (n) => n.toString(16).padStart(32, "0");
-/** The black configurable keypad with engravings: the device page and the day/night drawings. */
-const KEYPAD = `#/device/${device(0x09)}`;
-/** The demo's SR260 remote, set up with c4_remote: the remote page. */
-const REMOTE = `#/remote/${device(0x2b)}`;
+/** The device page and the day/night drawings. */
+const KEYPAD = `#/device/${DEMO_KEYPAD}`;
+/** The remote page. */
+const REMOTE = `#/remote/${DEMO_REMOTE}`;
 /** One drawing of each kind of device, for the row of cut-outs. */
 const MODELS = {dimmer: 0x05, "keypad-6": 0x24, "configurable-almond": 0x01, "configurable-black": 0x09, fan: 0x26, outlet: 0x27};
 
 const only = process.argv.includes("--only") ? process.argv.slice(process.argv.indexOf("--only") + 1) : null;
 const wanted = (name) => !only || only.some((o) => name.startsWith(o));
 
-function findBrowser() {
-    const candidates = [
-        process.env.CHROME,
-        "C:/Program Files/Google/Chrome/Application/chrome.exe",
-        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        "/usr/bin/google-chrome",
-        "/usr/bin/chromium",
-        "/usr/bin/chromium-browser",
-        "/usr/bin/microsoft-edge",
-    ];
-    const found = candidates.find((c) => c && fs.existsSync(c));
-    if (!found) throw new Error("No Chrome, Edge or Chromium found: set CHROME to one.");
-    return found;
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Polls `get` until it returns something truthy. */
-async function until(what, get, ms = 20_000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-        try {
-            const v = await get();
-            if (v) return v;
-        } catch {}
-        await sleep(150);
-    }
-    throw new Error(`Timed out waiting for ${what}.`);
-}
-
-const server = spawn(process.execPath, [path.join(ROOT, "control4_studio", "app", "server.mjs"), "--demo"], {
-    env: {...process.env, PORT: String(SERVER_PORT)},
-    stdio: "ignore",
-});
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "c4s-screenshots-"));
-const browser = spawn(
-    findBrowser(),
-    [
-        "--headless=new",
-        `--remote-debugging-port=${DEBUG_PORT}`,
-        `--user-data-dir=${profile}`,
-        "--hide-scrollbars",
-        "--no-first-run",
-        "--disable-extensions",
-        // a page kept for Back would keep its live-updates stream, and six of them use up the browser's connections
-        "--disable-features=BackForwardCache",
-        "about:blank",
-    ],
-    {stdio: "ignore"},
-);
-
-function stop() {
-    server.kill();
-    browser.kill();
-}
-
+const {base: BASE, cdp, stop} = await openDemo("screenshots");
 try {
-    await until("the demo server", async () => (await fetch(`${BASE}api/devices`)).ok);
-    const targets = await until("the browser", async () => {
-        const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
-        return list.some((t) => t.type === "page") && list;
-    });
-    const cdp = await connect(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
     await shoot(cdp);
-    cdp.close();
 } finally {
-    stop();
-    await sleep(500);
-    fs.rmSync(profile, {recursive: true, force: true});
-}
-
-/** A DevTools protocol session: send(method, params) and evaluate(expression). */
-async function connect(url) {
-    const ws = new WebSocket(url);
-    await new Promise((resolve, reject) => {
-        ws.addEventListener("open", resolve, {once: true});
-        ws.addEventListener("error", reject, {once: true});
-    });
-    let seq = 0;
-    const pending = new Map();
-    ws.addEventListener("message", (e) => {
-        const m = JSON.parse(e.data);
-        const p = pending.get(m.id);
-        if (!p) return;
-        pending.delete(m.id);
-        if (m.error) p.reject(new Error(`${p.method}: ${m.error.message}`));
-        else p.resolve(m.result);
-    });
-    const send = (method, params = {}) =>
-        new Promise((resolve, reject) => {
-            const id = ++seq;
-            pending.set(id, {resolve, reject, method});
-            ws.send(JSON.stringify({id, method, params}));
-        });
-    const evaluate = async (expression) => {
-        const r = await send("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true});
-        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-        return r.result.value;
-    };
-    return {send, evaluate, close: () => ws.close()};
+    await stop();
 }
 
 async function shoot({send, evaluate}) {
@@ -228,7 +122,7 @@ async function shoot({send, evaluate}) {
         })()`);
         for (const [name, n] of Object.entries(MODELS)) {
             const clip = await evaluate(`(() => {
-                const e = document.querySelector('a[href="#/device/${device(n)}"] svg.drawing');
+                const e = document.querySelector('a[href="#/device/${demoId(n)}"] svg.drawing');
                 e.scrollIntoView({block: "center"});
                 const r = e.getBoundingClientRect();
                 return {x: r.x + scrollX - 2, y: r.y + scrollY - 2, width: r.width + 4, height: r.height + 4};
