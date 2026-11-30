@@ -2,7 +2,10 @@
 
 ## 0.7.1
 
-- **Move into Studio takes over only what it really replaces.** It offered to turn off an automation that wasn't
+- **Moving in turns off only what you tick.** A move lists the old automations it can turn off, each with a link to it
+  in Home Assistant, and none is ticked to start with: Studio reads what an automation does, but not all that its
+  templates may do, so whether it has anything else to do is yours to say. Before, saving turned each of them off.
+- **Move into Studio offers only what it really replaces.** It offered to turn off an automation that wasn't
   what c4_device would do: one that turns something else on when a dimmer's load goes off (or only had `turn_on` in its
   id) was taken for **Keep its own load on**, and any automation that runs on a hold was taken for **Hold to dim**, even
   one that runs a script. Now an automation moves only when everything in it is known to come over: a hold of this

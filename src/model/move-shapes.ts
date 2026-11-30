@@ -22,8 +22,11 @@ import {buttonsIn, type DeviceRefs, type Gesture, triggerHears} from "./other-au
 
 type Condition = Record<string, unknown>;
 
-/** A template that depends on the time or on chance, wherever it is. */
-const TIME = /\b(?:now|utcnow|today_at|as_timestamp|time_since|time_until|relative_time)\s*\(|\brandom\b/;
+/** A template that depends on the time or on chance, or looks entities up, wherever it is. */
+const OTHER = /\b(?:now|utcnow|today_at|as_timestamp|time_since|time_until|relative_time|expand|(?:area|label|floor|device|integration)_\w+)\s*\(|\brandom\b|~/;
+
+/** A template that says what is done otherwise, or by any but: what that is for, it doesn't name. */
+const OTHERS = /\{%|\b(?:else|elif|iif|not|reject\w*)\b|!=/;
 
 /** What dims a light: a level move, or a step of its brightness. */
 const DIM = /^brightness_(?:move|step)(?:_onoff|_pct)?$/;
@@ -40,8 +43,9 @@ export function dims(c: Call): boolean {
     try {
         return only(Object(JSON.parse(text)));
     } catch {
-        // a template: as far as its words go
-        return /\bbrightness_(?:move|step)(?:_onoff|_pct)?\b/.test(text) && !/\b(?:color|color_temp|effect|state|scene_recall)['"]?\s*:/.test(text);
+        // a template: by the keys it names
+        const keys = [...text.matchAll(/["'](\w+)["']\s*:/g)].map((m) => [m[1], null]);
+        return only(Object.fromEntries(keys));
     }
 }
 
@@ -50,7 +54,7 @@ export const stepsFan = (c: Call) => /^fan\.(?:increase|decrease)_speed$/.test(c
 
 /** The conditions a list or group of conditions is made of, and how they are put together (null for a `not`). */
 function partsOf(c: Condition): {all: boolean; parts: unknown[]} | null {
-    const listed = (x: unknown) => (Array.isArray(x) ? x : [x]);
+    const listed = (x: unknown) => (Array.isArray(x) ? x : [x]).filter((p) => (p as Condition | null)?.enabled !== false);
     if ("and" in c) return {all: true, parts: listed(c.and)};
     if ("or" in c) return {all: false, parts: listed(c.or)};
     if (c.condition === "and") return {all: true, parts: listed(c.conditions)};
@@ -72,16 +76,15 @@ function plain(c: unknown): boolean {
 
 /** Whether a condition holds only for the device `refs` names: a template that says so, and nothing that says otherwise. */
 function tellsApart(c: unknown, refs: DeviceRefs): boolean {
-    const says = (text: string) => text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee));
     let text = templateOf(c)?.toLowerCase();
     if (text === undefined) {
         const group = typeof c === "object" && c !== null ? partsOf(c as Condition) : null;
         return !!group && (group.all ? group.parts.some((p) => tellsApart(p, refs)) : group.parts.every((p) => tellsApart(p, refs)));
     }
-    if (!says(text) || /!=|\bnot\b|\belse\b/.test(text)) return false;
+    const is = new RegExp(`==\\s*\\\\?['"](?:${refs.id}|${refs.ieee})\\\\?['"]|['"](?:${refs.id}|${refs.ieee})\\\\?['"]\\s*==`);
     // an "or" beside it lets others in; one inside brackets (either of two buttons) doesn't
     if (/\bor\b/.test(text)) for (let was = ""; was !== text; ) [was, text] = [text, text.replace(/\([^()]*\)/g, "")];
-    return says(text) && !/\bor\b/.test(text);
+    return is.test(text) && !/\bor\b/.test(text);
 }
 
 /** A hold a button's own hold can take over: what it does, and each of its calls with the buttons it runs for. */
@@ -104,7 +107,8 @@ export function holdShape(
     if (hears.gestures.length !== 1 || hears.gestures[0] !== "hold" || !hears.buttons.length) return null;
     const calls = callsOf(config);
     const does = !calls.length ? null : calls.every(dims) ? "dims" : calls.every(stepsFan) ? "fan" : null;
-    if (!does || TIME.test(bodyOf(config))) return null;
+    const body = bodyOf(config);
+    if (!does || OTHER.test(body) || OTHERS.test(body)) return null;
     // it is set off by this device's buttons and nothing else, and names no other device
     const heard = triggersOf(config).map((t) =>
         triggerHears(t, refs) === "shared" && String(t.topic ?? "").endsWith("/action") ? null : triggerHears(t, refs),
@@ -117,7 +121,7 @@ export function holdShape(
     ].map((m) => m[0]);
     if (devices.some((d) => d !== refs.ieee && d !== refs.id)) return null;
     const when = calls.flatMap((c) => c.when);
-    if (!when.every((c) => c === OTHERWISE || plain(c))) return null;
+    if (!when.every((c) => c !== OTHERWISE && plain(c))) return null;
     // on a topic or event other devices share, each call is for this one
     if (heard.includes("shared") && !calls.every((c) => c.when.some((w) => tellsApart(w, refs)))) return null;
     const worked = new Set(calls.flatMap((c) => entitiesOf(c.entities, config, []) ?? []));
@@ -143,6 +147,8 @@ export function worksOn(c: Call, config: Config, topicLights: (topic: string) =>
     if (c.service !== "mqtt.publish") return {on: c.wider || !c.entities.length ? undefined : entitiesOf(c.entities, config, []), picks: false};
     const topic = String(c.data.topic ?? "");
     if (!topic.includes("{{")) return {on: topicLights(topic), picks: false};
+    // one picked in the topic itself can't be read; one picked from a variable is one of those it names
+    if (/['"(]/.test(topic) || !variableTexts(config).length) return {on: undefined, picks: true};
     return {on: variableTexts(config).flatMap((t) => topicLights(t.includes("/") ? t : `/${t}`)), picks: true};
 }
 
@@ -163,6 +169,9 @@ function fullyOn(c: Call): boolean {
     return Object.entries(rest).every(([k, v]) => (k === "brightness_pct" && Number(v) === 100) || (k === "brightness" && Number(v) === 255));
 }
 
+/** Whether an automation waits for something, or repeats until something, whatever that may be. */
+const waits = (config: Config) => /"(?:wait_for_trigger|wait_template|while|until|count)":/.test(JSON.stringify(config.actions ?? config.action ?? []));
+
 /** The longest a load may stay off before an automation that keeps it on turns it back on, to be the same as c4_device's 5 s. */
 const SOON = 60;
 
@@ -174,7 +183,7 @@ const SOON = 60;
 export function keepsOn(config: Config, mine: readonly string[], watched: readonly string[]): "only" | "more" | "unclear" | null {
     const calls = callsOf(config);
     const on = calls.filter(
-        (c) => /^(?:light|switch|fan|homeassistant)\.turn_on$/.test(c.service) || (c.service === "device" && /"type":"turn_on"/.test(c.text)),
+        (c) => /^(?:light|switch|fan|homeassistant|.*\{\{.*)\.turn_on$/.test(c.service) || (c.service === "device" && /"type":"turn_on"/.test(c.text)),
     );
     const targets = on.map((c) => (c.wider || !c.entities.length ? undefined : entitiesOf(c.entities, config, watched)));
     if (!targets.some((t) => t?.some((e) => mine.includes(e)))) return targets.includes(undefined) ? "unclear" : null;
@@ -183,7 +192,9 @@ export function keepsOn(config: Config, mine: readonly string[], watched: readon
         targets.every((t) => t?.every((e) => watched.includes(e))) &&
         calls.every((c) => fullyOn(c) && c.when.every(onlyOff)) &&
         (longestWait(config) ?? Number.POSITIVE_INFINITY) <= SOON &&
-        !TIME.test(bodyOf(config)) &&
+        !OTHER.test(bodyOf(config)) &&
+        !waits(config) &&
+        triggersOf(config).every((t) => t.from === undefined || t.from === "on") &&
         entitiesNamed(config).every((e) => watched.includes(e));
     return only ? "only" : "more";
 }

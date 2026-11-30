@@ -39,7 +39,6 @@ describe("an automation's calls", () => {
             {variables: {action: "light.turn_on"}},
             {condition: "device", device_id: "d", domain: "light", type: "is_on"},
             {wait_for_trigger: [{trigger: "device", device_id: "d", domain: "mqtt", type: "action"}]},
-            {stop: "done"},
             {...on("light.x"), enabled: false},
             {if: "{{ x }}", then: [on("light.x")], enabled: false},
         ];
@@ -54,6 +53,27 @@ describe("an automation's calls", () => {
         for (const target of [{area_id: "hall"}, {entity_id: "light.x", label_id: "y"}, {device_id: "d"}, {floor_id: "f"}, "{{ target }}"])
             expect(wider({target}), JSON.stringify(target)).toBe(true);
         expect(wider({data: {area_id: "hall"}})).toBe(true);
+    });
+});
+
+describe("a step that decides what else runs", () => {
+    it("counts as a call of its own: one that ends it, or is on or off by a template", () => {
+        const of = (...actions: unknown[]) => callsOf({actions}).map((c) => c.service);
+        expect(of({if: "{{ x }}", then: [{stop: "not now"}]}, on("light.x"))).toEqual(["stop", "light.turn_on"]);
+        expect(of({...on("light.x"), enabled: "{{ x }}"})).toEqual(["template"]);
+        expect(of({service_template: "light.turn_{{ x }}", entity_id: "light.x"})).toEqual(["light.turn_{{ x }}"]);
+        expect(callsOf({actions: [{action: "light.turn_on", data: "{{ x }}", data_template: {brightness_pct: 10}}]})[0].data).toEqual({
+            template: "{{ x }}",
+            brightness_pct: 10,
+        });
+    });
+
+    it("gives a call in an else or a default no condition it can be told by, and one in a repeat its while but not its until", () => {
+        const when = (step: unknown) => callsOf({actions: [step]})[0].when;
+        expect(when({if: "{{ x }}", else: [on("light.x")]})).toEqual(["otherwise"]);
+        expect(when({choose: [{conditions: "{{ x }}", sequence: []}], default: [on("light.x")]})).toEqual(["otherwise"]);
+        expect(when({repeat: {while: ["{{ x }}"], sequence: [on("light.x")]}})).toEqual(["{{ x }}"]);
+        expect(when({repeat: {until: ["{{ x }}"], sequence: [on("light.x")]}})).toEqual([]);
     });
 });
 

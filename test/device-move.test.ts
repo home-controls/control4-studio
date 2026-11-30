@@ -236,6 +236,16 @@ describe("a written-out hold", () => {
             "every device but this one": told(`{{ trigger.payload_json.ieee != '${IEEE}' and ${held} }}`),
             "this device or any other": told(`{{ trigger.payload_json.ieee == '${IEEE}' or ${held} }}`),
             "this device and another": told(`{{ trigger.payload_json.ieee in ['${IEEE}', '${other}'] and ${held} }}`),
+            "another device, named": {
+                triggers: [{trigger: "device", device_id: ID, domain: "mqtt", type: "action", subtype: "button_1_hold"}],
+                variables: {other},
+                actions: [dims],
+            },
+            "any device, after this one's": {
+                ...base(),
+                conditions: [],
+                actions: [{choose: [{conditions: `{{ trigger.payload_json.ieee == '${IEEE}' and ${held} }}`, sequence: [dims]}]}, dims],
+            },
             "every other device, in a default": {
                 ...base(),
                 conditions: [],
@@ -277,6 +287,69 @@ describe("a written-out hold", () => {
                 plan([automation("Hall hold", config)])?.replaces.map((a) => a.alias),
                 way,
             ).toEqual(["Hall hold"]);
+    });
+
+    it("stays on when a template may do more than it names", () => {
+        const pj = "trigger.payload_json";
+        const held = `${pj}.command == 'remote_button_long_press'`;
+        const gate = `{{ ${pj}.ieee == '${IEEE}' and ${held} and ${pj}.button == 'button_1' }}`;
+        const send = (payload: unknown, topic = "zigbee2mqtt/1/set") => ({action: "mqtt.publish", data: {topic, payload}});
+        const dim = send('{"brightness_move": 70}');
+        const ways: Record<string, unknown> = {
+            "another button, in an else": [
+                gate.replace(` and ${pj}.button == 'button_1'`, ""),
+                send(`{"brightness_move": {{ 70 if ${pj}.button == 'button_1' else -70 }}}`),
+            ],
+            "another button, in an if's else": [
+                `{{ ${pj}.ieee == '${IEEE}' and ${held} }}`,
+                {if: `{{ ${pj}.button == 'button_1' }}`, then: [dim], else: [send('{"brightness_move": -70}')]},
+            ],
+            "another button, in a default": [
+                `{{ ${pj}.ieee == '${IEEE}' and ${held} }}`,
+                {choose: [{conditions: `{{ ${pj}.button == 'button_1' }}`, sequence: [dim]}], default: [dim]},
+            ],
+            "every button but one": [`{{ ${pj}.ieee == '${IEEE}' and ${held} and ${pj}.button != 'button_4' }}`, dim],
+            "another payload, in a block": [gate, send('{% if x %}{"brightness_move": 70}{% else %}{"color_temp_move": 70}{% endif %}')],
+            "another key": [gate, send('{"brightness_move": {{ x }}, "color_temp_move": {{ y }}}')],
+            "a level": [gate, send('{"brightness": 254}')],
+            "a bare word": [gate, send("OFF")],
+            "a topic worked out": [gate, {variables: {group: "group_1"}}, send('{"brightness_move": 70}', "zigbee2mqtt/{{ 'Dimmer 2' if x }}/set")],
+            "a topic from nowhere": [gate, send('{"brightness_move": 70}', "zigbee2mqtt/{{ x }}/set")],
+            "an end before it": [gate, {if: [{condition: "time", after: "18:00:00"}], then: [{stop: "late"}]}, dim],
+            "a step that may be off": [gate, {...dim, enabled: "{{ is_state('input_boolean.x', 'on') }}"}],
+            "entities looked up": [gate, {variables: {n: "{{ label_entities('party') | count }}"}}, dim],
+            "a name put together": [gate, {variables: {n: "{{ states('input_boolean.' ~ x) }}"}}, dim],
+            "this device among others by name": [`{{ ${pj}.ieee in ['${IEEE}', 'Keypad 2'] and ${held} and ${pj}.button == 'button_1' }}`, dim],
+            "a test that is turned off": [
+                {
+                    and: [
+                        {condition: "template", value_template: `{{ ${pj}.ieee == '${IEEE}' }}`, enabled: false},
+                        `{{ ${held} and ${pj}.button == 'button_1' }}`,
+                    ],
+                },
+                dim,
+            ],
+        };
+        for (const [way, actions] of Object.entries(ways)) {
+            const m = plan([automation("Hall hold", {triggers: [{trigger: "mqtt", topic: "control4/event"}], actions})]);
+            expect([m?.buttons ?? [], m?.replaces ?? []], way).toEqual([[], []]);
+        }
+        // without any of that it moves
+        const alone = automation("Hall hold", {triggers: [{trigger: "mqtt", topic: "control4/event"}], actions: [gate, dim]});
+        expect(plan([alone])?.replaces.map((a) => a.alias)).toEqual(["Hall hold"]);
+        // an events entity named beside a label is not this device's alone
+        const labelled = automation("Hall hold", {
+            triggers: [
+                {
+                    trigger: "event.received",
+                    target: {entity_id: "event.hall_control4_events", label_id: "keypads"},
+                    options: {event_type: ["remote_button_long_press"]},
+                },
+            ],
+            conditions: "{{ trigger.to_state.attributes.button == 'button_1' }}",
+            actions: [dim],
+        });
+        expect(plan([labelled])?.replaces).toEqual([]);
     });
 
     it("stays on while the paddle drives the device's own load: a hold does nothing else there", () => {
@@ -398,7 +471,7 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
             "another light": {...off, actions: [on(["light.hall", "light.hall_nightlight"])]},
             "another step with no data": {...off, actions: [on("light.hall"), {action: "script.goodnight"}]},
             "another step": {...off, actions: [on("light.hall"), {action: "notify.notify", data: {message: "The hall went off"}}]},
-            "another light, made up": {...off, actions: [on("light.hall"), on("{{ trigger.entity_id ~ '_nightlight' }}")]},
+            "another light, made up": {...off, actions: [on("light.hall"), on("{{ trigger.entity_id | replace('hall', 'nightlight') }}")]},
             "another trigger": {triggers: [...off.triggers, {trigger: "state", entity_id: "binary_sensor.motion", to: "on"}], actions: [on("light.hall")]},
             "only sometimes": {...off, conditions: [{condition: "state", entity_id: "input_boolean.guests", state: "off"}], actions: [on("light.hall")]},
             "at night": {...off, conditions: {condition: "time", after: "18:00:00"}, actions: [on("light.hall")]},
@@ -406,6 +479,15 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
             "by the hour": {...off, conditions: "{{ now().hour >= 18 }}", actions: [on("light.hall")]},
             "unless someone did it": {...off, conditions: "{{ trigger.to_state.context.user_id is none }}", actions: [on("light.hall")]},
             "unless something else": {...off, actions: [{if: "{{ is_state('light.hall', 'off') }}", then: [{delay: 1}], else: [on("light.hall")]}]},
+            "dimmed, in old words": {...off, actions: [{...on("light.hall"), data_template: {brightness_pct: 10}}]},
+            "with data worked out": {...off, actions: [{...on("light.hall"), data: "{{ x }}"}]},
+            "only from unavailable": {triggers: [{...off.triggers[0], from: "unavailable"}], actions: [on("light.hall")]},
+            "once something happens": {
+                ...off,
+                actions: [{wait_for_trigger: [{trigger: "state", entity_id: "light.hall"}], timeout: "02:00:00"}, on("light.hall")],
+            },
+            "after many waits": {...off, actions: [{repeat: {count: 30, sequence: [{delay: 60}]}}, on("light.hall")]},
+            "unless it ends first": {...off, actions: [{if: "{{ trigger.to_state.context.user_id }}", then: [{stop: "by hand"}]}, on("light.hall")]},
             "much later": {triggers: [{...off.triggers[0], for: {hours: 2}}], actions: [on("light.hall")]},
             later: {...off, actions: [{delay: "01:00:00"}, on("light.hall")]},
             whenever: {...off, actions: [{delay: "{{ states('input_number.wait') }}"}, on("light.hall")]},
@@ -427,6 +509,7 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
                 variables: {nightlights: {"light.hall": "light.hall_nightlight"}},
                 actions: [on("{{ nightlights[trigger.entity_id] }}")],
             },
+            "a service made up": {...off, actions: [{action: "{{ trigger.to_state.domain }}.turn_on", target: {entity_id: "{{ lamp }}"}}]},
             "a name made up": {...off, actions: [on("{{ trigger.entity_id ~ '_nightlight' }}")]},
             "a test of the load": {
                 ...off,
@@ -823,6 +906,7 @@ describe("the demo house's moves", () => {
             [(d2: string) => `zigbee2mqtt/${d2}/set`, false],
             [() => "zigbee2mqtt-2/Dimmer 2/set", false],
             [() => "zigbee2mqtt/upstairs/Landing cans/set", false],
+            [() => "zigbee2mqtt/Dimmer 2/l1/set", false],
             [() => "zigbee2mqtt/nothing here knows/set", true],
         ] as const) {
             const s = houseWith((k1, d2) => holdOf("Keypad 1 hold", k1, [dims(topic(d2))]));

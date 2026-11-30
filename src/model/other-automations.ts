@@ -118,7 +118,7 @@ const names = (text: string, entities: ReadonlySet<string>, refs: DeviceRefs) =>
 export function triggerHears(t: Record<string, unknown>, refs: DeviceRefs): "own" | "shared" | null {
     const kind = t.trigger ?? t.platform;
     const text = JSON.stringify(t).toLowerCase();
-    const told = (text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee))) && !/!=|\bnot\b/.test(text);
+    const told = (text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee))) && !/!=|\b(?:not|or|else)\b/.test(text);
     const events = (e: unknown) => e === refs.eventsEntity || (typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
     if (kind === "mqtt") {
         const topic = String(t.topic ?? "");
@@ -134,7 +134,8 @@ export function triggerHears(t: Record<string, unknown>, refs: DeviceRefs): "own
         const target = (t.target ?? {}) as Record<string, unknown>;
         const all = [...asList(target.entity_id), ...asList(target.device_id)];
         const mine = all.filter((x) => x === refs.eventsEntity || x === refs.id);
-        return mine.length ? (mine.length === all.length ? "own" : "shared") : null;
+        const only = mine.length === all.length && Object.keys(target).every((k) => k === "entity_id" || k === "device_id");
+        return mine.length ? (only ? "own" : "shared") : null;
     }
     return kind === "device" && t.device_id === refs.id ? "own" : null;
 }

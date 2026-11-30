@@ -43,10 +43,14 @@ export const OTHERWISE = "otherwise";
 /** The call a step is, or undefined for one that does nothing itself (a delay, a condition, a choose, variables ...). */
 function callOf(step: Record<string, unknown>): Omit<Call, "when"> | undefined {
     const text = JSON.stringify(step);
-    const service = step.action ?? step.service;
+    // one that is on or off by a template may be either
+    if (typeof step.enabled === "string") return {service: "template", entities: [], wider: true, data: {}, text};
+    const service = step.action ?? step.service ?? step.service_template;
     if (typeof service === "string") {
         const target = isObject(step.target) ? step.target : {};
-        const data = isObject(step.data) ? step.data : {};
+        // data in a template may be anything
+        const sent = [step.data, step.data_template].filter((d) => d !== undefined);
+        const data: Record<string, unknown> = Object.assign({}, ...sent.map((d) => (isObject(d) ? d : {template: d})));
         const wide = ["area_id", "device_id", "floor_id", "label_id"];
         return {
             service,
@@ -57,6 +61,8 @@ function callOf(step: Record<string, unknown>): Omit<Call, "when"> | undefined {
             text,
         };
     }
+    // what ends it keeps what follows from running
+    if (step.stop !== undefined) return {service: "stop", entities: [], wider: false, data: {}, text};
     if (typeof step.event === "string") return {service: "event", entities: [], wider: false, data: {}, text};
     if (typeof step.scene === "string") return {service: "scene", entities: [step.scene], wider: false, data: {}, text};
     // a device action; a device condition or trigger has its own key as well
@@ -101,7 +107,7 @@ function callsIn(x: unknown, when: readonly unknown[]): Call[] {
             ...callsIn(step.else, otherwise),
             ...callsIn(step.sequence, under),
             ...asList(step.parallel).flatMap((s) => callsIn(s, under)),
-            ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while), ...conditions(repeat.until)]),
+            ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while)]),
         ];
     });
 }
@@ -161,7 +167,7 @@ const KINDS = new Set(["action", "service", "trigger", "platform"]);
 
 /** Entity domains a variable is never taken for, whatever an automation calls its variables. */
 const DOMAINS =
-    /^(?:automation|binary_sensor|button|climate|cover|event|fan|group|humidifier|input_\w+|light|lock|media_player|number|person|remote|scene|script|select|sensor|siren|sun|switch|timer|zone)$/;
+    /^(?:alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|counter|cover|date|datetime|device_tracker|event|fan|group|humidifier|image|input_\w+|lawn_mower|light|lock|media_player|notify|number|person|plant|proximity|remote|scene|schedule|script|select|sensor|siren|sun|switch|tag|text|time|timer|todo|update|vacuum|valve|water_heater|weather|zone)$/;
 
 /** The entities an automation names anywhere, its services left out. What can't be told from one counts as one. */
 export function entitiesNamed(config: Config): string[] {
@@ -202,7 +208,7 @@ export function entitiesOf(x: unknown, config: Config, watched: readonly string[
         const each = values.map((v) => entitiesOf(v, config, watched, depth + 1));
         return each.length && each.every((e) => e !== undefined) ? each.flat() : undefined;
     };
-    if (depth > 8) return undefined;
+    if (depth > 4) return undefined;
     if (Array.isArray(x)) return all(x);
     if (typeof x !== "string") return undefined;
     const template = /^\s*\{\{-?\s*([^{}]*?)\s*-?\}\}\s*$/.exec(x);

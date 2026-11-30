@@ -10591,10 +10591,12 @@ function bodyOf(config) {
 var OTHERWISE = "otherwise";
 function callOf(step) {
   const text2 = JSON.stringify(step);
-  const service = step.action ?? step.service;
+  if (typeof step.enabled === "string") return { service: "template", entities: [], wider: true, data: {}, text: text2 };
+  const service = step.action ?? step.service ?? step.service_template;
   if (typeof service === "string") {
     const target = isObject(step.target) ? step.target : {};
-    const data = isObject(step.data) ? step.data : {};
+    const sent = [step.data, step.data_template].filter((d) => d !== void 0);
+    const data = Object.assign({}, ...sent.map((d) => isObject(d) ? d : { template: d }));
     const wide = ["area_id", "device_id", "floor_id", "label_id"];
     return {
       service,
@@ -10605,6 +10607,7 @@ function callOf(step) {
       text: text2
     };
   }
+  if (step.stop !== void 0) return { service: "stop", entities: [], wider: false, data: {}, text: text2 };
   if (typeof step.event === "string") return { service: "event", entities: [], wider: false, data: {}, text: text2 };
   if (typeof step.scene === "string") return { service: "scene", entities: [step.scene], wider: false, data: {}, text: text2 };
   if (typeof step.device_id === "string" && typeof step.type === "string" && step.condition === void 0 && step.trigger === void 0)
@@ -10637,7 +10640,7 @@ function callsIn(x, when) {
       ...callsIn(step.else, otherwise),
       ...callsIn(step.sequence, under),
       ...asList(step.parallel).flatMap((s) => callsIn(s, under)),
-      ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while), ...conditions(repeat.until)])
+      ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while)])
     ];
   });
 }
@@ -10660,8 +10663,8 @@ function secondsOf(x) {
   return Number.isNaN(sum) ? void 0 : sum;
 }
 function longestWait(config) {
-  const waits = [...triggersOf(config).map((t) => t.for), ...stepsOf(actionsOf(config)).map((s) => s.delay)].filter((w) => w !== void 0);
-  const each = waits.map(secondsOf);
+  const waits2 = [...triggersOf(config).map((t) => t.for), ...stepsOf(actionsOf(config)).map((s) => s.delay)].filter((w) => w !== void 0);
+  const each = waits2.map(secondsOf);
   return each.includes(void 0) ? void 0 : Math.max(0, ...each);
 }
 function withoutCalls(x) {
@@ -10676,7 +10679,7 @@ function heardText(config) {
 }
 var NOT_ENTITIES = /^(?:trigger|repeat|this|wait|loop|value_json)\./;
 var KINDS = /* @__PURE__ */ new Set(["action", "service", "trigger", "platform"]);
-var DOMAINS = /^(?:automation|binary_sensor|button|climate|cover|event|fan|group|humidifier|input_\w+|light|lock|media_player|number|person|remote|scene|script|select|sensor|siren|sun|switch|timer|zone)$/;
+var DOMAINS = /^(?:alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|counter|cover|date|datetime|device_tracker|event|fan|group|humidifier|image|input_\w+|lawn_mower|light|lock|media_player|notify|number|person|plant|proximity|remote|scene|schedule|script|select|sensor|siren|sun|switch|tag|text|time|timer|todo|update|vacuum|valve|water_heater|weather|zone)$/;
 function entitiesNamed(config) {
   const text2 = JSON.stringify(JSON.parse(bodyOf(config)), (k2, v) => KINDS.has(k2) && typeof v === "string" ? void 0 : v);
   const chains = [...text2.matchAll(/(?<![\w.\])])[a-z_]+(?:\.[a-z0-9_]+)+/g)].map((m) => m[0].replace(/^states\.(?=[a-z_]+\.)/, ""));
@@ -10700,7 +10703,7 @@ function entitiesOf(x, config, watched, depth = 0) {
     const each = values.map((v) => entitiesOf(v, config, watched, depth + 1));
     return each.length && each.every((e) => e !== void 0) ? each.flat() : void 0;
   };
-  if (depth > 8) return void 0;
+  if (depth > 4) return void 0;
   if (Array.isArray(x)) return all(x);
   if (typeof x !== "string") return void 0;
   const template = /^\s*\{\{-?\s*([^{}]*?)\s*-?\}\}\s*$/.exec(x);
@@ -10756,7 +10759,7 @@ var names = (text2, entities2, refs) => text2.includes(refs.id) || !!refs.ieee &
 function triggerHears(t, refs) {
   const kind = t.trigger ?? t.platform;
   const text2 = JSON.stringify(t).toLowerCase();
-  const told = (text2.includes(refs.id) || !!refs.ieee && text2.includes(refs.ieee)) && !/!=|\bnot\b/.test(text2);
+  const told = (text2.includes(refs.id) || !!refs.ieee && text2.includes(refs.ieee)) && !/!=|\b(?:not|or|else)\b/.test(text2);
   const events2 = (e) => e === refs.eventsEntity || typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e);
   if (kind === "mqtt") {
     const topic = String(t.topic ?? "");
@@ -10770,7 +10773,8 @@ function triggerHears(t, refs) {
     const target = t.target ?? {};
     const all = [...asList(target.entity_id), ...asList(target.device_id)];
     const mine = all.filter((x) => x === refs.eventsEntity || x === refs.id);
-    return mine.length ? mine.length === all.length ? "own" : "shared" : null;
+    const only = mine.length === all.length && Object.keys(target).every((k2) => k2 === "entity_id" || k2 === "device_id");
+    return mine.length ? only ? "own" : "shared" : null;
   }
   return kind === "device" && t.device_id === refs.id ? "own" : null;
 }
@@ -10818,7 +10822,8 @@ function buttonWords(numbers, labels) {
 }
 
 // src/model/move-shapes.ts
-var TIME = /\b(?:now|utcnow|today_at|as_timestamp|time_since|time_until|relative_time)\s*\(|\brandom\b/;
+var OTHER = /\b(?:now|utcnow|today_at|as_timestamp|time_since|time_until|relative_time|expand|(?:area|label|floor|device|integration)_\w+)\s*\(|\brandom\b|~/;
+var OTHERS = /\{%|\b(?:else|elif|iif|not|reject\w*)\b|!=/;
 var DIM = /^brightness_(?:move|step)(?:_onoff|_pct)?$/;
 function dims(c) {
   const only = (data) => Object.keys(data).some((k2) => DIM.test(k2)) && Object.keys(data).every((k2) => DIM.test(k2) || k2 === "transition" || k2 === "entity_id");
@@ -10830,12 +10835,13 @@ function dims(c) {
   try {
     return only(Object(JSON.parse(text2)));
   } catch {
-    return /\bbrightness_(?:move|step)(?:_onoff|_pct)?\b/.test(text2) && !/\b(?:color|color_temp|effect|state|scene_recall)['"]?\s*:/.test(text2);
+    const keys = [...text2.matchAll(/["'](\w+)["']\s*:/g)].map((m) => [m[1], null]);
+    return only(Object.fromEntries(keys));
   }
 }
 var stepsFan = (c) => /^fan\.(?:increase|decrease)_speed$/.test(c.service);
 function partsOf(c) {
-  const listed = (x) => Array.isArray(x) ? x : [x];
+  const listed = (x) => (Array.isArray(x) ? x : [x]).filter((p) => p?.enabled !== false);
   if ("and" in c) return { all: true, parts: listed(c.and) };
   if ("or" in c) return { all: false, parts: listed(c.or) };
   if (c.condition === "and") return { all: true, parts: listed(c.conditions) };
@@ -10850,21 +10856,21 @@ function plain(c) {
   return group ? group.parts.every(plain) : c.condition === "trigger";
 }
 function tellsApart(c, refs) {
-  const says = (text3) => text3.includes(refs.id) || !!refs.ieee && text3.includes(refs.ieee);
   let text2 = templateOf(c)?.toLowerCase();
   if (text2 === void 0) {
     const group = typeof c === "object" && c !== null ? partsOf(c) : null;
     return !!group && (group.all ? group.parts.some((p) => tellsApart(p, refs)) : group.parts.every((p) => tellsApart(p, refs)));
   }
-  if (!says(text2) || /!=|\bnot\b|\belse\b/.test(text2)) return false;
+  const is = new RegExp(`==\\s*\\\\?['"](?:${refs.id}|${refs.ieee})\\\\?['"]|['"](?:${refs.id}|${refs.ieee})\\\\?['"]\\s*==`);
   if (/\bor\b/.test(text2)) for (let was = ""; was !== text2; ) [was, text2] = [text2, text2.replace(/\([^()]*\)/g, "")];
-  return says(text2) && !/\bor\b/.test(text2);
+  return is.test(text2) && !/\bor\b/.test(text2);
 }
 function holdShape(config, hears, refs, mine) {
   if (hears.gestures.length !== 1 || hears.gestures[0] !== "hold" || !hears.buttons.length) return null;
   const calls = callsOf(config);
   const does = !calls.length ? null : calls.every(dims) ? "dims" : calls.every(stepsFan) ? "fan" : null;
-  if (!does || TIME.test(bodyOf(config))) return null;
+  const body = bodyOf(config);
+  if (!does || OTHER.test(body) || OTHERS.test(body)) return null;
   const heard = triggersOf(config).map(
     (t) => triggerHears(t, refs) === "shared" && String(t.topic ?? "").endsWith("/action") ? null : triggerHears(t, refs)
   );
@@ -10874,7 +10880,7 @@ function holdShape(config, hears, refs, mine) {
   ].map((m) => m[0]);
   if (devices.some((d) => d !== refs.ieee && d !== refs.id)) return null;
   const when = calls.flatMap((c) => c.when);
-  if (!when.every((c) => c === OTHERWISE || plain(c))) return null;
+  if (!when.every((c) => c !== OTHERWISE && plain(c))) return null;
   if (heard.includes("shared") && !calls.every((c) => c.when.some((w) => tellsApart(w, refs)))) return null;
   const worked = new Set(calls.flatMap((c) => entitiesOf(c.entities, config, []) ?? []));
   if (!entitiesNamed(config).every((e) => mine.has(e) || worked.has(e))) return null;
@@ -10892,6 +10898,7 @@ function worksOn(c, config, topicLights2) {
   if (c.service !== "mqtt.publish") return { on: c.wider || !c.entities.length ? void 0 : entitiesOf(c.entities, config, []), picks: false };
   const topic = String(c.data.topic ?? "");
   if (!topic.includes("{{")) return { on: topicLights2(topic), picks: false };
+  if (/['"(]/.test(topic) || !variableTexts(config).length) return { on: void 0, picks: true };
   return { on: variableTexts(config).flatMap((t) => topicLights2(t.includes("/") ? t : `/${t}`)), picks: true };
 }
 function onlyOff(c) {
@@ -10907,15 +10914,16 @@ function fullyOn(c) {
   const { entity_id: _entity, transition: _transition, ...rest } = c.data;
   return Object.entries(rest).every(([k2, v]) => k2 === "brightness_pct" && Number(v) === 100 || k2 === "brightness" && Number(v) === 255);
 }
+var waits = (config) => /"(?:wait_for_trigger|wait_template|while|until|count)":/.test(JSON.stringify(config.actions ?? config.action ?? []));
 var SOON = 60;
 function keepsOn(config, mine, watched) {
   const calls = callsOf(config);
   const on = calls.filter(
-    (c) => /^(?:light|switch|fan|homeassistant)\.turn_on$/.test(c.service) || c.service === "device" && /"type":"turn_on"/.test(c.text)
+    (c) => /^(?:light|switch|fan|homeassistant|.*\{\{.*)\.turn_on$/.test(c.service) || c.service === "device" && /"type":"turn_on"/.test(c.text)
   );
   const targets = on.map((c) => c.wider || !c.entities.length ? void 0 : entitiesOf(c.entities, config, watched));
   if (!targets.some((t) => t?.some((e) => mine.includes(e)))) return targets.includes(void 0) ? "unclear" : null;
-  const only = calls.length === on.length && targets.every((t) => t?.every((e) => watched.includes(e))) && calls.every((c) => fullyOn(c) && c.when.every(onlyOff)) && (longestWait(config) ?? Number.POSITIVE_INFINITY) <= SOON && !TIME.test(bodyOf(config)) && entitiesNamed(config).every((e) => watched.includes(e));
+  const only = calls.length === on.length && targets.every((t) => t?.every((e) => watched.includes(e))) && calls.every((c) => fullyOn(c) && c.when.every(onlyOff)) && (longestWait(config) ?? Number.POSITIVE_INFINITY) <= SOON && !OTHER.test(bodyOf(config)) && !waits(config) && triggersOf(config).every((t) => t.from === void 0 || t.from === "on") && entitiesNamed(config).every((e) => watched.includes(e));
   return only ? "only" : "more";
 }
 function setsNumber(config, number2) {
@@ -11523,10 +11531,11 @@ function houseOf(snap) {
 }
 function topicLights(lights, topic) {
   const parts = topic.toLowerCase().replace(/\/set(?:\/.*)?$/, "").split("/");
-  for (let i = 1; i < parts.length; i++) {
-    const found = lights.get(parts.slice(i).join("/"));
-    if (found) return found;
-  }
+  for (const path4 of [parts, parts.slice(0, -1)])
+    for (let i = 1; i < path4.length; i++) {
+      const found = lights.get(path4.slice(i).join("/"));
+      if (found) return found;
+    }
   return [];
 }
 function elsewhereOf(snap, house, summary, catalogue2, s) {

@@ -466,10 +466,12 @@ function topicLights(lights: House["zigbeeLights"], topic: string): readonly str
         .toLowerCase()
         .replace(/\/set(?:\/.*)?$/, "")
         .split("/");
-    for (let i = 1; i < parts.length; i++) {
-        const found = lights.get(parts.slice(i).join("/"));
-        if (found) return found;
-    }
+    // one of a device's own endpoints (`.../<name>/l1/set`) is the device's
+    for (const path of [parts, parts.slice(0, -1)])
+        for (let i = 1; i < path.length; i++) {
+            const found = lights.get(path.slice(i).join("/"));
+            if (found) return found;
+        }
     return [];
 }
 

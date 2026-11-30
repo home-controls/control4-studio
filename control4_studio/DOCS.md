@@ -56,10 +56,11 @@ Each name opens the automation in Home Assistant. Studio never changes them, exc
 a written-out hold that dims becomes the button's hold (Smooth when it sent Zigbee level moves), one that steps a fan's
 speed becomes the fan hold, and an automation that turns a dimmer's load back on for its smart bulbs becomes **Keep its
 own load on**. It comes over as unsaved changes, with a list of what comes over, what saving turns off and what doesn't
-move (with what to do instead), and it stays with your unsaved changes if you leave the page. Saving turns the old
-automation off; none is deleted. Only an automation whose whole work is known to come over is turned off: one that does more (a
-script on another button, a message, another light, another remote, only at a time) stays on and is listed, as is one
-Studio can't read. An automation
+move (with what to do instead), and it stays with your unsaved changes if you leave the page. Saving turns off
+the old automations you tick; none is ticked to start with, and none is deleted. Look at one before you tick it: what
+else it did stops. Only an automation whose whole work comes over, as far as Studio can read it, can be ticked: one
+that does more (a script on another button, a message, another light, another remote, only at a time) stays on and is
+listed, as is one Studio can't read. An automation
 that keeps several devices' loads on stays on until the last of them has moved, and one that also works another
 device's buttons is never turned off by one device's move. Where nothing can move, the page still lists what other
 automations do and what to do about each. The device list's **Set up elsewhere** filter shows every device other

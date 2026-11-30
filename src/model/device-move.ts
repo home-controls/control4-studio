@@ -3,8 +3,9 @@
  * from what other-automations.ts reads of each. A written-out hold that dims becomes c4_device's hold on those buttons
  * (Smooth when the automation sends Zigbee level moves); one that steps a fan's speed becomes the fan hold; an automation
  * that turns a dimmer's load back on for its smart bulbs becomes "Keep its own load on". The page applies the move as
- * unsaved changes; saving turns the automations it replaces off (none is deleted). One is replaced only when it is a shape
- * that comes over whole (move-shapes.ts); any other stays on and is listed with what to do instead. Pure.
+ * unsaved changes; saving turns off those of the automations it replaces that the user ticked (none is deleted). One is
+ * offered only when it is a shape that comes over whole (move-shapes.ts), as far as that can be read; any other is listed
+ * with what to do instead. Pure.
  */
 
 import {asList, bodyOf, type Config, triggersOf} from "./automation-steps";
@@ -20,7 +21,7 @@ export interface ButtonMove {
     holdStyle?: string;
 }
 
-/** An automation a move turns off once it is saved. */
+/** An automation a move can turn off once it is saved. */
 export interface Replaced {
     id: string | null;
     entityId: string;
@@ -35,7 +36,7 @@ export interface DeviceMove {
     settings: Record<string, unknown>;
     /** What comes over, from which automation, in words. */
     moved: {automation: string; what: string}[];
-    /** The automations it turns off when saved. */
+    /** The automations that then have nothing left to do, as far as they can be read: saving turns off those of them that are ticked. */
     replaces: Replaced[];
     /** What doesn't come over, and what to do instead. */
     left: {automation: string; what: string}[];
