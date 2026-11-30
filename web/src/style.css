@@ -1358,6 +1358,147 @@ div.simple-fields > .seg {
     color: var(--muted);
 }
 
+/* Recent, under the button list: what the device's buttons last did, a press a line (recent-runs.tsx) */
+.recent {
+    margin-top: var(--space-3);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+}
+.recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+.recent-head .group-title {
+    margin: 0;
+}
+.recent-again {
+    width: 28px;
+    height: 28px;
+}
+.recent-list {
+    list-style: none;
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.recent-note {
+    margin: var(--space-2) 0 0;
+    line-height: 1.45;
+}
+.recent-note.failed {
+    color: var(--bad);
+}
+/* a run: its edge says how it ended (it acted, it is still going, it stopped short, it did nothing) */
+.run {
+    padding: var(--space-1) var(--space-2);
+    border-left: 2px solid var(--border);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.run.did {
+    border-left-color: var(--ok);
+}
+.run.running {
+    border-left-color: var(--info);
+}
+.run.stopped {
+    border-left-color: var(--bad);
+    background: var(--bad-soft);
+}
+.run-line {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
+}
+.run-at {
+    flex: none;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.run-what {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.run-did {
+    font-weight: 500;
+}
+.run.nothing .run-did,
+.run-acts {
+    color: var(--muted);
+}
+.run-button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+.run-button:hover {
+    color: var(--accent);
+}
+.run-led {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: var(--space-2);
+    color: var(--muted);
+    white-space: nowrap;
+}
+.run-trace {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--muted);
+    white-space: nowrap;
+}
+.run-trace:hover {
+    color: var(--accent);
+}
+.run-why {
+    margin: 2px 0 0;
+    color: var(--muted);
+    line-height: 1.4;
+}
+.run.stopped > .run-why {
+    color: var(--bad);
+}
+.run-more {
+    margin-top: 2px;
+    color: var(--muted);
+}
+.run-count {
+    cursor: pointer;
+}
+.run-more ul {
+    list-style: none;
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+.run-more .run {
+    padding: 0 0 0 var(--space-2);
+    background: none;
+}
+/* a new line folds in; with reduced motion asked for, it is just there (the prefers-reduced-motion rule above) */
+.recent-list > .run {
+    animation: fold-in 0.25s ease;
+}
+/* a button's last press, under its name on its panel */
+.last-press {
+    margin: 0 0 var(--space-3);
+}
+
 /* the device page's drawing: a little smaller, so the live list sits beside the editor */
 .drawing-card {
     max-height: calc(100vh - var(--space-6));

@@ -6351,15 +6351,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list2, type) {
-      for (let i = 0; i < list2.length; ++i)
-        if (list2[i].type === type)
+    function includesToken(list3, type) {
+      for (let i = 0; i < list3.length; ++i)
+        if (list3[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list2) {
-      for (let i = 0; i < list2.length; ++i) {
-        switch (list2[i].type) {
+    function findNonEmptyIndex(list3) {
+      for (let i = 0; i < list3.length; ++i) {
+        switch (list3[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -9323,7 +9323,7 @@ function readRemoteConfig(inputs, rules) {
   const shape = menuShape(catalogue2);
   const menus = Array.from({ length: shape.menus }, (_, i) => {
     const f = (field) => value(`menu_${i + 1}_${field}`);
-    const list2 = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
+    const list3 = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
     return {
       key: String(f("key") ?? "none"),
       title: String(f("title") ?? ""),
@@ -9338,9 +9338,9 @@ function readRemoteConfig(inputs, rules) {
       }),
       player: f("player") ?? [],
       exclude: String(f("exclude") ?? ""),
-      entities: list2(f("entities")),
+      entities: list3(f("entities")),
       followRoom: f("follow_room") === true,
-      areas: list2(f("areas"))
+      areas: list3(f("areas"))
     };
   });
   const settings = {};
@@ -9639,8 +9639,8 @@ function planRemoteMove(r) {
     const follow = one(e.room_helper) !== "";
     const titles = { red: "Lights", green: "Environment", yellow: "Favorites" };
     for (const key of ["red", "green", "yellow"]) {
-      const list2 = entities(e[`${key}_entities`]);
-      if (list2.length)
+      const list3 = entities(e[`${key}_entities`]);
+      if (list3.length)
         menus.push({
           key,
           title: titles[key],
@@ -9648,7 +9648,7 @@ function planRemoteMove(r) {
           items: [],
           player: [],
           exclude: "",
-          entities: list2,
+          entities: list3,
           followRoom: follow && key !== "yellow",
           areas: [],
           from: a.alias,
@@ -11555,7 +11555,7 @@ function ledSlot(key) {
   const part = parts.findIndex((re) => re.test(m[2]));
   return [slot, part === -1 ? parts.length : part];
 }
-function sortSettings(list2) {
+function sortSettings(list3) {
   const groupIndex = (s) => SETTING_GROUPS.findIndex((g) => g.key === s.group);
   const rank = (s) => {
     const order = ORDER[s.group];
@@ -11563,7 +11563,7 @@ function sortSettings(list2) {
     return i === -1 ? order.length : i;
   };
   const slot = (s) => ledSlot(s.key) ?? [-1, -1];
-  return [...list2].sort(
+  return [...list3].sort(
     (a, b) => groupIndex(a) - groupIndex(b) || rank(a) - rank(b) || slot(a)[0] - slot(b)[0] || slot(a)[1] - slot(b)[1] || a.key.localeCompare(b.key, "en", { numeric: true })
   );
 }
@@ -12051,6 +12051,372 @@ function sameInputs(written, readBack) {
   return canonical2(written.use_blueprint?.input ?? {}) === canonical2(readBack?.use_blueprint?.input ?? {});
 }
 
+// src/model/c4-device-run.ts
+var LED_RUNS = ["led", "led_bri", "boot", "reload"];
+var KEEP_ON = "keep_on";
+var ON_LEVEL = "on_level";
+var MULTI_TAPS = { double: "double", triple: "triple", quad: "quadruple" };
+function readRun(variables, passes) {
+  const bi = typeof variables.bi === "number" ? variables.bi : -1;
+  const run = {
+    passes,
+    does: "nothing",
+    trigger: String(variables.tid ?? ""),
+    button: bi >= 0 ? bi + 1 : null,
+    targets: Array.isArray(variables.tgt) ? [...variables.tgt] : [],
+    variables
+  };
+  if (!passes) return run;
+  if (LED_RUNS.includes(run.trigger)) return { ...run, does: "leds" };
+  if (run.trigger === KEEP_ON) return { ...run, does: "keep load on" };
+  if (run.trigger === ON_LEVEL) return { ...run, does: "set on-level" };
+  const gesture = typeof variables.gesture === "string" && Object.hasOwn(MULTI_TAPS, variables.gesture) ? MULTI_TAPS[variables.gesture] : void 0;
+  const says = [];
+  if (variables.is_tap === true) says.push("tap");
+  if (variables.early === true) says.push("early commit");
+  if (variables.hold_candidate === true) says.push("hold");
+  if (variables.fan_hold === true) says.push("fan hold");
+  if (gesture) says.push(variables.night_tap === true ? "room night" : gesture);
+  if (says.length !== 1)
+    throw new Error(`c4_device: a run on '${run.trigger}' passes, but its variables say ${says.length ? says.join(" and ") : "nothing to do"}`);
+  return { ...run, does: says[0] };
+}
+var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function stepEntries(steps2) {
+  return Object.values(steps2).flat().filter((e) => isRecord5(e)).sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
+}
+var entityIds = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.filter((e) => typeof e === "string") : [];
+function actionCall(result) {
+  const params = result?.params;
+  if (!isRecord5(params) || typeof params.domain !== "string" || typeof params.service !== "string") return void 0;
+  const data = isRecord5(params.service_data) ? params.service_data : {};
+  const target = isRecord5(params.target) ? params.target : {};
+  return { action: `${params.domain}.${params.service}`, entities: [.../* @__PURE__ */ new Set([...entityIds(target.entity_id), ...entityIds(data.entity_id)])], data };
+}
+function readTrace(trace) {
+  const whole = isRecord5(trace) ? trace : {};
+  const steps2 = isRecord5(whole.trace) ? whole.trace : {};
+  const triggerKey = Object.keys(steps2).find((k2) => /^trigger(\/\d+)?$/.test(k2));
+  if (!triggerKey) throw new Error("c4_device trace: it has no trigger step, so no top-level variables");
+  const first = (key) => steps2[key]?.[0];
+  const { this: _this, trigger: _trigger, context: _context, ...variables } = first(triggerKey)?.changed_variables ?? {};
+  const passes = first("condition/0")?.result?.result === true;
+  const entries = stepEntries(steps2);
+  const set = (name) => entries.find((e) => e.changed_variables && Object.hasOwn(e.changed_variables, name))?.changed_variables?.[name];
+  const calls = set("calls");
+  const hears = set("hears");
+  const stop = entries.find((e) => typeof e.result?.stop === "string")?.result?.stop;
+  const stepError = entries.find((e) => typeof e.error === "string")?.error;
+  const error = typeof whole.error === "string" ? whole.error : stepError;
+  return {
+    ...readRun(variables, passes),
+    leds: Array.isArray(calls) ? calls : [],
+    actions: entries.flatMap((e) => actionCall(e.result) ?? []),
+    ...typeof hears === "boolean" ? { hears } : {},
+    ...typeof stop === "string" ? { stop } : {},
+    ...typeof error === "string" && error ? { error } : {},
+    running: whole.state === "running"
+  };
+}
+
+// src/model/run-view.ts
+var STORED_TRACES = 5;
+var DID = {
+  nothing: "Nothing",
+  tap: "Tap",
+  "early commit": "Tap",
+  hold: "Hold",
+  "fan hold": "Hold",
+  double: "Double tap",
+  triple: "Triple tap",
+  quadruple: "Quadruple tap",
+  "room night": "Room Night Mode",
+  leds: "LEDs",
+  "keep load on": "Load kept on",
+  "set on-level": "On level set"
+};
+var EVENTS = {
+  press: "the press itself",
+  release: "the release",
+  tap: "the tap",
+  double: "the double tap",
+  triple: "the triple tap",
+  quad: "the quadruple tap",
+  fast_tap: "the fast tap count",
+  fast_double: "the fast double-tap count",
+  fast_triple: "the fast triple-tap count",
+  fast_quad: "the fast quadruple-tap count",
+  known: "the first tap",
+  hold: "the hold"
+};
+var VERBS = {
+  turn_on: "Turned on",
+  turn_off: "Turned off",
+  toggle: "Toggled",
+  increase_speed: "Sped up",
+  decrease_speed: "Slowed down",
+  set_percentage: "Set the speed of",
+  apply: "Set the scene on"
+};
+var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function isLedPublish(data) {
+  let payload = data.payload;
+  if (typeof payload === "string") {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      return false;
+    }
+  }
+  return isRecord6(payload) && "led_status" in payload;
+}
+function actOf(call, nameOf) {
+  const [domain, service] = call.action.split(".");
+  if (call.action === "mqtt.publish") return isLedPublish(call.data) ? void 0 : { what: "Published to", on: [String(call.data.topic ?? "MQTT")] };
+  const entities2 = call.action === "scene.apply" && isRecord6(call.data.entities) ? Object.keys(call.data.entities) : call.entities;
+  const step = Number(call.data.brightness_step_pct ?? call.data.brightness_step ?? 0);
+  const verb = service === "turn_on" && step ? step > 0 ? "Brightened" : "Dimmed" : VERBS[service];
+  if (!verb || (domain === "script" || domain === "scene") && service === "turn_on")
+    return { what: entities2.length ? `Called ${call.action} on` : `Called ${call.action}`, on: entities2.map(nameOf) };
+  return { what: verb, on: entities2.map(nameOf) };
+}
+function actsOf(run, nameOf) {
+  const seen = /* @__PURE__ */ new Set();
+  return run.actions.flatMap((c) => {
+    const act = actOf(c, nameOf);
+    const key = JSON.stringify(act);
+    if (!act || seen.has(key)) return [];
+    seen.add(key);
+    return [act];
+  });
+}
+function whyNotPassed(run) {
+  const event = EVENTS[run.trigger];
+  if (run.button === null || !event) return "The automation's condition did not pass, so it did nothing.";
+  return `The automation's condition did not pass for ${event}: another event of the same press acts, or this button has nothing set for it.`;
+}
+function whyRunning(run) {
+  if (run.does === "early commit") return "Still running: it is waiting for the tap count.";
+  if (run.does === "hold" || run.does === "fan hold") return "Still running: the button is held, or it is waiting to see whether it is a hold.";
+  return "Still running.";
+}
+function whyNoAct(run) {
+  if (run.stop === "Not a single tap") return "The press was not a single tap, so this run left it to the run for its tap count.";
+  if (run.stop) return `It stopped itself: ${run.stop}.`;
+  if ((run.does === "hold" || run.does === "fan hold") && run.trigger === "press") return "It waited for a hold, and the button was let go first.";
+  if (run.does === "leds") return "It sent no LED change.";
+  return "It ran, but called no action.";
+}
+function ending(how, run, acted) {
+  if (!run.passes) return { outcome: "nothing", why: whyNotPassed(run) };
+  if (run.error) return { outcome: "stopped", why: `It stopped on an error, so what it called may not have happened: ${run.error}` };
+  if (how === "failed_max_runs" || how === "failed_single")
+    return { outcome: "stopped", why: "Too many runs of this automation were going at once, so this one did not start." };
+  if (how === "cancelled")
+    return { outcome: "stopped", why: "It was cut short: Home Assistant restarted, its automations were reloaded, or the automation was turned off." };
+  if (run.running) return { outcome: "running", why: whyRunning(run) };
+  if (!acted) return { outcome: "nothing", why: whyNoAct(run) };
+  if (run.hears === false) return { outcome: "did", why: "This device has no Control4 events entity, so the automation can't hear its buttons." };
+  return { outcome: "did" };
+}
+function runView(summary, trace, nameOf) {
+  const started = Date.parse(summary.timestamp.start);
+  const base = { id: summary.run_id, at: Number.isNaN(started) ? summary.timestamp.start : new Date(started).toISOString() };
+  let run;
+  try {
+    run = readTrace(trace);
+  } catch (e) {
+    return {
+      ...base,
+      button: null,
+      kind: "unread",
+      did: "A run Studio can't read",
+      outcome: "stopped",
+      acts: [],
+      leds: [],
+      passed: false,
+      why: `${e.message}. Its trace in Home Assistant has it all.`
+    };
+  }
+  const acts = actsOf(run, nameOf);
+  const how = isRecord6(trace) && "script_execution" in trace ? trace.script_execution : summary.script_execution;
+  const { outcome, why } = ending(how, run, acts.length > 0 || run.leds.length > 0);
+  const did = run.trigger === "boot" ? "LEDs, as Home Assistant started" : run.trigger === "reload" ? "LEDs, as automations reloaded" : DID[run.does];
+  return {
+    ...base,
+    button: run.button,
+    kind: run.does,
+    did: run.passes ? did : "Nothing",
+    outcome,
+    acts,
+    leds: run.leds,
+    passed: run.passes,
+    ...why ? { why } : {}
+  };
+}
+
+// src/server/demo-runs.ts
+import { randomUUID } from "node:crypto";
+var list2 = (x) => Array.isArray(x) ? x.filter((e) => typeof e === "string") : typeof x === "string" ? [x] : [];
+function callsOf2(actions) {
+  return (Array.isArray(actions) ? actions : []).flatMap(
+    (a) => typeof a?.action === "string" ? [{ action: a.action, entities: list2(a.target?.entity_id), ...a.data ? { data: a.data } : {} }] : []
+  );
+}
+function buttonsOf(inputs) {
+  const targetsOf = (n) => list2(inputs[`b${n}_targets`]);
+  const room = [...new Set([1, 2, 3, 4, 5, 6].flatMap(targetsOf))];
+  return [1, 2, 3, 4, 5, 6].map((n) => {
+    const mode = String(inputs[`b${n}_mode`] ?? "toggle");
+    const targets = mode === "room_off" || mode === "room_master" ? room : targetsOf(n);
+    const custom = callsOf2(inputs[`b${n}_action`]);
+    const service = mode === "on" ? "turn_on" : mode === "off" || mode === "room_off" ? "turn_off" : "toggle";
+    const tap = custom.length ? custom : targets.length ? [{ action: `homeassistant.${service}`, entities: targets }] : [];
+    return {
+      n,
+      targets,
+      hold: inputs[`b${n}_hold`] === true,
+      tap,
+      double: callsOf2(inputs[`b${n}_double`]),
+      on: String(inputs[`b${n}_on`] ?? "Cyan"),
+      off: String(inputs[`b${n}_off`] ?? "Off")
+    };
+  });
+}
+var iso = (ms) => new Date(ms).toISOString().replace("Z", "+00:00");
+function demoTrace(automationId, r) {
+  let tick = r.at;
+  const step = (path5, more) => ({ path: path5, timestamp: iso(tick++), ...more });
+  const trace = {
+    "trigger/0": [
+      step("trigger/0", {
+        changed_variables: {
+          // Home Assistant's own two, which the reader leaves out, then the blueprint's
+          this: { entity_id: `automation.${automationId}`, state: "on" },
+          trigger: { id: r.button === null ? r.tid : "event", platform: r.button === null ? "state" : "event.received" },
+          tid: r.tid,
+          bi: r.button === null ? -1 : r.button - 1,
+          tgt: r.targets ?? [],
+          is_tap: false,
+          early: false,
+          hold_candidate: false,
+          fan_hold: false,
+          gesture: "",
+          night_tap: false,
+          ...r.says
+        }
+      })
+    ],
+    "condition/0": [step("condition/0", { result: { result: !r.fails, entities: [] } })]
+  };
+  const branch = `action/0/choose/${r.button === null ? 1 : 0}`;
+  if (!r.fails) {
+    trace["action/0"] = [step("action/0", { result: { choice: r.button === null ? 1 : 0 } })];
+    if (r.leds) trace[`${branch}/sequence/2`] = [step(`${branch}/sequence/2`, { changed_variables: { calls: r.leds } })];
+    const calls = [
+      ...r.calls ?? [],
+      ...(r.leds ?? []).map((led) => ({
+        action: "mqtt.publish",
+        entities: [],
+        data: { topic: "control4/0x000fff0000000001/set", payload: { led_status: led } }
+      }))
+    ];
+    calls.forEach((c, i) => {
+      const [domain, service] = c.action.split(".");
+      const path5 = `${branch}/sequence/${3 + i}`;
+      const failed = r.error && i === calls.length - 1;
+      trace[path5] = [
+        step(path5, {
+          result: {
+            params: { domain, service, service_data: c.data ?? {}, target: c.entities.length ? { entity_id: c.entities } : {} },
+            running_script: false
+          },
+          ...failed ? { error: r.error } : {}
+        })
+      ];
+    });
+  }
+  const summary = {
+    last_step: Object.keys(trace).at(-1) ?? null,
+    run_id: randomUUID().replace(/-/g, ""),
+    state: "stopped",
+    script_execution: r.fails ? "failed_conditions" : r.error ? "error" : "finished",
+    timestamp: { start: iso(r.at), finish: iso(tick + 40) },
+    domain: "automation",
+    item_id: automationId,
+    trigger: r.button === null ? `state of ${r.targets?.[0] ?? "light.light_1"}` : "state of event.control4_events",
+    ...r.error ? { error: r.error } : {}
+  };
+  return { summary, trace: { ...summary, trace } };
+}
+var tapRun = (b, at, error) => ({
+  at,
+  tid: "known",
+  button: b.n,
+  targets: b.targets,
+  says: { early: true },
+  calls: b.tap,
+  ...error ? { error } : {}
+});
+var passedBy = (b, at) => ({ at, tid: "fast_tap", button: b.n, targets: b.targets, fails: true });
+var doubleRun = (b, at) => ({
+  at,
+  tid: "fast_double",
+  button: b.n,
+  targets: b.targets,
+  says: { gesture: "double" },
+  calls: b.double
+});
+var holdRun = (b, at) => ({
+  at,
+  tid: "press",
+  button: b.n,
+  targets: b.targets,
+  says: { hold_candidate: true },
+  calls: Array.from({ length: 4 }, () => ({
+    action: "light.turn_on",
+    entities: b.targets.filter((t) => t.startsWith("light.")),
+    data: { brightness_step_pct: 5 }
+  }))
+});
+function ledRun(inputs, buttons, lit, at) {
+  const shown = buttons.filter((b) => inputs[`b${b.n}_on`] !== void 0);
+  const rest = shown.filter((b) => b !== lit);
+  const leds = [
+    ...lit ? [{ buttons: String(lit.n), color: lit.on, brightness: Number(inputs.led_on_brightness ?? 75) }] : [],
+    ...rest.length ? [{ buttons: rest.map((b) => b.n).join(","), color: rest[0].off, brightness: Number(inputs.led_off_brightness ?? 15) }] : []
+  ];
+  return { at, tid: "led", button: null, targets: lit?.targets, leds };
+}
+var MQTT_DOWN = "Error talking to MQTT: The client is not currently connected.";
+var holds = (b) => b.hold && b.targets.some((t) => t.startsWith("light."));
+function demoRuns(automationId, inputs, now) {
+  const buttons = buttonsOf(inputs);
+  const taps = buttons.filter((b) => b.tap.length);
+  const first = taps[0];
+  const second = taps[1] ?? first;
+  const other = buttons.find((b) => b.double.length) ?? buttons.find(holds);
+  const pressed = now - 2 * 6e4;
+  const runs = [
+    ...first ? [tapRun(first, now - 14 * 6e4, MQTT_DOWN)] : [],
+    ...other ? [other.double.length ? doubleRun(other, now - 9 * 6e4) : holdRun(other, now - 9 * 6e4)] : [],
+    ...second ? [tapRun(second, pressed)] : [],
+    passedBy(second ?? buttons[0], pressed + 350),
+    ledRun(inputs, buttons, second, pressed + 900)
+  ];
+  return runs.map((r) => demoTrace(automationId, r));
+}
+function demoPress(automationId, inputs, button, turn, now) {
+  const buttons = buttonsOf(inputs);
+  const b = buttons[button - 1];
+  const made = (...runs) => runs.map((r) => demoTrace(automationId, r));
+  if (!b?.tap.length) return made(passedBy(b ?? { ...buttons[0], n: button, targets: [] }, now));
+  if (turn % 6 === 5) return made(tapRun(b, now, MQTT_DOWN));
+  if (turn % 3 === 2 && b.double.length) return made(doubleRun(b, now));
+  if (turn % 3 === 2 && holds(b)) return made(holdRun(b, now));
+  return made(tapRun(b, now), passedBy(b, now + 350), ledRun(inputs, buttons, b, now + 900));
+}
+
 // src/model/screen-preview.ts
 var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
 var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
@@ -12119,7 +12485,7 @@ function listRemotes(snap) {
     const all = automationsOf(snap, d.id);
     const mine = all.filter((a) => a.blueprint === "c4_remote");
     const older = all.filter((a) => a.blueprint !== "c4_remote");
-    const olderNames = (list2) => [...new Set(list2.map((a) => a.blueprint))].join(", ");
+    const olderNames = (list3) => [...new Set(list3.map((a) => a.blueprint))].join(", ");
     const olderOn = older.filter((a) => a.enabled);
     const health = healthOf(snap, d.id);
     const problems = healthProblems(health);
@@ -12180,6 +12546,14 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
   };
   const which = (path5) => remoteBlueprintOf(path5) === "c4_remote" ? "c4_remote" : isLedAlertPath(path5) ? "c4_kp_led_notify" : "c4_device";
   let opened;
+  const runs = /* @__PURE__ */ new Map();
+  let presses = 0;
+  const startOf = (r) => Date.parse(r.summary.timestamp.start);
+  const keepRuns = (id, all2) => runs.set(id, all2.sort((x, y) => startOf(x) - startOf(y)).slice(-STORED_TRACES));
+  const runsOf = (id, inputs) => {
+    if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, Date.now()));
+    return runs.get(id) ?? [];
+  };
   setInterval(() => {
     const d = opened && snap.devices.find((x) => x.id === opened);
     if (!d || !listeners.size) return;
@@ -12192,6 +12566,8 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     }
     const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
     const button = 1 + Math.floor(Math.random() * buttons);
+    const a = snap.automations.find((x) => x.inputs.c4_device === d.id);
+    if (a) keepRuns(a.id, [...runsOf(a.id, a.inputs), ...demoPress(a.id, a.inputs, button, presses++, Date.now())]);
     for (const fn of listeners) fn({ kind: "press", device: d.id, button, event: "initial_switch_press" });
   }, 4e3).unref();
   const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
@@ -12227,11 +12603,15 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
       const state = typeof value === "boolean" ? value ? "on" : "off" : String(value);
       setTimeout(() => {
         snap.states[entity] = { ...snap.states[entity], state };
-        const list2 = control4OwnLoads(snap).has(entity);
-        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list: list2 });
+        const list3 = control4OwnLoads(snap).has(entity);
+        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list: list3 });
       }, 150).unref();
     },
     snapshot: async () => structuredClone(snap),
+    async runs(id) {
+      const a = snap.automations.find((x) => x.id === id);
+      return a ? structuredClone(runsOf(a.id, a.inputs)) : [];
+    },
     async storedConfig(id) {
       const a = all().find((x) => x.id === id);
       return a ? structuredClone({ id: a.id, alias: a.alias, description: "", use_blueprint: { path: a.path, input: a.inputs } }) : void 0;
@@ -12266,18 +12646,18 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
 }
-var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord7 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
   return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra) && (b.turnOff === void 0 || Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string"));
 }
 function validRemoteRequest(body) {
-  if (!isRecord5(body) || typeof body.baseHash !== "string" || !isRecord5(body.config)) return false;
+  if (!isRecord7(body) || typeof body.baseHash !== "string" || !isRecord7(body.config)) return false;
   if (body.turnOff !== void 0 && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
   const { keys, menus, settings } = body.config;
-  const action = (a) => isRecord5(a) && (a.kind === "none" || a.kind === "yaml");
-  return isRecord5(settings) && isRecord5(keys) && Object.values(keys).every((k2) => isRecord5(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
-    (m) => isRecord5(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord5(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
+  const action = (a) => isRecord7(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord7(settings) && isRecord7(keys) && Object.values(keys).every((k2) => isRecord7(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord7(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord7(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
   );
 }
 async function saveSetUp(store2, o, backups2) {
@@ -12409,7 +12789,7 @@ function valueProblem(s, value) {
   return void 0;
 }
 async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = SETTLE_MS) {
-  const b = isRecord5(body) ? body : {};
+  const b = isRecord7(body) ? body : {};
   const value = b.value;
   if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
     return { ok: false, status: 400, error: "The page sent a setting this server can't read." };
@@ -12465,10 +12845,10 @@ function alertsOf(snap, deviceId, catalogue2) {
     };
   }).sort((x, y) => x.alias.localeCompare(y.alias));
 }
-var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord8 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var strings = (x) => Array.isArray(x) && x.every((s) => typeof s === "string");
 function validAlert(a) {
-  if (!isRecord6(a)) return false;
+  if (!isRecord8(a)) return false;
   const texts = ["state", "buttons", "effect", "color", "night"].every((k2) => typeof a[k2] === "string");
   const numbers = ["speed", "count", "leadIn", "duration", "brightness", "nightBrightness", "priority"].every(
     (k2) => typeof a[k2] === "number" && Number.isFinite(a[k2])
@@ -12476,7 +12856,7 @@ function validAlert(a) {
   return texts && numbers && strings(a.devices) && strings(a.watch) && strings(a.mute) && (a.hold === "until_clear" || a.hold === "cycles");
 }
 function validRequest2(body) {
-  return isRecord6(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
+  return isRecord8(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
 }
 var ledDevices = (snap) => new Map(listDevices(snap).flatMap((d) => profileOf(d.model)?.leds ? [[d.id, d]] : []));
 function planAlertSave(o) {
@@ -12533,7 +12913,7 @@ async function saveAlert(store2, catalogue2, deviceId, body, backups2 = noBackup
   );
 }
 async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2 = noBackups) {
-  if (!isRecord6(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  if (!isRecord8(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
   const snap = await store2.snapshot();
   const a = snap.ledAlerts.find((x) => x.id === alertId);
   if (!a || !devicesOf(a, catalogue2).includes(deviceId))
@@ -12587,6 +12967,7 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
 // src/server/live.ts
 var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 var READY_TIMEOUT = 2e4;
+var MAX_RUNS = 25;
 var PUSH_EVERY = 250;
 var HEALTH_AFTER = 500;
 var defaultDeps = {
@@ -12680,8 +13061,8 @@ function liveStore(ep, deps = defaultDeps) {
   }
   const studios2 = (path5) => isC4DevicePath(path5) || !!remoteBlueprintOf(path5) || isLedAlertPath(path5);
   async function readAutomations() {
-    const list2 = await command({ type: "blueprint/list", domain: "automation" });
-    const paths = Object.keys(list2 ?? {});
+    const list3 = await command({ type: "blueprint/list", domain: "automation" });
+    const paths = Object.keys(list3 ?? {});
     blueprintPaths = paths.filter(isC4DevicePath);
     remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
     alertPaths = paths.filter(isLedAlertPath);
@@ -12846,8 +13227,8 @@ function liveStore(ep, deps = defaultDeps) {
         clearTimeout(r.timer);
         r.timer = setTimeout(() => {
           command({ type: r.type }).then(
-            (list2) => {
-              snap = { ...snap, [r.key]: list2 };
+            (list3) => {
+              snap = { ...snap, [r.key]: list3 };
               emit({ kind: "inventory" });
             },
             () => {
@@ -12996,6 +13377,19 @@ function liveStore(ep, deps = defaultDeps) {
       await ready();
       await command({ type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: { entity_id: entity } });
     },
+    async runs(automationId) {
+      await ready();
+      const of = { domain: "automation", item_id: automationId };
+      const listed = await command({ type: "trace/list", ...of }) ?? [];
+      const newest = listed.filter((t) => !t.not_triggered).sort((a, b) => String(b.timestamp?.start).localeCompare(String(a.timestamp?.start))).slice(0, MAX_RUNS);
+      const read2 = await Promise.all(
+        newest.map(async (summary) => {
+          const trace = await command({ type: "trace/get", ...of, run_id: summary.run_id }).catch(() => void 0);
+          return trace === void 0 ? void 0 : { summary, trace };
+        })
+      );
+      return read2.filter((r) => r !== void 0);
+    },
     mqtt,
     subscribe(fn) {
       listeners.add(fn);
@@ -13112,6 +13506,21 @@ function postRoute(path5, method, headers2) {
   return method === "GET" ? void 0 : { status: 405, error: "GET only." };
 }
 
+// src/server/runs.ts
+async function recentRuns(store2, snap, deviceId) {
+  const device = listDevices(snap).find((d) => d.id === deviceId);
+  if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
+  const automation = device.automation?.id ?? null;
+  if (!automation) return { ok: true, automation, runs: [], kept: STORED_TRACES };
+  if (!store2.runs) return { ok: false, status: 501, error: "This server can't read an automation's runs." };
+  const nameOf = (entity) => String(snap.states[entity]?.attributes?.friendly_name ?? entity);
+  const stored = await store2.runs(automation).catch((e) => {
+    throw new Error(`Home Assistant didn't give this automation's runs: ${e.message}`);
+  });
+  const runs = stored.map((r) => runView(r.summary, r.trace, nameOf)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return { ok: true, automation, runs, kept: STORED_TRACES };
+}
+
 // src/server/z2m-deploy.ts
 import { createHash as createHash3 } from "node:crypto";
 var FILE = "control4.mjs";
@@ -13149,9 +13558,9 @@ function parse(text2) {
     return void 0;
   }
 }
-function codeIn(list2) {
-  if (!Array.isArray(list2)) return void 0;
-  const f = list2.find((x) => x?.name === FILE);
+function codeIn(list3) {
+  if (!Array.isArray(list3)) return void 0;
+  const f = list3.find((x) => x?.name === FILE);
   return typeof f?.code === "string" ? f.code : void 0;
 }
 function plan(retained, build) {
@@ -13369,8 +13778,8 @@ function demoBroker(instances, versions, delayMs = 0) {
     );
     if (z.externalJs === false) return;
     for (const kind of ["converter", "extension"]) {
-      const list2 = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
-      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list2), true);
+      const list3 = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
+      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list3), true);
     }
   };
   const status = (z) => {
@@ -13549,7 +13958,7 @@ function parseSums(text2) {
 }
 
 // src/server/z2m-updater.ts
-import { randomUUID } from "node:crypto";
+import { randomUUID as randomUUID2 } from "node:crypto";
 var SETTLE = { quietMs: 2e3, maxMs: 15e3 };
 function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
   const infos = /* @__PURE__ */ new Map();
@@ -13612,7 +14021,7 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
       const release = await releases.download(tag);
       phase("Reading the Zigbee2MQTT instances");
       const inbox = new Inbox((topic, payload) => mqtt.publish(topic, payload));
-      const check = `control4/studio/transport-check/${randomUUID()}`;
+      const check = `control4/studio/transport-check/${randomUUID2()}`;
       for (const topic of [...SUBSCRIBE_TOPICS, check]) unsubscribe.push(await mqtt.subscribe(topic, (tp, p) => inbox.add(tp, p)));
       await inbox.settled(settle.quietMs, settle.maxMs);
       const targets = plan(inbox.retained(), release.build);
@@ -13661,14 +14070,14 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
     async overview() {
       await watch().catch(() => {
       });
-      let list2 = [];
+      let list3 = [];
       let releasesError;
       try {
-        list2 = await releases.list();
+        list3 = await releases.list();
       } catch (e) {
         releasesError = e.message;
       }
-      const latest = list2.find((r) => !r.candidate);
+      const latest = list3.find((r) => !r.candidate);
       const bases = [.../* @__PURE__ */ new Set([...infos.keys(), ...statuses.keys()])].sort();
       const instances = bases.map((base) => {
         const i = infos.get(base);
@@ -13684,7 +14093,7 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
         };
       });
       const behind = latest ? instances.filter((x) => x.version && x.version !== "dev" && compareVersions(x.version, latest.version) < 0).length : 0;
-      return { instances, releases: list2, releasesError, latest, behind, job };
+      return { instances, releases: list3, releasesError, latest, behind, job };
     },
     run(tag, bases) {
       if (running) throw new Error("An update is already running.");
@@ -13900,6 +14309,12 @@ async function api(method, route, req, res) {
       ...e.startsWith("media_player.") ? { supported_features: s.attributes?.supported_features } : {}
     })).sort((a, b) => a.name.localeCompare(b.name));
     return send(req, res, 200, { entities: entities2 });
+  }
+  const ran = /^devices\/([0-9a-f]{32})\/runs$/.exec(route);
+  if (ran) {
+    const result = await recentRuns(store, snap, ran[1]);
+    if (!result.ok) return send(req, res, result.status, { error: result.error });
+    return send(req, res, 200, { automation: result.automation, runs: result.runs, kept: result.kept });
   }
   const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
   if (detail) {

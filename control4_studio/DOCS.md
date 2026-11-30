@@ -64,6 +64,18 @@ automation, which still opens in Home Assistant's own editor. If someone changed
 stops and asks you to reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**; a
 save Home Assistant refuses keeps none.
 
+**Recent.** Under the drawing, **Recent** says what the device's buttons last did: when, which button, what it was
+(a tap, a double, triple or quadruple tap, a hold, Room Night Mode, the LEDs repainting) and what it acted on ("Turned
+off Hall and Stairs"). One that did nothing or stopped says why: the automation's condition did not pass, the press
+was not a single tap, the button was let go before it was a hold, the error it stopped on, or that it is still
+running. A button's panel shows its last press the same way. Each one has **Trace**, which opens that run's trace in
+Home Assistant, with every step it took. The list is read again when a button is pressed on the wall and when the page
+opens. Studio reads it from Home Assistant's traces and keeps nothing itself, so it shows only what Home Assistant
+still has: an automation's last 5 runs unless the automation says otherwise (`trace: stored_traces:` in its YAML). One
+press is several runs, because each thing the device sends for a press starts one and the automation acts on one of
+them, so that is the last press or two. Runs of one press are one line, with the rest folded under the one that says
+most, and LED repaints close together are one line too.
+
 **Other automations.** Studio edits a device's c4_device automation and its LED alerts, but a house often has others
 that use the same device: a hold written out by hand, a fan stepped by a hold, an automation that sets or flashes its
 LEDs, or a blueprint's that lists it. Studio reads every automation's config, finds the ones that name the device (by
@@ -206,6 +218,9 @@ many instances are behind.
 - What another automation does with a device is read from its config, not run. A blueprint's automation shows only
   that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which
   flashes its LEDs.
+- **Recent** shows the runs Home Assistant still has a trace of, its last 5 for an automation by default: a press or
+  two. It has been tried in the demo house and against traces captured from a real Home Assistant, not yet on a real
+  one's page: a hold's and a multi-tap's runs follow what Home Assistant's source says a trace holds.
 - Offline, last seen, link quality and battery follow what Zigbee2MQTT's documentation and source say it gives Home
   Assistant. A real device has not been unplugged to see it yet.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are

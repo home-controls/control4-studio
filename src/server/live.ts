@@ -18,6 +18,7 @@ import {isLedAlertPath} from "../model/led-alert";
 import type {EntityState} from "../model/led-preview";
 import type {OtherAutomation} from "../model/other-automations";
 import {remoteProfileOf} from "../model/profiles";
+import type {StoredRun, TraceSummary} from "../model/run-view";
 import type {HaEndpoint} from "./ha";
 import {healthMarks, mayChangeHealth} from "./health";
 import {
@@ -79,6 +80,8 @@ export interface LiveStore extends Store {
 const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 /** How long a read waits for Home Assistant before it gives up. */
 const READY_TIMEOUT = 20_000;
+/** How many of an automation's runs are read at most: Home Assistant keeps 5 unless the automation asks for more. */
+const MAX_RUNS = 25;
 /** State changes are passed on to pages in batches, at most this often. */
 const PUSH_EVERY = 250;
 /** How long after an entity goes unavailable or comes back the devices' health is looked at: a device's entities all go together. */
@@ -558,6 +561,25 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             await ready();
             // the device's report comes back as a state_changed (Zigbee2MQTT's entities aren't optimistic)
             await command({type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: {entity_id: entity}});
+        },
+        async runs(automationId) {
+            await ready();
+            // Home Assistant's trace/list and trace/get (its trace component's websocket API), as its own trace page asks
+            const of = {domain: "automation", item_id: automationId};
+            const listed = ((await command({type: "trace/list", ...of})) ?? []) as TraceSummary[];
+            // not the changes a trigger looked at without starting the automation: those are not runs
+            const newest = listed
+                .filter((t) => !t.not_triggered)
+                .sort((a, b) => String(b.timestamp?.start).localeCompare(String(a.timestamp?.start)))
+                .slice(0, MAX_RUNS);
+            const read = await Promise.all(
+                newest.map(async (summary): Promise<StoredRun | undefined> => {
+                    // a run that a newer one replaced since the list was read is left out
+                    const trace = await command({type: "trace/get", ...of, run_id: summary.run_id}).catch(() => undefined);
+                    return trace === undefined ? undefined : {summary, trace};
+                }),
+            );
+            return read.filter((r) => r !== undefined);
         },
         mqtt,
         subscribe(fn) {
