@@ -1,15 +1,19 @@
 # A release: push a tag v<version> (the version in control4_studio/config.yaml and package.json) on a commit that is
 # on main (merged through a pull request). See docs/RELEASING.md. A tag v<x.y.z>-rcN is a release candidate:
-# published as a GitHub pre-release.
-#   1. checks the tag against the version files and the changelog, that the tagged commit is on main, and that the
-#      control4-z2m contract is pinned to a control4-z2m release (contract-follow.yml opens the pull request that pins it once one has it)
+# published as a GitHub pre-release. A release needs one first: a release candidate tag on the same commit.
+#   1. checks the tag against the version files and the changelog, that the tagged commit is on main, that a release
+#      tag has a release candidate tag of its version on the same commit (tools/release-candidate.mjs: where the tags
+#      are, not how long the candidate ran), and that the control4-z2m contract is pinned to a control4-z2m release
+#      (contract-follow.yml opens the pull request that pins it once one has it)
 #   2. runs CI on GitHub's hosted runners (never the self-hosted one)
 #   3. builds the image config.yaml names (ghcr.io/<owner>/{arch}-<name>) for each architecture and pushes it to
 #      GitHub's registry with a signed build provenance (gh attestation verify oci://<image>:<version> --repo <this
 #      repo>). Its tag is the version being published, a release candidate's own (0.8.0-rc1): the version the
 #      prerelease branch states, so Home Assistant finds it. latest follows releases only.
-#   4. waits for the maintainer's approval (environment "release"), checks that Home Assistant can pull both images
-#      (without signing in), and makes the GitHub release from the changelog
+#   4. waits for the maintainer's approval, checks that Home Assistant can pull both images (without signing in), and
+#      makes the GitHub release from the changelog. The wait is a repository setting, not this file: environment
+#      "release" with a required reviewer (docs/RELEASING.md, "Set up once", says how to set it and check it). Without
+#      the reviewer nothing waits, and a tag publishes as soon as CI passes.
 #   5. moves the branches Home Assistant's add-on store follows (it installs from a branch, never a GitHub release):
 #      stable to a release's commit; prerelease to every release's and release candidate's commit, with the add-on's
 #      version set to the candidate's own (tools/ha-channels.mjs). Added in Home Assistant as
@@ -46,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 0 # main, to check the tag is on it, and every tag, to find the release candidate
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,6 +61,7 @@ jobs:
               echo "::error::$GITHUB_REF_NAME isn't on main: merge the release pull request first, then tag main"
               exit 1
             fi
+            node tools/release-candidate.mjs "$GITHUB_REF_NAME"
             node tools/contract-status.mjs release
             publish=true
           else
@@ -164,8 +169,8 @@ jobs:
     # the image job is skipped while config.yaml names no image
     if: always() && needs.info.outputs.publish == 'true' && needs.ci.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped')
     runs-on: ubuntu-24.04
-    # Settings, Environments, release: the maintainer is its required reviewer (each release waits for an approval)
-    # and only v* tags may use it
+    # The approval is this environment's setting (Settings, Environments, release): the maintainer as its required
+    # reviewer, and only v* tags may deploy to it. Where it has no reviewer, this job runs without waiting.
     environment: release
     permissions:
       contents: write # make the release, and push the stable and prerelease branches
