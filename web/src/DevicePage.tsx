@@ -1,10 +1,9 @@
 // One device, to edit: its drawing (Day / Night) showing the edits as they are made, the lights as they change and the
-// LED alert it shows, the
-// selected button's set-up, the device-wide settings, and Save, which writes its c4_device automation (a new one when
-// it has none). A page opened before shows at once and refreshes behind; unsaved edits are kept in this browser until
-// saved or discarded; earlier versions a save replaced can be loaded back. Below, its LED alerts (LedAlerts.tsx), each
-// saved on its own, and the device's own settings, which are set on the device as they change (DeviceSettings.tsx),
-// both apart from Save.
+// LED alert it shows, the selected button's set-up, what its buttons last did (recent-runs.tsx), the device-wide
+// settings, and Save, which writes its c4_device automation (a new one when it has none). A page opened before shows at
+// once and refreshes behind; unsaved edits are kept in this browser until saved or discarded; earlier versions a save
+// replaced can be loaded back. Below, its LED alerts (LedAlerts.tsx), each saved on its own, and the device's own
+// settings, which are set on the device as they change (DeviceSettings.tsx), both apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import {shownAlert, shownWords} from "../../src/model/alert-preview";
 import type {Catalogue} from "../../src/model/catalogue";
@@ -45,6 +44,7 @@ import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 import {LedAlerts} from "./LedAlerts";
+import {LastPress, type Recent, RecentList, useRecent} from "./recent-runs";
 
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
@@ -113,6 +113,7 @@ function ButtonEditor({
     edit,
     go,
     drawn,
+    recent,
     onEngrave,
 }: {
     d: DeviceDetail;
@@ -124,6 +125,8 @@ function ButtonEditor({
     go: (n: number) => void;
     /** The button as drawn now: what it does and what that controls is doing. */
     drawn: DrawnButton | undefined;
+    /** The device's recent runs: this button's last press shows under its name. */
+    recent: Recent;
     /** Keeps the button's engraving (empty: back to Studio's own label). */
     onEngrave: (n: number, text: string) => void;
 }) {
@@ -216,6 +219,7 @@ function ButtonEditor({
                     </nav>
                 )}
             </div>
+            <LastPress recent={recent} button={n} />
             {problems.length > 0 && (
                 <div class="chips problems">
                     {problems.map((p) => (
@@ -618,6 +622,8 @@ export function DevicePage({id}: {id: string}) {
         if (!finding || !press || press.device !== id || !loaded) return;
         if (press.button >= 1 && press.button <= loaded.device.buttons.length) setSelected(press.button);
     }, [press?.at]);
+    // what its buttons last did: read again after a press, and when its automation is saved
+    const recent = useRecent(id, loaded?.baseHash ?? "");
     const draftRef = useRef<{draft: DeviceConfig | null; loaded: Loaded | null}>({draft: null, loaded: null});
     draftRef.current = {draft, loaded};
 
@@ -934,6 +940,7 @@ export function DevicePage({id}: {id: string}) {
                     <OtherAutomations uses={shown.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
+                    <RecentList recent={recent} labels={drawn.map((b) => (b.engraved && b.caption ? b.caption : b.label))} onPick={setSelected} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
                     <p class="small muted">
                         {d.profile.leds
@@ -960,6 +967,7 @@ export function DevicePage({id}: {id: string}) {
                     edit={edit}
                     go={setSelected}
                     drawn={drawn[selected - 1]}
+                    recent={recent}
                     onEngrave={(n, text) =>
                         setLook({engraving: [n, text]}, text ? `Engraving kept: “${text}”` : "Engraving cleared: Studio's own label is back")
                     }

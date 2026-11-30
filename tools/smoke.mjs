@@ -1,8 +1,8 @@
 // The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
-// device list, Need attention with the offline device, a device's page, a change to a button and Save, an earlier
-// version loaded and saved back, a device drawn with the LED alert it shows, a remote's page, Studio's blueprint
-// installed and the earlier copy put back, and the Zigbee2MQTT tab.
+// device list, Need attention with the offline device, a device's page, Recent with what its buttons last did, a
+// change to a button and Save, an earlier version loaded and saved back, a device drawn with the LED alert it shows, a
+// remote's page, Studio's blueprint installed and the earlier copy put back, and the Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
@@ -151,6 +151,23 @@ const steps = [
             await see("the device's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(device.name)}`);
             await see("the device's drawing and its button editor", `${q(`${EDITING} .drawing-card svg.drawing`)} && ${q(HOLD)}`);
             await see("when it was last seen, in its header", withText(`${EDITING} .head-chips .chip`, "Last seen"));
+        },
+    ],
+    [
+        "Recent: what its buttons last did",
+        async () => {
+            const {automation, runs} = await api(`devices/${DEMO_KEYPAD}/runs`);
+            if (!automation || !runs.length) throw new Error("The demo house has no runs for the keypad's automation.");
+            const run = `${EDITING} section.recent .recent-list > .run`;
+            await see("Recent under the drawing, with a run and what it did", `${q(`${run} .run-did`)}?.textContent.trim()`);
+            // the link Home Assistant's own trace page has for a run (a demo press adds runs, so any run's will do)
+            const trace = `/config/automation/trace/${encodeURIComponent(automation)}?run_id=`;
+            await see(
+                "the run's link to its trace in Home Assistant",
+                `(${q(`${run} a.run-trace`)}?.getAttribute("href") ?? "").slice(0, ${trace.length}) === ${JSON.stringify(trace)} && /=[0-9a-f]{32}$/.test(${q(`${run} a.run-trace`)}.getAttribute("href"))`,
+            );
+            await see("what Home Assistant keeps, said under the list", withText(`${EDITING} section.recent .recent-note`, "Home Assistant keeps"));
+            await see("the selected button's last press, on its panel", q(`${EDITING} .button-editor .last-press`));
         },
     ],
     [

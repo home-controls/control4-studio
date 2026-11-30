@@ -9,6 +9,7 @@ import type {DeviceConfig} from "../../src/model/device-config";
 import type {DeviceSetting} from "../../src/model/device-settings";
 import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {RemoteConfig} from "../../src/model/remote-config";
+import type {RecentRuns} from "../../src/model/run-view";
 import type {ScreenLook} from "../../src/model/screen-preview";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
 import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/inventory";
@@ -25,6 +26,7 @@ export type {
     LedAlert,
     MovePlan,
     Overview,
+    RecentRuns,
     RemoteConfig,
     RemoteDetail,
     RemoteSummary,
@@ -359,6 +361,14 @@ export async function installAlertBlueprint(): Promise<string | null> {
     alertBlueprint.value = r.body;
     loadBlueprintCopies("c4_kp_led_notify");
     return null;
+}
+
+/**
+ * What a device's buttons last did: its automation's runs that Home Assistant still has a trace of, newest first. Read
+ * from Home Assistant each time (it keeps the last few; Studio keeps none).
+ */
+export function loadRuns(id: string): Promise<RecentRuns> {
+    return get<RecentRuns>(`devices/${id}/runs`);
 }
 
 /** The automation's earlier set-ups that saves replaced, newest first. */

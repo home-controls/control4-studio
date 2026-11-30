@@ -62,6 +62,9 @@ A few things that help:
   drawing.
 - **Make the drawing match your wall.** Pick the finish and type each button's engraving. This only changes the
   drawing in Studio, never the device or its automation.
+- **Pressed a button and nothing happened?** **Recent**, under the drawing, says what each button last did and
+  what it acted on, and for a press that did nothing or stopped, why. Each one opens its trace in Home Assistant.
+  It shows what Home Assistant still has: an automation's last 5 runs, a press or two.
 - **Changed your mind?** Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 - **Edited in two places?** If someone changed the automation in Home Assistant after you opened it, Studio stops
   and asks you to reload instead of overwriting their change.
@@ -260,7 +263,7 @@ Where things are:
 
 | Folder | What's in it |
 | --- | --- |
-| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, and moving a remote from the older blueprints. No I/O. |
+| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, moving a remote from the older blueprints, and a run of `c4_device` read from its variables or a Home Assistant trace and put in words. No I/O. |
 | `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API (`main.ts`), the routes that change something and their one guard (`routes.ts`), and how a request is answered and a failed one logged (`answers.ts`). |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
 | `control4_studio/` | The add-on. Its `app/` is the build, committed so its image is built without Node's build tools. CI fails if it's stale. |
