@@ -31,9 +31,9 @@ describe("a kept draft", () => {
         expect(keptDraft(kept, now(move("a", "b")))).toEqual({config: config(true), moving: move("a", "b")});
     });
 
-    it("comes back turning off only what still can be, or as edits alone: a save must never be refused for the rest", () => {
+    it("comes back as edits alone once the plan has changed: a save must never be refused for it", () => {
         const kept = keepDraft("h1", config(true), move("a", "b"));
-        expect(keptDraft(kept, now(move("b")))?.moving?.replaces.map((a) => a.id)).toEqual(["b"]);
+        expect(keptDraft(kept, now(move("b")))).toEqual({config: config(true), moving: null});
         expect(keptDraft(kept, now())).toEqual({config: config(true), moving: null});
     });
 

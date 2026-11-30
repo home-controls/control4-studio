@@ -275,9 +275,9 @@ export async function saveDevice(store: Store, catalogue: Catalogue, deviceId: s
     const device = listDevices(snap).find((d) => d.id === deviceId);
     if (!device) return {ok: false, status: 404, error: "No such Control4 device."};
     const existingId = device.automation?.id;
-    // a move turns off only the automations its plan replaces; one turned off since it started is done with
-    const alreadyOff = new Set(snap.others.filter((a) => !a.enabled).map((a) => a.entityId));
-    const turnOff = (body.turnOff ?? []).filter((e) => !alreadyOff.has(e));
+    // a move turns off only the automations its plan replaces; one turned off or deleted since it started is done with
+    const on = new Set(snap.others.filter((a) => a.enabled).map((a) => a.entityId));
+    const turnOff = (body.turnOff ?? []).filter((e) => on.has(e));
     if (turnOff.length) {
         const replaces = new Set(deviceDetail(snap, deviceId, catalogue)?.move?.replaces.map((a) => a.entityId) ?? []);
         if (turnOff.some((e) => !replaces.has(e)))

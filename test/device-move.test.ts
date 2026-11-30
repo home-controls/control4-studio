@@ -23,6 +23,9 @@ const ID = "a".repeat(32);
 const IEEE = "0x000fff0000001234";
 const REFS: DeviceRefs = {id: ID, ieee: IEEE, eventsEntity: "event.hall_control4_events", entities: ["event.hall_control4_events"], buttons: 5};
 
+/** How what doesn't move ends: the automation may do other things. */
+const THEN = "then take that out of it, or turn it off if that is all it does";
+
 const automation = (alias: string, config: Record<string, unknown>, enabled = true): OtherAutomation => ({
     id: alias.toLowerCase().replace(/\W+/g, "_"),
     entityId: `automation.${alias.toLowerCase().replace(/\W+/g, "_")}`,
@@ -71,7 +74,10 @@ const plan = (others: OtherAutomation[], o: Partial<MoveInput> = {}) =>
         ownLoads: [],
         paddle: [],
         keptOn: new Set(),
-        entities: [],
+        refs: REFS,
+        runs: true,
+        keepsLoad: true,
+        topicLights: () => [],
         alsoHeard: () => [],
         has: (k) => catalogue.inputs.has(k) || k === "keep_load_on",
         ...o,
@@ -100,7 +106,7 @@ describe("a written-out hold", () => {
         const m = plan([smooth], {config});
         expect(m?.buttons).toEqual([]);
         expect(m?.replaces.map((a) => a.alias)).toEqual(["Hall hold to dim"]);
-        expect(m?.moved[0].what).toBe("Hold to dim on Buttons 1, 2, 4 and 5 is set up here already");
+        expect(m?.moved[0].what).toBe("Hold to dim on Buttons 1, 2, 4 and 5, set up here already");
     });
 
     it("is a Stepped hold when it ramps the lights itself, not with level moves", () => {
@@ -116,14 +122,51 @@ describe("a written-out hold", () => {
         );
         const m = plan([lamp]);
         expect([m?.buttons, m?.replaces]).toEqual([[], []]);
-        expect(m?.left.map((l) => l.what)).toEqual(["dims light.lamp on a hold, which is none of its buttons' Targets here: make it one first"]);
+        expect(m?.left.map((l) => l.what)).toEqual(["dims light.lamp on a hold of a button whose Targets here don't include it: make that the same first"]);
+        // nor when it dims another button's: each button's hold works its own
+        const step = (entity_id: unknown) => ({action: "light.turn_on", target: {entity_id}, data: {brightness_step_pct: 10}});
+        const swapped = (one: string, two: string) =>
+            hold(
+                "Hall hold",
+                ["button_1", "button_2"],
+                [
+                    {
+                        choose: [
+                            {conditions: "{{ trigger.payload_json.button == 'button_1' }}", sequence: [step(one)]},
+                            {conditions: "{{ trigger.payload_json.button == 'button_2' }}", sequence: [step(two)]},
+                        ],
+                    },
+                ],
+            );
+        expect(plan([swapped("light.accent_1", "light.cans")])?.replaces).toEqual([]);
+        expect(plan([swapped("light.cans", "light.accent_1")])?.replaces.map((a) => a.alias)).toEqual(["Hall hold"]);
+        // nor when the lights it dims can't be read
+        for (const target of [
+            {area_id: "hall"},
+            {entity_id: "light.cans", area_id: "hall"},
+            {label_id: "x"},
+            {device_id: ID},
+            {entity_id: "all"},
+            {entity_id: "{{ lights_for(trigger.payload_json.button) }}"},
+        ]) {
+            const u = plan([hold("Hall hold", ["button_1"], [{...step("light.cans"), target}])]);
+            expect([u?.buttons, u?.replaces], JSON.stringify(target)).toEqual([[], []]);
+            expect(
+                u?.left.map((l) => l.what),
+                JSON.stringify(target),
+            ).toEqual([`dims lights on a hold, which can't be read here: set the button's Targets and hold here, ${THEN}`]);
+        }
+        // nor when it sends a level move to a light that is none of the button's
+        const topic = hold("Hall hold", ["button_1"], [{action: "mqtt.publish", data: {topic: "zigbee2mqtt/Lamp/set", payload: '{"brightness_move": 70}'}}]);
+        expect(plan([topic], {topicLights: () => ["light.lamp"]})?.replaces).toEqual([]);
+        expect(plan([topic], {topicLights: () => ["light.cans"]})?.replaces.map((a) => a.alias)).toEqual(["Hall hold"]);
     });
 
     it("stays on, and says so, when a button it holds has no lights here to dim", () => {
         const m = plan([hold("Hall hold", ["button_1", "button_3"], [{action: "mqtt.publish", data: {payload: '{"brightness_move": 70}'}}])]);
-        expect(m?.buttons).toEqual([{n: 1, holdStyle: "smooth"}]);
-        expect(m?.replaces).toEqual([]);
-        expect(m?.left[0].what).toMatch(/^holds Button 3, which have no lights here to dim/);
+        // Button 1 would have both holds, so it doesn't move yet either
+        expect([m?.buttons, m?.moved, m?.replaces]).toEqual([[], [], []]);
+        expect(m?.left[0].what).toBe("holds Button 3, which has no lights here to dim: give it Targets first");
     });
 
     it("stays on, and says so, when it does anything besides dim: what the rest does would be lost", () => {
@@ -144,15 +187,108 @@ describe("a written-out hold", () => {
             {device_id: "b".repeat(32), domain: "light", type: "turn_off", entity_id: "light.cans"},
             {action: "light.turn_off", target: {entity_id: "light.cans"}},
             {action: "fan.increase_speed", target: {entity_id: "fan.ceiling"}},
+            {action: "light.turn_on", target: {entity_id: "light.accent_1"}, data: {brightness_step_pct: 10, color_name: "red"}},
+            {action: "mqtt.publish", data: {topic: "zigbee2mqtt/1/set", payload: '{"brightness_move": 70, "color_temp": 300}'}},
+            {action: "mqtt.publish", data: {topic: "zigbee2mqtt/1/set", payload: {brightness_move: 70, state: "ON"}}},
+            {action: "mqtt.publish", data: {topic: "zigbee2mqtt/1/set", payload: "{{ {'brightness_move': 70, 'effect': 'blink'} | to_json }}"}},
+            {action: "mqtt.publish", data: {topic: "zigbee2mqtt/1/set", payload: '{"state": "OFF"}'}},
         ];
         for (const second of others) {
             const m = plan([hold("Hall mixed hold", ["button_1", "button_2"], byButton(second))]);
             expect([m?.buttons, m?.replaces], JSON.stringify(second)).toEqual([[], []]);
-            expect(m?.left.map((l) => l.what)).toEqual(["runs on hold, and does more than dim: set that up on its buttons here, then turn it off"]);
+            expect(m?.left.map((l) => l.what)).toEqual([`runs on hold: set that up on its button here, ${THEN}`]);
         }
         // two ways to dim, and a step that does nothing itself, are still a hold that only dims
-        const step = {action: "light.turn_on", target: {entity_id: "light.cans"}, data: {brightness_step_pct: 10}};
+        const step = {action: "light.turn_on", target: {entity_id: "light.accent_2"}, data: {brightness_step_pct: 10}};
+        for (const payload of [
+            {brightness_move: 0},
+            '{"brightness_move_onoff": -40}',
+            '{"brightness_step": 20, "transition": 1}',
+            "{{ {'brightness_move': rate} | to_json }}",
+        ])
+            expect(
+                plan([hold("Hall hold", ["button_1"], [dims, {action: "mqtt.publish", data: {topic: "zigbee2mqtt/1/set", payload}}])])?.replaces.length,
+                String(payload),
+            ).toBe(1);
         expect(plan([hold("Hall hold", ["button_1", "button_2"], [...byButton(step), {delay: 1}])])?.replaces.map((a) => a.alias)).toEqual(["Hall hold"]);
+    });
+
+    it("stays on when anything else sets it off, or only something lets it run", () => {
+        const dims = {action: "mqtt.publish", data: {topic: "zigbee2mqtt/1/set", payload: '{"brightness_move": 70}'}};
+        const base = () => hold("Hall hold", ["button_1"], [dims]).config as Record<string, unknown[]>;
+        const also = (trigger: unknown) => ({...base(), triggers: [...base().triggers, trigger]});
+        const under = (condition: unknown) => ({...base(), conditions: [...base().conditions, condition]});
+        const told = (value_template: string) => ({...base(), conditions: [{condition: "template", value_template}]});
+        const held = "trigger.payload_json.command == 'remote_button_long_press' and trigger.payload_json.button == 'button_1'";
+        const other = "0x00178801aaaaaaaa";
+        const ways: Record<string, Record<string, unknown>> = {
+            "another remote's device trigger": also({trigger: "device", device_id: "d".repeat(32), domain: "mqtt", type: "action", subtype: "up_hold"}),
+            "another device's topic": also({trigger: "mqtt", topic: "zigbee2mqtt/Hue remote/action", payload: "up_hold"}),
+            "a ZHA event": also({trigger: "event", event_type: "zha_event", event_data: {device_ieee: other, command: "x_hold"}}),
+            motion: also({trigger: "state", entity_id: "binary_sensor.motion", to: "on"}),
+            "a time of day": under({condition: "time", after: "18:00:00"}),
+            "the sun": under({condition: "sun", after: "sunset"}),
+            "a device's state": under({condition: "device", device_id: ID, domain: "light", type: "is_on"}),
+            "a movie": under({condition: "state", entity_id: "input_boolean.movie", state: "off"}),
+            "a movie, in a template": under("{{ is_state('input_boolean.movie', 'off') }}"),
+            "the hour": under("{{ now().hour >= 18 }}"),
+            "not something": under({condition: "not", conditions: ["{{ trigger.payload_json.known }}"]}),
+            "every device but this one": told(`{{ trigger.payload_json.ieee != '${IEEE}' and ${held} }}`),
+            "this device or any other": told(`{{ trigger.payload_json.ieee == '${IEEE}' or ${held} }}`),
+            "this device and another": told(`{{ trigger.payload_json.ieee in ['${IEEE}', '${other}'] and ${held} }}`),
+            "every other device, in a default": {
+                ...base(),
+                conditions: [],
+                actions: [{choose: [{conditions: `{{ trigger.payload_json.ieee == '${IEEE}' and ${held} }}`, sequence: [dims]}], default: [dims]}],
+            },
+        };
+        for (const [way, config] of Object.entries(ways)) {
+            const m = plan([automation("Hall hold", config)]);
+            expect([m?.buttons, m?.replaces], way).toEqual([[], []]);
+            expect(m?.left.length, way).toBeGreaterThan(0);
+        }
+        // the ways a hold of this device alone is told apart
+        const alone: Record<string, Record<string, unknown>> = {
+            "two buttons in brackets": told(
+                `{{ trigger.payload_json.ieee == '${IEEE}' and trigger.payload_json.command == 'remote_button_long_press' and (trigger.payload_json.button == 'button_1' or trigger.payload_json.button == 'button_2') }}`,
+            ),
+            "grouped conditions": {...base(), conditions: [{and: [`{{ trigger.payload_json.ieee == '${IEEE}' }}`, `{{ ${held} }}`]}]},
+            "each choice": {
+                ...base(),
+                conditions: [],
+                actions: [{choose: [{conditions: `{{ trigger.payload_json.ieee == '${IEEE}' and ${held} }}`, sequence: [dims]}]}],
+            },
+            "a condition step": {...base(), conditions: [], actions: [`{{ trigger.payload_json.ieee == '${IEEE}' and ${held} }}`, dims]},
+            "its own trigger": {triggers: [{trigger: "device", device_id: ID, domain: "mqtt", type: "action", subtype: "button_1_hold"}], actions: [dims]},
+            "its own payload on the shared topic": {
+                triggers: [{trigger: "mqtt", topic: "control4/event", payload: IEEE, value_template: "{{ value_json.ieee }}"}],
+                conditions: `{{ ${held} }}`,
+                actions: [dims],
+            },
+            "its events entity": {
+                triggers: [{trigger: "event.received", target: {entity_id: "event.hall_control4_events"}, options: {event_type: ["remote_button_long_press"]}}],
+                conditions: "{{ trigger.to_state.attributes.button == 'button_1' }}",
+                actions: [dims],
+            },
+            "a trigger for another device, turned off": also({trigger: "mqtt", topic: "zigbee2mqtt/Hue remote/action", enabled: false}),
+        };
+        for (const [way, config] of Object.entries(alone))
+            expect(
+                plan([automation("Hall hold", config)])?.replaces.map((a) => a.alias),
+                way,
+            ).toEqual(["Hall hold"]);
+    });
+
+    it("stays on while the paddle drives the device's own load: a hold does nothing else there", () => {
+        const m = plan([hold("Hall hold", ["button_1"], [{action: "mqtt.publish", data: {payload: '{"brightness_move": 70}'}}])], {paddle: [true, false]});
+        expect([m?.buttons, m?.replaces]).toEqual([[], []]);
+        expect(m?.left.map((l) => l.what)).toEqual(["holds Button 1, which the paddle drives its own load with: a hold does nothing else here"]);
+    });
+
+    it("doesn't move into a turned-off automation, which would do none of it", () => {
+        const m = plan([smooth], {runs: false});
+        expect([m?.buttons, m?.moved, m?.replaces]).toEqual([[], [], []]);
+        expect(m?.left.map((l) => l.what)).toEqual(["Hold to dim on Buttons 1, 2, 4 and 5, Smooth: moves once this device's automation is on"]);
     });
 
     describe("that steps a fan's speed", () => {
@@ -179,8 +315,7 @@ describe("a written-out hold", () => {
 
         it("stays on, and says so, while a button it holds has another fan, or a light, among its Targets", () => {
             const m = plan([fanHold], {config: fanButtons([["fan.ceiling"], ["fan.ceiling", "light.cans"]])});
-            expect(m?.buttons).toEqual([{n: 1}]);
-            expect(m?.replaces).toEqual([]);
+            expect([m?.buttons, m?.replaces]).toEqual([[], []]);
             expect(m?.left).toEqual([
                 {automation: "Fan hold", what: "steps a fan's speed while Button 2 is held: make that fan its Targets, with no light, first"},
             ]);
@@ -198,9 +333,7 @@ describe("a written-out hold", () => {
             );
             const m = plan([mixed], {config: fanButtons([["fan.ceiling"]])});
             expect([m?.buttons, m?.replaces]).toEqual([[], []]);
-            expect(m?.left.map((l) => l.what)).toEqual([
-                "runs on hold, and does more than step a fan's speed: set that up on its buttons here, then turn it off",
-            ]);
+            expect(m?.left.map((l) => l.what)).toEqual([`runs on hold: set that up on its button here, ${THEN}`]);
         });
 
         it("isn't moved by a blueprint with no fan hold", () => {
@@ -245,7 +378,12 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
             "a variable of its own": {...off, variables: {loads: ["light.hall"]}, actions: [on("{{ loads }}")]},
             "a variable of its trigger": {...off, actions: [{variables: {load: "{{ trigger.entity_id }}"}}, on("{{ load }}")]},
             "each of a list": {...off, actions: [{repeat: {for_each: ["light.hall"], sequence: [on("{{ repeat.item }}")]}}]},
-            nested: {...off, actions: [{if: "{{ trigger.to_state.context.parent_id is none }}", then: [{parallel: [{sequence: [on("light.hall")]}]}]}]},
+            "a wait first": {triggers: [{...off.triggers[0], for: "00:00:30"}], actions: [{delay: {seconds: 5}}, on("light.hall")]},
+            "off or unavailable": {triggers: [{...off.triggers[0], to: ["unavailable", "off"]}], actions: [on("light.hall")]},
+            "a list of one state": {triggers: [{...off.triggers[0], to: ["off"]}], actions: [on("light.hall")]},
+            "while it is off": {...off, conditions: [{condition: "state", entity_id: "light.hall", state: "off"}], actions: [on("light.hall")]},
+            "fully on": {...off, actions: [{...on("light.hall"), data: {brightness_pct: 100, transition: 1}}]},
+            nested: {...off, actions: [{if: "{{ is_state('light.hall', 'off') }}", then: [{parallel: [{sequence: [on("light.hall")]}]}]}]},
         };
         for (const [way, config] of Object.entries(ways)) {
             const m = plan([automation("Loads stay on", config)], dimmer);
@@ -258,10 +396,21 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
         const on = (entity_id: unknown) => ({action: "light.turn_on", target: {entity_id}});
         const more: Record<string, Record<string, unknown>> = {
             "another light": {...off, actions: [on(["light.hall", "light.hall_nightlight"])]},
+            "another step with no data": {...off, actions: [on("light.hall"), {action: "script.goodnight"}]},
             "another step": {...off, actions: [on("light.hall"), {action: "notify.notify", data: {message: "The hall went off"}}]},
             "another light, made up": {...off, actions: [on("light.hall"), on("{{ trigger.entity_id ~ '_nightlight' }}")]},
             "another trigger": {triggers: [...off.triggers, {trigger: "state", entity_id: "binary_sensor.motion", to: "on"}], actions: [on("light.hall")]},
             "only sometimes": {...off, conditions: [{condition: "state", entity_id: "input_boolean.guests", state: "off"}], actions: [on("light.hall")]},
+            "at night": {...off, conditions: {condition: "time", after: "18:00:00"}, actions: [on("light.hall")]},
+            "after sunset": {...off, conditions: [{condition: "sun", after: "sunset"}], actions: [on("light.hall")]},
+            "by the hour": {...off, conditions: "{{ now().hour >= 18 }}", actions: [on("light.hall")]},
+            "unless someone did it": {...off, conditions: "{{ trigger.to_state.context.user_id is none }}", actions: [on("light.hall")]},
+            "unless something else": {...off, actions: [{if: "{{ is_state('light.hall', 'off') }}", then: [{delay: 1}], else: [on("light.hall")]}]},
+            "much later": {triggers: [{...off.triggers[0], for: {hours: 2}}], actions: [on("light.hall")]},
+            later: {...off, actions: [{delay: "01:00:00"}, on("light.hall")]},
+            whenever: {...off, actions: [{delay: "{{ states('input_number.wait') }}"}, on("light.hall")]},
+            "after a wait it works out": {...off, variables: {wait: 5}, actions: [{delay: "{{ wait }}"}, on("light.hall")]},
+            dimmed: {...off, actions: [{...on("light.hall"), data: {brightness_pct: 10}}]},
             "sometimes, in a template": {...off, conditions: "{{ states.input_boolean.guests.state == 'off' }}", actions: [on("{{ trigger.entity_id }}")]},
         };
         for (const [what, config] of Object.entries(more)) {
@@ -270,7 +419,7 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
             expect(
                 m?.left.map((l) => l.what),
                 what,
-            ).toEqual(["turns this device's load back on, and does more: turn Keep its own load on on here, then take that step out of it"]);
+            ).toEqual([`turns this device's load back on, and does more or only sometimes: turn Keep its own load on on here, ${THEN}`]);
         }
         const unclear: Record<string, Record<string, unknown>> = {
             "a light for each load": {
@@ -296,7 +445,7 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
                 m?.left.map((l) => l.what),
                 what,
             ).toEqual([
-                "turns something on when this device's load goes off, which can't be read here: if it is that load, turn Keep its own load on on here, then turn it off",
+                `turns something on when this device's load goes off, which can't be read here: if it is that load, turn Keep its own load on on here, ${THEN}`,
             ]);
             // once the load is kept on here, there is nothing to say about it
             const config2 = keypad();
@@ -306,7 +455,14 @@ describe("an automation that keeps a load on for its smart bulbs", () => {
     });
 
     it("doesn't move while the paddle drives the load, or before the blueprint has the setting", () => {
-        expect(plan([keepOn], {...dimmer, paddle: [true, true]})?.left[0].what).toMatch(/the paddle drives it/);
+        // c4_device keeps it on only while the paddle is known not to drive it
+        for (const paddle of [[true, true], [true, false], [null, null], []]) {
+            const m = plan([keepOn], {...dimmer, paddle});
+            expect([m?.settings, m?.replaces], JSON.stringify(paddle)).toEqual([{}, []]);
+            expect(m?.left[0].what).toMatch(/only while the paddle doesn't drive it/);
+        }
+        // and only on the models that have it: an outlet's is left alone
+        expect(plan([keepOn], {...dimmer, keepsLoad: false})).toBeNull();
         expect(plan([keepOn], {...dimmer, has: (k) => k !== "keep_load_on"})?.left[0].what).toMatch(/needs a newer c4_device blueprint/);
     });
 });
@@ -354,7 +510,7 @@ describe("what isn't taken for something c4_device does", () => {
         const m = plan([goodnight]);
         expect(m?.buttons).toEqual([]);
         expect(m?.replaces).toEqual([]);
-        expect(m?.left).toEqual([{automation: "Hall goodnight hold", what: "runs on hold: set that up on the button here, then turn it off"}]);
+        expect(m?.left).toEqual([{automation: "Hall goodnight hold", what: `runs on hold: set that up on its button here, ${THEN}`}]);
     });
 
     it("never turns off an automation that also works another Control4 device's buttons", () => {
@@ -371,13 +527,13 @@ describe("what isn't taken for something c4_device does", () => {
             actions: [{action: "number.set_value", target: {entity_id: "number.hall_default_on_brightness"}, data: {value: 10}}],
         });
         const entities = [...REFS.entities, "number.hall_default_on_brightness"];
-        const m = plan([level], {entities, uses: usesOf({...REFS, entities}, [level])});
+        const m = plan([level], {refs: {...REFS, entities}, uses: usesOf({...REFS, entities}, [level])});
         expect(m?.left.map((l) => l.what)).toEqual([
-            "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), then take that step out of it",
+            `sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), ${THEN}`,
         ]);
     });
 
-    it("says what to do about each thing an automation does here, and to take each out rather than turn it off", () => {
+    it("says what to do about each thing an automation does here", () => {
         const night = automation("Night Mode", {
             triggers: [{trigger: "state", entity_id: "input_boolean.night_mode"}],
             actions: [
@@ -392,11 +548,11 @@ describe("what isn't taken for something c4_device does", () => {
             ],
         });
         const entities = [...REFS.entities, "number.hall_default_on_brightness", "number.hall_led_brightness"];
-        const m = plan([night], {entities, uses: usesOf({...REFS, entities}, [night])});
+        const m = plan([night], {refs: {...REFS, entities}, uses: usesOf({...REFS, entities}, [night])});
         expect(m?.replaces).toEqual([]);
         expect(m?.left.map((l) => l.what)).toEqual([
-            "sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), then take that step out of it",
-            "sets its LED colours: set each button's LED watches and colours here, then take that out of it",
+            `sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), ${THEN}`,
+            `sets its LEDs: set its LED look here (what each button's LED watches, its colours and night look), ${THEN}`,
         ]);
     });
 
@@ -421,7 +577,8 @@ describe("what isn't taken for something c4_device does", () => {
             variables: {porch: "number.porch_default_on_brightness"},
             actions: [set("{{ porch }}")],
         });
-        for (const a of [reads, copies, whileLow, passesOn]) expect(plan([a], {entities, uses: usesOf({...REFS, entities}, [a])}), a.alias).toBeNull();
+        for (const a of [reads, copies, whileLow, passesOn])
+            expect(plan([a], {refs: {...REFS, entities}, uses: usesOf({...REFS, entities}, [a])}), a.alias).toBeNull();
     });
 });
 
@@ -434,17 +591,20 @@ describe("a move under way, when its device is read again", () => {
         left: [],
     });
 
-    it("stays as it is while the automations it replaces still can be", () => {
+    it("stays as it is while the plan is the same, whatever else is said of other automations", () => {
         const kept = move("a", "b");
-        expect(stillMoving(kept, move("a", "b", "c"))).toEqual(kept);
-        // one that turns nothing off has nothing to lose
-        expect(stillMoving(move(), null)).toEqual(move());
+        expect(stillMoving(kept, {...move("a", "b"), left: [{automation: "c", what: "runs on tap"}]})).toBe(kept);
     });
 
-    it("turns off only those that still can be, and ends when none can: the edits stay, as edits", () => {
-        expect(stillMoving(move("a", "b"), move("b"))).toEqual({...move("b")});
-        expect(stillMoving(move("a"), move("b"))).toBeNull();
+    it("ends when the plan has changed: the edits stay, as edits, and turn nothing off", () => {
+        // an automation turned off or gone, another joined
+        expect(stillMoving(move("a", "b"), move("b"))).toBeNull();
+        expect(stillMoving(move("a"), move("a", "b"))).toBeNull();
         expect(stillMoving(move("a"), null)).toBeNull();
+        // the same automation, now holding another button too: turning it off would lose that
+        expect(stillMoving(move("a"), {...move("a"), buttons: [{n: 1}, {n: 2}]})).toBeNull();
+        expect(stillMoving(move("a"), {...move("a"), settings: {keep_load_on: true}})).toBeNull();
+        expect(stillMoving(move("a"), {...move("a"), buttons: [{n: 1, holdStyle: "smooth"}]})).toBeNull();
     });
 });
 
@@ -462,9 +622,9 @@ describe("what doesn't move", () => {
         expect(m?.buttons).toEqual([]);
         // by name, as the list under the drawing has them
         expect(m?.left.map((l) => `${l.automation}: ${l.what}`)).toEqual([
-            "Door alert: flashes its LEDs for an alert: make it an LED alert here, then take its LED steps out",
-            "Double tap: runs on double: set that up on the button here, then turn it off",
-            "LED look: sets its LED colours: set each button's LED watches and colours here, then turn it off",
+            `Door alert: flashes its LEDs for an alert: make it an LED alert here, ${THEN}`,
+            `Double tap: runs on double: set that up on its button here, ${THEN}`,
+            `LED look: sets its LEDs: set its LED look here (what each button's LED watches, its colours and night look), ${THEN}`,
         ]);
     });
 
@@ -555,25 +715,29 @@ describe("the demo house's moves", () => {
         }
     });
 
-    it("moves a hold that dims another Control4 device, or lights its LEDs: it hears only its own buttons", () => {
+    it("takes a hold that dims another Control4 device for its own device's only, not that one's", () => {
         for (const other of [
             (d2: string) => dims(`zigbee2mqtt/${d2}/set`),
             () => ({action: "light.turn_on", target: {device_id: demoId(2)}, data: {brightness_step: 10}}),
         ]) {
             const s = houseWith((k1, d2) => holdOf("Keypad 1 hold", k1, [other(d2)]));
-            expect(detail(s, "Keypad 1")?.move?.replaces.map((a) => a.alias)).toEqual(["Keypad 1 hold"]);
-            // and it isn't one of that device's holds
+            // listed, since the button's own hold wouldn't dim that load; not as working the other device's buttons
+            expect(detail(s, "Keypad 1")?.move?.replaces).toEqual([]);
+            expect(detail(s, "Keypad 1")?.move?.left.map((l) => l.what.slice(0, 5))).toEqual(["dims "]);
             expect(detail(s, "Dimmer 2")?.others.map((u) => u.hears)).toEqual([null]);
             expect(detail(s, "Dimmer 2")?.move).toBeNull();
             expect(devicePreviews(s, catalogue)[demoId(2)].elsewhere).toBe(false);
         }
         // a topic to send to, kept in a variable, is no different
-        const s = houseWith((k1, d2) => {
-            const a = holdOf("Keypad 1 hold", k1, [dims("{{ slots[trigger.payload_json.button] }}")]);
-            a.config.variables = {slots: {button_1: `zigbee2mqtt/${d2}/set`}};
-            return a;
-        });
-        expect(detail(s, "Keypad 1")?.move?.replaces.map((a) => a.alias)).toEqual(["Keypad 1 hold"]);
+        for (const slot of [(d2: string) => `zigbee2mqtt/${d2}/set`, () => "Dimmer 2"]) {
+            const s = houseWith((k1, d2) => {
+                const a = holdOf("Keypad 1 hold", k1, [dims("{{ slots[trigger.payload_json.button] }}")]);
+                a.config.variables = {slots: {button_1: slot(d2)}};
+                return a;
+            });
+            expect(detail(s, "Keypad 1")?.move?.replaces).toEqual([]);
+            expect(detail(s, "Dimmer 2")?.move).toBeNull();
+        }
     });
 
     it("lists an automation that sets a dimmer's Default On Brightness", () => {
@@ -608,7 +772,74 @@ describe("the demo house's moves", () => {
         expect(replaced()).toEqual(["Loads stay on"]);
     });
 
-    it("saves a move whose old automation was turned off meanwhile, with nothing left to turn off", async () => {
+    it("leaves one that keeps on a load c4_device can't: an outlet's", () => {
+        const s = snap();
+        const outlet = listDevices(s).find((d) => d.model === "C4-LOZ-5S1-W" || /outlet/i.test(d.modelName));
+        if (!outlet) throw new Error("no outlet");
+        const load = ownLoads(s, outlet.id)[0];
+        s.others = [
+            automation("Outlet stays on", {
+                triggers: [{trigger: "state", entity_id: load, to: "off"}],
+                actions: [{action: "homeassistant.turn_on", target: {entity_id: load}}],
+            }),
+        ];
+        expect(load).toBeDefined();
+        expect(deviceDetail(s, outlet.id, catalogue)?.move).toBeNull();
+    });
+
+    it("counts only the loads an automation that is on keeps on, and moves nothing into one that is off", () => {
+        const s = snap();
+        const ids = ["Dimmer 5", "Dimmer 29"].map((name) => listDevices(s).find((d) => d.name === name)?.id ?? "");
+        const loads = ids.map((id) => ownLoads(s, id)[0]);
+        s.others = [
+            automation("Loads stay on", {
+                triggers: [{trigger: "state", entity_id: loads, to: "off"}],
+                actions: [{action: "light.turn_on", target: {entity_id: "{{ trigger.entity_id }}"}}],
+            }),
+        ];
+        const [mine, other] = ids.map((id) => s.automations.find((a) => a.inputs.c4_device === id));
+        if (!mine || !other) throw new Error("no automations");
+        Object.assign(other, {inputs: {...other.inputs, keep_load_on: true}, enabled: false});
+        expect(detail(s, "Dimmer 5")?.move?.replaces).toEqual([]);
+        other.enabled = true;
+        // nor those of one whose paddle drives its load: c4_device doesn't keep that on
+        const local = s.entities.find((e) => e.device_id === ids[1] && /paddle_local_control|top_button_behaviou?r/.test(e.unique_id + e.entity_id));
+        if (!local) throw new Error("no paddle setting");
+        const was = s.states[local.entity_id];
+        s.states[local.entity_id] = {...was, state: local.entity_id.startsWith("switch.") ? "on" : "load_on"};
+        expect(detail(s, "Dimmer 5")?.move?.replaces).toEqual([]);
+        s.states[local.entity_id] = was;
+        expect(detail(s, "Dimmer 5")?.move?.replaces.map((a) => a.alias)).toEqual(["Loads stay on"]);
+        mine.enabled = false;
+        expect(detail(s, "Dimmer 5")?.move).toMatchObject({
+            settings: {},
+            replaces: [],
+            left: [{what: "Keep its own load on: moves once this device's automation is on"}],
+        });
+    });
+
+    it("knows a Zigbee topic's lights by IEEE or name, for a device or a group on any base topic", () => {
+        for (const [topic, moves] of [
+            [(d2: string) => `zigbee2mqtt/${d2}/set`, false],
+            [() => "zigbee2mqtt-2/Dimmer 2/set", false],
+            [() => "zigbee2mqtt/upstairs/Landing cans/set", false],
+            [() => "zigbee2mqtt/nothing here knows/set", true],
+        ] as const) {
+            const s = houseWith((k1, d2) => holdOf("Keypad 1 hold", k1, [dims(topic(d2))]));
+            s.devices.push({
+                ...s.devices[0],
+                id: "g".repeat(32),
+                name: "upstairs/Landing cans",
+                name_by_user: null,
+                model_id: "Group",
+                identifiers: [["mqtt", "zigbee2mqtt_123_4"]],
+            });
+            s.entities.push({entity_id: "light.landing_cans", device_id: "g".repeat(32), unique_id: "g", platform: "mqtt", disabled_by: null});
+            expect(detail(s, "Keypad 1")?.move?.replaces.length, topic("")).toBe(moves ? 1 : 0);
+        }
+    });
+
+    it("saves a move whose old automation was turned off or deleted meanwhile, with nothing left to turn off", async () => {
         const store = demoStore(snap);
         const s = await store.snapshot();
         const device = listDevices(s).find((d) => d.name === "Keypad 1");
@@ -617,7 +848,7 @@ describe("the demo house's moves", () => {
         const baseHash = configHash(await store.storedConfig(device.automation.id));
         await store.turnOffAutomation?.("automation.keypad_1_hold_to_dim");
         const config = applyMove(d.config, d.move);
-        const r = await saveDevice(store, catalogue, device.id, {config, baseHash, turnOff: ["automation.keypad_1_hold_to_dim"]});
+        const r = await saveDevice(store, catalogue, device.id, {config, baseHash, turnOff: ["automation.keypad_1_hold_to_dim", "automation.gone"]});
         expect(r).toMatchObject({ok: true});
     });
 

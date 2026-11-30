@@ -5,7 +5,7 @@
  * an LED is handled. Worked out from each automation's stored config, the way it reads, not by running it; pure.
  */
 
-import {asList, bodyOf, type Config, heardText} from "./automation-steps";
+import {asList, bodyOf, type Config, heardText, triggersOf} from "./automation-steps";
 import {buttonOfEvent} from "./keycaps";
 
 /** An automation that isn't c4_device's or a remote blueprint's, as Home Assistant's `automation/config` gives it. */
@@ -112,36 +112,48 @@ const names = (text: string, entities: ReadonlySet<string>, refs: DeviceRefs) =>
     text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee)) || refs.entities.some((e) => entities.has(e));
 
 /**
- * Whether a written-out automation has a trigger that hears this device's buttons. A topic or event every device shares
- * is heard for the devices the automation tells apart (in its conditions, variables and tests), not the ones it only
- * sends something to.
+ * What a trigger hears of a device's buttons: "own" for this device's alone, "shared" for a topic or event several devices
+ * share, null for nothing (or nothing Studio can see).
+ */
+export function triggerHears(t: Record<string, unknown>, refs: DeviceRefs): "own" | "shared" | null {
+    const kind = t.trigger ?? t.platform;
+    const text = JSON.stringify(t).toLowerCase();
+    const told = (text.includes(refs.id) || (!!refs.ieee && text.includes(refs.ieee))) && !/!=|\bnot\b/.test(text);
+    const events = (e: unknown) => e === refs.eventsEntity || (typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e));
+    if (kind === "mqtt") {
+        const topic = String(t.topic ?? "");
+        // one that names the device, control4-z2m's shared topic, or a Zigbee2MQTT action topic
+        if (refs.ieee && topic.toLowerCase().includes(refs.ieee)) return "own";
+        if (topic.includes("control4/event")) return told ? "own" : "shared";
+        return topic.endsWith("/action") ? "shared" : null;
+    }
+    // the event dispatcher's control4_event (packages/control4_event_dispatcher.yaml)
+    if (kind === "event") return String(t.event_type ?? "").startsWith("control4") ? (told ? "own" : "shared") : null;
+    if (kind === "state") return asList(t.entity_id).length && asList(t.entity_id).every(events) ? "own" : asList(t.entity_id).some(events) ? "shared" : null;
+    if (kind === "event.received") {
+        const target = (t.target ?? {}) as Record<string, unknown>;
+        const all = [...asList(target.entity_id), ...asList(target.device_id)];
+        const mine = all.filter((x) => x === refs.eventsEntity || x === refs.id);
+        return mine.length ? (mine.length === all.length ? "own" : "shared") : null;
+    }
+    return kind === "device" && t.device_id === refs.id ? "own" : null;
+}
+
+/**
+ * Whether a written-out automation has a trigger that hears this device's buttons. A topic or event several devices share
+ * is heard for the devices the automation tells apart (in its triggers, conditions, variables and tests), not the ones it
+ * only sends something to.
  */
 export function hearsButtons(config: Config, refs: DeviceRefs): boolean {
-    const toldApart = () => {
-        const r = readingOf(config);
-        return names(r.heard, r.heardEntities, refs);
-    };
-    return asList(config.triggers ?? config.trigger).some((raw) => {
-        if (!raw || typeof raw !== "object") return false;
-        const t = raw as Record<string, unknown>;
-        const kind = t.trigger ?? t.platform;
-        if (kind === "mqtt") {
-            const topic = String(t.topic ?? "");
-            // one that names the device, control4-z2m's shared topic, or a Zigbee2MQTT action topic
-            if (refs.ieee && topic.toLowerCase().includes(refs.ieee)) return true;
-            return (topic.includes("control4/event") || topic.endsWith("/action")) && toldApart();
-        }
-        // the event dispatcher's control4_event (packages/control4_event_dispatcher.yaml)
-        if (kind === "event") return String(t.event_type ?? "").startsWith("control4") && toldApart();
-        if (kind === "state")
-            return asList(t.entity_id).some((e) => e === refs.eventsEntity || (typeof e === "string" && e.endsWith("_action") && refs.entities.includes(e)));
-        if (kind === "device") return t.device_id === refs.id;
-        return false;
-    });
+    const hears = triggersOf(config).map((t) => triggerHears(t, refs));
+    if (hears.includes("own")) return true;
+    if (!hears.includes("shared")) return false;
+    const r = readingOf(config);
+    return names(r.heard, r.heardEntities, refs);
 }
 
 /** The Button numbers a text names (`button_3`, `'top'`, `bottom_hold` ...), up to the device's last. */
-function buttonsIn(text: string, count: number): number[] {
+export function buttonsIn(text: string, count: number): number[] {
     const found = new Set<number>();
     for (const m of text.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
     // a paddle's and outlet's own names, quoted or before a gesture; a fan's (high, low, off ...) only before a gesture

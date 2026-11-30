@@ -20,7 +20,7 @@ export function keepDraft(baseHash: string, config: DeviceConfig, moving: Device
 }
 
 /**
- * The edits a kept text holds for a device as it is now, and its move as far as it still holds (stillMoving). Null when
+ * The edits a kept text holds for a device as it is now, and its move while it still holds (stillMoving). Null when
  * there are none: nothing kept, not readable, made from another version of the automation, or no different from it.
  */
 export function keptDraft(

@@ -14,7 +14,7 @@ import type {EntityState} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {type DeviceRefs, hearsButtons, type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
-import {keypadButtons, type Profile, profileOf} from "../model/profiles";
+import {KEEPS_OWN_LOAD, keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 import {deviceSettings} from "./device-settings";
 
@@ -423,8 +423,10 @@ export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Re
 interface House {
     devices: DeviceSummary[];
     refs: ReadonlyMap<string, Omit<DeviceRefs, "buttons">>;
-    /** The own loads the c4_device automations keep on (keep_load_on). */
+    /** The own loads c4_device automations keep on (keep_load_on), where they can: the automation on, the paddle not driving it. */
     keptOn: ReadonlySet<string>;
+    /** Each Zigbee2MQTT device's and group's lights, by its name in topics and its IEEE address, lower case. */
+    zigbeeLights: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -441,9 +443,34 @@ function houseOf(snap: HaSnapshot): House {
             {id: d.id, ieee: d.ieee, eventsEntity: d.eventsEntity, entities: (entities.get(d.id) ?? []).filter((e) => !isOwnLoad(e)).map((e) => e.entity_id)},
         ]),
     );
-    const keepers = snap.automations.filter((a) => a.inputs.keep_load_on === true && typeof a.inputs.c4_device === "string");
-    const keptOn = new Set(keepers.flatMap((a) => ownLoads(snap, a.inputs.c4_device as string)));
-    return {devices, refs, keptOn};
+    const keeps = (d: DeviceSummary) =>
+        KEEPS_OWN_LOAD.has(d.model) &&
+        snap.automations.some((a) => a.enabled && a.inputs.c4_device === d.id && a.inputs.keep_load_on === true) &&
+        paddleDrives(snap, d.id, d.model, 2).every((x) => x === false);
+    const keptOn = new Set(devices.filter(keeps).flatMap((d) => ownLoads(snap, d.id)));
+    const lights = new Map<string, string[]>();
+    for (const e of snap.entities)
+        if (e.device_id && e.entity_id.startsWith("light.") && !e.disabled_by) lights.set(e.device_id, [...(lights.get(e.device_id) ?? []), e.entity_id]);
+    const zigbeeLights = new Map<string, readonly string[]>();
+    for (const d of snap.devices) {
+        const mine = d.identifiers.some(([domain, id]) => domain === "mqtt" && id.startsWith("zigbee2mqtt_")) ? lights.get(d.id) : undefined;
+        // its name in Home Assistant, until it is given another there, is its name in Zigbee2MQTT
+        for (const name of mine ? [d.name, ieeeOf(d)] : []) if (name && mine) zigbeeLights.set(name.toLowerCase(), mine);
+    }
+    return {devices, refs, keptOn, zigbeeLights};
+}
+
+/** The lights a topic a command is sent on works: `<base>/<name or IEEE>/set`, where either may have slashes of its own. */
+function topicLights(lights: House["zigbeeLights"], topic: string): readonly string[] {
+    const parts = topic
+        .toLowerCase()
+        .replace(/\/set(?:\/.*)?$/, "")
+        .split("/");
+    for (let i = 1; i < parts.length; i++) {
+        const found = lights.get(parts.slice(i).join("/"));
+        if (found) return found;
+    }
+    return [];
 }
 
 /**
@@ -473,7 +500,10 @@ function elsewhereOf(
         ownLoads: s.own,
         paddle: s.drives,
         keptOn: house.keptOn,
-        entities: refs.entities,
+        refs,
+        runs: summary.automation?.enabled ?? true,
+        keepsLoad: KEEPS_OWN_LOAD.has(summary.model),
+        topicLights: (topic) => topicLights(house.zigbeeLights, topic),
         alsoHeard,
         has: (key) => catalogue.inputs.has(key),
     });

@@ -90,6 +90,9 @@ describe("the entities an automation names", () => {
                 ],
             }).sort(),
         ).toEqual(["input_boolean.guests", "light.hall", "sun.sun"]);
+        // a variable's own fields are no entity, unless it is called what a domain is
+        const variables = {evt: "{{ trigger.payload_json }}", light: "{{ x }}"};
+        expect(entitiesNamed({variables, conditions: "{{ evt.get('button') == 'a' and evt.ieee and light.hall }}"})).toEqual(["light.hall"]);
     });
 });
 

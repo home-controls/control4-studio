@@ -521,7 +521,9 @@ function MovePanel({move, onCancel}: {move: DeviceMove; onCancel: () => void}) {
                     Cancel the move
                 </button>
             </div>
-            <p class="small muted">The editor below shows it as this automation does it. Check it, change what you like, then save.</p>
+            <p class="small muted">
+                The editor below shows it as this automation does it: a hold works the button's own Targets. Check it, change what you like, then save.
+            </p>
             <h3>Comes over</h3>
             <ul class="move-list">
                 {move.moved.map((m) => (
@@ -597,7 +599,8 @@ export function DevicePage({id}: {id: string}) {
             /* no storage: no draft */
         }
         const kept = keptDraft(text, {baseHash: r.baseHash, config: r.device.config, move: r.device.move ?? null});
-        if (kept) setMoving(kept.moving);
+        // a move that changes nothing here (it only turns the old automation off) has no draft to come back with
+        setMoving((m) => (kept ? kept.moving : m && stillMoving(m, r.device.move ?? null)));
         setRestored(!!kept);
         setDraft(structuredClone(kept?.config ?? r.device.config));
     };
@@ -606,6 +609,7 @@ export function DevicePage({id}: {id: string}) {
             (r) => {
                 if (fresh) {
                     setChangedThere(false);
+                    setMoving(null);
                     setLoaded(r);
                     setDraft(structuredClone(r.device.config));
                     setRestored(false);
@@ -636,6 +640,8 @@ export function DevicePage({id}: {id: string}) {
     }, [inventoryVersion.value]);
 
     const dirty = useMemo(() => !!loaded && !!draft && !same(draft, loaded.device.config), [loaded, draft]);
+    // a move may have nothing to change here and still turn the old automation off
+    const unsaved = dirty || !!moving?.replaces.length;
     useEffect(() => {
         if (!loaded || !draft) return;
         try {
@@ -692,7 +698,7 @@ export function DevicePage({id}: {id: string}) {
     // Ctrl / Cmd + S saves
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && dirty) {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && unsaved) {
                 e.preventDefault();
                 save();
             }
@@ -721,6 +727,11 @@ export function DevicePage({id}: {id: string}) {
         if (!d.move) return;
         setDraft(applyMove(draft, d.move));
         setMoving(d.move);
+    };
+    /** An earlier version, in place of what is here: a move under way isn't part of it. */
+    const loadEarlier = (c: DeviceConfig) => {
+        setDraft({...c, device: d.id});
+        setMoving(null);
     };
     const cancelMove = () => {
         setDraft(structuredClone(d.config));
@@ -926,10 +937,10 @@ export function DevicePage({id}: {id: string}) {
                         : {}),
                 }}
             >
-                {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={(c) => setDraft({...c, device: d.id})} />}
+                {d.automation && <Backups key={loaded.baseHash} id={id} cat={cat} onLoad={loadEarlier} />}
             </Settings>
             <DeviceSettings id={id} settings={d.settings ?? []} onSet={() => load()} />
-            {(dirty || saveError || changedThere) && (
+            {(unsaved || saveError || changedThere) && (
                 <section class={`save-bar${saveError ? " failed" : ""}`} aria-label="Unsaved changes">
                     <span class="save-text t-label">
                         {saveError ? (
@@ -955,12 +966,12 @@ export function DevicePage({id}: {id: string}) {
                             Reload
                         </button>
                     )}
-                    {dirty && (
+                    {unsaved && (
                         <button type="button" class="btn" onClick={discard} disabled={saving}>
                             Discard
                         </button>
                     )}
-                    {dirty && (
+                    {unsaved && (
                         <button type="button" class="btn primary" onClick={save} disabled={saving} title="Ctrl+S">
                             {saving ? "Saving…" : "Save"}
                         </button>
