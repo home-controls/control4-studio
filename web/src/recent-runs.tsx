@@ -43,6 +43,8 @@ export function useRecent(id: string, version: string): Recent {
     const [state, setState] = useState(() => unread(id));
     const reader = useRef<(after: number, then: number[]) => void>(() => {});
     useEffect(() => {
+        // not before the page itself is read (`version` is empty until then): one read as it opens, not two
+        if (!version) return;
         let gone = false;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const read = (then: number[], left: number) =>
@@ -67,6 +69,7 @@ export function useRecent(id: string, version: string): Recent {
         return () => {
             gone = true;
             clearTimeout(timer);
+            reader.current = () => {};
         };
     }, [id, version]);
     const press = lastPress.value;
