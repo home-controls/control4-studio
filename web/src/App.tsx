@@ -18,7 +18,7 @@ import {
     z2m,
 } from "./api";
 import {DeviceList} from "./DeviceList";
-import {DevicePage} from "./DevicePage";
+import {DevicePage, draftKey as deviceDraftKey} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
 import {confirmIt} from "./kit/dialog";
 import {useFamily} from "./kit/family";
@@ -27,7 +27,7 @@ import {route} from "./kit/route";
 import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
 import {toast} from "./kit/toast";
 import {PageError} from "./PageError";
-import {RemotePage} from "./RemotePage";
+import {RemotePage, draftKey as remoteDraftKey} from "./RemotePage";
 import {Zigbee2mqttPage} from "./Zigbee2mqttPage";
 
 /** The tabs; Zigbee2MQTT counts the instances on an older control4-z2m release than the newest. */
@@ -94,7 +94,10 @@ export function App({embedded}: {embedded: boolean}) {
                     {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
                     {devices.value && (
                         <div class="route" key={page === "device" || page === "remote" ? `${page}-${id}` : "devices"}>
-                            <PageError back={(page === "device" || page === "remote") && !!id}>
+                            <PageError
+                                back={(page === "device" || page === "remote") && !!id}
+                                draft={page === "device" && id ? deviceDraftKey(id) : page === "remote" && id ? remoteDraftKey(id) : undefined}
+                            >
                                 {page === "device" && id ? <DevicePage id={id} /> : page === "remote" && id ? <RemotePage id={id} /> : <DeviceList />}
                             </PageError>
                         </div>

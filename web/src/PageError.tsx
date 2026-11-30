@@ -17,7 +17,21 @@ export function errorText(e: unknown): string {
 interface Props {
     /** Offers the way back to the device list (not on the list itself, where it leads nowhere). */
     back?: boolean;
+    /**
+     * Where the browser keeps this page's unsaved changes (a device's or a remote's). They come back on a reload, so
+     * the page offers a reload without them too, in case they are what it can't draw.
+     */
+    draft?: string;
     children: ComponentChildren;
+}
+
+/** Whether the browser holds unsaved changes under `key`. */
+function hasDraft(key: string | undefined): boolean {
+    try {
+        return !!key && localStorage.getItem(key) !== null;
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -37,6 +51,16 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
 
     render() {
         if (!this.state.failed) return this.props.children;
+        const {draft} = this.props;
+        const kept = hasDraft(draft);
+        const withoutDraft = () => {
+            try {
+                if (draft) localStorage.removeItem(draft);
+            } catch {
+                /* nothing to remove */
+            }
+            location.reload();
+        };
         return (
             <div class="page page-error" role="alert">
                 <div class="page-head">
@@ -47,7 +71,12 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
                             </a>
                         )}
                         <h1>This page couldn't be shown</h1>
-                        <p class="lede">Control4 Studio ran into an error while drawing it. Anything you hadn't saved on this page is lost.</p>
+                        <p class="lede">
+                            Control4 Studio ran into an error while drawing it.{" "}
+                            {kept
+                                ? "Your unsaved changes on this page are kept in this browser and come back when it reloads."
+                                : "Nothing was saved or changed in Home Assistant by this."}
+                        </p>
                     </div>
                 </div>
                 <section class="card">
@@ -56,7 +85,9 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
                     </div>
                     <pre>{errorText(this.state.error)}</pre>
                     <p class="muted">
-                        Reload reads everything again. If it keeps happening, please{" "}
+                        Reload reads everything again.
+                        {kept && " If the page still can't be shown, reload it without your unsaved changes: they may be what it can't draw."} If it keeps
+                        happening, please{" "}
                         <a href={ISSUES} target="_blank" rel="noreferrer">
                             report it
                         </a>{" "}
@@ -66,6 +97,11 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
                         <button type="button" class="btn primary" onClick={() => location.reload()}>
                             <Icon name="refresh" size={16} /> Reload
                         </button>
+                        {kept && (
+                            <button type="button" class="btn" onClick={withoutDraft}>
+                                Reload without my unsaved changes
+                            </button>
+                        )}
                         {this.props.back && (
                             <a class="btn" href="#/devices">
                                 Back to the device list
