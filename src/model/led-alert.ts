@@ -61,6 +61,8 @@ export interface AlertView {
     alert: LedAlert;
     /** The other Control4 devices it shows on, by id and name: an alert shared by several devices. */
     alsoOn: {id: string; name: string}[];
+    /** The state of each entity it reads (what it watches, its mute switches, its Night entity), as last read. */
+    states?: Record<string, string>;
 }
 
 /** Each field's input. */

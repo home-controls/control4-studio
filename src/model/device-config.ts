@@ -196,8 +196,8 @@ function readAction(value: unknown): Action {
     return {kind: "yaml", value};
 }
 
-/** The value an action input gets for an Action. */
-function writeAction(action: Action): unknown {
+/** The value an action input gets for an Action: what c4_device reads as the button's action. */
+export function writeAction(action: Action): unknown {
     if (action.kind === "none") return [];
     if (action.kind === "scene") return writeScene(action.lights);
     return action.value;

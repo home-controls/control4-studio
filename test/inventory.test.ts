@@ -1,16 +1,15 @@
-// The add-on's view of the house (src/server/inventory.ts) and the LED preview (src/model/led-preview.ts), on the
-// demo house built from the anonymized fixtures.
+// The add-on's view of the house (src/server/inventory.ts), on the demo house built from the anonymized fixtures. The
+// LED preview has its own tests, against the rendered blueprint (test/led-preview.test.ts).
 import fs from "node:fs";
 import path from "node:path";
 
 import {describe, expect, it} from "vitest";
 
 import {readCatalogue} from "../src/model/catalogue";
-import {type Inputs, readConfig, setScene} from "../src/model/device-config";
-import {ledLook} from "../src/model/led-preview";
+import type {Inputs} from "../src/model/device-config";
 import {keypadButtons, PROFILES} from "../src/model/profiles";
 import {demoSnapshot} from "../src/server/demo";
-import {deviceDetail, type HaSnapshot, isC4DevicePath, listDevices} from "../src/server/inventory";
+import {deviceDetail, isC4DevicePath, listDevices} from "../src/server/inventory";
 
 const ROOT = path.resolve(__dirname, "..");
 const catalogue = readCatalogue(fs.readFileSync(path.join(ROOT, "blueprints", "c4_device.yaml"), "utf8"));
@@ -76,46 +75,5 @@ describe("one device in full", () => {
 
     it("is undefined for a device that is not a Control4 one c4_device takes", () => {
         expect(deviceDetail(demo(), "0".repeat(32), catalogue)).toBeUndefined();
-    });
-});
-
-describe("the LED preview", () => {
-    const snap: Pick<HaSnapshot, "states"> = {
-        states: {
-            "light.a": {state: "on", attributes: {brightness: 102}},
-            "light.b": {state: "off"},
-        },
-    };
-
-    it("shows the ON colour while any target is on, the OFF colour when none is, at the day brightness", () => {
-        const c = readConfig({c4_device: "x", b1_targets: ["light.a", "light.b"], b1_on: "Blue", b1_off: "Red"}, catalogue);
-        expect(ledLook(c.buttons[0], c, snap.states, false)).toEqual({on: true, colour: "Blue", brightness: c.settings.led_on_brightness});
-        c.settings.led_match = "all";
-        expect(ledLook(c.buttons[0], c, snap.states, false)).toMatchObject({on: false, colour: "Red"});
-    });
-
-    it("uses the night colours and night brightness only when Night is on", () => {
-        const c = readConfig({c4_device: "x", b1_targets: ["light.a"], b1_night_on: "Amber", night_enabled: true, night_brightness: 5}, catalogue);
-        expect(ledLook(c.buttons[0], c, snap.states, true)).toEqual({on: true, colour: "Amber", brightness: 5});
-        c.settings.night_enabled = false;
-        expect(ledLook(c.buttons[0], c, snap.states, true).colour).toBe(c.buttons[0].on);
-    });
-
-    it("lights a Scene only while its lights are in their state and within 2 points of their level", () => {
-        const base = readConfig({c4_device: "x"}, catalogue);
-        const at = (pct: number) => {
-            const c = setScene(base, 1, [
-                {entity: "light.a", state: "on", brightness_pct: pct},
-                {entity: "light.b", state: "off"},
-            ]);
-            return ledLook(c.buttons[0], c, snap.states, false).on;
-        };
-        // light.a is at 102 of 255 (40 %): 41 % (104.55) is within 5.1, 43 % (109.65) is not.
-        expect([at(40), at(41), at(43)]).toEqual([true, true, false]);
-    });
-
-    it("shows a Room button on while any button's target or Room extra is on", () => {
-        const c = readConfig({c4_device: "x", b1_targets: ["light.b"], b2_mode: "room_master", room_extra: ["light.a"]}, catalogue);
-        expect(ledLook(c.buttons[1], c, snap.states, false).on).toBe(true);
     });
 });

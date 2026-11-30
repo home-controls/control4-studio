@@ -1,10 +1,11 @@
 // A Control4 device drawn as it sits on the wall, from photos of each model (drawn here, not copied): the keys,
 // paddle or receptacles in their real shapes, and every LED spot where the hardware has it, lit in the colour and
 // brightness it shows. Each button is clickable. At night the room goes dark (style.css): only the LEDs and a
-// KC120277's backlit engraving stay visible.
+// KC120277's backlit engraving stay visible. An LED alert that is showing is drawn on its LEDs, with its effect.
 //
-// LEDs fade between colours, the room fades into night, and a key moves under a click (style.css; none of it with
-// prefers-reduced-motion). `mini` draws a small picture for the device list: nothing in it is clickable.
+// LEDs fade between colours, the room fades into night, a key moves under a click and an alert's effect plays
+// (style.css; none of it with prefers-reduced-motion). `mini` draws a small picture for the device list: nothing in it
+// is clickable.
 //
 // The plastic is drawn in the device's finish (White unless one is set in Studio), and a keycap's engraving is the
 // text set in Studio, else what the button does, wrapped onto two lines when it needs them.
@@ -13,7 +14,7 @@ import {useRef} from "preact/hooks";
 import {DEFAULT_FINISH, FINISHES, finishOf, wrapEngraving} from "../../src/model/appearance";
 import type {Cap} from "../../src/model/keycaps";
 import type {DrawnButton} from "../../src/model/preview";
-import {PALETTE} from "../../src/model/profiles";
+import {ledHex} from "../../src/model/profiles";
 
 export type {DrawnButton};
 
@@ -90,37 +91,43 @@ type Spot = {x: number; y: number; w: number; h: number; led: DrawnButton["led"]
 /**
  * An LED spot: a recessed slit, and over it its colour with a glow that grows with brightness. The lit layers are
  * always drawn, at no opacity while it is off, so a change of colour or state fades (style.css) instead of jumping.
+ * An LED alert's effect plays on the lit layers (style.css, `fx-`): a step every `--fx-step`, this LED the
+ * `--fx-i`th of the `--fx-n` the alert shows on. A rainbow starts from red and turns through the colours.
  */
 function LedSpot({x, y, w, h, led, title}: Spot) {
+    const fx = led?.alert && /^[a-z]+$/.test(led.alert.effect) ? led.alert : undefined;
     const lit = !!led && led.colour !== "Off" && led.brightness > 0;
-    const hex = led && led.colour !== "Off" ? (PALETTE[led.colour] ?? "#000") : undefined;
+    const hex = fx?.effect === "rainbow" ? "#ff0000" : led && led.colour !== "Off" ? ledHex(led.colour) : undefined;
     const k = led ? Math.min(1, led.brightness / 100) : 0;
     const r = Math.min(w, h) / 2;
+    const steps = fx ? {"--fx-step": `${Math.max(50, fx.speed)}ms`, "--fx-i": fx.index, "--fx-n": Math.max(1, fx.of)} : undefined;
     return (
-        <g class={`led${lit ? " lit" : ""}`} pointer-events="none">
-            <title>{title}</title>
+        <g class={`led${lit ? " lit" : ""}${fx ? ` alert fx-${fx.effect}` : ""}`} style={steps} pointer-events="none">
+            <title>{led?.alert ? `${title}: ${led.alert.name} (LED alert)` : led?.fault ? `${title}: the Fault colour` : title}</title>
             <rect x={x - 0.6} y={y - 0.6} width={w + 1.2} height={h + 1.2} rx={r + 0.6} class="led-well" />
             <rect x={x} y={y} width={w} height={h} rx={r} class="led-unlit" />
-            <rect
-                x={x - 2.5}
-                y={y - 2.5}
-                width={w + 5}
-                height={h + 5}
-                rx={r + 2.5}
-                class="led-halo"
-                style={{fill: hex, opacity: lit ? 0.15 + 0.35 * k : 0}}
-                filter="url(#c4s-halo)"
-            />
-            <rect x={x} y={y} width={w} height={h} rx={r} class="led-core" style={{fill: hex, opacity: lit ? 0.55 + 0.45 * k : 0}} />
-            <rect
-                x={x + w * 0.2}
-                y={y + h * 0.2}
-                width={w * 0.6}
-                height={h * 0.6}
-                rx={r * 0.6}
-                class="led-shine"
-                style={{opacity: lit ? 0.25 + 0.45 * k : 0}}
-            />
+            <g class="led-glow">
+                <rect
+                    x={x - 2.5}
+                    y={y - 2.5}
+                    width={w + 5}
+                    height={h + 5}
+                    rx={r + 2.5}
+                    class="led-halo"
+                    style={{fill: hex, opacity: lit ? 0.15 + 0.35 * k : 0}}
+                    filter="url(#c4s-halo)"
+                />
+                <rect x={x} y={y} width={w} height={h} rx={r} class="led-core" style={{fill: hex, opacity: lit ? 0.55 + 0.45 * k : 0}} />
+                <rect
+                    x={x + w * 0.2}
+                    y={y + h * 0.2}
+                    width={w * 0.6}
+                    height={h * 0.6}
+                    rx={r * 0.6}
+                    class="led-shine"
+                    style={{opacity: lit ? 0.25 + 0.45 * k : 0}}
+                />
+            </g>
         </g>
     );
 }

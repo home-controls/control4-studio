@@ -82,7 +82,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             onFocus={() => prefetchDevice(d.id)}
             onTouchStart={() => prefetchDevice(d.id)}
         >
-            <span class="device-pic">
+            <span class="device-pic" title={p?.alert ? `LED alert: ${p.alert}` : undefined}>
                 {p ? (
                     <Drawing
                         model={d.model}

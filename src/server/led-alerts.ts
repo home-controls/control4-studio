@@ -36,6 +36,7 @@ export function alertsOf(snap: HaSnapshot, deviceId: string, catalogue: Catalogu
         .filter((a) => devicesOf(a, catalogue).includes(deviceId))
         .map((a) => {
             const alert = readAlert(a.inputs, catalogue);
+            const reads = [...alert.watch, ...alert.mute, ...(alert.night ? [alert.night] : [])];
             return {
                 id: a.id,
                 entityId: a.entity_id,
@@ -43,6 +44,8 @@ export function alertsOf(snap: HaSnapshot, deviceId: string, catalogue: Catalogu
                 enabled: a.enabled,
                 alert,
                 alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({id: d, name: names.get(d) ?? "A device Studio doesn't list"})),
+                // whether it shows now: the device's drawing shows it (src/model/alert-preview.ts)
+                states: Object.fromEntries(reads.flatMap((e) => (snap.states[e] ? [[e, snap.states[e].state]] : []))),
             };
         })
         .sort((x, y) => x.alias.localeCompare(y.alias));

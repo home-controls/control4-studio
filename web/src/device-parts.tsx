@@ -7,7 +7,7 @@ import type {CatalogueInput} from "../../src/model/catalogue";
 import type {LoadState} from "../../src/model/live-state";
 import {type OtherUse, useSummary} from "../../src/model/other-automations";
 import type {DrawnButton} from "../../src/model/preview";
-import {PALETTE} from "../../src/model/profiles";
+import {ledHex} from "../../src/model/profiles";
 import {SettingControl} from "./controls";
 import {Icon} from "./kit/icons";
 
@@ -33,15 +33,16 @@ export function LoadPill({load}: {load: LoadState | null | undefined}) {
     );
 }
 
-/** An LED as a small lit dot, in its colour and brightness. */
+/** An LED as a small lit dot, in its colour and brightness; its title says when it is an LED alert or the Fault colour. */
 export function LedDot({led}: {led: DrawnButton["led"]}) {
     if (!led) return <span class="led-dot none" title="c4_device drives no LED here" />;
     const off = led.colour === "Off" || led.brightness <= 0;
-    const hex = PALETTE[led.colour] ?? "#000";
+    const hex = ledHex(led.colour);
+    const why = led.alert ? ` (LED alert: ${led.alert.name})` : led.fault ? " (the Fault colour)" : "";
     return (
         <span
             class={`led-dot${off ? " off" : ""}`}
-            title={off ? "LED off" : `LED ${led.colour}, ${led.brightness}%`}
+            title={off ? `LED off${why}` : `LED ${led.colour}, ${led.brightness}%${why}`}
             style={
                 off
                     ? undefined

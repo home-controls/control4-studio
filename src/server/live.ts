@@ -36,7 +36,8 @@ import type {Store} from "./store";
 export type LiveEvent =
     /**
      * Entities whose state changed: their new state, and a light's brightness. `list` says whether any of them is one a
-     * c4_device automation names or a Control4 device's own load, so the device list's drawings and live state change.
+     * c4_device automation or an LED alert names, or a Control4 device's own load, so the device list's drawings and live
+     * state change.
      */
     | {kind: "states"; states: Record<string, {state: string; brightness?: number} | null>; list: boolean}
     /** The set of devices, their automations or their Zigbee2MQTT options changed: read the list again. */
@@ -106,8 +107,10 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     let alertPaths: string[] = [];
     /** The c4_device, remote and LED alert automations' stored configs, by id, as HA's config API last gave them. */
     let held = new Map<string, StoredConfig>();
-    /** Every entity id a c4_device automation names (targets, watches, Scenes, actions). */
+    /** Every entity id a c4_device automation names (targets, watches, Scenes, actions), a remote's, or an LED alert's. */
     let referenced = new Set<string>();
+    /** Every entity id an LED alert names: a change to one is passed on whatever its domain, so the drawings show the alert. */
+    let alertReads = new Set<string>();
     let ws: Socket | undefined;
     let nextId = 1;
     let closed = false;
@@ -219,7 +222,9 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             }),
         );
         held = configs;
-        referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+        const named = (list: C4Automation[]) => list.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []);
+        alertReads = new Set(named(alerts));
+        referenced = new Set([...named([...automations, ...remotes]), ...alertReads]);
         const byId = (a: C4Automation, b: C4Automation) => a.id.localeCompare(b.id);
         // the LED alerts are Studio's own, as c4_device's are: not another automation that uses a device
         const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
@@ -322,7 +327,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             const before = snap.states[entity];
             if (next) snap.states[entity] = {state: next.state, attributes: next.attributes};
             else delete snap.states[entity];
-            if (PUSHED.test(entity)) queueState(entity, next);
+            if (PUSHED.test(entity) || alertReads.has(entity)) queueState(entity, next);
             if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
             if (!entity.startsWith("automation.")) return;
             if (!before !== !next) {
