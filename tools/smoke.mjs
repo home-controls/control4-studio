@@ -15,12 +15,16 @@ function failed(step, why) {
     process.exitCode = 1;
 }
 
+/** How long ago `from` was, for the log: a step that got slow shows before it times out. */
+const took = (from) => `${((Date.now() - from) / 1000).toFixed(1)} s`;
+
 const started = Date.now();
 const {base, cdp, stop} = await openDemo("smoke").catch((e) => {
-    failed("starting the demo house and the browser", e.message);
+    failed("the demo house and the browser", e.message);
     process.exit();
 });
 const {send, evaluate, on} = cdp;
+console.log(`ok      the demo house and the browser (${took(started)})`);
 
 /** What the browser reported that a working page never causes. */
 const problems = [];
@@ -184,12 +188,13 @@ try {
     await send("Log.enable");
     await send("Network.enable");
     for (const [name, run] of steps) {
+        const from = Date.now();
         try {
             await run();
             await quiet();
             // a page that draws nothing has no text: the shell's own tabs don't count
             if (!(await evaluate(`${q("main")}?.innerText.trim()`))) throw new Error("The page is blank.");
-            console.log(`ok      ${name}`);
+            console.log(`ok      ${name} (${took(from)})`);
         } catch (e) {
             // what the browser reported says more than the wait it cut short
             failure = {name, why: problems.length ? problems.join("\n") : e.message};
@@ -201,4 +206,4 @@ try {
 }
 
 if (failure) failed(failure.name, failure.why);
-else console.log(`The page opens and saves: ${steps.length} steps, ${requests} requests, ${((Date.now() - started) / 1000).toFixed(1)} s.`);
+else console.log(`The page opens and saves: ${steps.length} steps, ${requests} requests, ${took(started)}.`);
