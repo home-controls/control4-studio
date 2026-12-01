@@ -23,6 +23,9 @@
  * GET api/blueprint (c4_device), api/blueprints/c4_remote, api/blueprints/c4_kp_led_notify: Home Assistant's copy
  *     against Studio's. GET api/blueprints/<name>/backups: the earlier copies Studio keeps of one (the last 10), each
  *     with how it differs from Studio's.
+ * GET api/export: what Studio keeps for itself (finishes, engravings, each automation's earlier versions) as a file to
+ *     save (export-import.ts). POST api/import ({text, replace, apply}) reads one back: what it would change, and with
+ *     `apply` the change. Its body may be as large as an export gets (IMPORT_MAX_BYTES), not the usual 1 MB.
  * GET api/alert-catalogue: c4_kp_led_notify's inputs, for the LED alerts on a device's page (api/devices/<id> lists them).
  * POST, each one past the guard in routes.ts (POST only, with the X-C4S header: a form on another site cannot send
  *     one). Any other request to the API that isn't a GET is refused there, so a new POST route is an entry in its table.
@@ -46,7 +49,8 @@ import {gettingStarted} from "../model/getting-started";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
 import {readRemoteRules} from "../model/remote-config";
 import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
-import {decoded, readBody, refuse, send, sendBody, sendThrown} from "./answers";
+import {IMPORT_MAX_BYTES} from "../model/studio-export";
+import {decoded, readBody, refuse, send, sendBody, sendFile, sendThrown} from "./answers";
 import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
 import {
@@ -61,6 +65,7 @@ import {
 } from "./blueprint-backups";
 import {compareBlueprints} from "./blueprint-check";
 import {DEMO_LOOKS, demoSnapshot} from "./demo";
+import {exportFile, exportName, importFile} from "./export-import";
 import {startBlueprint, startFacts} from "./getting-started";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
@@ -296,6 +301,13 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const result = await saveRemote(store, remoteRules, of, await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
+
+    if (post?.name === "studioImport") {
+        // the file is read whole before anything else: one that is too large changes nothing
+        const body = await readBody(req, IMPORT_MAX_BYTES);
+        const r = importFile({snap: await store.snapshot(), looks, backups, alertCatalogue}, body);
+        return r.ok ? send(req, res, 200, r) : send(req, res, r.status, {error: r.error});
+    }
     // every POST route has its answer above: a new one in routes.ts doesn't compile until it has one here
     post satisfies undefined;
 
@@ -327,6 +339,10 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     }
 
     const snap = await store.snapshot();
+    if (route === "export") {
+        const file = exportFile({snap, looks, backups, alertCatalogue}, __VERSION__);
+        return sendFile(req, res, exportName(file), file);
+    }
     if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue)});
     if (route === "entities") {
         const entities = Object.entries(snap.states)
