@@ -4,6 +4,7 @@
  * snapshot comes from Home Assistant (ha.ts) or the demo (demo.ts).
  */
 
+import {type AlertNow, shownAlert, shownWords} from "../model/alert-preview";
 import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
@@ -11,7 +12,8 @@ import {type DeviceHealth, healthProblems} from "../model/device-health";
 import {type DeviceMove, planDeviceMove} from "../model/device-move";
 import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
-import type {EntityState} from "../model/led-preview";
+import {readAlert} from "../model/led-alert";
+import {type EntityState, nightFollows} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {type DeviceRefs, hearsButtons, type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
@@ -392,34 +394,58 @@ export interface DevicePreview {
     load: LoadState | null;
     /** Whether other automations still set up part of it (a move into Studio, or advice on what doesn't move). */
     elsewhere: boolean;
+    /** The LED alert it shows now, in words (shownWords); null when it shows none. */
+    alert: string | null;
 }
 
-/** What each device's drawing shows by day, from its saved automation, the states now and its look: for the device list. */
-export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Readonly<Record<string, Appearance>> = {}): Record<string, DevicePreview> {
+/**
+ * What each device's drawing shows now, from its saved automation, the states and its look: for the device list. By
+ * day, or at night while the entity its Night follows names is on; with the LED alert it shows, when `alertCatalogue`
+ * (c4_kp_led_notify's inputs) is given.
+ */
+export function devicePreviews(
+    snap: HaSnapshot,
+    catalogue: Catalogue,
+    looks: Readonly<Record<string, Appearance>> = {},
+    alertCatalogue?: Catalogue,
+): Record<string, DevicePreview> {
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
     const out: Record<string, DevicePreview> = {};
     const house = houseOf(snap);
+    const alerts: AlertNow[] = alertCatalogue
+        ? snap.ledAlerts.map((a) => ({alias: a.alias, enabled: a.enabled, alert: readAlert(a.inputs, alertCatalogue)}))
+        : [];
     for (const summary of house.devices) {
         const {profile, config, labels, keycaps, own, drives, ownByButton} = setupOf(snap, summary, catalogue);
         const look = looks[summary.id];
+        const night = nightFollows(config, snap.states) === true;
+        const alert = profile.leds
+            ? shownAlert(
+                  alerts.filter((a) => a.alert.devices.includes(summary.id)),
+                  snap.states,
+                  summary.model,
+              )
+            : null;
         out[summary.id] = {
             buttons: drawnButtons({
                 profile,
                 labels,
                 config,
                 states: snap.states,
-                night: false,
+                night,
                 nameOf,
                 engravings: look?.engravings,
                 own: ownByButton,
                 paddle: drives,
+                alert,
             }),
-            backlight: backlightOf(summary.model, config, false),
+            backlight: backlightOf(summary.model, config, snap.states, night),
             caps: keycaps?.caps ?? null,
             finish: look?.finish ?? null,
             // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
             load: deviceLoad(config, snap.states, nameOf, ownByButton),
             elsewhere: elsewhereOf(snap, house, summary, catalogue, {config, labels, own, drives}).move !== null,
+            alert: alert && shownWords(alert, labels),
         };
     }
     return out;

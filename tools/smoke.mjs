@@ -1,14 +1,14 @@
 // The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
 // device list, Need attention with the offline device, a device's page, Recent with what its buttons last did, a
-// change to a button and Save, an earlier version loaded and saved back, a remote's page, Studio's blueprint installed
-// and the earlier copy put back, and the Zigbee2MQTT tab.
+// change to a button and Save, an earlier version loaded and saved back, a device drawn with the LED alert it shows, a
+// remote's page, Studio's blueprint installed and the earlier copy put back, and the Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
 //
 // A piece of work that adds something to the page adds its step to `steps` below.
-import {DEMO_KEYPAD, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
+import {DEMO_ALERT, DEMO_KEYPAD, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
 
 /** Says which step failed and why, and makes this run a failure. */
 function failed(step, why) {
@@ -194,6 +194,24 @@ const steps = [
             await click("Save", q(".save-bar .btn.primary"));
             await see("the save to finish", `!${q(".save-bar")} && ${holdIs(heldBefore)}`);
             if ((await storedHold()) !== heldBefore) throw new Error("Saved, but the server doesn't have the earlier version.");
+        },
+    ],
+    [
+        "a device drawn with the LED alert it shows",
+        async () => {
+            const card = `a[href="#/device/${DEMO_ALERT}"]`;
+            // the alert's effect, on the LED it names: the bottom one of the two
+            const pulsing = (drawing) =>
+                `[...document.querySelectorAll(${JSON.stringify(`${drawing} .led`)})].map((e) => e.matches(".alert.fx-pulse")).join() === "false,true"`;
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the alert on the device's small drawing in the list", pulsing(`${card} svg.drawing`));
+            await see("the list saying which alert", `${q(`${card} .device-pic`)}?.title.includes("Garage door open is showing")`);
+            await click("The dimmer's card", q(card));
+            await see("the alert on the device's drawing", pulsing(`${EDITING} .drawing-card svg.drawing`));
+            await see(
+                "the page saying which alert shows",
+                withText(`${EDITING} .drawing-card .alert-now`, "Garage door open is showing: pulsing red on Bottom."),
+            );
         },
     ],
     [

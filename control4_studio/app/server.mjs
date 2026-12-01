@@ -2382,9 +2382,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num2 = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num2))
-        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
+      const num = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num))
+        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
@@ -2424,11 +2424,11 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str),
       stringify(node) {
-        const num2 = Number(node.value);
-        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num = Number(node.value);
+        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
-    var float = {
+    var float2 = {
       identify: (value) => typeof value === "number",
       default: true,
       tag: "tag:yaml.org,2002:float",
@@ -2442,7 +2442,7 @@ var require_float = __commonJS({
       },
       stringify: stringifyNumber.stringifyNumber
     };
-    exports.float = float;
+    exports.float = float2;
     exports.floatExp = floatExp;
     exports.floatNaN = floatNaN;
   }
@@ -2470,7 +2470,7 @@ var require_int = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 2, 8, opt),
       stringify: (node) => intStringify(node, 8, "0o")
     };
-    var int = {
+    var int2 = {
       identify: intIdentify,
       default: true,
       tag: "tag:yaml.org,2002:int",
@@ -2487,7 +2487,7 @@ var require_int = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
       stringify: (node) => intStringify(node, 16, "0x")
     };
-    exports.int = int;
+    exports.int = int2;
     exports.intHex = intHex;
     exports.intOct = intOct;
   }
@@ -2502,20 +2502,20 @@ var require_schema = __commonJS({
     var seq = require_seq();
     var string = require_string();
     var bool = require_bool();
-    var float = require_float();
-    var int = require_int();
+    var float2 = require_float();
+    var int2 = require_int();
     var schema = [
       map.map,
       seq.seq,
       string.string,
       _null.nullTag,
       bool.boolTag,
-      int.intOct,
-      int.int,
-      int.intHex,
-      float.floatNaN,
-      float.floatExp,
-      float.float
+      int2.intOct,
+      int2.int,
+      int2.intHex,
+      float2.floatNaN,
+      float2.floatExp,
+      float2.float
     ];
     exports.schema = schema;
   }
@@ -2864,11 +2864,11 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str.replace(/_/g, "")),
       stringify(node) {
-        const num2 = Number(node.value);
-        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num = Number(node.value);
+        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
-    var float = {
+    var float2 = {
       identify: (value) => typeof value === "number",
       default: true,
       tag: "tag:yaml.org,2002:float",
@@ -2885,7 +2885,7 @@ var require_float2 = __commonJS({
       },
       stringify: stringifyNumber.stringifyNumber
     };
-    exports.float = float;
+    exports.float = float2;
     exports.floatExp = floatExp;
     exports.floatNaN = floatNaN;
   }
@@ -2946,7 +2946,7 @@ var require_int2 = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 1, 8, opt),
       stringify: (node) => intStringify(node, 8, "0")
     };
-    var int = {
+    var int2 = {
       identify: intIdentify,
       default: true,
       tag: "tag:yaml.org,2002:int",
@@ -2963,7 +2963,7 @@ var require_int2 = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
       stringify: (node) => intStringify(node, 16, "0x")
     };
-    exports.int = int;
+    exports.int = int2;
     exports.intBin = intBin;
     exports.intHex = intHex;
     exports.intOct = intOct;
@@ -3067,23 +3067,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str, asBigInt) {
       const sign = str[0];
       const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
-      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
-      return sign === "-" ? num2(-1) * res : res;
+      const num = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
+      return sign === "-" ? num(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num2 = (n) => n;
+      let num = (n) => n;
       if (typeof value === "bigint")
-        num2 = (n) => BigInt(n);
+        num = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num2(-1);
+        value *= num(-1);
       }
-      const _60 = num2(60);
+      const _60 = num(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -3157,8 +3157,8 @@ var require_schema3 = __commonJS({
     var string = require_string();
     var binary = require_binary();
     var bool = require_bool2();
-    var float = require_float2();
-    var int = require_int2();
+    var float2 = require_float2();
+    var int2 = require_int2();
     var merge = require_merge();
     var omap = require_omap();
     var pairs = require_pairs();
@@ -3171,13 +3171,13 @@ var require_schema3 = __commonJS({
       _null.nullTag,
       bool.trueTag,
       bool.falseTag,
-      int.intBin,
-      int.intOct,
-      int.int,
-      int.intHex,
-      float.floatNaN,
-      float.floatExp,
-      float.float,
+      int2.intBin,
+      int2.intOct,
+      int2.int,
+      int2.intHex,
+      float2.floatNaN,
+      float2.floatExp,
+      float2.float,
       binary.binary,
       merge.merge,
       omap.omap,
@@ -3200,8 +3200,8 @@ var require_tags = __commonJS({
     var seq = require_seq();
     var string = require_string();
     var bool = require_bool();
-    var float = require_float();
-    var int = require_int();
+    var float2 = require_float();
+    var int2 = require_int();
     var schema = require_schema();
     var schema$1 = require_schema2();
     var binary = require_binary();
@@ -3221,13 +3221,13 @@ var require_tags = __commonJS({
     var tagsByName = {
       binary: binary.binary,
       bool: bool.boolTag,
-      float: float.float,
-      floatExp: float.floatExp,
-      floatNaN: float.floatNaN,
+      float: float2.float,
+      floatExp: float2.floatExp,
+      floatNaN: float2.floatNaN,
       floatTime: timestamp.floatTime,
-      int: int.int,
-      intHex: int.intHex,
-      intOct: int.intOct,
+      int: int2.int,
+      intHex: int2.intHex,
+      intOct: int2.intOct,
       intTime: timestamp.intTime,
       map: map.map,
       merge: merge.merge,
@@ -9247,6 +9247,23 @@ function remoteProfileOf(modelId) {
 function remoteKeys(profile) {
   return profile.rows.flat();
 }
+var PALETTE = {
+  Off: "#000000",
+  White: "#ffffff",
+  "Warm White": "#ff8f3f",
+  Red: "#ff0000",
+  Orange: "#ff5a00",
+  Amber: "#ffbf00",
+  Yellow: "#ffff00",
+  Lime: "#80ff00",
+  Green: "#00ff00",
+  Teal: "#00ff80",
+  Cyan: "#00ffff",
+  Blue: "#0000ff",
+  Purple: "#8000ff",
+  Magenta: "#ff00ff",
+  Pink: "#ff2080"
+};
 
 // src/model/remote-config.ts
 var VOLUME_KEYS = { volume_up: "volume_up", volume_down: "volume_down", mute: "volume_mute" };
@@ -10267,6 +10284,13 @@ var MODEL_NAMES = {
   "C4-SR250B": "Control4 47-key remote with LCD",
   "C4-SR260": "Control4 50-key remote with LCD"
 };
+var DEMO_SET_UPS = {
+  19: { led_follow: true, night_entity: "input_boolean.night_mode", night_dim_when: "input_boolean.night_mode", night_dim_level: 10 },
+  23: {
+    b1_mode: "scene",
+    b1_action: [{ action: "scene.apply", data: { entities: { "light.light_40": { state: "on", brightness_pct: 60 }, "light.reading_lamp": "on" } } }]
+  }
+};
 function rand(text2) {
   let h = 2166136261;
   for (const c of text2) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -10438,7 +10462,7 @@ function demoSnapshot(fixtures, now = Date.now()) {
       alias: name,
       enabled: true,
       path: "control4/c4_device.yaml",
-      inputs: { ...inputs, c4_device: d.id }
+      inputs: { ...inputs, ...DEMO_SET_UPS[i + 1], c4_device: d.id }
     });
   });
   for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
@@ -10535,8 +10559,9 @@ function demoSnapshot(fixtures, now = Date.now()) {
       keypads: [idOf("Dimmer 20")],
       watch_entities: ["binary_sensor.garage_door"],
       buttons: "2",
-      effect: "solid",
+      effect: "pulse",
       color: "red",
+      speed: 150,
       brightness: 60,
       priority: 30
     }),
@@ -10567,7 +10592,7 @@ function demoSnapshot(fixtures, now = Date.now()) {
     })
   ];
   for (const [e, name, state] of [
-    ["binary_sensor.garage_door", "Garage door", "off"],
+    ["binary_sensor.garage_door", "Garage door", "on"],
     ["binary_sensor.washer_finished", "Washer finished", "on"],
     ["input_boolean.night_mode", "Night mode", "off"]
   ])
@@ -10583,6 +10608,8 @@ function demoSnapshot(fixtures, now = Date.now()) {
         attributes: { friendly_name: titled(e), ...e.startsWith("light.") && on ? { brightness: Math.round(40 + r * 400) % 256 } : {} }
       };
     }
+  states["light.light_36"] = { state: "on", attributes: { friendly_name: titled("light.light_36"), brightness: 64 } };
+  states["light.reading_lamp"] = { state: "off", attributes: { friendly_name: "Reading lamp" } };
   for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
     states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
   for (const [e, name] of [
@@ -10707,6 +10734,162 @@ function endpointFromEnv(env) {
   return void 0;
 }
 
+// src/model/led-alert.ts
+var ALERT_BLUEPRINT = "c4_kp_led_notify";
+function isLedAlertPath(path5) {
+  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
+}
+var INPUT = {
+  devices: "keypads",
+  watch: "watch_entities",
+  state: "trigger_to",
+  hold: "hold",
+  buttons: "buttons",
+  effect: "effect",
+  color: "color",
+  speed: "speed",
+  count: "count",
+  leadIn: "lead_in",
+  duration: "duration",
+  brightness: "brightness",
+  nightBrightness: "night_brightness",
+  night: "night_entity",
+  priority: "priority",
+  mute: "mute_entity"
+};
+var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
+var number = (v, fallback) => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+function effective2(inputs, catalogue2, key) {
+  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
+}
+function readAlert(inputs, catalogue2) {
+  const v = (field) => effective2(inputs, catalogue2, INPUT[field]);
+  const night = v("night");
+  return {
+    devices: list(v("devices")),
+    watch: list(v("watch")),
+    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
+    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
+    buttons: String(v("buttons") ?? "all"),
+    effect: String(v("effect") ?? "blink"),
+    color: String(v("color") ?? "white"),
+    speed: number(v("speed"), 800),
+    count: number(v("count"), 3),
+    leadIn: number(v("leadIn"), 0),
+    duration: number(v("duration"), 0),
+    brightness: number(v("brightness"), 100),
+    nightBrightness: number(v("nightBrightness"), 0),
+    night: typeof night === "string" ? night : list(night)[0] ?? "",
+    priority: number(v("priority"), 10),
+    mute: list(v("mute"))
+  };
+}
+function inputValue(field, alert) {
+  if (field === "night") return alert.night ? alert.night : [];
+  return alert[field];
+}
+function writeAlert(alert, base, catalogue2) {
+  const out = structuredClone(base);
+  for (const field of Object.keys(INPUT)) {
+    const key = INPUT[field];
+    const next = inputValue(field, alert);
+    if (!same2(next, effective2(base, catalogue2, key))) out[key] = structuredClone(next);
+  }
+  return out;
+}
+function alertProblems(alert) {
+  const problems = [];
+  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
+  if (alert.watch.length === 0) problems.push("Pick what it watches.");
+  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
+  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
+  return problems;
+}
+function alertButtons(text2, model) {
+  const tokens = text2.replace(/,/g, " ").split(/\s+/).map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (tokens.length === 0) return null;
+  if (tokens.some((t) => t === "all" || t === "*")) return "all";
+  const out = /* @__PURE__ */ new Set();
+  for (const t of tokens) {
+    const named = /^button_([1-9]\d*)$/.exec(t);
+    if (named) out.add(Number(named[1]));
+    else if (t === "top") out.add(1);
+    else if (t === "bottom") out.add(2);
+    else if (/^[1-9]\d*$/.test(t) && model !== "C4-KC120277") out.add(Number(t));
+    else return null;
+  }
+  return [...out].sort((a, b) => a - b);
+}
+function colourName(color) {
+  if (color.startsWith("#")) return color;
+  const words = color.replace(/_/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : color;
+}
+
+// src/model/alert-preview.ts
+var isOn = (states, entity) => states[entity]?.state === "on";
+var whole = (n, fallback) => Number.isFinite(n) ? Math.trunc(n) : fallback;
+function alertHolds(a, states) {
+  const { alert } = a;
+  if (!a.enabled || alert.hold !== "until_clear") return false;
+  if (alert.mute.some((e) => isOn(states, e))) return false;
+  return alert.watch.some((e) => states[e] !== void 0 && states[e].state === alert.state);
+}
+function alertBrightness(alert, states) {
+  const night = whole(alert.nightBrightness, 0);
+  return alert.night !== "" && isOn(states, alert.night) && night > 0 ? night : whole(alert.brightness, 100);
+}
+function alertColour(color) {
+  const text2 = color.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const name = text2.replace(/_/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  if (name !== "Off" && PALETTE[name]) return name;
+  const hex2 = text2.replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/.test(hex2)) return `#${[...hex2].map((c) => c + c).join("")}`;
+  return /^[0-9a-f]{6}$/.test(hex2) ? `#${hex2}` : "White";
+}
+function shownAlert(alerts, states, model) {
+  const holding = alerts.filter((a) => alertHolds(a, states));
+  if (holding.length === 0) return null;
+  const priority = (a) => Math.min(255, Math.max(0, whole(a.alert.priority, 10)));
+  const top = Math.max(...holding.map(priority));
+  const [first, ...tied] = holding.filter((a) => priority(a) === top).sort((x, y) => x.alias.localeCompare(y.alias));
+  const { alert } = first;
+  return {
+    name: first.alias,
+    effect: alert.effect,
+    colour: alertColour(alert.color),
+    colourWord: colourName(alert.color).toLowerCase(),
+    speed: alert.speed,
+    brightness: alertBrightness(alert, states),
+    buttons: alertButtons(alert.buttons, model),
+    leds: alert.buttons,
+    tied: tied.map((a) => a.alias),
+    behind: holding.filter((a) => priority(a) < top).map((a) => a.alias).sort((x, y) => x.localeCompare(y))
+  };
+}
+var EFFECT_WORD = {
+  blink: "blinking",
+  pulse: "pulsing",
+  breathe: "breathing",
+  strobe: "strobing",
+  chase: "chasing",
+  bounce: "bouncing",
+  fill: "filling",
+  alternate: "alternating"
+};
+var listWords = (words) => words.length <= 1 ? words[0] ?? "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+function shownWords(shown, labels) {
+  const look = shown.effect === "rainbow" ? "a rainbow" : EFFECT_WORD[shown.effect] ? `${EFFECT_WORD[shown.effect]} ${shown.colourWord}` : shown.colourWord;
+  const where = shown.buttons === "all" ? "every LED" : shown.buttons === null ? `LEDs ${shown.leds} (numbered by slot, so not drawn)` : listWords(shown.buttons.map((n) => labels[n - 1] ?? `Button ${n}`));
+  const tied = shown.tied.length ? ` ${listWords(shown.tied)} ${shown.tied.length === 1 ? "has" : "have"} the same priority: the device shows whichever came last.` : "";
+  const behind = shown.behind.length ? ` Behind it: ${listWords(shown.behind)}.` : "";
+  return `${shown.name} is showing: ${look} on ${where}.${tied}${behind}`;
+}
+
 // src/model/device-config.ts
 var BUTTONS = 6;
 var BUTTON_FIELDS = [
@@ -10746,19 +10929,19 @@ var MODEL_FIELD = {
   night_off: "nightOff"
 };
 var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function buttonField(key) {
   const m = /^b(\d+)_(.+)$/.exec(key);
   if (!m) return void 0;
   return BUTTON_FIELDS.includes(m[2]) && Number(m[1]) <= BUTTONS ? m[2] : null;
 }
-function effective2(inputs, input) {
+function effective3(inputs, input) {
   return input.key in inputs ? inputs[input.key] : input.default;
 }
 function readConfig(inputs, catalogue2) {
   const value = (key) => {
     const input = catalogue2.inputs.get(key);
-    return structuredClone(input ? effective2(inputs, input) : inputs[key]);
+    return structuredClone(input ? effective3(inputs, input) : inputs[key]);
   };
   const buttons = [];
   for (let n = 1; n <= BUTTONS; n++) {
@@ -10777,7 +10960,7 @@ function readConfig(inputs, catalogue2) {
 function writeConfig(config, base, catalogue2) {
   const out = structuredClone(base);
   const put = (input, next) => {
-    if (!same2(next, effective2(base, input))) out[input.key] = structuredClone(next);
+    if (!same3(next, effective3(base, input))) out[input.key] = structuredClone(next);
   };
   for (const input of catalogue2.inputs.values()) {
     const field = buttonField(input.key);
@@ -10796,7 +10979,7 @@ function writeConfig(config, base, catalogue2) {
 function readAction(value) {
   if (Array.isArray(value) && value.length === 0) return { kind: "none" };
   const lights = readScene(value);
-  if (lights && same2(writeScene(lights), value)) return { kind: "scene", lights };
+  if (lights && same3(writeScene(lights), value)) return { kind: "scene", lights };
   return { kind: "yaml", value };
 }
 function writeAction(action) {
@@ -10808,10 +10991,10 @@ function readScene(value) {
   if (!Array.isArray(value) || value.length !== 1 || !isRecord4(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
   const entities2 = isRecord4(value[0].data) ? value[0].data.entities : void 0;
   if (!isRecord4(entities2) || Object.keys(entities2).length === 0) return void 0;
-  const stateOf = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
+  const stateOf2 = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
   const lights = [];
   for (const [entity, spec] of Object.entries(entities2)) {
-    const state = stateOf(isRecord4(spec) ? spec.state : spec);
+    const state = stateOf2(isRecord4(spec) ? spec.state : spec);
     if (state === void 0) return void 0;
     const light = { entity, state };
     if (isRecord4(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
@@ -10843,7 +11026,7 @@ function sceneProblems(b) {
   const problems = [];
   const lights = b.tap.kind === "scene" ? b.tap.lights.map((l) => l.entity) : (readScene(b.tap.kind === "yaml" ? b.tap.value : void 0) ?? []).map((l) => l.entity);
   if (lights.length === 0) problems.push("The Tap action is not one scene.apply.");
-  else if (!same2([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
+  else if (!same3([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
   if (b.watch.length > 0) problems.push("LED watches is set, so the LED follows those entities, not the Scene.");
   return problems;
 }
@@ -10867,15 +11050,15 @@ function lastSeenOf(state) {
 function deviceHealth(entities2) {
   const own = entities2.filter((e) => e.platform === "mqtt" && !e.disabled && e.state !== void 0 && !isEventsEntity(e));
   const offline = own.length > 0 && own.every((e) => e.state === UNAVAILABLE);
-  const stateOf = (is) => own.find((e) => e.entityId.startsWith("sensor.") && is(e))?.state;
-  const lastSeen = lastSeenOf(stateOf((e) => isProperty(e.uniqueId, "last_seen")));
+  const stateOf2 = (is) => own.find((e) => e.entityId.startsWith("sensor.") && is(e))?.state;
+  const lastSeen = lastSeenOf(stateOf2((e) => isProperty(e.uniqueId, "last_seen")));
   const linkQuality = numberOf(
-    stateOf((e) => isProperty(e.uniqueId, "linkquality")),
+    stateOf2((e) => isProperty(e.uniqueId, "linkquality")),
     0,
     255
   );
   const battery = numberOf(
-    stateOf((e) => e.deviceClass === "battery"),
+    stateOf2((e) => e.deviceClass === "battery"),
     0,
     100
   );
@@ -11124,13 +11307,13 @@ function useOf(a, refs) {
 function usesOf(refs, others) {
   return others.flatMap((a) => useOf(a, refs) ?? []).sort((x, y) => x.alias.localeCompare(y.alias));
 }
-function listWords(words) {
+function listWords2(words) {
   return words.length <= 1 ? words[0] ?? "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 function buttonWords(numbers, labels) {
   const names2 = numbers.map((n) => labels[n - 1] ?? `Button ${n}`);
-  if (names2.length > 1 && names2.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords(names2.map((x) => x.slice(7)))}`;
-  return listWords(names2);
+  if (names2.length > 1 && names2.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords2(names2.map((x) => x.slice(7)))}`;
+  return listWords2(names2);
 }
 
 // src/model/move-shapes.ts
@@ -11266,7 +11449,7 @@ function planDeviceMove(o) {
     const leave = (what) => move.left.push({ automation: u.alias, what });
     const shared = u.hears ? o.alsoHeard(u.entityId) : [];
     if (shared.length) {
-      leave(`also works ${listWords([...shared])}: set this up on each of them here, then turn it off`);
+      leave(`also works ${listWords2([...shared])}: set this up on each of them here, then turn it off`);
       continue;
     }
     const buttons = u.hears?.buttons ?? [];
@@ -11287,7 +11470,7 @@ function planDeviceMove(o) {
       const elsewhere = [...new Set(works.flatMap((w) => (w.on ?? []).filter((e) => !isTheirs(w, e))))];
       if (!fan && elsewhere.length) {
         leave(
-          `dims ${listWords(elsewhere)} on a hold of a button whose Targets here don't include ${elsewhere.length === 1 ? "it" : "them"}: make that the same first`
+          `dims ${listWords2(elsewhere)} on a hold of a button whose Targets here don't include ${elsewhere.length === 1 ? "it" : "them"}: make that the same first`
         );
         continue;
       }
@@ -11323,7 +11506,7 @@ function planDeviceMove(o) {
       leave(`sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), ${THEN}`);
     if (u.leds === "sets") leave(`sets its LEDs: set its LED look here (what each button's LED watches, its colours and night look), ${THEN}`);
     if (u.leds === "flashes") leave(`flashes its LEDs for an alert: make it an LED alert here, ${THEN}`);
-    if (u.hears) leave(`runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}: set that up on its button here, ${THEN}`);
+    if (u.hears) leave(`runs on ${u.hears.gestures.length ? listWords2(u.hears.gestures) : "any press"}: set that up on its button here, ${THEN}`);
   }
   for (const a of o.others) {
     if (a.config.use_blueprint !== void 0 || !a.enabled) continue;
@@ -11368,9 +11551,116 @@ function planDeviceMove(o) {
   return move;
 }
 
-// src/model/live-state.ts
-var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
+// src/model/led-preview.ts
+var ON_STATES = /* @__PURE__ */ new Set([
+  "on",
+  "open",
+  "opening",
+  "closing",
+  "unlocked",
+  "unlocking",
+  "playing",
+  "buffering",
+  "home",
+  "heat",
+  "cool",
+  "heat_cool",
+  "auto",
+  "dry",
+  "fan_only",
+  "armed_home",
+  "armed_away",
+  "armed_night",
+  "armed_vacation",
+  "armed_custom_bypass",
+  "triggered",
+  "pending",
+  "arming",
+  "cleaning",
+  "active"
+]);
 var GONE = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
+var SAME_AS_DAY = "(same as day)";
+var TREAT_AS_OFF = "Treat as off";
+var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isNumber = (text2) => /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text2);
+var float = (v, fallback = 0) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && isNumber(v) ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : fallback;
+};
+var int = (v, fallback = 0) => Math.trunc(float(v, fallback));
+var stateOf = (states, entity) => states[entity]?.state ?? "unknown";
+var isOn2 = (states, entity) => states[entity]?.state === "on";
+function roomAll(config) {
+  return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...config.roomExtra])];
+}
+function watchedBy(b, config) {
+  if (b.watch.length) return b.watch;
+  return b.mode === "room_off" || b.mode === "room_master" ? roomAll(config) : b.targets;
+}
+function sceneNow(b, states) {
+  const action = writeAction(b.tap);
+  const step = Array.isArray(action) && action.length === 1 && isRecord5(action[0]) ? action[0] : {};
+  const data = isRecord5(step.data) ? step.data : {};
+  const lights = ("action" in step ? step.action : step.service) === "scene.apply" && isRecord5(data.entities) ? data.entities : {};
+  const named = Object.keys(lights).sort();
+  let wrong = named.length === 0 || JSON.stringify(named) !== JSON.stringify([...new Set(b.targets)].sort());
+  let active = true;
+  for (const [entity, spec] of Object.entries(lights)) {
+    const light = isRecord5(spec) ? spec : { state: spec };
+    const state = light.state === true ? "on" : light.state === false ? "off" : light.state;
+    if (state === null || state === void 0) wrong = true;
+    const level = light.brightness != null ? light.brightness : light.brightness_pct != null ? float(light.brightness_pct) * 2.55 : null;
+    const now = states[entity]?.attributes?.brightness ?? null;
+    const offLevel = level !== null && state === "on" && entity.startsWith("light.") && (now === null || Math.abs(float(now) - float(level)) > 5.1);
+    if (stateOf(states, entity) !== String(state) || offLevel) active = false;
+  }
+  return { wrong, active: active && !wrong };
+}
+function nightLook(config, states, night) {
+  const s = config.settings;
+  if (!night || s.night_enabled !== true) return false;
+  if (s.night_needs_dark === false) return true;
+  const lights = Array.isArray(s.room_lights) && s.room_lights.length ? s.room_lights.map(String) : roomAll(config);
+  return !lights.some((e) => isOn2(states, e));
+}
+function nightFollows(config, states) {
+  const entity = config.settings.night_entity;
+  return typeof entity === "string" && entity !== "" ? isOn2(states, entity) : void 0;
+}
+function ledLook(b, config, states, night) {
+  const watched = watchedBy(b, config);
+  const scene = b.mode === "scene" && b.watch.length === 0;
+  if (watched.length === 0 && !scene) return null;
+  const s = config.settings;
+  const now = watched.map((e) => stateOf(states, e));
+  let fault = now.some((st) => GONE.has(st));
+  let on;
+  if (scene) {
+    const sc = sceneNow(b, states);
+    fault ||= sc.wrong;
+    on = sc.active;
+  } else {
+    const lit = now.filter((st) => ON_STATES.has(st) || isNumber(st) && Number(st) > 0).length;
+    on = (s.led_match ?? "any") === "any" ? lit > 0 : lit === now.length;
+  }
+  const nightColour = on ? b.nightOn : b.nightOff;
+  if (nightLook(config, states, night) && nightColour !== SAME_AS_DAY) return { on, colour: nightColour, brightness: int(s.night_brightness ?? 10) };
+  const onBrightness = int(s.led_on_brightness ?? 75);
+  const faultColour = String(s.fault_colour ?? "Red");
+  if (fault && faultColour !== TREAT_AS_OFF) return { on, colour: faultColour, brightness: onBrightness, fault: true };
+  if (!on) return { on, colour: b.off, brightness: int(s.led_off_brightness ?? 15) };
+  if (s.led_follow !== true) return { on, colour: b.on, brightness: onBrightness };
+  const levels = watched.filter((e) => isOn2(states, e)).map((e) => {
+    const v = states[e]?.attributes?.brightness;
+    return v === null || v === void 0 ? 100 : Math.round(float(v, 255) / 2.55);
+  });
+  return { on, colour: b.on, brightness: Math.max(levels.length ? Math.max(...levels) : 100, 5) };
+}
+
+// src/model/live-state.ts
+var ON_STATES2 = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
+var GONE2 = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
 function loadsOf(b, config, own = []) {
   if (b.mode === "room_off" || b.mode === "room_master") return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
   if (b.mode === "scene" && b.tap.kind === "scene") return [.../* @__PURE__ */ new Set([...b.tap.lights.map((l) => l.entity), ...own])];
@@ -11382,8 +11672,8 @@ function percent(s) {
 }
 function partOf(entity, states, nameOf) {
   const s = states[entity];
-  const gone = s === void 0 || GONE.has(s.state);
-  const on = !gone && ON_STATES.has(s.state);
+  const gone = s === void 0 || GONE2.has(s.state);
+  const on = !gone && ON_STATES2.has(s.state);
   const level = on ? percent(s) : void 0;
   const text2 = gone ? "Unavailable" : on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
   return { name: nameOf(entity), on, text: text2, gone, ...level !== void 0 ? { level } : {} };
@@ -11444,38 +11734,6 @@ function deviceLoad(config, states, nameOf, own = []) {
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
 }
 
-// src/model/led-preview.ts
-var ON_STATES2 = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
-var num = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
-function ledIsOn(b, config, states) {
-  const isOn = (e) => ON_STATES2.has(states[e]?.state ?? "");
-  if (b.watch.length === 0 && b.mode === "scene") {
-    if (b.tap.kind !== "scene") return false;
-    return b.tap.lights.every((l) => {
-      const s = states[l.entity];
-      if (s?.state !== l.state) return false;
-      const want = l.brightness ?? (l.brightness_pct !== void 0 ? l.brightness_pct * 2.55 : void 0);
-      if (want === void 0 || l.state !== "on" || !l.entity.startsWith("light.")) return true;
-      return Math.abs(num(s.attributes?.brightness, Number.NaN) - want) <= 5.1;
-    });
-  }
-  let watched = b.watch.length ? b.watch : b.targets;
-  if (b.watch.length === 0 && (b.mode === "room_off" || b.mode === "room_master"))
-    watched = [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
-  if (watched.length === 0) return false;
-  return config.settings.led_match === "all" ? watched.every(isOn) : watched.some(isOn);
-}
-var SAME_AS_DAY = "(same as day)";
-function ledLook(b, config, states, night) {
-  const on = ledIsOn(b, config, states);
-  const s = config.settings;
-  if (night && s.night_enabled === true) {
-    const colour = on ? b.nightOn : b.nightOff;
-    return { on, colour: colour === SAME_AS_DAY ? on ? b.on : b.off : colour, brightness: num(s.night_brightness, 10) };
-  }
-  return { on, colour: on ? b.on : b.off, brightness: on ? num(s.led_on_brightness, 75) : num(s.led_off_brightness, 15) };
-}
-
 // src/model/preview.ts
 var MODE_WORD = { room_off: "Room off", room_master: "Room", scene: "Scene" };
 function engravable(profile) {
@@ -11488,10 +11746,20 @@ function captionOf(profile, b, label, nameOf, engraving) {
   if (b.targets.length) return nameOf(b.targets[0]);
   return b.tap.kind === "none" ? "" : "Action";
 }
+function withAlert(buttons, shown) {
+  if (!shown || shown.buttons === null) return buttons;
+  const on = shown.buttons === "all" ? buttons.map((b) => b.number) : shown.buttons.filter((n) => buttons.some((b) => b.number === n));
+  return buttons.map((b) => {
+    const index = on.indexOf(b.number);
+    if (index < 0) return b;
+    const alert = { name: shown.name, effect: shown.effect, speed: shown.speed, index, of: on.length };
+    return { ...b, led: { colour: shown.colour, brightness: shown.brightness, alert } };
+  });
+}
 function drawnButtons(o) {
   const own = o.own;
   const drivesOwn = (i) => o.paddle?.[i] === true || (o.paddle?.[i] ?? null) === null && usesOwnLoad(o.config);
-  return o.labels.map((label, i) => {
+  const buttons = o.labels.map((label, i) => {
     const b = o.config.buttons[i];
     const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : void 0;
     return {
@@ -11499,17 +11767,22 @@ function drawnButtons(o) {
       label,
       caption: captionOf(o.profile, b, label, o.nameOf, engraving),
       ...engraving ? { engraved: true } : {},
-      led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
+      led: o.profile.leds ? ledOf(b, o) : null,
       problem: sceneProblems(b).length > 0,
       does: tapText(b, o.nameOf, drivesOwn(i) ? o.profile.kind : void 0, own?.[i]),
       load: buttonLoad(b, o.config, o.states, own?.[i], o.nameOf)
     };
   });
+  return o.profile.leds ? withAlert(buttons, o.alert) : buttons;
 }
-function backlightOf(model, config, night) {
+function ledOf(b, o) {
+  const look = ledLook(b, o.config, o.states, o.night);
+  return look && { colour: look.colour, brightness: look.brightness, ...look.fault ? { fault: true } : {} };
+}
+function backlightOf(model, config, states, night) {
   if (model !== "C4-KC120277") return null;
   const s = config.settings;
-  return Number(night && s.night_enabled === true && s.night_backlight === true ? s.night_backlight_level : s.day_backlight_level);
+  return Number(s.night_backlight === true && nightLook(config, states, night) ? s.night_backlight_level : s.day_backlight_level);
 }
 
 // src/model/device-settings.ts
@@ -11688,7 +11961,7 @@ function ownLoadsByButton(profile, labels, own) {
 }
 function paddleDrives(snap, deviceId, model, buttons) {
   const mine = snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by);
-  const stateOf = (re) => {
+  const stateOf2 = (re) => {
     const e = mine.find((x) => re.test(x.unique_id) || re.test(x.entity_id));
     if (!e) return void 0;
     const s = snap.states[e.entity_id]?.state;
@@ -11696,7 +11969,7 @@ function paddleDrives(snap, deviceId, model, buttons) {
   };
   const per = (fn) => Array.from({ length: buttons }, (_, i) => fn(i));
   if (model === "C4-APD120" || model === "C4-SW120277") {
-    const halves = ["top", "bottom"].map((h) => stateOf(behaviourOf(h)));
+    const halves = ["top", "bottom"].map((h) => stateOf2(behaviourOf(h)));
     return per((i) => {
       if (i > 1) return null;
       const s = halves[i];
@@ -11704,7 +11977,7 @@ function paddleDrives(snap, deviceId, model, buttons) {
     });
   }
   if (model === "C4-DIM1-Z") {
-    const local = stateOf(LOCAL_CONTROL);
+    const local = stateOf2(LOCAL_CONTROL);
     return per(() => local === void 0 || local === null ? null : local === "on");
   }
   return per(() => null);
@@ -11814,31 +12087,40 @@ function keycapsOf(snap, ieee) {
     beyond: caps ? [...new Set(caps.map((c) => c.button))].filter((n) => n > 6) : []
   };
 }
-function devicePreviews(snap, catalogue2, looks2 = {}) {
+function devicePreviews(snap, catalogue2, looks2 = {}, alertCatalogue2) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   const house = houseOf(snap);
+  const alerts = alertCatalogue2 ? snap.ledAlerts.map((a) => ({ alias: a.alias, enabled: a.enabled, alert: readAlert(a.inputs, alertCatalogue2) })) : [];
   for (const summary of house.devices) {
     const { profile, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
     const look = looks2[summary.id];
+    const night = nightFollows(config, snap.states) === true;
+    const alert = profile.leds ? shownAlert(
+      alerts.filter((a) => a.alert.devices.includes(summary.id)),
+      snap.states,
+      summary.model
+    ) : null;
     out[summary.id] = {
       buttons: drawnButtons({
         profile,
         labels,
         config,
         states: snap.states,
-        night: false,
+        night,
         nameOf,
         engravings: look?.engravings,
         own: ownByButton,
-        paddle: drives
+        paddle: drives,
+        alert
       }),
-      backlight: backlightOf(summary.model, config, false),
+      backlight: backlightOf(summary.model, config, snap.states, night),
       caps: keycaps?.caps ?? null,
       finish: look?.finish ?? null,
       // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
       load: deviceLoad(config, snap.states, nameOf, ownByButton),
-      elsewhere: elsewhereOf(snap, house, summary, catalogue2, { config, labels, own, drives }).move !== null
+      elsewhere: elsewhereOf(snap, house, summary, catalogue2, { config, labels, own, drives }).move !== null,
+      alert: alert && shownWords(alert, labels)
     };
   }
   return out;
@@ -11930,82 +12212,6 @@ function deviceDetail(snap, id, catalogue2, look = null) {
   };
 }
 
-// src/model/led-alert.ts
-var ALERT_BLUEPRINT = "c4_kp_led_notify";
-function isLedAlertPath(path5) {
-  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
-}
-var INPUT = {
-  devices: "keypads",
-  watch: "watch_entities",
-  state: "trigger_to",
-  hold: "hold",
-  buttons: "buttons",
-  effect: "effect",
-  color: "color",
-  speed: "speed",
-  count: "count",
-  leadIn: "lead_in",
-  duration: "duration",
-  brightness: "brightness",
-  nightBrightness: "night_brightness",
-  night: "night_entity",
-  priority: "priority",
-  mute: "mute_entity"
-};
-var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
-var number = (v, fallback) => {
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : fallback;
-};
-function effective3(inputs, catalogue2, key) {
-  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
-}
-function readAlert(inputs, catalogue2) {
-  const v = (field) => effective3(inputs, catalogue2, INPUT[field]);
-  const night = v("night");
-  return {
-    devices: list(v("devices")),
-    watch: list(v("watch")),
-    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
-    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
-    buttons: String(v("buttons") ?? "all"),
-    effect: String(v("effect") ?? "blink"),
-    color: String(v("color") ?? "white"),
-    speed: number(v("speed"), 800),
-    count: number(v("count"), 3),
-    leadIn: number(v("leadIn"), 0),
-    duration: number(v("duration"), 0),
-    brightness: number(v("brightness"), 100),
-    nightBrightness: number(v("nightBrightness"), 0),
-    night: typeof night === "string" ? night : list(night)[0] ?? "",
-    priority: number(v("priority"), 10),
-    mute: list(v("mute"))
-  };
-}
-function inputValue(field, alert) {
-  if (field === "night") return alert.night ? alert.night : [];
-  return alert[field];
-}
-function writeAlert(alert, base, catalogue2) {
-  const out = structuredClone(base);
-  for (const field of Object.keys(INPUT)) {
-    const key = INPUT[field];
-    const next = inputValue(field, alert);
-    if (!same3(next, effective3(base, catalogue2, key))) out[key] = structuredClone(next);
-  }
-  return out;
-}
-function alertProblems(alert) {
-  const problems = [];
-  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
-  if (alert.watch.length === 0) problems.push("Pick what it watches.");
-  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
-  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
-  return problems;
-}
-
 // src/server/save.ts
 import { createHash as createHash2 } from "node:crypto";
 function configHash(config) {
@@ -12081,21 +12287,21 @@ function readRun(variables, passes) {
     throw new Error(`c4_device: a run on '${run.trigger}' passes, but its variables say ${says.length ? says.join(" and ") : "nothing to do"}`);
   return { ...run, does: says[0] };
 }
-var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function stepEntries(steps2) {
-  return Object.values(steps2).flat().filter((e) => isRecord5(e)).sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
+  return Object.values(steps2).flat().filter((e) => isRecord6(e)).sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
 }
 var entityIds = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.filter((e) => typeof e === "string") : [];
 function actionCall(result) {
   const params = result?.params;
-  if (!isRecord5(params) || typeof params.domain !== "string" || typeof params.service !== "string") return void 0;
-  const data = isRecord5(params.service_data) ? params.service_data : {};
-  const target = isRecord5(params.target) ? params.target : {};
+  if (!isRecord6(params) || typeof params.domain !== "string" || typeof params.service !== "string") return void 0;
+  const data = isRecord6(params.service_data) ? params.service_data : {};
+  const target = isRecord6(params.target) ? params.target : {};
   return { action: `${params.domain}.${params.service}`, entities: [.../* @__PURE__ */ new Set([...entityIds(target.entity_id), ...entityIds(data.entity_id)])], data };
 }
 function readTrace(trace) {
-  const whole = isRecord5(trace) ? trace : {};
-  const steps2 = isRecord5(whole.trace) ? whole.trace : {};
+  const whole2 = isRecord6(trace) ? trace : {};
+  const steps2 = isRecord6(whole2.trace) ? whole2.trace : {};
   const triggerKey = Object.keys(steps2).find((k2) => /^trigger(\/\d+)?$/.test(k2));
   if (!triggerKey) throw new Error("c4_device trace: it has no trigger step, so no top-level variables");
   const first = (key) => steps2[key]?.[0];
@@ -12107,7 +12313,7 @@ function readTrace(trace) {
   const hears = set("hears");
   const stop = entries.find((e) => typeof e.result?.stop === "string")?.result?.stop;
   const stepError = entries.find((e) => typeof e.error === "string")?.error;
-  const error = typeof whole.error === "string" ? whole.error : stepError;
+  const error = typeof whole2.error === "string" ? whole2.error : stepError;
   return {
     ...readRun(variables, passes),
     leds: Array.isArray(calls) ? calls : [],
@@ -12115,7 +12321,7 @@ function readTrace(trace) {
     ...typeof hears === "boolean" ? { hears } : {},
     ...typeof stop === "string" ? { stop } : {},
     ...typeof error === "string" && error ? { error } : {},
-    running: whole.state === "running"
+    running: whole2.state === "running"
   };
 }
 
@@ -12158,7 +12364,7 @@ var VERBS = {
   set_percentage: "Set the speed of",
   apply: "Set the scene on"
 };
-var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord7 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function isLedPublish(data) {
   let payload = data.payload;
   if (typeof payload === "string") {
@@ -12168,12 +12374,12 @@ function isLedPublish(data) {
       return false;
     }
   }
-  return isRecord6(payload) && "led_status" in payload;
+  return isRecord7(payload) && "led_status" in payload;
 }
 function actOf(call, nameOf) {
   const [domain, service] = call.action.split(".");
   if (call.action === "mqtt.publish") return isLedPublish(call.data) ? void 0 : { what: "Published to", on: [String(call.data.topic ?? "MQTT")] };
-  const entities2 = call.action === "scene.apply" && isRecord6(call.data.entities) ? Object.keys(call.data.entities) : call.entities;
+  const entities2 = call.action === "scene.apply" && isRecord7(call.data.entities) ? Object.keys(call.data.entities) : call.entities;
   const step = Number(call.data.brightness_step_pct ?? call.data.brightness_step ?? 0);
   const verb = service === "turn_on" && step ? step > 0 ? "Brightened" : "Dimmed" : VERBS[service];
   if (!verb || (domain === "script" || domain === "scene") && service === "turn_on")
@@ -12239,7 +12445,7 @@ function runView(summary, trace, nameOf) {
     };
   }
   const acts = actsOf(run, nameOf);
-  const how = isRecord6(trace) && "script_execution" in trace ? trace.script_execution : summary.script_execution;
+  const how = isRecord7(trace) && "script_execution" in trace ? trace.script_execution : summary.script_execution;
   const { outcome, why } = ending(how, run, acts.length > 0 || run.leds.length > 0);
   const did = run.trigger === "boot" ? "LEDs, as Home Assistant started" : run.trigger === "reload" ? "LEDs, as automations reloaded" : DID[run.does];
   return {
@@ -12420,7 +12626,7 @@ function demoPress(automationId, inputs, button, turn, now) {
 // src/model/screen-preview.ts
 var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
 var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
-var GONE2 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
+var GONE3 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
 function roundHalfEven(x) {
   const floor = Math.floor(x);
   const diff = x - floor;
@@ -12437,15 +12643,15 @@ function shownColour(rgb) {
 }
 function screenLook(o) {
   const s = o.settings;
-  const stateOf = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
+  const stateOf2 = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
   const maxLength = Number(s.max_length ?? 19);
   let room = String(s.room_name ?? "").trim();
-  const helper = stateOf(entityOf(s.room_helper));
-  if (!room && !GONE2.has(helper)) room = o.areaName(helper) ?? "";
+  const helper = stateOf2(entityOf(s.room_helper));
+  if (!room && !GONE3.has(helper)) room = o.areaName(helper) ?? "";
   if (!room) room = o.area ?? "";
   if (!room) room = String(s.fallback_room ?? "").trim();
   const player = entityOf(s.screen_player);
-  const playState = player ? stateOf(player) : "off";
+  const playState = player ? stateOf2(player) : "off";
   const attrs = player ? o.states[player]?.attributes ?? {} : {};
   const app = OFF.has(playState) ? "" : cut(String(attrs.app_name || attrs.source || ""), maxLength);
   return { line1: cut(room, maxLength), line2: s.show_app === false ? null : app, colour: o.profile.textColour ? colourOf(o, playState) : null };
@@ -12646,18 +12852,18 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
 }
-var isRecord7 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord8 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
   return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra) && (b.turnOff === void 0 || Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string"));
 }
 function validRemoteRequest(body) {
-  if (!isRecord7(body) || typeof body.baseHash !== "string" || !isRecord7(body.config)) return false;
+  if (!isRecord8(body) || typeof body.baseHash !== "string" || !isRecord8(body.config)) return false;
   if (body.turnOff !== void 0 && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
   const { keys, menus, settings } = body.config;
-  const action = (a) => isRecord7(a) && (a.kind === "none" || a.kind === "yaml");
-  return isRecord7(settings) && isRecord7(keys) && Object.values(keys).every((k2) => isRecord7(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
-    (m) => isRecord7(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord7(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
+  const action = (a) => isRecord8(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord8(settings) && isRecord8(keys) && Object.values(keys).every((k2) => isRecord8(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord8(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord8(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
   );
 }
 async function saveSetUp(store2, o, backups2) {
@@ -12789,7 +12995,7 @@ function valueProblem(s, value) {
   return void 0;
 }
 async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = SETTLE_MS) {
-  const b = isRecord7(body) ? body : {};
+  const b = isRecord8(body) ? body : {};
   const value = b.value;
   if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
     return { ok: false, status: 400, error: "The page sent a setting this server can't read." };
@@ -12835,20 +13041,23 @@ function alertsOf(snap, deviceId, catalogue2) {
   const names2 = new Map(listDevices(snap).map((d) => [d.id, d.name]));
   return snap.ledAlerts.filter((a) => devicesOf(a, catalogue2).includes(deviceId)).map((a) => {
     const alert = readAlert(a.inputs, catalogue2);
+    const reads = [...alert.watch, ...alert.mute, ...alert.night ? [alert.night] : []];
     return {
       id: a.id,
       entityId: a.entity_id,
       alias: a.alias,
       enabled: a.enabled,
       alert,
-      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names2.get(d) ?? "A device Studio doesn't list" }))
+      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names2.get(d) ?? "A device Studio doesn't list" })),
+      // whether it shows now: the device's drawing shows it (src/model/alert-preview.ts)
+      states: Object.fromEntries(reads.flatMap((e) => snap.states[e] ? [[e, snap.states[e].state]] : []))
     };
   }).sort((x, y) => x.alias.localeCompare(y.alias));
 }
-var isRecord8 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord9 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var strings = (x) => Array.isArray(x) && x.every((s) => typeof s === "string");
 function validAlert(a) {
-  if (!isRecord8(a)) return false;
+  if (!isRecord9(a)) return false;
   const texts = ["state", "buttons", "effect", "color", "night"].every((k2) => typeof a[k2] === "string");
   const numbers = ["speed", "count", "leadIn", "duration", "brightness", "nightBrightness", "priority"].every(
     (k2) => typeof a[k2] === "number" && Number.isFinite(a[k2])
@@ -12856,7 +13065,7 @@ function validAlert(a) {
   return texts && numbers && strings(a.devices) && strings(a.watch) && strings(a.mute) && (a.hold === "until_clear" || a.hold === "cycles");
 }
 function validRequest2(body) {
-  return isRecord8(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
+  return isRecord9(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
 }
 var ledDevices = (snap) => new Map(listDevices(snap).flatMap((d) => profileOf(d.model)?.leds ? [[d.id, d]] : []));
 function planAlertSave(o) {
@@ -12913,7 +13122,7 @@ async function saveAlert(store2, catalogue2, deviceId, body, backups2 = noBackup
   );
 }
 async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2 = noBackups) {
-  if (!isRecord8(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  if (!isRecord9(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
   const snap = await store2.snapshot();
   const a = snap.ledAlerts.find((x) => x.id === alertId);
   if (!a || !devicesOf(a, catalogue2).includes(deviceId))
@@ -12993,6 +13202,7 @@ function liveStore(ep, deps = defaultDeps) {
   let alertPaths = [];
   let held = /* @__PURE__ */ new Map();
   let referenced = /* @__PURE__ */ new Set();
+  let alertReads = /* @__PURE__ */ new Set();
   let ws;
   let nextId = 1;
   let closed = false;
@@ -13100,7 +13310,9 @@ function liveStore(ep, deps = defaultDeps) {
       })
     );
     held = configs;
-    referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+    const named = (list4) => list4.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []);
+    alertReads = new Set(named(alerts));
+    referenced = /* @__PURE__ */ new Set([...named([...automations, ...remotes]), ...alertReads]);
     const byId = (a, b) => a.id.localeCompare(b.id);
     const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
     snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others };
@@ -13187,7 +13399,7 @@ function liveStore(ep, deps = defaultDeps) {
       const before = snap.states[entity];
       if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
       else delete snap.states[entity];
-      if (PUSHED.test(entity)) queueState(entity, next);
+      if (PUSHED.test(entity) || alertReads.has(entity)) queueState(entity, next);
       if (mayChangeHealth(before, next)) checkHealthSoon();
       if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
       if (!entity.startsWith("automation.")) return;
@@ -14299,7 +14511,7 @@ async function api(method, route, req, res) {
   }
   if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, { error: NO_MQTT });
   const snap = await store.snapshot();
-  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
+  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue) });
   if (route === "entities") {
     const entities2 = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({
       entity_id: e,

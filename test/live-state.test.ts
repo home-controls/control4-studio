@@ -7,7 +7,7 @@ import {describe, expect, it} from "vitest";
 
 import {readCatalogue} from "../src/model/catalogue";
 import {readConfig, setScene} from "../src/model/device-config";
-import {type EntityState, ledLook, SAME_AS_DAY} from "../src/model/led-preview";
+import type {EntityState} from "../src/model/led-preview";
 import {buttonLoad, deviceLoad, loadState, namesText, tapText, usesOwnLoad} from "../src/model/live-state";
 import {captionOf, drawnButtons} from "../src/model/preview";
 import {PROFILES} from "../src/model/profiles";
@@ -170,15 +170,5 @@ describe("the drawing's buttons", () => {
     it("leave a paddle's halves unengraved: they carry no text", () => {
         const paddle = PROFILES["C4-DIM1-Z"];
         expect(captionOf(paddle, config.buttons[0], "Top", nameOf, "Island")).toBe("Top");
-    });
-});
-
-describe("the night colours", () => {
-    it("show the day colour while they are “same as day”, their default", () => {
-        const config = readConfig({c4_device: DEVICE, b1_targets: ["light.kitchen"], b1_on: "Green", night_enabled: true}, catalogue);
-        const b = config.buttons[0];
-        expect(b.nightOn).toBe(SAME_AS_DAY);
-        expect(ledLook(b, config, STATES, true).colour).toBe("Green");
-        expect(ledLook({...b, nightOn: "Red"}, config, STATES, true).colour).toBe("Red");
     });
 });

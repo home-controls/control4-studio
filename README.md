@@ -104,8 +104,10 @@ A few things that help:
   </tr>
 </table>
 
-The LEDs follow your lights as they change. Switch to **Night** to see how the device looks after dark, with its
-night colours. Under the drawing, each button says what it controls and whether that's on right now.
+The LEDs follow your lights as they change, as the device shows them: the lights' own brightness if you chose that,
+the fault colour when a light can't be reached or a Scene is set up wrong, and an LED alert that is showing, with
+its effect. Switch to **Night** to see how the device looks after dark, with its night colours. Under the drawing,
+each button says what it controls and whether that's on right now.
 
 ### Set up a remote
 
@@ -211,8 +213,9 @@ install it from Local apps.
 
 ## Good to know
 
-- The LED colours are a preview worked out from your current states. LED follow, Night Dim, and the pressed and
-  fault colours aren't drawn.
+- The LEDs are drawn from your current states, by the same rules the device's automation uses. What shows only for a
+  moment isn't drawn: the pressed colour, and an alert that plays a few cycles. Night dim changes what a tap does, not
+  an LED.
 - A configurable keypad whose keycaps haven't been set in Zigbee2MQTT shows only the buttons its automation uses.
 - The device drawings are drawn from photos of each model, not copied from them. The remotes' keys are laid out from
   their key codes and product photos.

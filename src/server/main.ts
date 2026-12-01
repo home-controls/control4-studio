@@ -292,7 +292,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, {error: NO_MQTT});
 
     const snap = await store.snapshot();
-    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all())});
+    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue)});
     if (route === "entities") {
         const entities = Object.entries(snap.states)
             .filter(([e]) => !UNPICKABLE.test(e))

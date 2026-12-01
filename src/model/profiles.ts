@@ -164,3 +164,6 @@ export const PALETTE: Readonly<Record<string, string>> = {
     Magenta: "#ff00ff",
     Pink: "#ff2080",
 };
+
+/** A drawn LED's colour as hex: a name from the palette, or the hex value an LED alert gives. */
+export const ledHex = (colour: string): string => (colour.startsWith("#") ? colour : (PALETTE[colour] ?? "#000000"));
