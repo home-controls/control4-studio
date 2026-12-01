@@ -110,6 +110,37 @@ automation, which still opens in Home Assistant's own editor. If someone changed
 stops and asks you to reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**; a
 save Home Assistant refuses keeps none.
 
+**Copying a set-up.** A house has many devices that are set up alike, so a set-up can be copied instead of made
+again by hand. Both copies show, for each device, what comes over and what doesn't before anything is changed.
+
+- **Copy to…**, at the foot of a button's panel, copies that button onto other buttons: of the same device, and of
+  other devices, listed by room with their drawings and their buttons as each device has them. What comes over is what
+  a tap does, the double, triple and quadruple taps (and Room Night Mode's), hold to dim with its style, and the LED
+  colours by day and at night. What the button controls (its Targets, a Scene's lights, its LED watches) comes only
+  with the tick **With what it controls**: on the same device the tick is on to start with, on other devices it is
+  off, so each button keeps its own lights. The other LEDs a button lights (its LED colour selects) never come: they
+  are that button's own.
+- **Copy its set-up to…**, at the top of a device's page, copies every button and the automation's settings onto
+  other devices of the same model. Each one keeps the device it is for and its Zigbee2MQTT base topic, and, unless you
+  tick **With what it controls**, its own Targets, Scene lights, LED watches, Room extras and Room lights. Finishes
+  and engravings are not part of it.
+
+What doesn't fit where it lands is left as it was there, and the list says why: a hold on a paddle half that drives
+its own load (the load ramps itself), LED colours on a model whose LEDs c4_device doesn't drive, and a Scene without
+its lights (a Scene is its lights, so it comes whole or not at all). A configurable keypad (KC120277) takes a whole
+set-up only from one with the same keycaps fitted, numbered the same way, because a button's number follows from its
+keycaps: with other keycaps, or with one keypad's not set, it is refused and says which; with neither's set the copy
+goes ahead with a note to check each button. Button by button always works.
+
+Where a copy lands decides how it is kept. On the device you are on, it lands as unsaved changes: check it, then
+**Save** as usual. On another device it is saved at once when you press **Copy**, the way that device's own page
+saves it: the version it replaces is kept under its **Earlier versions**, and if its automation changed in Home
+Assistant since the list was shown, that device is left alone and says so while the others are saved. Every device
+gets its line: saved, not saved and why, or left as it was. Two kinds of device are copied onto only if you tick
+their question first: one that is not set up yet (the copy makes its automation), and one with unsaved changes of its
+own in this browser (they are dropped). A copy to other devices is made from what this device has saved, so with
+unsaved changes the page asks you to save first.
+
 **Recent.** Under the drawing, **Recent** says what the device's buttons last did: when, which button, what it was
 (a tap, a double, triple or quadruple tap, a hold, Room Night Mode, the LEDs repainting) and what it acted on ("Turned
 off Hall and Stairs"). One that did nothing or stopped says why: the automation's condition did not pass, the press

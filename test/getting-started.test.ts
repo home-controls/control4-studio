@@ -537,11 +537,11 @@ describe("the demo house", () => {
 
     it("has every device on its first Zigbee2MQTT instance, one without its events entity, and some not set up", async () => {
         const devices = startDevices(await house().store.snapshot());
-        expect(devices).toHaveLength(46);
+        expect(devices).toHaveLength(49);
         expect(new Set(devices.map((d) => d.base))).toEqual(new Set(["zigbee2mqtt"]));
         expect(devices.filter((d) => !d.events).map((d) => d.name)).toEqual(["Old extension dimmer"]);
         expect(devices.filter((d) => d.remote)).toHaveLength(3);
-        expect(devices.filter((d) => !d.setUp)).toHaveLength(10);
+        expect(devices.filter((d) => !d.setUp)).toHaveLength(11);
     });
 
     it("shows a mix: MQTT and Zigbee2MQTT in place, an update, a blueprint and an events entity to do, devices set up", async () => {
@@ -569,7 +569,7 @@ describe("the demo house", () => {
             },
         ]);
         expect(step(g, "devices").items[0].text).toMatch(/^Old extension dimmer has no Control4 events entity/);
-        expect(step(g, "first")).toMatchObject({summary: "36 of 46 are set up", items: [{key: "unset", optional: true}]});
+        expect(step(g, "first")).toMatchObject({summary: "38 of 49 are set up", items: [{key: "unset", optional: true}]});
     });
 
     it("ticks the blueprints once Studio's c4_device is installed", async () => {
@@ -598,7 +598,7 @@ describe("the demo house", () => {
         const g = await h.steps();
         expect(states(g)).toEqual({...ALL_DONE, blueprints: "todo"});
         expect(step(g, "control4-z2m").summary).toBe("on 1 of 3 instances");
-        expect(step(g, "devices").summary).toBe("46 found, each with its Control4 events entity");
+        expect(step(g, "devices").summary).toBe("49 found, each with its Control4 events entity");
         // and with the blueprint, nothing is left: the panel folds away
         await h.store.installBlueprint?.("control4/c4_device.yaml", bundled("c4_device"));
         expect(await h.steps()).toMatchObject({left: 0, next: null, missing: []});

@@ -24,6 +24,9 @@ export const DEMO_LOW_REMOTE = demoId(0x2d);
 export const DEMO_ALERT = demoId(0x14);
 /** The demo's dimmer that is offline: every entity Zigbee2MQTT made for it is unavailable. */
 export const DEMO_OFFLINE = demoId(0x2e);
+/** The demo's first keypad, whose keycaps are set, and another fitted the same way, which its set-up can be copied onto. */
+export const DEMO_KEYPAD_1 = demoId(0x01);
+export const DEMO_KEYPAD_LIKE_1 = demoId(0x2f);
 
 export function findBrowser() {
     const candidates = [

@@ -10794,6 +10794,12 @@ var DEMO_SET_UPS = {
     b1_action: [{ action: "scene.apply", data: { entities: { "light.light_40": { state: "on", brightness_pct: 60 }, "light.reading_lamp": "on" } } }]
   }
 };
+var KEYPAD_1_KEYCAPS = { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" };
+var LIKE_KEYPAD_1 = {
+  "Keypad 36": { b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off" },
+  "Keypad 37": { b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue" },
+  "Keypad 38": null
+};
 function rand(text2) {
   let h = 2166136261;
   for (const c of text2) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -11039,6 +11045,19 @@ function demoSnapshot(fixtures, now = Date.now()) {
       attributes: { friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}` }
     };
   }
+  Object.entries(LIKE_KEYPAD_1).forEach(([name, inputs], i) => {
+    const d = addDevice("C4-KC120277", name);
+    const number2 = fixtures.length + i + 1;
+    if (inputs)
+      automations.push({
+        id: `c4_device_demo_${number2}`,
+        entity_id: `automation.demo_${number2}`,
+        alias: name,
+        enabled: true,
+        path: "control4/c4_device.yaml",
+        inputs: { ...inputs, c4_device: d.id }
+      });
+  });
   for (const [e, name, state, attributes] of [
     [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
     ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -11135,11 +11154,11 @@ function demoSnapshot(fixtures, now = Date.now()) {
     automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => a.id ? [a.id] : []),
     others,
     // every device is on the first Zigbee2MQTT instance (z2m-demo.ts); the first keypad's keycaps are set (five, the
-    // last double height), the others' are not
+    // last double height), and those of the keypads fitted like it; the others' are not
     z2m: Object.fromEntries(
       devices.map((d) => {
         const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-        return [ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" ? { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" } : {} }];
+        return [ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {} }];
       })
     )
   };
