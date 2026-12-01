@@ -1,6 +1,6 @@
 {
   "name": "control4-studio",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "description": "Visual editor for Control4 wall devices and remotes in Home Assistant: draws each one and saves its c4_device or c4_remote automation.",
   "license": "Apache-2.0",

@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.8.0
+
+Control4 Studio says more about the house and about itself: what a button last did, a device that is offline, what
+is still missing in a new house, and what went wrong when something fails. A set-up can be copied to other devices,
+and what Studio keeps for itself can be carried to another add-on.
+
+- **The add-on comes ready to run.** Home Assistant downloads it as an image instead of building it on your machine,
+  so an install or an update is quicker and needs no build. It also has a health check: turn on **Watchdog** on the
+  add-on's page, and Home Assistant restarts it if its server stops answering for about two minutes. A copy of your
+  own under `/addons/` now needs a `#` in front of the `image:` line in its `config.yaml`, or Home Assistant downloads
+  the released image instead of building your files.
+- **Getting started.** While something is still missing, the device list has a panel at its top with each step in
+  order: Home Assistant's MQTT integration, Zigbee2MQTT, control4-z2m on it, Studio's blueprints, your devices, and a
+  first device set up. A step that is done is ticked; the next one says what is wrong and has the button that fixes
+  it (install a blueprint, install or update control4-z2m) or a link to the guide. The panel goes when everything is
+  in place, and **Hide** folds it. While it is open on the device list, it stands in for the c4_device blueprint's
+  banner there.
+- **Recent: what a button last did.** Under a device's drawing, **Recent** lists its buttons' last presses: when,
+  which button, what it was (a tap, a double tap, a hold, …) and what it acted on. A press that did nothing or stopped
+  says why, and each one opens its trace in Home Assistant. A button's panel shows its last press. Studio reads this
+  from Home Assistant's traces and keeps none, so it shows what Home Assistant still has: an automation's last 5 runs,
+  a press or two.
+- **The drawing shows more of what the wall shows.** An LED alert that is showing is drawn on its LEDs, in its colour
+  and with its effect, on the device's page and in the list, and named under the drawing. The Fault colour is drawn
+  (something a button watches can't be reached, or a Scene's set-up is wrong), and so is the lights' own brightness
+  with **ON brightness follows the lights**. **Night** is picked for you while the entity **Night follows** names is
+  on.
+- **The night look in the drawing is now exactly the blueprint's, so it may look different from before.** An LED
+  whose night colour is left "same as day" keeps its day colour and its day brightness. With **Only once the room
+  lights are off** (the default), **Night** keeps the day look while a room light is on, and a note under the drawing
+  says why. An LED the automation doesn't paint is drawn unlit. Nothing changes on the wall: the drawing was wrong
+  before.
+- **Copy a set-up.** **Copy to…** on a button's panel copies that button onto other buttons, of the same device or of
+  others. **Copy its set-up to…** at the top of a device's page copies every button and the automation's settings
+  onto other devices of the same model. Each device keeps its own lights unless you tick **With what it controls**,
+  and a list says what comes over and what doesn't before anything is changed. A copy onto another device is saved at
+  once, with the version it replaces kept under that device's **Earlier versions**.
+- **Export and import.** Finishes, engravings and each automation's earlier versions live in the add-on, so they
+  used to stay behind when you switched between the stable and pre-release add-ons or moved to another Home
+  Assistant. **Export and import**, at the foot of the device list, saves them to a file and reads one back. An
+  import lists what it would change first, never removes what is here, and finds each device by its Zigbee address.
+  The automations themselves are not in the file: Home Assistant's backup covers them.
+- **A device in trouble shows.** A device that is off the network says **Offline** on its card, and a remote whose
+  battery is under 20 % says **Battery low**; both count under **Need attention**, as it happens. A device's page
+  also shows when it was last seen, its link quality and a remote's battery. This needs Zigbee2MQTT to give it:
+  `availability` turned on for Offline, `advanced.last_seen` set and the **Last seen** entity enabled for last seen,
+  and the **Linkquality** entity enabled for link quality. Without them Studio works as before.
+- **A blueprint can be put back.** Studio keeps the copy each blueprint install replaced, now the last 10 of each
+  (they used to pile up). **Earlier copies**, in a blueprint's banner and at the foot of the device list, lists them
+  with how each differs from Studio's, and **Put back** installs one again.
+- **Errors say what happened.** A save, an install or an update that fails says what it was told, and the add-on's
+  log has a line for every request that failed. A page Studio can't draw shows the error with **Reload** and a way
+  back, instead of an empty panel, and an error nothing caught shows a message. A request that is too large or isn't
+  readable is answered as that, no longer as a Home Assistant failure.
+- **A backup that can't be written stops the save.** If Studio can't keep a copy of what a save, an install or a
+  put-back replaces (a full disk, say), nothing is changed and the message says so. A save Home Assistant refuses no
+  longer uses up one of an automation's 10 earlier versions.
+- Under the hood: the page is opened and used in a browser on every change, each rule the drawing copies from a
+  blueprint is checked against the blueprint, and a release needs a release candidate on the same commit first.
+
 ## 0.7.1
 
 - **Moving in turns off only what you tick.** A move lists the old automations it can turn off, each with a link to it

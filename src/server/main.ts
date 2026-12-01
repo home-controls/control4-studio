@@ -9,6 +9,7 @@
  *
  *   node server.mjs            live: the Supervisor's API inside the add-on, else HA_URL + HA_TOKEN
  *   node server.mjs --demo     the demo house, in memory: saves change it until the server stops
+ *                              (C4S_DEMO_AT=<a time, ISO 8601>: it stands still at that time, for the screenshots)
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
  * GET api/devices/<id>/runs: what its buttons last did, its c4_device automation's runs that Home Assistant still has a
@@ -122,7 +123,14 @@ const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
 const endpoint = demo ? undefined : endpointFromEnv(process.env);
 const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
-const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint, bundledRemote, bundledAlert) : undefined;
+/**
+ * A demo house that stands still at a time: nothing presses its buttons, and what it makes up (its runs, when each
+ * device was last seen) is dated from then. tools/screenshots.mjs sets it, so two takes give the same pictures.
+ */
+const demoAt = demo && process.env.C4S_DEMO_AT ? Date.parse(process.env.C4S_DEMO_AT) : undefined;
+if (Number.isNaN(demoAt)) throw new Error(`C4S_DEMO_AT is not a time: ${process.env.C4S_DEMO_AT}`);
+const demoHouse =
+    !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[], demoAt), bundledBlueprint, bundledRemote, bundledAlert, demoAt) : undefined;
 const store: Store | undefined = live ?? demoHouse;
 /** The Zigbee2MQTT page: control4-z2m on each instance, and updates (the demo house has made-up instances). */
 function makeUpdater(): Updater | undefined {

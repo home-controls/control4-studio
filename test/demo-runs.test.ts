@@ -118,4 +118,25 @@ describe("the demo house's runs", () => {
         expect(added.some((r) => r.button === press.button)).toBe(true);
         expect(after[0].id).toBe(added[0].id);
     });
+
+    it("stands still when given a time: nothing is pressed, and its runs are dated from that time whenever they are read", async () => {
+        const at = Date.parse("2026-11-25T04:00:00Z");
+        // the clock is a day on, and moves
+        vi.useFakeTimers({now: at + 86_400_000});
+        const store = demoStore(() => demoSnapshot(fixtures, at), "", "", "", at);
+        const device = listDevices(await store.snapshot()).find((d) => d.name === "Keypad 9");
+        if (!device) throw new Error("no Keypad 9");
+        const h = {store, device};
+        const events: LiveEvent[] = [];
+        store.subscribe?.((e) => events.push(e));
+        store.noteOpened(device.id);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(events).toEqual([]);
+        const {runs} = await runsOf(h);
+        expect(runs).toHaveLength(STORED_TRACES);
+        // the newest is the LED run of the press two minutes before the time given
+        expect(Date.parse(runs[0].at)).toBe(at - 2 * 60_000 + 900);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect((await runsOf(h)).runs.map((r) => r.id)).toEqual(runs.map((r) => r.id));
+    });
 });
