@@ -251,6 +251,10 @@ export function ExportImport() {
 
             <section>
                 <h3 class="t-label">Import</h3>
+                <p class="small muted">
+                    Import a file only if you know where it came from: an earlier version in it can be loaded into the editor like one of your own, with the
+                    actions it holds.
+                </p>
                 <div class="export-row">
                     <label class="import-file small">
                         <span>A file Studio exported</span>

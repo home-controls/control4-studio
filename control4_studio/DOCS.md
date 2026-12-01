@@ -218,6 +218,8 @@ Home Assistant.
 - **Earlier versions** are added by their time, never twice, under the automation the device has here, and each
   automation keeps its last 10. A device with no automation here yet can't keep any: set it up and save it, then
   import the file again.
+- **Import a file only if you know where it came from.** An earlier version in it can be loaded into the editor like
+  one of your own, with the actions it holds. Nothing from a file runs until you load it and save.
 - **Importing the same file again** changes nothing.
 - **A file Studio can't use** is refused whole, and nothing is changed: one that isn't Studio's export, a damaged one,
   or one from a newer Control4 Studio (update first). Inside a file it does read, anything it wouldn't keep itself is
