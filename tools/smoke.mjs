@@ -1,0 +1,491 @@
+// The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
+// in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
+// device list, Getting started with what is left and folded by hand, Need attention with the offline device, a device's
+// page, Recent with what its buttons last did, a change to a button and Save, an earlier version loaded and saved back, a
+// button's set-up copied onto another button and saved, a device's set-up copied onto another of its model, a
+// device drawn with the LED alert it shows, a remote's page, Studio's blueprint installed and the earlier copy put back,
+// what Studio keeps exported to a file and imported from it, and the Zigbee2MQTT tab.
+//
+// It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
+// reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
+//
+// A piece of work that adds something to the page adds its step to `steps` below.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import {DEMO_ALERT, DEMO_KEYPAD, DEMO_KEYPAD_1, DEMO_KEYPAD_LIKE_1, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
+
+/** Says which step failed and why, and makes this run a failure. */
+function failed(step, why) {
+    console.error(`FAILED  ${step}\n${why.replace(/^(?=.)/gm, "        ")}`);
+    process.exitCode = 1;
+}
+
+/** How long ago `from` was, for the log: a step that got slow shows before it times out. */
+const took = (from) => `${((Date.now() - from) / 1000).toFixed(1)} s`;
+
+const started = Date.now();
+const {base, cdp, stop} = await openDemo("smoke").catch((e) => {
+    failed("the demo house and the browser", e.message);
+    process.exit();
+});
+const {send, evaluate, on} = cdp;
+console.log(`ok      the demo house and the browser (${took(started)})`);
+
+/** What the browser reported that a working page never causes. */
+const problems = [];
+/** The requests under way, by the browser's id for each. */
+const inFlight = new Map();
+let requests = 0;
+/**
+ * What only Home Assistant has, so the demo house answers 404: Home Assistant's own Roboto font, for a computer
+ * without one (web/src/kit/fonts-ha.css), and the tab's icon, which the browser asks for by itself (inside Home
+ * Assistant the page is in its frame, and the tab is Home Assistant's).
+ */
+const ONLY_IN_HOME_ASSISTANT = ["GET /static/fonts/roboto/", "GET /favicon.ico"];
+
+// an error's description goes on to say where it was thrown, in the built page's one long line: the start says enough
+const start = (text) => text.split("\n").slice(0, 4).join("\n");
+// a part of the page that throws while it draws comes this way: the page shows what went wrong in its place and writes
+// the error to the console (web/src/PageError.tsx), so nothing is left uncaught
+on("Runtime.consoleAPICalled", ({type, args}) => {
+    if (type === "error" || type === "assert") problems.push(`console.${type}: ${start(args.map((a) => a.value ?? a.description ?? a.type).join(" "))}`);
+});
+on("Runtime.exceptionThrown", ({exceptionDetails: d}) => {
+    problems.push(`uncaught: ${start(d.exception?.description ?? d.text)}`);
+});
+// what the browser itself logs as an error (a blocked script, say); failed requests are told in full below
+on("Log.entryAdded", ({entry}) => {
+    if (entry.level === "error" && entry.source !== "network") problems.push(`browser: ${entry.text}${entry.url ? ` (${entry.url})` : ""}`);
+});
+on("Network.requestWillBeSent", ({requestId, request, type}) => {
+    requests++;
+    // the live-updates stream stays open for as long as the page does
+    inFlight.set(requestId, {what: `${request.method} ${request.url.replace(base, "/")}`, stream: type === "EventSource"});
+});
+on("Network.responseReceived", ({requestId, response}) => {
+    const what = inFlight.get(requestId)?.what ?? response.url;
+    const expected = response.status === 404 && ONLY_IN_HOME_ASSISTANT.some((o) => what.startsWith(o));
+    if (response.status >= 400 && !expected) problems.push(`${what} was answered ${response.status}`);
+});
+on("Network.loadingFinished", ({requestId}) => inFlight.delete(requestId));
+on("Network.loadingFailed", ({requestId, errorText, canceled}) => {
+    // cancelled is the page's own doing (it left before an answer came), not a failure
+    if (!canceled) problems.push(`${inFlight.get(requestId)?.what ?? "a request"} failed: ${errorText}`);
+    inFlight.delete(requestId);
+});
+
+/** Throws what the browser reported, if anything. */
+function check() {
+    if (problems.length) throw new Error(problems.join("\n"));
+}
+
+/** Waits until `expression` is true on the page; a problem the browser reports ends the wait at once. */
+async function see(what, expression) {
+    await until(what, async () => problems.length > 0 || (await evaluate(`!!(${expression})`)));
+    check();
+}
+
+/** Waits until every request but the live-updates stream has its answer. */
+async function quiet() {
+    await until("the page's requests to finish", () => problems.length > 0 || [...inFlight.values()].every((r) => r.stream));
+    check();
+}
+
+/** Clicks the element `expression` finds, as the page's own handlers see a click. */
+async function click(what, expression) {
+    const missing = await evaluate(`(() => {
+        const e = ${expression};
+        if (!e) return "isn't on the page";
+        if (e.disabled) return "is disabled";
+        e.scrollIntoView({block: "center"});
+        e.click();
+    })()`);
+    if (missing) throw new Error(`${what} ${missing}.`);
+}
+
+const q = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+/** The first `selector` whose text has `text` in it. */
+const withText = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))`;
+/** What the server answers the page for `path`, now. */
+const api = (path) => evaluate(`fetch("api/${path}", {cache: "no-store"}).then((r) => r.json())`);
+/** Whether button 1 of the keypad holds to dim, as the server has it. */
+const storedHold = async () => (await api(`devices/${DEMO_KEYPAD}`)).device.config.buttons[0].hold;
+
+/** A device's or a remote's page, drawn: not its skeleton, and with its drawing. */
+const EDITING = ".page.editing:not([aria-busy])";
+const HOLD = `.button-editor button[role="switch"][aria-label="Hold to dim"]`;
+const holdIs = (on) => `${q(HOLD)}?.getAttribute("aria-checked") === "${on}"`;
+const unsaved = `${q(".save-bar .btn.primary")} && !${q(".save-bar .btn.primary")}.disabled`;
+/** A blueprint's banner, the blueprints' earlier copies at the foot of the device list, and the yes to a question that replaces something. */
+const BLUEPRINT_BANNER = ".banner.blueprint-banner";
+const EARLIER_COPIES = "details.earlier-copies";
+const ANSWER_YES = ".dialog .dialog-btns .btn.danger";
+/** Getting started, at the top of the device list: the panel, one of its steps in a state (done, todo, waiting), and the steps left. */
+const STARTED = ".getting-started";
+const startStep = (id, state) => `${STARTED} .gs-step.${state}[data-step="${id}"]`;
+const stepsLeft = (n) => `${q(`${STARTED} .gs-left`)}?.textContent.trim() === "${n} of 6 steps left"`;
+
+/** Export and import, at the foot of the device list. */
+const EXPORT_IMPORT = "details.export-import";
+/** Where the browser saves the export: a folder of this run's own, removed when the run is over. */
+const downloads = fs.mkdtempSync(path.join(os.tmpdir(), "c4s-smoke-export-"));
+
+/** Copying a set-up: its sheet, a device's plan in it (whether it will be copied), and what became of a device. */
+const COPY_SHEET = ".dialog.copy-sheet";
+const copyPlan = (id, goes) => `${COPY_SHEET} .copy-plan[data-device="${id}"][data-goes="${goes}"]`;
+const copyOutcome = (id, outcome) => `${COPY_SHEET} .copy-outcome[data-device="${id}"][data-outcome="${outcome}"]`;
+
+/** Whether button 1 of the keypad held to dim before the test changed it. */
+let heldBefore;
+
+const steps = [
+    [
+        "the device list",
+        async () => {
+            await send("Page.navigate", {url: base});
+            await see("the device list", `${q(`a[href="#/device/${DEMO_KEYPAD}"] svg.drawing`)} && ${q(`a[href="#/remote/${DEMO_REMOTE}"]`)}`);
+        },
+    ],
+    [
+        "Getting started: what is left, and folded by hand",
+        async () => {
+            // the demo house has three steps left: a control4-z2m too old for its remotes, an older c4_device, a device without its events entity
+            await see("Getting started, with three steps left", stepsLeft(3));
+            await see("MQTT and Zigbee2MQTT ticked", `${q(startStep("mqtt", "done"))} && ${q(startStep("zigbee2mqtt", "done"))}`);
+            await see(
+                "the first step to do open, and only it: control4-z2m, with its update",
+                `document.querySelectorAll("${STARTED} .gs-step.open").length === 1 && ${withText(`${startStep("control4-z2m", "todo")}.open .gs-items button`, "Update to v0.5.0")}`,
+            );
+            await see(
+                "the blueprints step closed, saying what is wrong",
+                `${q(`${startStep("blueprints", "todo")} .gs-summary`)}?.textContent === "c4_device differs from Studio's"`,
+            );
+            if ((await api("blueprint")).same) throw new Error("The demo house's c4_device is Studio's already, under a step that says it differs.");
+            // the open panel speaks for the blueprint on the device list: its banner doesn't say the same above it
+            await see("no blueprint banner while the panel is open", `!${q(BLUEPRINT_BANNER)}`);
+            await click("Hide", q(`${STARTED} .gs-fold`));
+            await see(
+                "the panel folded to its line",
+                `${q(`${STARTED}.folded`)} && ${q("#gs-steps")}?.hidden && ${q(`${STARTED} .gs-fold`)}?.getAttribute("aria-expanded") === "false"`,
+            );
+            // folded, the banner is back: the step that installs from it, below, finds it on the device list
+            await see("the blueprint's banner again", withText(`${BLUEPRINT_BANNER} button`, "Install Studio's copy"));
+        },
+    ],
+    [
+        "Need attention shows the offline device",
+        async () => {
+            const offline = `a[href="#/device/${DEMO_OFFLINE}"]`;
+            const status = (card) => `${q(`${card} .status`)}?.textContent`;
+            await click("The Need attention filter", withText(".list-filters button", "Need attention"));
+            await see("the offline dimmer under Need attention, saying Offline", `${status(offline)} === "Offline"`);
+            await see("the remote low on battery there too", `${status(`a[href="#/remote/${DEMO_LOW_REMOTE}"]`)} === "Battery low"`);
+            await see("a device with nothing wrong left out", `!${q(`a[href="#/device/${DEMO_KEYPAD}"]`)}`);
+            await click("The offline dimmer's card", q(offline));
+            await see("Offline in its page's header", withText(`${EDITING} .head-chips .chip.bad`, "Offline"));
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the whole device list again", q(`a[href="#/device/${DEMO_KEYPAD}"] svg.drawing`));
+        },
+    ],
+    [
+        "a device's page",
+        async () => {
+            const {device} = await api(`devices/${DEMO_KEYPAD}`);
+            await click("The keypad's card", q(`a[href="#/device/${DEMO_KEYPAD}"]`));
+            await see("the device's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(device.name)}`);
+            await see("the device's drawing and its button editor", `${q(`${EDITING} .drawing-card svg.drawing`)} && ${q(HOLD)}`);
+            await see("when it was last seen, in its header", withText(`${EDITING} .head-chips .chip`, "Last seen"));
+        },
+    ],
+    [
+        "Recent: what its buttons last did",
+        async () => {
+            const {automation, runs} = await api(`devices/${DEMO_KEYPAD}/runs`);
+            if (!automation || !runs.length) throw new Error("The demo house has no runs for the keypad's automation.");
+            const run = `${EDITING} section.recent .recent-list > .run`;
+            await see("Recent under the drawing, with a run and what it did", `${q(`${run} .run-did`)}?.textContent.trim()`);
+            // the link Home Assistant's own trace page has for a run (a demo press adds runs, so any run's will do)
+            const trace = `/config/automation/trace/${encodeURIComponent(automation)}?run_id=`;
+            await see(
+                "the run's link to its trace in Home Assistant",
+                `(${q(`${run} a.run-trace`)}?.getAttribute("href") ?? "").slice(0, ${trace.length}) === ${JSON.stringify(trace)} && /=[0-9a-f]{32}$/.test(${q(`${run} a.run-trace`)}.getAttribute("href"))`,
+            );
+            await see("what Home Assistant keeps, said under the list", withText(`${EDITING} section.recent .recent-note`, "Home Assistant keeps"));
+            await see("the selected button's last press, on its panel", q(`${EDITING} .button-editor .last-press`));
+        },
+    ],
+    [
+        "change a button and save",
+        async () => {
+            heldBefore = await storedHold();
+            await see("button 1 as the server has it", holdIs(heldBefore));
+            await click("Hold to dim", q(HOLD));
+            await see("the change in the editor, and Save", `${holdIs(!heldBefore)} && ${unsaved}`);
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")} && ${holdIs(!heldBefore)}`);
+            if ((await storedHold()) !== !heldBefore) throw new Error("Saved, but the server doesn't have the change.");
+        },
+    ],
+    [
+        "load an earlier version",
+        async () => {
+            const earlier = withText("details.setting-group", "Earlier versions");
+            await see("Earlier versions, with what the save replaced", `${earlier}?.querySelector("li button")`);
+            await click("Earlier versions", `${earlier}?.querySelector("summary")`);
+            await see("Earlier versions to open", `${earlier}?.open`);
+            await click("Load into the editor", `${earlier}?.querySelector("li button")`);
+            await see("the earlier version in the editor, and Save", `${holdIs(heldBefore)} && ${unsaved}`);
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")} && ${holdIs(heldBefore)}`);
+            if ((await storedHold()) !== heldBefore) throw new Error("Saved, but the server doesn't have the earlier version.");
+        },
+    ],
+    [
+        "copy a button's set-up to another button of the device, and save",
+        async () => {
+            const buttons = async () => (await api(`devices/${DEMO_KEYPAD}`)).device.config.buttons;
+            // the other LEDs a button lights are its own: they never come over
+            const copied = (b) => JSON.stringify({...b, led: []});
+            const before = await buttons();
+            if (copied(before[0]) === copied(before[1])) throw new Error("The demo keypad's buttons 1 and 2 are set up alike: nothing to copy.");
+            await click("Copy to…, on button 1's panel", q(`${EDITING} .button-editor [data-copy="button"]`));
+            await see(
+                "the sheet, with the device's other buttons and the other devices",
+                `${q(`${COPY_SHEET} [data-copy-button="${DEMO_KEYPAD}:2"]`)} && ${q(`${COPY_SHEET} .copy-device svg.drawing`)}`,
+            );
+            await click("Button 2", q(`${COPY_SHEET} [data-copy-button="${DEMO_KEYPAD}:2"]`));
+            await click("See what comes over", q(`${COPY_SHEET} .copy-next`));
+            await see(
+                "what comes over to button 2, before anything is changed",
+                `${withText(`${copyPlan(DEMO_KEYPAD, true)} .copy-came li`, "Button 2: ")} && !${q(".save-bar")}`,
+            );
+            await see("what doesn't, and why", withText(`${copyPlan(DEMO_KEYPAD, true)} .copy-left li`, "that button's own"));
+            await click("Copy into this page", q(`${COPY_SHEET} .copy-go`));
+            await see("the copy as unsaved changes: the sheet gone, and Save", `!${q(COPY_SHEET)} && ${unsaved}`);
+            if (copied((await buttons())[1]) !== copied(before[1])) throw new Error("Copied, and the server has it before Save.");
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")}`);
+            const after = await buttons();
+            if (copied(after[1]) !== copied(after[0])) throw new Error("Saved, but the server's button 2 isn't set up as button 1 is.");
+            if (JSON.stringify(after[1].led) !== JSON.stringify(before[1].led)) throw new Error("The copy changed the LEDs button 2 lights.");
+        },
+    ],
+    [
+        "copy a device's set-up to another of its model, and see it on that device's page",
+        async () => {
+            const config = async (id) => (await api(`devices/${id}`)).device.config;
+            const source = await config(DEMO_KEYPAD_1);
+            const before = await config(DEMO_KEYPAD_LIKE_1);
+            if (source.buttons[4].mode !== "room_master" || before.buttons[4].mode === "room_master")
+                throw new Error("The demo's Keypad 1 and the keypad fitted like it aren't set up as this step takes them to be.");
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the device list", q(`a[href="#/device/${DEMO_KEYPAD_1}"] svg.drawing`));
+            await click("Keypad 1's card", q(`a[href="#/device/${DEMO_KEYPAD_1}"]`));
+            await see(
+                "Keypad 1's page, and Copy its set-up to…",
+                `${q(`${EDITING} .page-head [data-copy="device"]`)} && !${q(`${EDITING} .page-head [data-copy="device"]`)}?.disabled`,
+            );
+            await click("Copy its set-up to…", q(`${EDITING} .page-head [data-copy="device"]`));
+            await see("the keypads of its model, drawn", q(`${COPY_SHEET} label.copy-device svg.drawing`));
+            // a keypad whose keycaps aren't set can be picked, and is refused with the reason
+            await click("The keypad fitted like it", q(`${COPY_SHEET} [data-copy-device="${DEMO_KEYPAD_LIKE_1}"]`));
+            await click("The keypad whose keycaps aren't set", q(`${COPY_SHEET} [data-copy-device="${DEMO_KEYPAD}"]`));
+            await click("See what comes over", q(`${COPY_SHEET} .copy-next`));
+            await see("what comes over to the keypad fitted like it", withText(`${copyPlan(DEMO_KEYPAD_LIKE_1, true)} .copy-came li`, "Automation settings: "));
+            await see("why the other is not copied onto", `${q(copyPlan(DEMO_KEYPAD, false))}?.textContent.includes("keycaps are not set")`);
+            if ((await config(DEMO_KEYPAD_LIKE_1)).buttons[4].mode === "room_master") throw new Error("Saved before Copy was pressed.");
+            await click("Copy, and save on 1 device", withText(`${COPY_SHEET} .copy-go`, "save on 1 device"));
+            await see(
+                "it saved on the one, and the other left as it was",
+                `${q(copyOutcome(DEMO_KEYPAD_LIKE_1, "saved"))} && ${q(copyOutcome(DEMO_KEYPAD, "left"))}`,
+            );
+            const after = await config(DEMO_KEYPAD_LIKE_1);
+            if (after.buttons[4].mode !== "room_master" || JSON.stringify(after.settings) !== JSON.stringify(source.settings))
+                throw new Error("Saved, but the server's copy doesn't have Keypad 1's buttons and settings.");
+            if (JSON.stringify(after.buttons.map((b) => b.targets)) !== JSON.stringify(before.buttons.map((b) => b.targets)))
+                throw new Error("The copy changed the keypad's own Targets.");
+            await click("Open it", q(`${copyOutcome(DEMO_KEYPAD_LIKE_1, "saved")} a`));
+            const {device} = await api(`devices/${DEMO_KEYPAD_LIKE_1}`);
+            await see("that keypad's page, without the sheet", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(device.name)} && !${q(COPY_SHEET)}`);
+            await see(
+                "the copy on its page: button 5 is the Room master, and nothing is unsaved",
+                `${q(`${EDITING} .button-list li:nth-child(5) .button-row-does`)}?.textContent.includes("Room master") && !${q(".save-bar")}`,
+            );
+            await see("what it had before, under its Earlier versions", `${withText("details.setting-group", "Earlier versions")}?.querySelector("li button")`);
+        },
+    ],
+    [
+        "a device drawn with the LED alert it shows",
+        async () => {
+            const card = `a[href="#/device/${DEMO_ALERT}"]`;
+            // the alert's effect, on the LED it names: the bottom one of the two
+            const pulsing = (drawing) =>
+                `[...document.querySelectorAll(${JSON.stringify(`${drawing} .led`)})].map((e) => e.matches(".alert.fx-pulse")).join() === "false,true"`;
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the alert on the device's small drawing in the list", pulsing(`${card} svg.drawing`));
+            await see("the list saying which alert", `${q(`${card} .device-pic`)}?.title.includes("Garage door open is showing")`);
+            await click("The dimmer's card", q(card));
+            await see("the alert on the device's drawing", pulsing(`${EDITING} .drawing-card svg.drawing`));
+            await see(
+                "the page saying which alert shows",
+                withText(`${EDITING} .drawing-card .alert-now`, "Garage door open is showing: pulsing red on Bottom."),
+            );
+        },
+    ],
+    [
+        "a remote's page",
+        async () => {
+            const {remote} = await api(`remotes/${DEMO_REMOTE}`);
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the device list", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
+            await click("The remote's card", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
+            await see("the remote's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(remote.name)}`);
+            await see("the remote's drawing", q(`${EDITING} .drawing-card svg`));
+        },
+    ],
+    [
+        "install Studio's blueprint, then put the earlier copy back",
+        async () => {
+            // the demo house starts with an older c4_device than Studio's: the banner offers Studio's copy
+            const same = async () => (await api("blueprint")).same;
+            const install = withText(`${BLUEPRINT_BANNER} button`, "Install Studio's copy");
+            const kept = `${q(EARLIER_COPIES)}?.querySelector('.copy-list[data-blueprint="c4_device"] li button')`;
+            await click("The Devices tab", q(`nav[aria-label="Pages"] a[href="#/devices"]`));
+            await see("the device list, and the blueprint's banner", `${q(`a[href="#/device/${DEMO_KEYPAD}"]`)} && ${install}`);
+            if (await same()) throw new Error("The demo house's c4_device is Studio's already, under a banner that says it differs.");
+            await click("Install Studio's copy", install);
+            await see("the question before the install", q(ANSWER_YES));
+            await click("Install", q(ANSWER_YES));
+            await see("the install to finish: no banner", `!${q(BLUEPRINT_BANNER)} && !${q(ANSWER_YES)}`);
+            if (!(await same())) throw new Error("Installed, but the server doesn't have Studio's copy.");
+
+            // with the banner gone, the copy the install replaced is at the foot of the list
+            await see("Earlier blueprint copies, with what the install replaced", kept);
+            await click("Earlier blueprint copies", `${q(EARLIER_COPIES)}?.querySelector("summary")`);
+            await see("Earlier blueprint copies to open", `${q(EARLIER_COPIES)}?.open`);
+            await click("Put back", kept);
+            await see("the question before the put-back", q(ANSWER_YES));
+            await click("Put back, in answer", q(ANSWER_YES));
+            await see("the put-back to finish: the banner again, with both copies", withText(`${BLUEPRINT_BANNER} button`, "Earlier copies (2)"));
+            if (await same()) throw new Error("Put back, but the server still has Studio's copy.");
+            const {backups} = await api("blueprints/c4_device/backups");
+            if (backups.length !== 2 || !backups[0].studios || !backups[1].current)
+                throw new Error(`Put back, but the copies kept aren't Studio's, then the one put back: ${JSON.stringify(backups)}`);
+        },
+    ],
+    [
+        "Getting started: Studio's c4_device installed from it ticks its step",
+        async () => {
+            // still folded, as it was left: nothing else went missing. The copy put back above is the older one again
+            await see("Getting started still folded", q(`${STARTED}.folded`));
+            await click("Show", q(`${STARTED} .gs-fold`));
+            await see("the panel open, and no blueprint banner", `${stepsLeft(3)} && !${q("#gs-steps")}?.hidden && !${q(BLUEPRINT_BANNER)}`);
+            const install = withText(`${startStep("blueprints", "todo")}.open .gs-items button`, "Install Studio's copy");
+            await click("The blueprints step", q(`${startStep("blueprints", "todo")} .gs-line`));
+            await see("the blueprints step open, with Studio's copy to install", install);
+            await click("Install Studio's copy", install);
+            await see("the question before the install", q(ANSWER_YES));
+            await click("Install", q(ANSWER_YES));
+            await see("the blueprints step ticked, and two steps left", `${q(startStep("blueprints", "done"))} && ${stepsLeft(2)} && !${q(ANSWER_YES)}`);
+            await see("the step closed again, and no banner", `!${q(`${startStep("blueprints", "done")}.open`)} && !${q(BLUEPRINT_BANNER)}`);
+            if (!(await api("blueprint")).same) throw new Error("Ticked, but the server doesn't have Studio's copy.");
+            const {steps: served, next} = await api("getting-started");
+            if (served.find((x) => x.id === "blueprints")?.state !== "done" || next !== "control4-z2m")
+                throw new Error(`Ticked, but the server's steps don't say so: ${JSON.stringify(served.map((x) => [x.id, x.state]))}`);
+        },
+    ],
+    [
+        "export what Studio keeps, change a finish, and import it back",
+        async () => {
+            const card = `a[href="#/device/${DEMO_KEYPAD}"]`;
+            /** The keypad's finish, as the server has it and as its card is drawn. */
+            const finish = async () => (await api("devices")).previews[DEMO_KEYPAD].finish;
+            const drawnIn = (name) => `${q(`${card} svg.drawing`)}?.style.getPropertyValue("--c4-plate-fill").includes("plate-${name}")`;
+            const said = (text) => withText(`${EXPORT_IMPORT} [aria-live] *`, text);
+            if ((await finish()) !== "Black") throw new Error("The demo house's keypad isn't Black to begin with.");
+            await see("the keypad drawn in Black", drawnIn("black"));
+
+            // Export: the link saves the file, as a browser does
+            await click("Export and import", `${q(EXPORT_IMPORT)}?.querySelector("summary")`);
+            await see("Export and import to open", `${q(EXPORT_IMPORT)}?.open`);
+            await send("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: downloads});
+            await click("Export to a file", `${q(EXPORT_IMPORT)}?.querySelector("a[download]")`);
+            const saved = await until("the export to be saved as a file", () =>
+                fs.readdirSync(downloads).find((f) => /^control4-studio-export-\d{4}-\d{2}-\d{2}\.json$/.test(f)),
+            );
+            const file = path.join(downloads, saved);
+            const exported = JSON.parse(fs.readFileSync(file, "utf8"));
+            const keypad = exported.devices?.find((d) => d.id === DEMO_KEYPAD);
+            if (exported.format !== "control4-studio-export" || keypad?.appearance?.finish !== "Black" || !/^0x[0-9a-f]{16}$/.test(keypad?.ieee))
+                throw new Error(`The file saved isn't the export, with the keypad in Black by its Zigbee address: ${JSON.stringify(exported).slice(0, 400)}`);
+
+            // the finish is changed, as a device's page changes it
+            await evaluate(
+                `fetch("api/devices/${DEMO_KEYPAD}/appearance", {method: "POST", headers: {"Content-Type": "application/json", "X-C4S": "1"}, body: JSON.stringify({...${JSON.stringify(keypad.appearance)}, finish: "Ivory"})}).then((r) => r.json())`,
+            );
+            if ((await finish()) !== "Ivory") throw new Error("The keypad's finish didn't change to Ivory.");
+            await click("Refresh", q(`button[aria-label="Refresh"]`));
+            await see("the keypad drawn in Ivory", drawnIn("ivory"));
+
+            // Import: the file is handed to the page's file box, as picking it does
+            const {root} = await send("DOM.getDocument");
+            const {nodeId} = await send("DOM.querySelector", {nodeId: root.nodeId, selector: `${EXPORT_IMPORT} input[type="file"]`});
+            if (!nodeId) throw new Error("Import's file box isn't on the page.");
+            await send("DOM.setFileInputFiles", {files: [file], nodeId});
+            await see("what the import would change: the finish here stays, until asked to replace it", said("Finish stays Ivory (the file has Black)"));
+            if ((await finish()) !== "Ivory") throw new Error("Reading the file changed the finish before Import was pressed.");
+            await click("Replace what is here", `${q(EXPORT_IMPORT)}?.querySelector(".import-replace input")`);
+            await see(
+                "the finish to be replaced, and Import",
+                `${said("Finish: Black, in place of Ivory")} && ${withText(`${EXPORT_IMPORT} .btn.primary`, "Import 1 change")}`,
+            );
+            await click("Import 1 change", withText(`${EXPORT_IMPORT} .btn.primary`, "Import 1 change"));
+            await see("the import to finish", withText(`${EXPORT_IMPORT} .import-done`, "Imported 1 change"));
+            if ((await finish()) !== "Black") throw new Error("Imported, but the server doesn't have the finish back.");
+            await see("the keypad drawn in Black again", drawnIn("black"));
+        },
+    ],
+    [
+        "the Zigbee2MQTT tab",
+        async () => {
+            await click("The Zigbee2MQTT tab", q(`nav[aria-label="Pages"] a[href="#/zigbee2mqtt"]`));
+            await see("the Zigbee2MQTT instances", `${q("main h1")}?.textContent === "Zigbee2MQTT" && ${q("main table tbody tr")}`);
+        },
+    ],
+];
+
+// a browser that stops answering would be waited on for ever: CI must hear of it
+setTimeout(() => {
+    failed("the whole run", "Not done after two minutes: the browser has stopped answering.");
+    stop().finally(() => process.exit());
+}, 120_000).unref();
+
+let failure = null;
+try {
+    await send("Page.enable");
+    await send("Runtime.enable");
+    await send("Log.enable");
+    await send("Network.enable");
+    for (const [name, run] of steps) {
+        const from = Date.now();
+        try {
+            await run();
+            await quiet();
+            // a page that draws nothing has no text: the shell's own tabs don't count
+            if (!(await evaluate(`${q("main")}?.innerText.trim()`))) throw new Error("The page is blank.");
+            console.log(`ok      ${name} (${took(from)})`);
+        } catch (e) {
+            // what the browser reported says more than the wait it cut short
+            failure = {name, why: problems.length ? problems.join("\n") : e.message};
+            break;
+        }
+    }
+} finally {
+    await stop();
+    fs.rmSync(downloads, {recursive: true, force: true});
+}
+
+if (failure) failed(failure.name, failure.why);
+else console.log(`The page opens and saves: ${steps.length} steps, ${requests} requests, ${took(started)}.`);

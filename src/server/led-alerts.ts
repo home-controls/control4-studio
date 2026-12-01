@@ -2,13 +2,13 @@
  * The LED alerts on a device's page: the c4_kp_led_notify automations that show on it, each read as the editor shows
  * it and saying which other devices it shows on; and saving one (a new one, or an edit) or removing it from the
  * device, with the stale check, the backup and the read-back every Studio save has (store.ts saveSetUp). Removing it
- * from the last device it shows on deletes the automation, after keeping a backup.
+ * from the last device it shows on deletes the automation, with a backup of it kept (none when Home Assistant refuses).
  */
 
 import type {Catalogue} from "../model/catalogue";
 import {ALERT_BLUEPRINT, type AlertView, alertProblems, type LedAlert, readAlert, writeAlert} from "../model/led-alert";
 import {profileOf} from "../model/profiles";
-import {type Backups, noBackups} from "./backups";
+import {BackupError, type Backups, noBackups, replacing} from "./backups";
 import {type C4Automation, type HaSnapshot, listDevices} from "./inventory";
 import {configHash, type SavePlan, type StoredConfig, slug} from "./save";
 import {type SaveResult, type Store, saveSetUp} from "./store";
@@ -36,6 +36,7 @@ export function alertsOf(snap: HaSnapshot, deviceId: string, catalogue: Catalogu
         .filter((a) => devicesOf(a, catalogue).includes(deviceId))
         .map((a) => {
             const alert = readAlert(a.inputs, catalogue);
+            const reads = [...alert.watch, ...alert.mute, ...(alert.night ? [alert.night] : [])];
             return {
                 id: a.id,
                 entityId: a.entity_id,
@@ -43,6 +44,8 @@ export function alertsOf(snap: HaSnapshot, deviceId: string, catalogue: Catalogu
                 enabled: a.enabled,
                 alert,
                 alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({id: d, name: names.get(d) ?? "A device Studio doesn't list"})),
+                // whether it shows now: the device's drawing shows it (src/model/alert-preview.ts)
+                states: Object.fromEntries(reads.flatMap((e) => (snap.states[e] ? [[e, snap.states[e].state]] : []))),
             };
         })
         .sort((x, y) => x.alias.localeCompare(y.alias));
@@ -147,7 +150,8 @@ export async function saveAlert(store: Store, catalogue: Catalogue, deviceId: st
 
 /**
  * Takes an alert off a device: an alert that shows on other devices too is saved without this one; one that shows on
- * this device only is deleted, after a backup of it is kept. Both stop when the alert changed since the page read it.
+ * this device only is deleted, with a backup of it kept (backups.ts, `replacing`: none when Home Assistant refuses, and
+ * nothing is deleted when the backup can't be written). Both stop when the alert changed since the page read it.
  */
 export async function removeAlert(
     store: Store,
@@ -193,11 +197,17 @@ export async function removeAlert(
             status: 409,
             error: "This LED alert's automation changed in Home Assistant since you opened it. Reload to see the new version.",
         };
-    if (current) backups.write(a.id, current);
+    const remove = store.deleteAutomation.bind(store);
     try {
-        await store.deleteAutomation(a.id);
+        await replacing({
+            backups,
+            id: a.id,
+            keep: () => (current ? backups.write(a.id, current) : undefined),
+            write: () => remove(a.id),
+            unchanged: async () => configHash(await store.storedConfig(a.id)) === body.baseHash,
+        });
     } catch (e) {
-        return {ok: false, status: 502, error: (e as Error).message};
+        return {ok: false, status: e instanceof BackupError ? 500 : 502, error: (e as Error).message};
     }
     return {ok: true, id: a.id, created: false, baseHash: "none", deleted: true};
 }

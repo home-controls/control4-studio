@@ -4,7 +4,15 @@
  * automation, and one without its events entity; two remotes, an SR260 set up with c4_remote and an SR250 still on
  * the older remote blueprints; and three LED alerts (c4_kp_led_notify), one of them shared by two devices. A few other
  * automations use its devices as a house's do: written-out holds on Keypad 1 and Dimmer 20 (whose c4_device holds are
- * off), an APD120's LED look and an activity timer. Names, areas and states are invented.
+ * off), an APD120's LED look and an activity timer. For the devices' health: every third device has Zigbee2MQTT's
+ * last_seen and linkquality sensors enabled (the others have them disabled, as Zigbee2MQTT leaves them), the remotes
+ * report their battery, one dimmer is offline and a third remote's battery is low. For the drawings: two alerts are
+ * showing (the washer's steady on Dimmer 2, the garage door's pulsing on Dimmer 20), Dimmer 23's top button is a Scene
+ * whose set-up is wrong (the Fault colour), and Dimmer 19's LEDs follow its light's brightness, with its night from the
+ * house's Night Mode and Night dim (DEMO_SET_UPS). For Getting started: every device is on the first Zigbee2MQTT
+ * instance (z2m-demo.ts), whose control4-z2m is an older one, which is why one device has no events entity. For copying
+ * a set-up: three more keypads with the keycaps Keypad 1 has, two set up a little and one not at all (LIKE_KEYPAD_1).
+ * Names, areas and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
@@ -27,6 +35,32 @@ const MODEL_NAMES: Record<string, string> = {
     "LOZ-5S1-W": "Control4 Switched outlet",
     "C4-SR250B": "Control4 47-key remote with LCD",
     "C4-SR260": "Control4 50-key remote with LCD",
+};
+
+/**
+ * What the demo house sets up besides the fixtures, by device number: a Scene that names a light its Targets don't
+ * (c4_device shows the Fault colour), and a dimmer whose LEDs follow its light's brightness, whose night is the house's
+ * Night Mode, and whose lights Night dim brings on low.
+ */
+const DEMO_SET_UPS: Record<number, Inputs> = {
+    19: {led_follow: true, night_entity: "input_boolean.night_mode", night_dim_when: "input_boolean.night_mode", night_dim_level: 10},
+    23: {
+        b1_mode: "scene",
+        b1_action: [{action: "scene.apply", data: {entities: {"light.light_40": {state: "on", brightness_pct: 60}, "light.reading_lamp": "on"}}}],
+    },
+};
+
+/** Keypad 1's keycaps: five, numbered by keycap. */
+const KEYPAD_1_KEYCAPS = {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"};
+
+/**
+ * Three more keypads fitted as Keypad 1 is, so its set-up can be copied onto them: by name, each one's automation's
+ * inputs, or null for one not set up yet.
+ */
+const LIKE_KEYPAD_1: Record<string, Inputs | null> = {
+    "Keypad 36": {b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off"},
+    "Keypad 37": {b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue"},
+    "Keypad 38": null,
 };
 
 /** A stable pseudo-random number in [0, 1) for a text. */
@@ -128,8 +162,8 @@ function demoSettings(model: string): DemoSetting[] {
     }
 }
 
-/** The demo house, from the fixture automations' inputs. */
-export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
+/** The demo house, from the fixture automations' inputs. `now` is the time its devices were last seen before. */
+export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
     const devices: DeviceEntry[] = [];
     const entities: EntityEntry[] = [];
     const states: Record<string, EntityState> = {};
@@ -196,6 +230,27 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             });
             states[entity_id] = {state, attributes: {...attributes, friendly_name: `${name} ${label}`}};
         }
+        // when Zigbee2MQTT last heard from it, and how well: sensors it makes disabled, which one device in three and the
+        // remotes have enabled
+        const seen = n % 3 === 0 || /^C4-SR/.test(model);
+        const readings: [string, string, string, Record<string, unknown>][] = [
+            ["last_seen", "Last seen", new Date(now - Math.round(rand(`${name} seen`) * 90) * 60_000).toISOString(), {device_class: "timestamp"}],
+            ["linkquality", "Linkquality", String(40 + Math.round(rand(`${name} lqi`) * 200)), {unit_of_measurement: "lqi", state_class: "measurement"}],
+        ];
+        for (const [key, label, state, attributes] of readings) {
+            const entity_id = `sensor.${slug}_${key}`;
+            entities.push({
+                entity_id,
+                device_id: id,
+                unique_id: `${ieee}_${key}_zigbee2mqtt`,
+                platform: "mqtt",
+                disabled_by: seen ? null : "integration",
+                entity_category: "diagnostic",
+                original_name: label,
+            });
+            // a disabled entity has no state
+            if (seen) states[entity_id] = {state, attributes: {...attributes, friendly_name: `${name} ${label}`}};
+        }
         return d;
     };
     fixtures.forEach((inputs, i) => {
@@ -216,7 +271,7 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             alias: name,
             enabled: true,
             path: "control4/c4_device.yaml",
-            inputs: {...inputs, c4_device: d.id},
+            inputs: {...inputs, ...DEMO_SET_UPS[i + 1], c4_device: d.id},
         });
     });
     for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
@@ -226,7 +281,13 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     // Two remotes, with their screens' text entities as control4-z2m exposes them (only an SR260 has a text colour),
     // and the players they drive: an SR260 set up with c4_remote, an SR250 still on the older remote blueprints.
     const remoteAutomations: RemoteAutomation[] = [];
-    const addRemote = (model: "C4-SR250B" | "C4-SR260", name: string, area: number, screen: {room: string; source: string; color?: string}) => {
+    const addRemote = (
+        model: "C4-SR250B" | "C4-SR260",
+        name: string,
+        area: number,
+        screen: {room: string; source: string; color?: string},
+        battery: number,
+    ) => {
         const d = addDevice(model, name);
         d.area_id = `area_${area}`;
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -241,13 +302,26 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             entities.push({entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config"});
             states[entity_id] = {state, attributes: {friendly_name: `${name} ${label}`}};
         }
+        // a remote runs on batteries, and reports how full they are
+        entities.push({
+            entity_id: `sensor.${slug}_battery`,
+            device_id: d.id,
+            unique_id: `${ieee}_battery_zigbee2mqtt`,
+            platform: "mqtt",
+            disabled_by: null,
+            entity_category: "diagnostic",
+        });
+        states[`sensor.${slug}_battery`] = {
+            state: String(battery),
+            attributes: {device_class: "battery", unit_of_measurement: "%", state_class: "measurement", friendly_name: `${name} Battery`},
+        };
         return d;
     };
     const remoteAutomation = (blueprint: RemoteAutomation["blueprint"], id: string, alias: string, inputs: Inputs) =>
         remoteAutomations.push({id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint});
     const box = "media_player.living_room_tv_box";
     const tv = "media_player.bedroom_tv";
-    const sr260 = addRemote("C4-SR260", "Living room remote", 2, {room: "Living room", source: "YouTube", color: "#00ff00"});
+    const sr260 = addRemote("C4-SR260", "Living room remote", 2, {room: "Living room", source: "YouTube", color: "#00ff00"}, 84);
     remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
         remote: sr260.id,
         preset: "apple_tv",
@@ -263,7 +337,7 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         menu_1_kind: "entities",
         menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"],
     });
-    const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, {room: "Bedroom 1", source: ""});
+    const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, {room: "Bedroom 1", source: ""}, 61);
     remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
         remote: sr250.id,
         nav_remote: "remote.bedroom_tv",
@@ -272,6 +346,34 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     });
     remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", {remote: sr250.id, watch_player: tv});
     remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", {remote: sr250.id});
+    // A device in trouble of each kind, added last so the devices before keep their ids: a remote not set up yet whose
+    // battery is low, and a dimmer that is off the network. With Zigbee2MQTT's availability on, Home Assistant has every
+    // entity Zigbee2MQTT made for an offline device as unavailable; its Control4 events entity stays as it was.
+    addRemote("C4-SR260", "Office remote", 9, {room: "Office", source: ""}, 12);
+    const unplugged = addDevice("C4-DIM1-Z", "Unplugged dimmer");
+    for (const e of entities) {
+        if (e.device_id !== unplugged.id || e.unique_id.endsWith("_control4_event")) continue;
+        // it had its last_seen and linkquality enabled, to find out why it drops off: they are unavailable with the rest
+        e.disabled_by = null;
+        states[e.entity_id] = {
+            state: "unavailable",
+            attributes: {friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}`},
+        };
+    }
+    // the keypads fitted as Keypad 1 is, after every other device so those keep their ids
+    Object.entries(LIKE_KEYPAD_1).forEach(([name, inputs], i) => {
+        const d = addDevice("C4-KC120277", name);
+        const number = fixtures.length + i + 1;
+        if (inputs)
+            automations.push({
+                id: `c4_device_demo_${number}`,
+                entity_id: `automation.demo_${number}`,
+                alias: name,
+                enabled: true,
+                path: "control4/c4_device.yaml",
+                inputs: {...inputs, c4_device: d.id},
+            });
+    });
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -282,8 +384,9 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
     ] as [string, string, string, Record<string, unknown>][])
         states[e] = {state, attributes: {friendly_name: name, ...attributes}};
 
-    // LED alerts as a house has them: a dimmer's bottom LED while the garage door is open, a door left unlocked on two
-    // devices (dimmer at night), and a washer that blinks first, then holds its colour until it is dealt with.
+    // LED alerts as a house has them: a dimmer's bottom LED pulsing while the garage door is open (it is), a door left
+    // unlocked on two devices (dimmer at night), and a washer that blinks first, then holds its colour until it is dealt
+    // with (it hasn't been).
     const idOf = (name: string) => devices.find((d) => d.name === name)?.id ?? "";
     const ledAlert = (id: string, alias: string, input: Inputs): C4Automation => ({
         id,
@@ -298,8 +401,9 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
             keypads: [idOf("Dimmer 20")],
             watch_entities: ["binary_sensor.garage_door"],
             buttons: "2",
-            effect: "solid",
+            effect: "pulse",
             color: "red",
+            speed: 150,
             brightness: 60,
             priority: 30,
         }),
@@ -330,7 +434,7 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         }),
     ];
     for (const [e, name, state] of [
-        ["binary_sensor.garage_door", "Garage door", "off"],
+        ["binary_sensor.garage_door", "Garage door", "on"],
         ["binary_sensor.washer_finished", "Washer finished", "on"],
         ["input_boolean.night_mode", "Night mode", "off"],
     ])
@@ -349,6 +453,9 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
                 attributes: {friendly_name: titled(e), ...(e.startsWith("light.") && on ? {brightness: Math.round(40 + r * 400) % 256} : {})},
             };
         }
+    // Dimmer 19's light is on low, as Night dim brings it on, so its LEDs (LED follow) show that level
+    states["light.light_36"] = {state: "on", attributes: {friendly_name: titled("light.light_36"), brightness: 64}};
+    states["light.reading_lamp"] = {state: "off", attributes: {friendly_name: "Reading lamp"}};
     for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
         states[a.entity_id ?? ""] = {state: "on", attributes: {friendly_name: a.alias, id: a.id}};
     // Scripts and scenes for the editor's pickers.
@@ -371,13 +478,12 @@ export function demoSnapshot(fixtures: Inputs[]): HaSnapshot {
         ledAlerts,
         automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => (a.id ? [a.id] : [])),
         others,
-        // the first keypad's keycaps are set (five, the last double height); the others are not
+        // every device is on the first Zigbee2MQTT instance (z2m-demo.ts); the first keypad's keycaps are set (five, the
+        // last double height), and those of the keypads fitted like it; the others' are not
         z2m: Object.fromEntries(
-            devices.flatMap((d) => {
+            devices.map((d) => {
                 const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-                return d.model_id === "C4-KC120277"
-                    ? [[ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" ? {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"} : {}}]]
-                    : [];
+                return [ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {}}];
             }),
         ),
     };

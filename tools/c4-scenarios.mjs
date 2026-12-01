@@ -42,14 +42,17 @@
 // skipped without it.
 //
 // What c4_device decides (which run owns a tap, the LED calls) is read from
-// Home Assistant's traces through readTrace (tools/c4-device-run.mjs); the
+// Home Assistant's traces through readTrace (src/model/c4-device-run.ts); the
 // rules themselves are tested offline against the blueprint (test/c4-device.ts).
 // The runner judges what happened: the targets, the timing, what was sent.
+//
+// readTrace is the server's own copy, a TypeScript file this imports as it is:
+// Node takes its types off as it loads it, so this needs Node 22.18 or later.
 import fs from "node:fs";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 
-import {readTrace} from "./c4-device-run.mjs";
+import {readTrace} from "../src/model/c4-device-run.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(root, "contract", "control4-z2m.json"), "utf8")).events;

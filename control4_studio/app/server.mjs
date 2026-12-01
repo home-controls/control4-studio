@@ -114,17 +114,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path4) {
-      const ctrl = callVisitor(key, node, visitor, path4);
+    function visit_(key, node, visitor, path5) {
+      const ctrl = callVisitor(key, node, visitor, path5);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path4, ctrl);
-        return visit_(key, ctrl, visitor, path4);
+        replaceNode(key, path5, ctrl);
+        return visit_(key, ctrl, visitor, path5);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path4 = Object.freeze(path4.concat(node));
+          path5 = Object.freeze(path5.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path4);
+            const ci = visit_(i, node.items[i], visitor, path5);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -135,13 +135,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path4 = Object.freeze(path4.concat(node));
-          const ck = visit_("key", node.key, visitor, path4);
+          path5 = Object.freeze(path5.concat(node));
+          const ck = visit_("key", node.key, visitor, path5);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path4);
+          const cv = visit_("value", node.value, visitor, path5);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -162,17 +162,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path4) {
-      const ctrl = await callVisitor(key, node, visitor, path4);
+    async function visitAsync_(key, node, visitor, path5) {
+      const ctrl = await callVisitor(key, node, visitor, path5);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path4, ctrl);
-        return visitAsync_(key, ctrl, visitor, path4);
+        replaceNode(key, path5, ctrl);
+        return visitAsync_(key, ctrl, visitor, path5);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path4 = Object.freeze(path4.concat(node));
+          path5 = Object.freeze(path5.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path4);
+            const ci = await visitAsync_(i, node.items[i], visitor, path5);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -183,13 +183,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path4 = Object.freeze(path4.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path4);
+          path5 = Object.freeze(path5.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path5);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path4);
+          const cv = await visitAsync_("value", node.value, visitor, path5);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -216,23 +216,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path4) {
+    function callVisitor(key, node, visitor, path5) {
       if (typeof visitor === "function")
-        return visitor(key, node, path4);
+        return visitor(key, node, path5);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path4);
+        return visitor.Map?.(key, node, path5);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path4);
+        return visitor.Seq?.(key, node, path5);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path4);
+        return visitor.Pair?.(key, node, path5);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path4);
+        return visitor.Scalar?.(key, node, path5);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path4);
+        return visitor.Alias?.(key, node, path5);
       return void 0;
     }
-    function replaceNode(key, path4, node) {
-      const parent = path4[path4.length - 1];
+    function replaceNode(key, path5, node) {
+      const parent = path5[path5.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -605,8 +605,8 @@ var require_Node = __commonJS({
         };
         const res = toJS.toJS(this, "", ctx);
         if (typeof onAnchor === "function")
-          for (const { count, res: res2 } of ctx.anchors.values())
-            onAnchor(res2, count);
+          for (const { count: count3, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count3);
         return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
       }
     };
@@ -714,13 +714,13 @@ var require_Alias = __commonJS({
         const anchor = anchors2 && source && anchors2.get(source);
         return anchor ? anchor.count * anchor.aliasCount : 0;
       } else if (identity.isCollection(node)) {
-        let count = 0;
+        let count3 = 0;
         for (const item of node.items) {
           const c = getAliasCount(doc, item, anchors2);
-          if (c > count)
-            count = c;
+          if (c > count3)
+            count3 = c;
         }
-        return count;
+        return count3;
       } else if (identity.isPair(node)) {
         const kc = getAliasCount(doc, node.key, anchors2);
         const vc = getAliasCount(doc, node.value, anchors2);
@@ -844,10 +844,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path4, value) {
+    function collectionFromPath(schema, path5, value) {
       let v = value;
-      for (let i = path4.length - 1; i >= 0; --i) {
-        const k2 = path4[i];
+      for (let i = path5.length - 1; i >= 0; --i) {
+        const k2 = path5[i];
         if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
           const a = [];
           a[k2] = v;
@@ -866,7 +866,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path4) => path4 == null || typeof path4 === "object" && !!path4[Symbol.iterator]().next().done;
+    var isEmptyPath = (path5) => path5 == null || typeof path5 === "object" && !!path5[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -896,11 +896,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path4, value) {
-        if (isEmptyPath(path4))
+      addIn(path5, value) {
+        if (isEmptyPath(path5))
           this.add(value);
         else {
-          const [key, ...rest] = path4;
+          const [key, ...rest] = path5;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -914,8 +914,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path4) {
-        const [key, ...rest] = path4;
+      deleteIn(path5) {
+        const [key, ...rest] = path5;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -929,8 +929,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path4, keepScalar) {
-        const [key, ...rest] = path4;
+      getIn(path5, keepScalar) {
+        const [key, ...rest] = path5;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -948,8 +948,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path4) {
-        const [key, ...rest] = path4;
+      hasIn(path5) {
+        const [key, ...rest] = path5;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -959,8 +959,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path4, value) {
-        const [key, ...rest] = path4;
+      setIn(path5, value) {
+        const [key, ...rest] = path5;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -1847,8 +1847,8 @@ var require_Pair = __commonJS({
         return new _Pair(key, value);
       }
       toJSON(_, ctx) {
-        const pair = ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
-        return addPairToJSMap.addPairToJSMap(ctx, pair, this);
+        const pair2 = ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+        return addPairToJSMap.addPairToJSMap(ctx, pair2, this);
       }
       toString(ctx, onComment, onChompKeep) {
         return ctx?.doc ? stringifyPair.stringifyPair(this, ctx, onComment, onChompKeep) : JSON.stringify(this);
@@ -2073,14 +2073,14 @@ var require_YAMLMap = __commonJS({
        * @param overwrite - If not set `true`, using a key that is already in the
        *   collection will throw. Otherwise, overwrites the previous value.
        */
-      add(pair, overwrite) {
+      add(pair2, overwrite) {
         let _pair;
-        if (identity.isPair(pair))
-          _pair = pair;
-        else if (!pair || typeof pair !== "object" || !("key" in pair)) {
-          _pair = new Pair.Pair(pair, pair?.value);
+        if (identity.isPair(pair2))
+          _pair = pair2;
+        else if (!pair2 || typeof pair2 !== "object" || !("key" in pair2)) {
+          _pair = new Pair.Pair(pair2, pair2?.value);
         } else
-          _pair = new Pair.Pair(pair.key, pair.value);
+          _pair = new Pair.Pair(pair2.key, pair2.value);
         const prev = findPair(this.items, _pair.key);
         const sortEntries = this.schema?.sortMapEntries;
         if (prev) {
@@ -2382,9 +2382,9 @@ var require_stringifyNumber = __commonJS({
     function stringifyNumber({ format, minFractionDigits, tag, value }) {
       if (typeof value === "bigint")
         return String(value);
-      const num2 = typeof value === "number" ? value : Number(value);
-      if (!isFinite(num2))
-        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
+      const num = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num))
+        return isNaN(num) ? ".nan" : num < 0 ? "-.inf" : ".inf";
       let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
       if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
         let i = n.indexOf(".");
@@ -2424,11 +2424,11 @@ var require_float = __commonJS({
       test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str),
       stringify(node) {
-        const num2 = Number(node.value);
-        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num = Number(node.value);
+        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
-    var float = {
+    var float2 = {
       identify: (value) => typeof value === "number",
       default: true,
       tag: "tag:yaml.org,2002:float",
@@ -2442,7 +2442,7 @@ var require_float = __commonJS({
       },
       stringify: stringifyNumber.stringifyNumber
     };
-    exports.float = float;
+    exports.float = float2;
     exports.floatExp = floatExp;
     exports.floatNaN = floatNaN;
   }
@@ -2470,7 +2470,7 @@ var require_int = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 2, 8, opt),
       stringify: (node) => intStringify(node, 8, "0o")
     };
-    var int = {
+    var int2 = {
       identify: intIdentify,
       default: true,
       tag: "tag:yaml.org,2002:int",
@@ -2487,7 +2487,7 @@ var require_int = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
       stringify: (node) => intStringify(node, 16, "0x")
     };
-    exports.int = int;
+    exports.int = int2;
     exports.intHex = intHex;
     exports.intOct = intOct;
   }
@@ -2502,20 +2502,20 @@ var require_schema = __commonJS({
     var seq = require_seq();
     var string = require_string();
     var bool = require_bool();
-    var float = require_float();
-    var int = require_int();
+    var float2 = require_float();
+    var int2 = require_int();
     var schema = [
       map.map,
       seq.seq,
       string.string,
       _null.nullTag,
       bool.boolTag,
-      int.intOct,
-      int.int,
-      int.intHex,
-      float.floatNaN,
-      float.floatExp,
-      float.float
+      int2.intOct,
+      int2.int,
+      int2.intHex,
+      float2.floatNaN,
+      float2.floatExp,
+      float2.float
     ];
     exports.schema = schema;
   }
@@ -2671,16 +2671,16 @@ var require_pairs = __commonJS({
           else if (identity.isMap(item)) {
             if (item.items.length > 1)
               onError("Each pair must have its own sequence indicator");
-            const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
+            const pair2 = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
             if (item.commentBefore)
-              pair.key.commentBefore = pair.key.commentBefore ? `${item.commentBefore}
-${pair.key.commentBefore}` : item.commentBefore;
+              pair2.key.commentBefore = pair2.key.commentBefore ? `${item.commentBefore}
+${pair2.key.commentBefore}` : item.commentBefore;
             if (item.comment) {
-              const cn = pair.value ?? pair.key;
+              const cn = pair2.value ?? pair2.key;
               cn.comment = cn.comment ? `${item.comment}
 ${cn.comment}` : item.comment;
             }
-            item = pair;
+            item = pair2;
           }
           seq.items[i] = identity.isPair(item) ? item : new Pair.Pair(item);
         }
@@ -2761,13 +2761,13 @@ var require_omap = __commonJS({
         const map = /* @__PURE__ */ new Map();
         if (ctx?.onCreate)
           ctx.onCreate(map);
-        for (const pair of this.items) {
+        for (const pair2 of this.items) {
           let key, value;
-          if (identity.isPair(pair)) {
-            key = toJS.toJS(pair.key, "", ctx);
-            value = toJS.toJS(pair.value, key, ctx);
+          if (identity.isPair(pair2)) {
+            key = toJS.toJS(pair2.key, "", ctx);
+            value = toJS.toJS(pair2.value, key, ctx);
           } else {
-            key = toJS.toJS(pair, "", ctx);
+            key = toJS.toJS(pair2, "", ctx);
           }
           if (map.has(key))
             throw new Error("Ordered maps must not include duplicate keys");
@@ -2864,11 +2864,11 @@ var require_float2 = __commonJS({
       test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
       resolve: (str) => parseFloat(str.replace(/_/g, "")),
       stringify(node) {
-        const num2 = Number(node.value);
-        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+        const num = Number(node.value);
+        return isFinite(num) ? num.toExponential() : stringifyNumber.stringifyNumber(node);
       }
     };
-    var float = {
+    var float2 = {
       identify: (value) => typeof value === "number",
       default: true,
       tag: "tag:yaml.org,2002:float",
@@ -2885,7 +2885,7 @@ var require_float2 = __commonJS({
       },
       stringify: stringifyNumber.stringifyNumber
     };
-    exports.float = float;
+    exports.float = float2;
     exports.floatExp = floatExp;
     exports.floatNaN = floatNaN;
   }
@@ -2946,7 +2946,7 @@ var require_int2 = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 1, 8, opt),
       stringify: (node) => intStringify(node, 8, "0")
     };
-    var int = {
+    var int2 = {
       identify: intIdentify,
       default: true,
       tag: "tag:yaml.org,2002:int",
@@ -2963,7 +2963,7 @@ var require_int2 = __commonJS({
       resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
       stringify: (node) => intStringify(node, 16, "0x")
     };
-    exports.int = int;
+    exports.int = int2;
     exports.intBin = intBin;
     exports.intHex = intHex;
     exports.intOct = intOct;
@@ -2983,24 +2983,24 @@ var require_set = __commonJS({
         this.tag = _YAMLSet.tag;
       }
       add(key) {
-        let pair;
+        let pair2;
         if (identity.isPair(key))
-          pair = key;
+          pair2 = key;
         else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
-          pair = new Pair.Pair(key.key, null);
+          pair2 = new Pair.Pair(key.key, null);
         else
-          pair = new Pair.Pair(key, null);
-        const prev = YAMLMap.findPair(this.items, pair.key);
+          pair2 = new Pair.Pair(key, null);
+        const prev = YAMLMap.findPair(this.items, pair2.key);
         if (!prev)
-          this.items.push(pair);
+          this.items.push(pair2);
       }
       /**
        * If `keepPair` is `true`, returns the Pair matching `key`.
        * Otherwise, returns the value of that Pair's key.
        */
       get(key, keepPair) {
-        const pair = YAMLMap.findPair(this.items, key);
-        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+        const pair2 = YAMLMap.findPair(this.items, key);
+        return !keepPair && identity.isPair(pair2) ? identity.isScalar(pair2.key) ? pair2.key.value : pair2.key : pair2;
       }
       set(key, value) {
         if (typeof value !== "boolean")
@@ -3067,23 +3067,23 @@ var require_timestamp = __commonJS({
     function parseSexagesimal(str, asBigInt) {
       const sign = str[0];
       const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
-      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
-      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
-      return sign === "-" ? num2(-1) * res : res;
+      const num = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num(60) + num(p), num(0));
+      return sign === "-" ? num(-1) * res : res;
     }
     function stringifySexagesimal(node) {
       let { value } = node;
-      let num2 = (n) => n;
+      let num = (n) => n;
       if (typeof value === "bigint")
-        num2 = (n) => BigInt(n);
+        num = (n) => BigInt(n);
       else if (isNaN(value) || !isFinite(value))
         return stringifyNumber.stringifyNumber(node);
       let sign = "";
       if (value < 0) {
         sign = "-";
-        value *= num2(-1);
+        value *= num(-1);
       }
-      const _60 = num2(60);
+      const _60 = num(60);
       const parts = [value % _60];
       if (value < 60) {
         parts.unshift(0);
@@ -3157,8 +3157,8 @@ var require_schema3 = __commonJS({
     var string = require_string();
     var binary = require_binary();
     var bool = require_bool2();
-    var float = require_float2();
-    var int = require_int2();
+    var float2 = require_float2();
+    var int2 = require_int2();
     var merge = require_merge();
     var omap = require_omap();
     var pairs = require_pairs();
@@ -3171,13 +3171,13 @@ var require_schema3 = __commonJS({
       _null.nullTag,
       bool.trueTag,
       bool.falseTag,
-      int.intBin,
-      int.intOct,
-      int.int,
-      int.intHex,
-      float.floatNaN,
-      float.floatExp,
-      float.float,
+      int2.intBin,
+      int2.intOct,
+      int2.int,
+      int2.intHex,
+      float2.floatNaN,
+      float2.floatExp,
+      float2.float,
       binary.binary,
       merge.merge,
       omap.omap,
@@ -3200,8 +3200,8 @@ var require_tags = __commonJS({
     var seq = require_seq();
     var string = require_string();
     var bool = require_bool();
-    var float = require_float();
-    var int = require_int();
+    var float2 = require_float();
+    var int2 = require_int();
     var schema = require_schema();
     var schema$1 = require_schema2();
     var binary = require_binary();
@@ -3221,13 +3221,13 @@ var require_tags = __commonJS({
     var tagsByName = {
       binary: binary.binary,
       bool: bool.boolTag,
-      float: float.float,
-      floatExp: float.floatExp,
-      floatNaN: float.floatNaN,
+      float: float2.float,
+      floatExp: float2.floatExp,
+      floatNaN: float2.floatNaN,
       floatTime: timestamp.floatTime,
-      int: int.int,
-      intHex: int.intHex,
-      intOct: int.intOct,
+      int: int2.int,
+      intHex: int2.intHex,
+      intOct: int2.intOct,
       intTime: timestamp.intTime,
       map: map.map,
       merge: merge.merge,
@@ -3475,9 +3475,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path4, value) {
+      addIn(path5, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path4, value);
+          this.contents.addIn(path5, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3552,14 +3552,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path4) {
-        if (Collection.isEmptyPath(path4)) {
+      deleteIn(path5) {
+        if (Collection.isEmptyPath(path5)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path4) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path5) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3574,10 +3574,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path4, keepScalar) {
-        if (Collection.isEmptyPath(path4))
+      getIn(path5, keepScalar) {
+        if (Collection.isEmptyPath(path5))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path4, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path5, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3588,10 +3588,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path4) {
-        if (Collection.isEmptyPath(path4))
+      hasIn(path5) {
+        if (Collection.isEmptyPath(path5))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path4) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path5) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3608,13 +3608,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path4, value) {
-        if (Collection.isEmptyPath(path4)) {
+      setIn(path5, value) {
+        if (Collection.isEmptyPath(path5)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path4), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path5), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path4, value);
+          this.contents.setIn(path5, value);
         }
       }
       /**
@@ -3673,8 +3673,8 @@ var require_Document = __commonJS({
         };
         const res = toJS.toJS(this.contents, jsonArg ?? "", ctx);
         if (typeof onAnchor === "function")
-          for (const { count, res: res2 } of ctx.anchors.values())
-            onAnchor(res2, count);
+          for (const { count: count3, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count3);
         return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
       }
       /**
@@ -3751,12 +3751,12 @@ var require_errors = __commonJS({
         lineStr = prev + lineStr;
       }
       if (/[^ ]/.test(lineStr)) {
-        let count = 1;
+        let count3 = 1;
         const end = error.linePos[1];
         if (end?.line === line && end.col > col) {
-          count = Math.max(1, Math.min(end.col - col, 80 - ci));
+          count3 = Math.max(1, Math.min(end.col - col, 80 - ci));
         }
-        const pointer = " ".repeat(ci) + "^".repeat(count);
+        const pointer = " ".repeat(ci) + "^".repeat(count3);
         error.message += `:
 
 ${lineStr}
@@ -3975,7 +3975,7 @@ var require_util_map_includes = __commonJS({
       if (uniqueKeys === false)
         return false;
       const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity.isScalar(a) && identity.isScalar(b) && a.value === b.value;
-      return items.some((pair) => isEqual(pair.key, search));
+      return items.some((pair2) => isEqual(pair2.key, search));
     }
     exports.mapIncludes = mapIncludes;
   }
@@ -4061,10 +4061,10 @@ var require_resolve_block_map = __commonJS({
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
-          const pair = new Pair.Pair(keyNode, valueNode);
+          const pair2 = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
-            pair.srcToken = collItem;
-          map.items.push(pair);
+            pair2.srcToken = collItem;
+          map.items.push(pair2);
         } else {
           if (implicitKey)
             onError(keyNode.range, "MISSING_CHAR", "Implicit map keys need to be followed by map values");
@@ -4074,10 +4074,10 @@ var require_resolve_block_map = __commonJS({
             else
               keyNode.comment = valueProps.comment;
           }
-          const pair = new Pair.Pair(keyNode);
+          const pair2 = new Pair.Pair(keyNode);
           if (ctx.options.keepSourceTokens)
-            pair.srcToken = collItem;
-          map.items.push(pair);
+            pair2.srcToken = collItem;
+          map.items.push(pair2);
         }
       }
       if (commentEnd && commentEnd < offset)
@@ -4328,18 +4328,18 @@ var require_resolve_flow_collection = __commonJS({
             else
               keyNode.comment = valueProps.comment;
           }
-          const pair = new Pair.Pair(keyNode, valueNode);
+          const pair2 = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
-            pair.srcToken = collItem;
+            pair2.srcToken = collItem;
           if (isMap) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-            map.items.push(pair);
+            map.items.push(pair2);
           } else {
             const map = new YAMLMap.YAMLMap(ctx.schema);
             map.flow = true;
-            map.items.push(pair);
+            map.items.push(pair2);
             const endRange = (valueNode ?? keyNode).range;
             map.range = [keyNode.range[0], endRange[1], endRange[2]];
             coll.items.push(map);
@@ -5575,9 +5575,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path4) => {
+    visit.itemAtPath = (cst, path5) => {
       let item = cst;
-      for (const [field, index] of path4) {
+      for (const [field, index] of path5) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5586,23 +5586,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path4) => {
-      const parent = visit.itemAtPath(cst, path4.slice(0, -1));
-      const field = path4[path4.length - 1][0];
+    visit.parentCollection = (cst, path5) => {
+      const parent = visit.itemAtPath(cst, path5.slice(0, -1));
+      const field = path5[path5.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path4, item, visitor) {
-      let ctrl = visitor(item, path4);
+    function _visit(path5, item, visitor) {
+      let ctrl = visitor(item, path5);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path4.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path5.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -5613,10 +5613,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path4);
+            ctrl = ctrl(item, path5);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path4) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path5) : ctrl;
     }
     exports.visit = visit;
   }
@@ -6351,15 +6351,15 @@ var require_parser = __commonJS({
     var node_process = __require("process");
     var cst = require_cst();
     var lexer = require_lexer();
-    function includesToken(list2, type) {
-      for (let i = 0; i < list2.length; ++i)
-        if (list2[i].type === type)
+    function includesToken(list3, type) {
+      for (let i = 0; i < list3.length; ++i)
+        if (list3[i].type === type)
           return true;
       return false;
     }
-    function findNonEmptyIndex(list2) {
-      for (let i = 0; i < list2.length; ++i) {
-        switch (list2[i].type) {
+    function findNonEmptyIndex(list3) {
+      for (let i = 0; i < list3.length; ++i) {
+        switch (list3[i].type) {
           case "space":
           case "comment":
           case "newline":
@@ -6918,14 +6918,14 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs4 = this.flowScalar(this.type);
+              const fs5 = this.flowScalar(this.type);
               if (atNextItem || it.value) {
-                map.items.push({ start, key: fs4, sep: [] });
+                map.items.push({ start, key: fs5, sep: [] });
                 this.onKeyLine = true;
               } else if (it.sep) {
-                this.stack.push(fs4);
+                this.stack.push(fs5);
               } else {
-                Object.assign(it, { key: fs4, sep: [] });
+                Object.assign(it, { key: fs5, sep: [] });
                 this.onKeyLine = true;
               }
               return;
@@ -7053,13 +7053,13 @@ var require_parser = __commonJS({
             case "scalar":
             case "single-quoted-scalar":
             case "double-quoted-scalar": {
-              const fs4 = this.flowScalar(this.type);
+              const fs5 = this.flowScalar(this.type);
               if (!it || it.value)
-                fc.items.push({ start: [], key: fs4, sep: [] });
+                fc.items.push({ start: [], key: fs5, sep: [] });
               else if (it.sep)
-                this.stack.push(fs4);
+                this.stack.push(fs5);
               else
-                Object.assign(it, { key: fs4, sep: [] });
+                Object.assign(it, { key: fs5, sep: [] });
               return;
             }
             case "flow-map-end":
@@ -7368,11 +7368,10 @@ var require_dist = __commonJS({
 });
 
 // src/server/main.ts
-import fs3 from "node:fs";
+import fs4 from "node:fs";
 import http from "node:http";
-import path3 from "node:path";
+import path4 from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 
 // test/fixtures/c4-device-automations.json
 var c4_device_automations_default = [
@@ -9113,6 +9112,220 @@ function readCatalogue(blueprintYaml) {
   return { inputs, sections };
 }
 
+// src/model/z2m-status.ts
+function compareVersions(a, b) {
+  const p = (v) => {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.?(\d+))?$/.exec(v);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === void 0 ? Number.POSITIVE_INFINITY : Number(m[4])] : void 0;
+  };
+  const x = p(a);
+  const y = p(b);
+  if (!x || !y) return x ? 1 : y ? -1 : 0;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+// src/model/getting-started.ts
+var GUIDE = "https://github.com/home-controls/control4-studio/blob/main/control4_studio/DOCS.md#getting-started";
+var MENUS_NEED = "0.5.0";
+var plural = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
+var listed = (names2) => names2.length < 2 ? names2.join("") : `${names2.slice(0, -1).join(", ")} and ${names2[names2.length - 1]}`;
+var some = (names2, few = 3) => names2.length > few ? `${names2.slice(0, few).join(", ")} and ${names2.length - few} more` : listed(names2);
+var guide = (label = "How, in the guide") => ({ kind: "guide", label, href: GUIDE });
+function mqttStep(f) {
+  const base = {
+    id: "mqtt",
+    title: "Home Assistant's MQTT integration",
+    about: "Zigbee2MQTT's devices reach Home Assistant through it, and Studio finds Zigbee2MQTT and puts control4-z2m on it through it."
+  };
+  if (f.mqtt.ok) return { ...base, state: "done", summary: "Studio can use it", items: [] };
+  const text2 = `Studio can't use MQTT through Home Assistant${f.mqtt.why ? ` (${f.mqtt.why.replace(/[.\s]+$/, "")})` : ""}. Add Home Assistant's MQTT integration, on the broker Zigbee2MQTT uses.`;
+  return { ...base, state: "todo", summary: "Studio can't use it", items: [{ key: "mqtt", text: text2, optional: false, fix: guide() }] };
+}
+function zigbee2mqttStep(f) {
+  const base = {
+    id: "zigbee2mqtt",
+    title: "Zigbee2MQTT",
+    about: "Your Control4 devices are paired to Zigbee2MQTT. Studio looks for every instance of it on the broker."
+  };
+  if (!f.mqtt.ok) return { ...base, state: "waiting", summary: "Studio looks for it through MQTT, once that works", items: [] };
+  const names2 = f.instances.map((i) => i.base);
+  if (names2.length)
+    return { ...base, state: "done", summary: names2.length === 1 ? `found: ${names2[0]}` : `${names2.length} instances found: ${some(names2)}`, items: [] };
+  const text2 = "No Zigbee2MQTT instance has shown itself on Home Assistant's MQTT broker. Check that Zigbee2MQTT is running, and that it uses the same broker as Home Assistant's MQTT integration.";
+  return { ...base, state: "todo", summary: "none found", items: [{ key: "zigbee2mqtt", text: text2, optional: false, fix: guide() }] };
+}
+function placed(f) {
+  const only = f.instances.length === 1 ? f.instances[0].base : null;
+  return (d) => d.base ?? only;
+}
+function control4Step(f) {
+  const base = {
+    id: "control4-z2m",
+    title: "control4-z2m on Zigbee2MQTT",
+    about: "control4-z2m is what lets Zigbee2MQTT talk to Control4 devices. It gives each one the Control4 events entity its automation hears button presses through."
+  };
+  if (!f.mqtt.ok || !f.instances.length) return { ...base, state: "waiting", summary: "once Zigbee2MQTT is found", items: [] };
+  const at = placed(f);
+  const running = f.instances.filter((i) => i.version !== void 0);
+  const latest = f.latest;
+  const tab = { kind: "tab", label: "Open the Zigbee2MQTT tab" };
+  const put = (i, install, atLeast) => latest && !(atLeast && compareVersions(latest.version, atLeast) < 0) ? { kind: "control4-z2m", label: install ? `Install control4-z2m ${latest.tag}` : `Update to ${latest.tag}`, tag: latest.tag, base: i.base, install } : tab;
+  const items = [];
+  for (const i of f.instances) {
+    const key = `control4-z2m:${i.base}`;
+    const here2 = f.devices.filter((d) => at(d) === i.base);
+    const menus = here2.some((d) => d.remote) || f.devices.some((d) => d.remote && at(d) === null);
+    if (i.version === void 0) {
+      const optional = running.length > 0 && here2.length === 0;
+      const needs = optional ? " It needs it only if it has Control4 devices: they show here once it does." : here2.length ? ` ${plural(here2.length, "Control4 device")} on it ${here2.length === 1 ? "needs" : "need"} it.` : "";
+      if (i.externalJs === false)
+        items.push({
+          key,
+          optional,
+          text: `${i.base} has no control4-z2m, and its external JS is off, so Studio can't install it.${needs} Turn on advanced.enable_external_js in its Zigbee2MQTT settings; Studio can install it then.`,
+          fix: guide()
+        });
+      else items.push({ key, optional, text: `${i.base} has no control4-z2m yet.${needs}`, fix: put(i, true) });
+    } else if (i.problems.length) {
+      items.push({
+        key,
+        optional: false,
+        text: `control4-z2m on ${i.base} reports ${i.problems.length === 1 ? "a problem" : "problems"}: ${i.problems.join(", ")}. Put a release on it again.`,
+        fix: put(i, false)
+      });
+    } else if (menus && i.version !== "dev" && compareVersions(i.version, MENUS_NEED) < 0) {
+      items.push({
+        key,
+        optional: false,
+        text: `${i.base} runs control4-z2m ${i.version}. The menus on a remote's screen need ${MENUS_NEED} or later.`,
+        fix: put(i, false, MENUS_NEED)
+      });
+    }
+  }
+  const todo = items.filter((x) => !x.optional);
+  if (todo.length) {
+    const summary2 = !running.length ? "not installed yet" : todo.length === 1 ? `${todo[0].key.slice("control4-z2m:".length)} needs attention` : `${todo.length} instances need attention`;
+    return { ...base, state: "todo", summary: summary2, items: [...todo, ...items.filter((x) => x.optional)] };
+  }
+  const summary = running.length < f.instances.length ? `on ${running.length} of ${f.instances.length} instances` : running.length === 1 ? `${running[0].version === "dev" ? "built from source" : running[0].version}, on ${running[0].base}` : `on all ${running.length} instances`;
+  return { ...base, state: "done", summary, items };
+}
+var BLUEPRINTS = [
+  { name: "c4_device", makes: "Every wall device's automation is made from it.", onlyFor: "Only wall devices need it: optional until you have one." },
+  { name: "c4_remote", makes: "Every remote's automation is made from it.", onlyFor: "Only an SR250 or SR260 remote needs it: optional until you have one." },
+  {
+    name: "c4_kp_led_notify",
+    makes: "Every LED alert is made from it.",
+    onlyFor: "Only LED alerts need it: optional until you add one, and a device's page offers it then."
+  }
+];
+function blueprintsStep(f) {
+  const base = {
+    id: "blueprints",
+    title: "Studio's blueprints in Home Assistant",
+    about: "Studio saves ordinary Home Assistant automations, made from blueprints it brings with it. Home Assistant needs the same copies Studio was built with."
+  };
+  const remotes = f.devices.filter((d) => d.remote).length;
+  const wall = f.devices.length - remotes;
+  const needed = { c4_device: wall > 0 || remotes === 0, c4_remote: remotes > 0, c4_kp_led_notify: f.alerts > 0 };
+  const items = [];
+  for (const { name, makes, onlyFor } of BLUEPRINTS) {
+    const b = f.blueprints[name];
+    const key = `blueprint:${name}`;
+    const optional = !needed[name];
+    if (b.state === "missing")
+      items.push({
+        key,
+        optional,
+        text: `Home Assistant doesn't have the ${name} blueprint yet. ${optional ? onlyFor : makes}`,
+        fix: { kind: "blueprint", label: `Install ${name}`, blueprint: name, replaces: false }
+      });
+    else if (b.state === "differs")
+      items.push({
+        key,
+        optional,
+        text: `Home Assistant's ${name} blueprint is not the copy Studio was built with${b.differs ? `: it ${b.differs}` : ""}. Studio edits the inputs its own copy has; the automations run on Home Assistant's.${optional ? " Nothing uses it yet." : ""}`,
+        fix: { kind: "blueprint", label: "Install Studio's copy", blueprint: name, replaces: true }
+      });
+    else if (b.state === "unread")
+      items.push({
+        key,
+        optional: true,
+        text: `Home Assistant has a ${name} blueprint that Studio can't read, so it can't check that it is its own copy.`,
+        fix: { kind: "blueprint", label: "Install Studio's copy", blueprint: name, replaces: true }
+      });
+  }
+  const todo = items.filter((x) => !x.optional);
+  const nameOf = (x) => x.key.slice("blueprint:".length);
+  if (todo.length) {
+    const missing = todo.filter((x) => f.blueprints[nameOf(x)].state === "missing").map(nameOf);
+    const other = todo.filter((x) => !missing.includes(nameOf(x))).map(nameOf);
+    const summary2 = [
+      missing.length ? `${listed(missing)} ${missing.length === 1 ? "isn't" : "aren't"} installed` : "",
+      other.length ? `${listed(other)} ${other.length === 1 ? "differs" : "differ"} from Studio's` : ""
+    ].filter(Boolean).join("; ");
+    return { ...base, state: "todo", summary: summary2, items: [...todo, ...items.filter((x) => x.optional)] };
+  }
+  const same4 = BLUEPRINTS.map((b) => b.name).filter((n) => f.blueprints[n].state === "same");
+  const summary = same4.length ? `${listed(same4)} ${same4.length === 1 ? "is Studio's copy" : "are Studio's copies"}` : "nothing the house needs is missing";
+  return { ...base, state: "done", summary, items };
+}
+function devicesStep(f) {
+  const base = {
+    id: "devices",
+    title: "Your Control4 devices in Home Assistant",
+    about: "Each Control4 device paired to Zigbee2MQTT shows in Home Assistant, with a Control4 events entity that says which button was pressed."
+  };
+  if (!f.devices.length) {
+    const running = f.instances.filter((i) => i.version !== void 0).map((i) => i.base);
+    if (!running.length) return { ...base, state: "waiting", summary: "they show once control4-z2m is on their Zigbee2MQTT", items: [] };
+    const text3 = `No Control4 device has reached Home Assistant yet. Pair your devices in Zigbee2MQTT, on an instance with control4-z2m (${some(running)}), with Zigbee2MQTT's Home Assistant integration turned on. Each one shows here as soon as Home Assistant has it.`;
+    return { ...base, state: "todo", summary: "none found yet", items: [{ key: "devices", text: text3, optional: false, fix: guide() }] };
+  }
+  const without = f.devices.filter((d) => !d.events);
+  if (!without.length) return { ...base, state: "done", summary: `${f.devices.length} found, each with its Control4 events entity`, items: [] };
+  const names2 = some(without.map((d) => d.name));
+  const text2 = `${without.length === 1 ? `${names2} has` : `${without.length} devices have`} no Control4 events entity, so ${without.length === 1 ? "its" : "their"} buttons can't run an automation${without.length === 1 ? "" : `: ${names2}`}. Update control4-z2m on ${without.length === 1 ? "its" : "their"} Zigbee2MQTT instance, and check that Zigbee2MQTT's Home Assistant integration is on.`;
+  return {
+    ...base,
+    state: "todo",
+    summary: `${plural(without.length, "device")} without ${without.length === 1 ? "its" : "their"} Control4 events entity`,
+    items: [{ key: "events", text: text2, optional: false, fix: { kind: "show", label: "Show what needs attention", filter: "problems" } }]
+  };
+}
+function firstStep(f) {
+  const base = {
+    id: "first",
+    title: "A first device set up",
+    about: "Pick a device in the list, click a button on its drawing, choose what it does, and save. Studio writes its automation."
+  };
+  const n = f.devices.length;
+  if (!n) return { ...base, state: "waiting", summary: "once a device is found", items: [] };
+  const unset = f.devices.filter((d) => !d.setUp).length;
+  if (unset === n) {
+    const text3 = `${n === 1 ? "Your device isn't" : `None of your ${n} devices is`} set up yet. Pick ${n === 1 ? "it" : "one"} in the list below, click a button on its drawing, choose what it does, and save.`;
+    return { ...base, state: "todo", summary: "none yet", items: [{ key: "first", text: text3, optional: false }] };
+  }
+  if (!unset) return { ...base, state: "done", summary: n === 1 ? "your device is set up" : `all ${n} are set up`, items: [] };
+  const text2 = `${plural(unset, "device")} ${unset === 1 ? "isn't" : "aren't"} set up yet. ${unset === 1 ? "It waits" : "They wait"} under Not set up until you get to ${unset === 1 ? "it" : "them"}.`;
+  return {
+    ...base,
+    state: "done",
+    summary: `${n - unset} of ${n} are set up`,
+    items: [{ key: "unset", text: text2, optional: true, fix: { kind: "show", label: unset === 1 ? "Show it" : "Show them", filter: "unset" } }]
+  };
+}
+function gettingStarted(f) {
+  const steps2 = [mqttStep(f), zigbee2mqttStep(f), control4Step(f), blueprintsStep(f), devicesStep(f), firstStep(f)];
+  return {
+    steps: steps2,
+    left: steps2.filter((s) => s.state !== "done").length,
+    next: steps2.find((s) => s.state === "todo")?.id ?? null,
+    missing: steps2.filter((s) => s.state === "todo").flatMap((s) => s.items.filter((x) => !x.optional).map((x) => x.key))
+  };
+}
+
 // src/model/keycaps.ts
 function numberingOf(raw) {
   return raw === "slots" || raw === "fitted" ? raw : "pairs";
@@ -9248,6 +9461,23 @@ function remoteProfileOf(modelId) {
 function remoteKeys(profile) {
   return profile.rows.flat();
 }
+var PALETTE = {
+  Off: "#000000",
+  White: "#ffffff",
+  "Warm White": "#ff8f3f",
+  Red: "#ff0000",
+  Orange: "#ff5a00",
+  Amber: "#ffbf00",
+  Yellow: "#ffff00",
+  Lime: "#80ff00",
+  Green: "#00ff00",
+  Teal: "#00ff80",
+  Cyan: "#00ffff",
+  Blue: "#0000ff",
+  Purple: "#8000ff",
+  Magenta: "#ff00ff",
+  Pink: "#ff2080"
+};
 
 // src/model/remote-config.ts
 var VOLUME_KEYS = { volume_up: "volume_up", volume_down: "volume_down", mute: "volume_mute" };
@@ -9324,7 +9554,7 @@ function readRemoteConfig(inputs, rules) {
   const shape = menuShape(catalogue2);
   const menus = Array.from({ length: shape.menus }, (_, i) => {
     const f = (field) => value(`menu_${i + 1}_${field}`);
-    const list2 = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
+    const list3 = (x) => Array.isArray(x) ? x.map(String) : typeof x === "string" && x ? [x] : [];
     return {
       key: String(f("key") ?? "none"),
       title: String(f("title") ?? ""),
@@ -9339,9 +9569,9 @@ function readRemoteConfig(inputs, rules) {
       }),
       player: f("player") ?? [],
       exclude: String(f("exclude") ?? ""),
-      entities: list2(f("entities")),
+      entities: list3(f("entities")),
       followRoom: f("follow_room") === true,
-      areas: list2(f("areas"))
+      areas: list3(f("areas"))
     };
   });
   const settings = {};
@@ -9536,7 +9766,7 @@ var HOLD_CHANGE = "Holding a key repeats only the arrows, volume, channel, page,
 function planRemoteMove(r) {
   const { rules } = r;
   const left = [];
-  const changes = [];
+  const changes2 = [];
   const note = (a, what) => left.push({ automation: a.alias, what });
   const effective4 = (a) => ({ ...structuredClone(r.defaults[a.blueprint] ?? {}), ...structuredClone(a.inputs) });
   const keys = remoteKeys(REMOTE_PROFILES[r.model]).map((k2) => k2.key);
@@ -9559,8 +9789,8 @@ function planRemoteMove(r) {
       if (text(e.display_text).trim() !== "")
         note(player, `Its LCD text ("${text(e.display_text)}") doesn't move: c4_remote's screen shows the room and the player's app.`);
       const once = keys.filter((k2) => !rules.repeatKeys.includes(k2) && want[k2]?.kind === "command");
-      if (once.length) changes.push(HOLD_CHANGE);
-    } else if (one(e.volume_player)) changes.push("Mute goes only to a volume player that can mute.");
+      if (once.length) changes2.push(HOLD_CHANGE);
+    } else if (one(e.volume_player)) changes2.push("Mute goes only to a volume player that can mute.");
   }
   const menus = [];
   const dispatcherIds = dispatchers.flatMap((d) => d.entityId ? [d.entityId] : []);
@@ -9640,8 +9870,8 @@ function planRemoteMove(r) {
     const follow = one(e.room_helper) !== "";
     const titles = { red: "Lights", green: "Environment", yellow: "Favorites" };
     for (const key of ["red", "green", "yellow"]) {
-      const list2 = entities(e[`${key}_entities`]);
-      if (list2.length)
+      const list3 = entities(e[`${key}_entities`]);
+      if (list3.length)
         menus.push({
           key,
           title: titles[key],
@@ -9649,7 +9879,7 @@ function planRemoteMove(r) {
           items: [],
           player: [],
           exclude: "",
-          entities: list2,
+          entities: list3,
           followRoom: follow && key !== "yellow",
           areas: [],
           from: a.alias,
@@ -9672,13 +9902,13 @@ function planRemoteMove(r) {
         timeout
       });
     if (follow && (entities(e.red_entities).length || entities(e.green_entities).length))
-      changes.push(
+      changes2.push(
         "Away from the remote's own room, the Red and Green menus list that room's lights, switches, fans, thermostats, scenes and scripts, where they listed lights and scenes (Red) and fans, thermostats and sensors (Green)."
       );
     if (entities(e.blue_exclude).length) note(a, `Its "Never show" entities don't move: a menu that follows the room lists all of that room's.`);
     if (text(e.short_names).trim() !== "") note(a, "Its short names don't move: the menus show each entity's name, without its room.");
     if (entities(e.red_entities).length + entities(e.green_entities).length + entities(e.yellow_entities).length > 0)
-      changes.push('A menu lists an unavailable entity too, marked "- ", where the colour-key menus left it out.');
+      changes2.push('A menu lists an unavailable entity too, marked "- ", where the colour-key menus left it out.');
   }
   const byKey = /* @__PURE__ */ new Map();
   for (const m of menus) {
@@ -9690,15 +9920,15 @@ function planRemoteMove(r) {
   const kept = [...byKey.values()];
   for (const m of kept.slice(shape.menus))
     left.push({ automation: m.from, what: `Its ${labelOf[m.key]} menu doesn't move: c4_remote has ${shape.menus} menus.` });
-  const placed = kept.slice(0, shape.menus);
-  for (const m of placed) {
+  const placed2 = kept.slice(0, shape.menus);
+  for (const m of placed2) {
     const w = want[m.key];
     if (w?.kind === "action") {
       left.push({ automation: player?.alias ?? m.from, what: `${labelOf[m.key]}'s action doesn't move: ${labelOf[m.key]} shows "${m.from}"'s menu.` });
       want[m.key] = { kind: "nothing" };
     }
   }
-  const timeouts = [...new Set(placed.flatMap((m) => m.timeout === void 0 ? [] : [m.timeout]))];
+  const timeouts = [...new Set(placed2.flatMap((m) => m.timeout === void 0 ? [] : [m.timeout]))];
   const screenFrom = /* @__PURE__ */ new Map();
   for (const b of ["c4_sr260_screen", "c4_sr250_now_playing", "c4_sr250_room_display", "c4_sr250_color_menus"])
     for (const a of of(b)) {
@@ -9716,11 +9946,11 @@ function planRemoteMove(r) {
           );
       }
     }
-  if (!of("c4_sr250_room_display").length) changes.push(`Line 1 of the screen shows the remote's room: its area in Home Assistant, else "Home".`);
+  if (!of("c4_sr250_room_display").length) changes2.push(`Line 1 of the screen shows the remote's room: its area in Home Assistant, else "Home".`);
   if (r.model === "C4-SR260" && !of("c4_sr260_screen").length)
-    changes.push("c4_remote sets the SR260's text colour: by the screen player's state when it has one, else white.");
+    changes2.push("c4_remote sets the SR260's text colour: by the screen player's state when it has one, else white.");
   if (screenFrom.get("screen_player") && !of("c4_sr260_screen").length && !of("c4_sr250_now_playing").length)
-    changes.push("Line 2 shows the player's app all the time, not only after a pick from a colour-key menu.");
+    changes2.push("Line 2 shows the player's app all the time, not only after a pick from a colour-key menu.");
   const base = { remote: r.remote };
   const config = readRemoteConfig(base, rules);
   for (const [k2, v] of Object.entries(settings))
@@ -9729,9 +9959,9 @@ function planRemoteMove(r) {
     const sel = rules.catalogue.inputs.get("menu_timeout")?.selector;
     const longest = Math.max(...timeouts);
     config.settings.menu_timeout = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
-    if (timeouts.length > 1) changes.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
+    if (timeouts.length > 1) changes2.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
   }
-  placed.forEach((m, i) => {
+  placed2.forEach((m, i) => {
     const items = config.menus[i].items.map((it, j) => {
       const from = m.items[j];
       return from ? { label: from.label, action: from.action.length ? { kind: "yaml", value: from.action } : { kind: "none" } } : it;
@@ -9765,12 +9995,8 @@ function planRemoteMove(r) {
     if (got.action) config.keys[key].action = { kind: "yaml", value: got.action };
   }
   const replaces = r.automations.filter((a) => a.enabled && !stillRun.has(a.id) && (a.blueprint !== "c4_sr260_menu_dispatcher" || shown.has(a.id))).map((a) => a.id);
-  return { inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes)], replaces };
+  return { inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes2)], replaces };
 }
-
-// src/server/appearance.ts
-import fs from "node:fs";
-import path from "node:path";
 
 // src/model/appearance.ts
 var FINISHES = {
@@ -9866,13 +10092,362 @@ function cleanAppearance(x) {
   return out.finish || out.engravings ? out : null;
 }
 
-// src/server/appearance.ts
-function keep(read, write) {
+// src/model/studio-export.ts
+var EXPORT_FORMAT = "control4-studio-export";
+var EXPORT_VERSION = 1;
+var IMPORT_MAX_BYTES = 15 * 1024 * 1024;
+var VERSION_MAX_CHARS = 256 * 1024;
+var AHEAD_MS = 24 * 60 * 60 * 1e3;
+var ABOUT = "What Control4 Studio keeps for itself: each device's finish and keycap engravings, and the earlier versions of each automation it saved. The automations themselves are not in this file: they are Home Assistant's, and Home Assistant's own backup covers them. The blueprints' earlier copies are not in it either. Import it at the foot of Control4 Studio's device list.";
+var newestFirst = (a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0;
+function writeExport(o) {
+  const device = (d, looks2) => {
+    const appearance = looks2 ? cleanAppearance(d.appearance) : null;
+    if (!appearance && d.earlier.length === 0) return [];
+    return [
+      {
+        ieee: d.ieee,
+        id: d.id,
+        name: d.name,
+        model: d.model,
+        ...appearance ? { appearance } : {},
+        ...d.earlier.length && d.automation ? { automation: d.automation } : {},
+        ...d.earlier.length ? { earlier: [...d.earlier].sort(newestFirst) } : {}
+      }
+    ];
+  };
   return {
-    all: () => structuredClone(read()),
-    get: (id) => structuredClone(read()[id] ?? null),
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    studio: o.studio,
+    exported: new Date(o.now).toISOString(),
+    about: ABOUT,
+    devices: o.devices.flatMap((d) => device(d, true)),
+    remotes: o.remotes.flatMap((d) => device(d, false)),
+    alerts: o.alerts.filter((a) => a.earlier.length).map((a) => ({ id: a.id, name: a.name, devices: a.devices, earlier: [...a.earlier].sort(newestFirst) }))
+  };
+}
+var BLUEPRINT = { device: "c4_device", remote: "c4_remote", alert: "c4_kp_led_notify" };
+var WORD = { device: "device", remote: "remote", alert: "LED alert" };
+var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var lineOf = (x, max) => typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "";
+var count = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
+function timeProblem(at, now) {
+  if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at)) return "no time Studio can read";
+  const t = Date.parse(at);
+  if (Number.isNaN(t) || new Date(t).toISOString() !== at) return "no time Studio can read";
+  return t > now + AHEAD_MS ? "dated in the future" : void 0;
+}
+function configProblem(config, kind) {
+  const uses = isRecord3(config) ? config.use_blueprint : void 0;
+  const fits = isRecord3(uses) && typeof uses.path === "string" && new RegExp(`(^|/)${BLUEPRINT[kind]}\\.yaml$`).test(uses.path) && isRecord3(uses.input) && ["id", "alias", "description"].every(
+    (k2) => config[k2] === void 0 || typeof config[k2] === "string"
+  );
+  if (!fits) return `not a ${BLUEPRINT[kind]} set-up`;
+  return JSON.stringify(config).length > VERSION_MAX_CHARS ? "too large" : void 0;
+}
+function readVersions(list3, kind, now) {
+  const left = /* @__PURE__ */ new Map();
+  const leave = (why) => left.set(why, (left.get(why) ?? 0) + 1);
+  const versions = /* @__PURE__ */ new Map();
+  if (list3 !== void 0 && !Array.isArray(list3)) leave("not a list");
+  for (const v of Array.isArray(list3) ? list3 : []) {
+    const problem = !isRecord3(v) ? "not a version" : timeProblem(v.at, now) ?? configProblem(v.config, kind);
+    if (problem) leave(problem);
+    else if (versions.has(v.at)) leave("the same time twice");
+    else versions.set(v.at, { at: v.at, config: v.config });
+  }
+  return { versions: [...versions.values()].sort(newestFirst), left };
+}
+function readName(x) {
+  if (!isRecord3(x)) return null;
+  const ieee = typeof x.ieee === "string" && /^0x[0-9a-f]{16}$/i.test(x.ieee) ? x.ieee.toLowerCase() : null;
+  const id = typeof x.id === "string" && /^[0-9a-f]{32}$/.test(x.id) ? x.id : null;
+  if (!ieee && !id) return null;
+  return { ieee, id, name: lineOf(x.name, 200), model: lineOf(x.model, 60) };
+}
+var UPGRADES = {};
+function readExport(text2, o) {
+  const current = o.current ?? EXPORT_VERSION;
+  const upgrades = o.upgrades ?? UPGRADES;
+  let file;
+  try {
+    file = JSON.parse(text2);
+  } catch {
+    return { ok: false, error: "This isn't a Control4 Studio export: it isn't JSON." };
+  }
+  if (!isRecord3(file) || file.format !== EXPORT_FORMAT) return { ok: false, error: "This isn't a Control4 Studio export: it doesn't say it is one." };
+  const version = file.version;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0)
+    return { ok: false, error: "This Control4 Studio export doesn't say which version of the file it is." };
+  const studio = lineOf(file.studio, 40);
+  if (version > current)
+    return {
+      ok: false,
+      error: `This export is from a newer Control4 Studio${studio ? ` (${studio})` : ""}: its file is version ${version}, and this Studio reads up to version ${current}. Update Control4 Studio, then import it again.`
+    };
+  for (let v = version; v < current; v++) {
+    const step = upgrades[v];
+    if (!step) return { ok: false, error: `This export's file is version ${version}, which this Control4 Studio can't read.` };
+    try {
+      file = step(file);
+    } catch {
+      file = null;
+    }
+    if (!isRecord3(file)) return { ok: false, error: `This export is damaged: Studio couldn't read it as a version ${version} file.` };
+  }
+  const doc = file;
+  const lists = { devices: doc.devices ?? [], remotes: doc.remotes ?? [], alerts: doc.alerts ?? [] };
+  for (const [name, list3] of Object.entries(lists)) if (!Array.isArray(list3)) return { ok: false, error: `This export is damaged: its ${name} aren't a list.` };
+  const refused = [];
+  const leftOut = (name, left) => {
+    for (const [why, n] of left) refused.push(`${name}: ${count(n, "earlier version")} left out (${why}).`);
+  };
+  const devices = (list3, kind) => list3.flatMap((x, i) => {
+    const named = readName(x);
+    if (!named) {
+      refused.push(`A ${kind} in the file (number ${i + 1}) has no Zigbee address or Home Assistant id Studio can read: left out.`);
+      return [];
+    }
+    const entry = x;
+    const appearance = kind === "device" ? cleanAppearance(entry.appearance) : null;
+    const { versions, left } = readVersions(entry.earlier, kind, o.now);
+    leftOut(named.name || named.ieee || named.id || kind, left);
+    const automation = lineOf(entry.automation, 200);
+    return [
+      {
+        ...named,
+        ...appearance ? { appearance } : {},
+        ...versions.length && automation ? { automation } : {},
+        ...versions.length ? { earlier: versions } : {}
+      }
+    ];
+  });
+  const walls = devices(lists.devices, "device");
+  const remotes = devices(lists.remotes, "remote");
+  const alerts = lists.alerts.flatMap((x, i) => {
+    const id = isRecord3(x) ? lineOf(x.id, 200) : "";
+    const name = isRecord3(x) ? lineOf(x.name, 200) : "";
+    if (!isRecord3(x) || !id && !name) {
+      refused.push(`An LED alert in the file (number ${i + 1}) has no automation id or name: left out.`);
+      return [];
+    }
+    const { versions, left } = readVersions(x.earlier, "alert", o.now);
+    leftOut(name || id, left);
+    const on = Array.isArray(x.devices) ? x.devices.flatMap((d) => readName(d) ?? []) : [];
+    return [{ id, name, devices: on, earlier: versions }];
+  });
+  const exported = typeof doc.exported === "string" && !Number.isNaN(Date.parse(doc.exported)) ? new Date(doc.exported).toISOString() : "";
+  return {
+    ok: true,
+    file: {
+      format: EXPORT_FORMAT,
+      version: current,
+      studio,
+      exported,
+      about: ABOUT,
+      devices: walls,
+      remotes,
+      alerts
+    },
+    refused
+  };
+}
+var changeOf = (to, from, replace) => from === to ? "same" : from === null ? "set" : replace ? "replace" : "keep";
+var changes = (c) => c === "set" || c === "replace";
+function pair(file, here2, keys) {
+  const found = /* @__PURE__ */ new Map();
+  const taken = /* @__PURE__ */ new Set();
+  const twice = /* @__PURE__ */ new Set();
+  for (const key of keys)
+    for (const f of file) {
+      const value = key.of(f);
+      if (found.has(f) || twice.has(f) || !value) continue;
+      const matches = here2.filter((h) => key.in(h) === value);
+      if (matches.length === 0 || key.onlyOne && matches.length > 1) continue;
+      if (taken.has(matches[0])) twice.add(f);
+      else {
+        taken.add(matches[0]);
+        found.set(f, { here: matches[0], by: key.by });
+      }
+    }
+  return { found, twice };
+}
+function mergeVersions(file, kept, keep2) {
+  const here2 = new Set(kept);
+  const fresh = file.filter((v) => !here2.has(v.at));
+  const last = new Set([...kept, ...fresh.map((v) => v.at)].sort().reverse().slice(0, keep2));
+  const add = fresh.filter((v) => last.has(v.at));
+  return { add, here: file.length - fresh.length, older: fresh.length - add.length, drop: add.length ? kept.filter((t) => !last.has(t)).length : 0 };
+}
+function planImport(o) {
+  const items = [];
+  const missing = [];
+  const refused = [...o.refused ?? []];
+  const looks2 = [];
+  const versions = [];
+  const versionsOf = (earlier, automation, kept) => {
+    if (!earlier?.length) return void 0;
+    if (!automation) return { add: 0, here: 0, older: 0, drop: 0, unplaced: earlier.length };
+    const m = mergeVersions(earlier, kept, o.keep);
+    if (m.add.length) versions.push({ automation, add: m.add });
+    return { add: m.add.length, here: m.here, older: m.older, drop: m.drop, unplaced: 0 };
+  };
+  const second = (kind, name) => refused.push(`${name || `A ${WORD[kind]}`}: the file has it twice; the second one is left out.`);
+  for (const kind of ["device", "remote"]) {
+    const file = kind === "device" ? o.file.devices : o.file.remotes;
+    const { found: found2, twice: twice2 } = pair(file, kind === "device" ? o.here.devices : o.here.remotes, [
+      { by: "address", of: (f) => f.ieee, in: (h) => h.ieee },
+      { by: "id", of: (f) => f.id, in: (h) => h.id }
+    ]);
+    for (const f of file) {
+      const match = found2.get(f);
+      if (twice2.has(f)) second(kind, f.name);
+      else if (!match)
+        missing.push({
+          kind,
+          name: f.name,
+          model: f.model,
+          ieee: f.ieee,
+          finish: !!f.appearance?.finish,
+          engravings: Object.keys(f.appearance?.engravings ?? {}).length,
+          versions: f.earlier?.length ?? 0
+        });
+      else {
+        const { here: here2, by } = match;
+        const item = { kind, id: here2.id, name: here2.name, by, engravings: [] };
+        const look = structuredClone(here2.appearance ?? {});
+        if (f.appearance?.finish) {
+          const from = here2.appearance?.finish ?? null;
+          item.finish = { to: f.appearance.finish, from, change: changeOf(f.appearance.finish, from, o.replace) };
+          if (changes(item.finish.change)) look.finish = f.appearance.finish;
+        }
+        for (const [button, to] of Object.entries(f.appearance?.engravings ?? {}).sort()) {
+          const from = here2.appearance?.engravings?.[button] ?? null;
+          const change = changeOf(to, from, o.replace);
+          item.engravings.push({ button, to, from, change });
+          if (changes(change)) look.engravings = { ...look.engravings, [button]: to };
+        }
+        if (item.finish && changes(item.finish.change) || item.engravings.some((e) => changes(e.change))) looks2.push({ id: here2.id, look });
+        const v = versionsOf(f.earlier, here2.automation, here2.kept);
+        if (v) item.versions = v;
+        items.push(item);
+      }
+    }
+  }
+  const { found, twice } = pair(o.file.alerts, o.here.alerts, [
+    { by: "id", of: (f) => f.id, in: (h) => h.id },
+    { by: "name", of: (f) => f.name, in: (h) => h.name, onlyOne: true }
+  ]);
+  for (const f of o.file.alerts) {
+    const match = found.get(f);
+    if (twice.has(f)) second("alert", f.name);
+    else if (!match) missing.push({ kind: "alert", name: f.name || f.id, model: "", ieee: null, finish: false, engravings: 0, versions: f.earlier.length });
+    else {
+      const v = versionsOf(f.earlier, match.here.id, match.here.kept);
+      items.push({ kind: "alert", id: match.here.id, name: match.here.name, by: match.by, engravings: [], ...v ? { versions: v } : {} });
+    }
+  }
+  const changed = items.reduce(
+    (n, i) => n + (i.finish && changes(i.finish.change) ? 1 : 0) + i.engravings.filter((e) => changes(e.change)).length + (i.versions?.add ?? 0),
+    0
+  );
+  return {
+    summary: { studio: o.file.studio, exported: o.file.exported, replace: o.replace, items, missing, refused, changes: changed },
+    looks: looks2,
+    versions
+  };
+}
+
+// src/server/answers.ts
+import { gzipSync } from "node:zlib";
+var MAX_BODY = 1e6;
+var RequestError = class extends Error {
+  status;
+  constructor(status, message) {
+    super(message);
+    this.name = "RequestError";
+    this.status = status;
+  }
+};
+var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+function sendBody(req, res, status, type, body, cache, headers2 = {}) {
+  const raw = typeof body === "string" ? Buffer.from(body) : body;
+  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
+  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {}, ...headers2 });
+  res.end(gz ? gzipSync(raw) : raw);
+}
+function sendFile(req, res, name, body) {
+  const safe2 = name.replace(/[^\w.-]/g, "_");
+  sendBody(req, res, 200, "application/json", `${JSON.stringify(body, null, 2)}
+`, "no-store", { "Content-Disposition": `attachment; filename="${safe2}"` });
+}
+var sendJson = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
+var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
+function logFailure(req, status, message, thrown) {
+  const path5 = (req.url ?? "/").split("?")[0];
+  const line = `Control4 Studio: ${req.method ?? "GET"} ${path5} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
+  if (status < 500) return console.log(line);
+  console.error(line);
+  if (thrown === void 0 || isOwnMessage(thrown)) return;
+  if (thrown instanceof Error && thrown.stack) console.error(thrown.stack);
+  if (thrown instanceof Error && thrown.cause !== void 0) console.error(`  caused by: ${String(thrown.cause)}`);
+}
+var errorOf = (body) => String(body?.error ?? "");
+function send(req, res, status, body) {
+  if (status >= 400) logFailure(req, status, errorOf(body));
+  sendJson(req, res, status, body);
+}
+function refuse(req, res, status, text2) {
+  logFailure(req, status, text2);
+  sendBody(req, res, status, "text/plain", text2, "no-store");
+}
+function sendThrown(req, res, e) {
+  const status = e instanceof RequestError ? e.status : 502;
+  const message = e instanceof Error ? e.message : String(e);
+  logFailure(req, status, message, e instanceof RequestError ? void 0 : e);
+  if (res.headersSent) res.end();
+  else sendJson(req, res, status, { error: message });
+}
+function decoded(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new RequestError(400, "request address can't be read");
+  }
+}
+function readBody(req, max = MAX_BODY) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      if (size > max) return;
+      size += c.length;
+      if (size <= max) return void chunks.push(c);
+      chunks.length = 0;
+      reject(new RequestError(413, "request too large"));
+    });
+    req.on("end", () => {
+      if (size > max) return;
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new RequestError(400, "request is not JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+// src/server/appearance.ts
+import fs from "node:fs";
+import path from "node:path";
+function keep(read2, write) {
+  return {
+    all: () => structuredClone(read2()),
+    get: (id) => structuredClone(read2()[id] ?? null),
     set(id, look) {
-      const all = read();
+      const all = read2();
       const clean = cleanAppearance(look);
       if (clean) all[id] = clean;
       else delete all[id];
@@ -9892,7 +10467,7 @@ function memoryAppearances(start = {}) {
 }
 function fileAppearances(file) {
   let held;
-  const read = () => {
+  const read2 = () => {
     if (held) return held;
     try {
       const raw = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -9906,7 +10481,7 @@ function fileAppearances(file) {
     }
     return held;
   };
-  return keep(read, (all) => {
+  return keep(read2, (all) => {
     held = all;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.tmp`;
@@ -9919,35 +10494,83 @@ function fileAppearances(file) {
 import fs2 from "node:fs";
 import path2 from "node:path";
 var KEEP = 10;
-var noBackups = { write: () => {
-}, list: () => [] };
-function memoryBackups() {
+var noBackups = { write: () => "", remove: () => {
+}, prune: () => {
+}, list: () => [], add: () => false };
+var stampOf = (at) => at.replace(/[:.]/g, "-");
+var atOf = (stamp) => stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, "T$1:$2:$3.$4Z");
+var STAMP = String.raw`\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z`;
+function isTime(at) {
+  const t = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) ? Date.parse(at) : Number.NaN;
+  return !Number.isNaN(t) && new Date(t).toISOString() === at;
+}
+function freeTime(taken, now = Date.now()) {
+  let t = now;
+  while (taken(new Date(t).toISOString())) t++;
+  return new Date(t).toISOString();
+}
+function memoryKept() {
   const kept = /* @__PURE__ */ new Map();
+  const of = (id) => kept.get(id) ?? [];
   return {
-    write(id, config) {
-      const list2 = [{ at: (/* @__PURE__ */ new Date()).toISOString(), config: structuredClone(config) }, ...kept.get(id) ?? []];
-      kept.set(id, list2.slice(0, KEEP));
+    write(id, value) {
+      const at = freeTime((t) => of(id).some((b) => b.at === t));
+      kept.set(id, [{ at, value: structuredClone(value) }, ...of(id)]);
+      return at;
     },
-    list: (id) => structuredClone(kept.get(id) ?? [])
+    add(id, at, value) {
+      if (!isTime(at) || of(id).some((b) => b.at === at)) return false;
+      kept.set(
+        id,
+        [...of(id), { at, value: structuredClone(value) }].sort((a, b) => a.at < b.at ? 1 : -1)
+      );
+      return true;
+    },
+    remove(id, at) {
+      kept.set(
+        id,
+        of(id).filter((b) => b.at !== at)
+      );
+    },
+    prune(id) {
+      kept.set(id, of(id).slice(0, KEEP));
+    },
+    list: (id) => structuredClone(of(id))
   };
+}
+function memoryBackups() {
+  const kept = memoryKept();
+  return { ...kept, list: (id) => kept.list(id).map((b) => ({ at: b.at, config: b.value })) };
 }
 var safe = (id) => id.replace(/[^a-z0-9_]/gi, "_");
 function fileBackups(dir) {
+  const folderOf = (id) => path2.join(dir, safe(id));
+  const fileOf = (id, at) => path2.join(folderOf(id), `${stampOf(at)}.json`);
+  const filesOf = (id) => fs2.existsSync(folderOf(id)) ? fs2.readdirSync(folderOf(id)).filter((f) => f.endsWith(".json")).sort() : [];
   return {
     write(id, config) {
-      const folder = path2.join(dir, safe(id));
-      fs2.mkdirSync(folder, { recursive: true });
-      const at = (/* @__PURE__ */ new Date()).toISOString();
-      fs2.writeFileSync(path2.join(folder, `${at.replace(/[:.]/g, "-")}.json`), JSON.stringify({ at, config }, null, 2));
-      const files2 = fs2.readdirSync(folder).filter((f) => f.endsWith(".json")).sort();
-      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs2.rmSync(path2.join(folder, f));
+      fs2.mkdirSync(folderOf(id), { recursive: true });
+      const at = freeTime((t) => fs2.existsSync(fileOf(id, t)));
+      fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
+      return at;
+    },
+    add(id, at, config) {
+      if (!isTime(at) || fs2.existsSync(fileOf(id, at))) return false;
+      fs2.mkdirSync(folderOf(id), { recursive: true });
+      fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
+      return true;
+    },
+    remove(id, at) {
+      if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs2.rmSync(fileOf(id, at), { force: true });
+    },
+    prune(id) {
+      const files2 = filesOf(id);
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs2.rmSync(path2.join(folderOf(id), f));
     },
     list(id) {
-      const folder = path2.join(dir, safe(id));
-      if (!fs2.existsSync(folder)) return [];
-      return fs2.readdirSync(folder).filter((f) => f.endsWith(".json")).sort().reverse().flatMap((f) => {
+      return filesOf(id).reverse().flatMap((f) => {
         try {
-          return [JSON.parse(fs2.readFileSync(path2.join(folder, f), "utf8"))];
+          return [JSON.parse(fs2.readFileSync(path2.join(folderOf(id), f), "utf8"))];
         } catch {
           return [];
         }
@@ -9955,15 +10578,48 @@ function fileBackups(dir) {
     }
   };
 }
+var BackupError = class extends Error {
+  constructor(cause) {
+    super(`Nothing was changed: Studio couldn't keep a copy of what this replaces (${cause instanceof Error ? cause.message : String(cause)}).`);
+    this.name = "BackupError";
+  }
+};
+async function replacing(o) {
+  let at;
+  try {
+    at = o.keep();
+  } catch (e) {
+    throw new BackupError(e);
+  }
+  let written;
+  try {
+    written = await o.write();
+  } catch (e) {
+    try {
+      if (at !== void 0 && await o.unchanged()) o.backups.remove(o.id, at);
+    } catch {
+    }
+    throw e;
+  }
+  try {
+    if (at !== void 0) o.backups.prune(o.id);
+  } catch {
+  }
+  return written;
+}
+
+// src/server/blueprint-backups.ts
+import fs3 from "node:fs";
+import path3 from "node:path";
 
 // src/server/blueprint-check.ts
 var import_yaml3 = __toESM(require_dist(), 1);
 import { createHash } from "node:crypto";
 var sha256 = (text2) => createHash("sha256").update(text2).digest("hex");
-var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var LISTED = /* @__PURE__ */ new Set(["domain", "device_class"]);
 function selectorContent(kind, settings) {
-  if (!isRecord3(settings)) return settings ?? {};
+  if (!isRecord4(settings)) return settings ?? {};
   const out = {};
   for (const [k2, v] of Object.entries(settings)) {
     if (v === false) continue;
@@ -9979,7 +10635,7 @@ function selectorContent(kind, settings) {
 }
 function canonical(node, key = "") {
   if (Array.isArray(node)) return node.map((x) => canonical(x));
-  if (!isRecord3(node)) return node;
+  if (!isRecord4(node)) return node;
   if (key === "selector")
     return Object.fromEntries(
       Object.keys(node).sort().map((kind) => [kind, canonical(selectorContent(kind, node[kind]))])
@@ -9992,37 +10648,128 @@ function blueprintContent(yaml) {
   const doc = (0, import_yaml3.parseDocument)(yaml, { customTags: [INPUT_TAG], uniqueKeys: true });
   if (doc.errors.length) return void 0;
   const data = doc.toJS();
-  if (isRecord3(data.blueprint)) delete data.blueprint.source_url;
+  if (isRecord4(data.blueprint)) delete data.blueprint.source_url;
   return JSON.stringify(canonical(data));
 }
-function compareBlueprints(path4, installed, bundled, bundledVersion) {
+var studios = /* @__PURE__ */ new Map();
+function studiosCopy(bundled) {
+  let read2 = studios.get(bundled);
+  if (!read2) {
+    read2 = { content: blueprintContent(bundled), inputs: readCatalogue(bundled).inputs };
+    studios.set(bundled, read2);
+  }
+  return read2;
+}
+var saysStudios = (content, bundled) => content !== void 0 && content === studiosCopy(bundled).content;
+function inputDifferences(installed, bundled) {
+  let theirs;
+  try {
+    theirs = readCatalogue(installed).inputs;
+  } catch {
+    return { onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  }
+  const ours = studiosCopy(bundled).inputs;
+  return {
+    onlyInstalled: [...theirs.keys()].filter((k2) => !ours.has(k2)),
+    onlyBundled: [...ours.keys()].filter((k2) => !theirs.has(k2)),
+    changedDefaults: [...ours.keys()].filter((k2) => theirs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirs.get(k2)?.default))
+  };
+}
+function compareBlueprints(path5, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
-  const base = { path: path4, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  const base = { path: path5, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
   if (installed === void 0) return { ...base, readable: false, same: false };
   const installedHash = sha256(installed);
   if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
-  const theirs = blueprintContent(installed);
-  if (theirs !== void 0 && theirs === blueprintContent(bundled)) return { ...base, readable: true, same: true, installedHash };
-  let inputs;
-  try {
-    inputs = readCatalogue(installed).inputs;
-  } catch {
-    inputs = void 0;
-  }
-  const ours = readCatalogue(bundled).inputs;
-  if (!inputs) return { ...base, readable: true, same: false, installedHash };
-  const theirInputs = inputs;
-  return {
-    ...base,
-    readable: true,
-    same: false,
-    installedHash,
-    onlyInstalled: [...theirInputs.keys()].filter((k2) => !ours.has(k2)),
-    onlyBundled: [...ours.keys()].filter((k2) => !theirInputs.has(k2)),
-    changedDefaults: [...ours.keys()].filter(
-      (k2) => theirInputs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirInputs.get(k2)?.default)
-    )
+  if (saysStudios(blueprintContent(installed), bundled)) return { ...base, readable: true, same: true, installedHash };
+  return { ...base, readable: true, same: false, installedHash, ...inputDifferences(installed, bundled) };
+}
+
+// src/server/blueprint-backups.ts
+var STUDIO_BLUEPRINTS = ["c4_device", "c4_remote", "c4_kp_led_notify"];
+function memoryBlueprintBackups() {
+  const kept = memoryKept();
+  return { ...kept, list: (blueprint) => kept.list(blueprint).map((b) => ({ at: b.at, yaml: b.value })) };
+}
+function fileBlueprintBackups(dir) {
+  const fileOf = (blueprint, at) => path3.join(dir, `${stampOf(at)}-${blueprint}.yaml`);
+  const filesOf = (blueprint) => {
+    const name = new RegExp(`^${STAMP}-${blueprint}\\.yaml$`);
+    return fs3.existsSync(dir) ? fs3.readdirSync(dir).filter((f) => name.test(f)).sort() : [];
   };
+  return {
+    write(blueprint, yaml) {
+      fs3.mkdirSync(dir, { recursive: true });
+      const at = freeTime((t) => fs3.existsSync(fileOf(blueprint, t)));
+      fs3.writeFileSync(fileOf(blueprint, at), yaml);
+      return at;
+    },
+    remove(blueprint, at) {
+      if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs3.rmSync(fileOf(blueprint, at), { force: true });
+    },
+    prune(blueprint) {
+      const files2 = filesOf(blueprint);
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs3.rmSync(path3.join(dir, f));
+    },
+    list(blueprint) {
+      return filesOf(blueprint).reverse().flatMap((f) => {
+        try {
+          return [{ at: atOf(f.slice(0, -`-${blueprint}.yaml`.length)), yaml: fs3.readFileSync(path3.join(dir, f), "utf8") }];
+        } catch {
+          return [];
+        }
+      });
+    }
+  };
+}
+var read = /* @__PURE__ */ new Map();
+var saysOf = (yaml) => sha256(blueprintContent(yaml) ?? yaml);
+function readCopy(yaml, bundled) {
+  const key = `${sha256(bundled)} ${sha256(yaml)}`;
+  let copy = read.get(key);
+  if (!copy) {
+    const content = blueprintContent(yaml);
+    const studios2 = yaml === bundled || saysStudios(content, bundled);
+    const d = studios2 ? { onlyInstalled: [], onlyBundled: [], changedDefaults: [] } : inputDifferences(yaml, bundled);
+    copy = { says: sha256(content ?? yaml), studios: studios2, onlyCopy: d.onlyInstalled, onlyStudio: d.onlyBundled, changedDefaults: d.changedDefaults };
+    read.set(key, copy);
+  }
+  return copy;
+}
+async function copiesOf(backups2, blueprint, installed, bundled) {
+  const theirs = installed === void 0 ? void 0 : saysOf(installed);
+  const copies = [];
+  for (const b of backups2.list(blueprint)) {
+    const before = read.size;
+    const { says, ...differs } = readCopy(b.yaml, bundled);
+    copies.push({ at: b.at, current: says === theirs, ...differs });
+    if (read.size > before) await new Promise((next) => setImmediate(next));
+  }
+  return copies;
+}
+async function installCopy(store2, backups2, at, yaml, sourceUrl2) {
+  if (!store2.installBlueprint) return { ok: false, status: 501, error: "This server can't install blueprints." };
+  const install = store2.installBlueprint.bind(store2);
+  const replaced = at.replaced;
+  try {
+    await replacing({
+      backups: backups2,
+      id: at.blueprint,
+      keep: () => replaced === void 0 ? void 0 : backups2.write(at.blueprint, replaced),
+      write: () => install(at.path, yaml, sourceUrl2),
+      unchanged: async () => await at.read(at.path) === replaced
+    });
+  } catch (e) {
+    if (e instanceof BackupError) return { ok: false, status: 500, error: e.message };
+    throw e;
+  }
+  return { ok: true };
+}
+async function putBack(store2, backups2, at, time) {
+  if (typeof time !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  const copy = backups2.list(at.blueprint).find((b) => b.at === time);
+  if (!copy) return { ok: false, status: 404, error: `No such earlier copy of ${at.blueprint}. Reload to see the ones Studio has.` };
+  return installCopy(store2, backups2, at, copy.yaml);
 }
 
 // src/server/demo.ts
@@ -10039,6 +10786,19 @@ var MODEL_NAMES = {
   "LOZ-5S1-W": "Control4 Switched outlet",
   "C4-SR250B": "Control4 47-key remote with LCD",
   "C4-SR260": "Control4 50-key remote with LCD"
+};
+var DEMO_SET_UPS = {
+  19: { led_follow: true, night_entity: "input_boolean.night_mode", night_dim_when: "input_boolean.night_mode", night_dim_level: 10 },
+  23: {
+    b1_mode: "scene",
+    b1_action: [{ action: "scene.apply", data: { entities: { "light.light_40": { state: "on", brightness_pct: 60 }, "light.reading_lamp": "on" } } }]
+  }
+};
+var KEYPAD_1_KEYCAPS = { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" };
+var LIKE_KEYPAD_1 = {
+  "Keypad 36": { b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off" },
+  "Keypad 37": { b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue" },
+  "Keypad 38": null
 };
 function rand(text2) {
   let h = 2166136261;
@@ -10121,7 +10881,7 @@ function demoSettings(model) {
       return [];
   }
 }
-function demoSnapshot(fixtures) {
+function demoSnapshot(fixtures, now = Date.now()) {
   const devices = [];
   const entities2 = [];
   const states = {};
@@ -10175,6 +10935,24 @@ function demoSnapshot(fixtures) {
       });
       states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
     }
+    const seen = n % 3 === 0 || /^C4-SR/.test(model);
+    const readings2 = [
+      ["last_seen", "Last seen", new Date(now - Math.round(rand(`${name} seen`) * 90) * 6e4).toISOString(), { device_class: "timestamp" }],
+      ["linkquality", "Linkquality", String(40 + Math.round(rand(`${name} lqi`) * 200)), { unit_of_measurement: "lqi", state_class: "measurement" }]
+    ];
+    for (const [key, label, state, attributes] of readings2) {
+      const entity_id = `sensor.${slug2}_${key}`;
+      entities2.push({
+        entity_id,
+        device_id: id,
+        unique_id: `${ieee}_${key}_zigbee2mqtt`,
+        platform: "mqtt",
+        disabled_by: seen ? null : "integration",
+        entity_category: "diagnostic",
+        original_name: label
+      });
+      if (seen) states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
+    }
     return d;
   };
   fixtures.forEach((inputs, i) => {
@@ -10193,14 +10971,14 @@ function demoSnapshot(fixtures) {
       alias: name,
       enabled: true,
       path: "control4/c4_device.yaml",
-      inputs: { ...inputs, c4_device: d.id }
+      inputs: { ...inputs, ...DEMO_SET_UPS[i + 1], c4_device: d.id }
     });
   });
   for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
     addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
   addDevice("C4-DIM1-Z", "Old extension dimmer", false);
   const remoteAutomations = [];
-  const addRemote = (model, name, area, screen) => {
+  const addRemote = (model, name, area, screen, battery) => {
     const d = addDevice(model, name);
     d.area_id = `area_${area}`;
     const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
@@ -10215,12 +10993,24 @@ function demoSnapshot(fixtures) {
       entities2.push({ entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config" });
       states[entity_id] = { state, attributes: { friendly_name: `${name} ${label}` } };
     }
+    entities2.push({
+      entity_id: `sensor.${slug2}_battery`,
+      device_id: d.id,
+      unique_id: `${ieee}_battery_zigbee2mqtt`,
+      platform: "mqtt",
+      disabled_by: null,
+      entity_category: "diagnostic"
+    });
+    states[`sensor.${slug2}_battery`] = {
+      state: String(battery),
+      attributes: { device_class: "battery", unit_of_measurement: "%", state_class: "measurement", friendly_name: `${name} Battery` }
+    };
     return d;
   };
   const remoteAutomation = (blueprint, id, alias, inputs) => remoteAutomations.push({ id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint });
   const box = "media_player.living_room_tv_box";
   const tv = "media_player.bedroom_tv";
-  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" });
+  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" }, 84);
   remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
     remote: sr260.id,
     preset: "apple_tv",
@@ -10236,7 +11026,7 @@ function demoSnapshot(fixtures) {
     menu_1_kind: "entities",
     menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"]
   });
-  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" });
+  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" }, 61);
   remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
     remote: sr250.id,
     nav_remote: "remote.bedroom_tv",
@@ -10245,6 +11035,29 @@ function demoSnapshot(fixtures) {
   });
   remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", { remote: sr250.id, watch_player: tv });
   remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", { remote: sr250.id });
+  addRemote("C4-SR260", "Office remote", 9, { room: "Office", source: "" }, 12);
+  const unplugged = addDevice("C4-DIM1-Z", "Unplugged dimmer");
+  for (const e of entities2) {
+    if (e.device_id !== unplugged.id || e.unique_id.endsWith("_control4_event")) continue;
+    e.disabled_by = null;
+    states[e.entity_id] = {
+      state: "unavailable",
+      attributes: { friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}` }
+    };
+  }
+  Object.entries(LIKE_KEYPAD_1).forEach(([name, inputs], i) => {
+    const d = addDevice("C4-KC120277", name);
+    const number2 = fixtures.length + i + 1;
+    if (inputs)
+      automations.push({
+        id: `c4_device_demo_${number2}`,
+        entity_id: `automation.demo_${number2}`,
+        alias: name,
+        enabled: true,
+        path: "control4/c4_device.yaml",
+        inputs: { ...inputs, c4_device: d.id }
+      });
+  });
   for (const [e, name, state, attributes] of [
     [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
     ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -10268,8 +11081,9 @@ function demoSnapshot(fixtures) {
       keypads: [idOf("Dimmer 20")],
       watch_entities: ["binary_sensor.garage_door"],
       buttons: "2",
-      effect: "solid",
+      effect: "pulse",
       color: "red",
+      speed: 150,
       brightness: 60,
       priority: 30
     }),
@@ -10300,7 +11114,7 @@ function demoSnapshot(fixtures) {
     })
   ];
   for (const [e, name, state] of [
-    ["binary_sensor.garage_door", "Garage door", "off"],
+    ["binary_sensor.garage_door", "Garage door", "on"],
     ["binary_sensor.washer_finished", "Washer finished", "on"],
     ["input_boolean.night_mode", "Night mode", "off"]
   ])
@@ -10316,6 +11130,8 @@ function demoSnapshot(fixtures) {
         attributes: { friendly_name: titled(e), ...e.startsWith("light.") && on ? { brightness: Math.round(40 + r * 400) % 256 } : {} }
       };
     }
+  states["light.light_36"] = { state: "on", attributes: { friendly_name: titled("light.light_36"), brightness: 64 } };
+  states["light.reading_lamp"] = { state: "off", attributes: { friendly_name: "Reading lamp" } };
   for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
     states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
   for (const [e, name] of [
@@ -10337,11 +11153,12 @@ function demoSnapshot(fixtures) {
     ledAlerts,
     automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => a.id ? [a.id] : []),
     others,
-    // the first keypad's keycaps are set (five, the last double height); the others are not
+    // every device is on the first Zigbee2MQTT instance (z2m-demo.ts); the first keypad's keycaps are set (five, the
+    // last double height), and those of the keypads fitted like it; the others' are not
     z2m: Object.fromEntries(
-      devices.flatMap((d) => {
+      devices.map((d) => {
         const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-        return d.model_id === "C4-KC120277" ? [[ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" ? { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" } : {} }]] : [];
+        return [ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {} }];
       })
     )
   };
@@ -10430,14 +11247,160 @@ var DEMO_LOOKS = {
   [1 .toString(16).padStart(32, "0")]: { finish: "Light Almond" }
 };
 
-// src/server/ha.ts
-function endpointFromEnv(env) {
-  if (env.SUPERVISOR_TOKEN) return { rest: "http://supervisor/core/api", ws: "ws://supervisor/core/websocket", token: env.SUPERVISOR_TOKEN };
-  if (env.HA_URL && env.HA_TOKEN) {
-    const base = env.HA_URL.replace(/\/+$/, "");
-    return { rest: `${base}/api`, ws: `${base.replace(/^http/, "ws")}/api/websocket`, token: env.HA_TOKEN };
+// src/model/led-alert.ts
+var ALERT_BLUEPRINT = "c4_kp_led_notify";
+function isLedAlertPath(path5) {
+  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
+}
+var INPUT = {
+  devices: "keypads",
+  watch: "watch_entities",
+  state: "trigger_to",
+  hold: "hold",
+  buttons: "buttons",
+  effect: "effect",
+  color: "color",
+  speed: "speed",
+  count: "count",
+  leadIn: "lead_in",
+  duration: "duration",
+  brightness: "brightness",
+  nightBrightness: "night_brightness",
+  night: "night_entity",
+  priority: "priority",
+  mute: "mute_entity"
+};
+var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
+var number = (v, fallback) => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+function effective2(inputs, catalogue2, key) {
+  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
+}
+function readAlert(inputs, catalogue2) {
+  const v = (field) => effective2(inputs, catalogue2, INPUT[field]);
+  const night = v("night");
+  return {
+    devices: list(v("devices")),
+    watch: list(v("watch")),
+    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
+    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
+    buttons: String(v("buttons") ?? "all"),
+    effect: String(v("effect") ?? "blink"),
+    color: String(v("color") ?? "white"),
+    speed: number(v("speed"), 800),
+    count: number(v("count"), 3),
+    leadIn: number(v("leadIn"), 0),
+    duration: number(v("duration"), 0),
+    brightness: number(v("brightness"), 100),
+    nightBrightness: number(v("nightBrightness"), 0),
+    night: typeof night === "string" ? night : list(night)[0] ?? "",
+    priority: number(v("priority"), 10),
+    mute: list(v("mute"))
+  };
+}
+function inputValue(field, alert) {
+  if (field === "night") return alert.night ? alert.night : [];
+  return alert[field];
+}
+function writeAlert(alert, base, catalogue2) {
+  const out = structuredClone(base);
+  for (const field of Object.keys(INPUT)) {
+    const key = INPUT[field];
+    const next = inputValue(field, alert);
+    if (!same2(next, effective2(base, catalogue2, key))) out[key] = structuredClone(next);
   }
-  return void 0;
+  return out;
+}
+function alertProblems(alert) {
+  const problems = [];
+  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
+  if (alert.watch.length === 0) problems.push("Pick what it watches.");
+  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
+  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
+  return problems;
+}
+function alertButtons(text2, model) {
+  const tokens = text2.replace(/,/g, " ").split(/\s+/).map((t) => t.trim().toLowerCase()).filter(Boolean);
+  if (tokens.length === 0) return null;
+  if (tokens.some((t) => t === "all" || t === "*")) return "all";
+  const out = /* @__PURE__ */ new Set();
+  for (const t of tokens) {
+    const named = /^button_([1-9]\d*)$/.exec(t);
+    if (named) out.add(Number(named[1]));
+    else if (t === "top") out.add(1);
+    else if (t === "bottom") out.add(2);
+    else if (/^[1-9]\d*$/.test(t) && model !== "C4-KC120277") out.add(Number(t));
+    else return null;
+  }
+  return [...out].sort((a, b) => a - b);
+}
+function colourName(color) {
+  if (color.startsWith("#")) return color;
+  const words = color.replace(/_/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : color;
+}
+
+// src/model/alert-preview.ts
+var isOn = (states, entity) => states[entity]?.state === "on";
+var whole = (n, fallback) => Number.isFinite(n) ? Math.trunc(n) : fallback;
+function alertHolds(a, states) {
+  const { alert } = a;
+  if (!a.enabled || alert.hold !== "until_clear") return false;
+  if (alert.mute.some((e) => isOn(states, e))) return false;
+  return alert.watch.some((e) => states[e] !== void 0 && states[e].state === alert.state);
+}
+function alertBrightness(alert, states) {
+  const night = whole(alert.nightBrightness, 0);
+  return alert.night !== "" && isOn(states, alert.night) && night > 0 ? night : whole(alert.brightness, 100);
+}
+function alertColour(color) {
+  const text2 = color.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const name = text2.replace(/_/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  if (name !== "Off" && PALETTE[name]) return name;
+  const hex2 = text2.replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/.test(hex2)) return `#${[...hex2].map((c) => c + c).join("")}`;
+  return /^[0-9a-f]{6}$/.test(hex2) ? `#${hex2}` : "White";
+}
+function shownAlert(alerts, states, model) {
+  const holding = alerts.filter((a) => alertHolds(a, states));
+  if (holding.length === 0) return null;
+  const priority = (a) => Math.min(255, Math.max(0, whole(a.alert.priority, 10)));
+  const top = Math.max(...holding.map(priority));
+  const [first, ...tied] = holding.filter((a) => priority(a) === top).sort((x, y) => x.alias.localeCompare(y.alias));
+  const { alert } = first;
+  return {
+    name: first.alias,
+    effect: alert.effect,
+    colour: alertColour(alert.color),
+    colourWord: colourName(alert.color).toLowerCase(),
+    speed: alert.speed,
+    brightness: alertBrightness(alert, states),
+    buttons: alertButtons(alert.buttons, model),
+    leds: alert.buttons,
+    tied: tied.map((a) => a.alias),
+    behind: holding.filter((a) => priority(a) < top).map((a) => a.alias).sort((x, y) => x.localeCompare(y))
+  };
+}
+var EFFECT_WORD = {
+  blink: "blinking",
+  pulse: "pulsing",
+  breathe: "breathing",
+  strobe: "strobing",
+  chase: "chasing",
+  bounce: "bouncing",
+  fill: "filling",
+  alternate: "alternating"
+};
+var listWords = (words) => words.length <= 1 ? words[0] ?? "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+function shownWords(shown, labels) {
+  const look = shown.effect === "rainbow" ? "a rainbow" : EFFECT_WORD[shown.effect] ? `${EFFECT_WORD[shown.effect]} ${shown.colourWord}` : shown.colourWord;
+  const where = shown.buttons === "all" ? "every LED" : shown.buttons === null ? `LEDs ${shown.leds} (numbered by slot, so not drawn)` : listWords(shown.buttons.map((n) => labels[n - 1] ?? `Button ${n}`));
+  const tied = shown.tied.length ? ` ${listWords(shown.tied)} ${shown.tied.length === 1 ? "has" : "have"} the same priority: the device shows whichever came last.` : "";
+  const behind = shown.behind.length ? ` Behind it: ${listWords(shown.behind)}.` : "";
+  return `${shown.name} is showing: ${look} on ${where}.${tied}${behind}`;
 }
 
 // src/model/device-config.ts
@@ -10478,20 +11441,20 @@ var MODEL_FIELD = {
   night_on: "nightOn",
   night_off: "nightOff"
 };
-var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function buttonField(key) {
   const m = /^b(\d+)_(.+)$/.exec(key);
   if (!m) return void 0;
   return BUTTON_FIELDS.includes(m[2]) && Number(m[1]) <= BUTTONS ? m[2] : null;
 }
-function effective2(inputs, input) {
+function effective3(inputs, input) {
   return input.key in inputs ? inputs[input.key] : input.default;
 }
 function readConfig(inputs, catalogue2) {
   const value = (key) => {
     const input = catalogue2.inputs.get(key);
-    return structuredClone(input ? effective2(inputs, input) : inputs[key]);
+    return structuredClone(input ? effective3(inputs, input) : inputs[key]);
   };
   const buttons = [];
   for (let n = 1; n <= BUTTONS; n++) {
@@ -10510,7 +11473,7 @@ function readConfig(inputs, catalogue2) {
 function writeConfig(config, base, catalogue2) {
   const out = structuredClone(base);
   const put = (input, next) => {
-    if (!same2(next, effective2(base, input))) out[input.key] = structuredClone(next);
+    if (!same3(next, effective3(base, input))) out[input.key] = structuredClone(next);
   };
   for (const input of catalogue2.inputs.values()) {
     const field = buttonField(input.key);
@@ -10529,7 +11492,7 @@ function writeConfig(config, base, catalogue2) {
 function readAction(value) {
   if (Array.isArray(value) && value.length === 0) return { kind: "none" };
   const lights = readScene(value);
-  if (lights && same2(writeScene(lights), value)) return { kind: "scene", lights };
+  if (lights && same3(writeScene(lights), value)) return { kind: "scene", lights };
   return { kind: "yaml", value };
 }
 function writeAction(action) {
@@ -10538,17 +11501,17 @@ function writeAction(action) {
   return action.value;
 }
 function readScene(value) {
-  if (!Array.isArray(value) || value.length !== 1 || !isRecord4(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
-  const entities2 = isRecord4(value[0].data) ? value[0].data.entities : void 0;
-  if (!isRecord4(entities2) || Object.keys(entities2).length === 0) return void 0;
-  const stateOf = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
+  if (!Array.isArray(value) || value.length !== 1 || !isRecord5(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
+  const entities2 = isRecord5(value[0].data) ? value[0].data.entities : void 0;
+  if (!isRecord5(entities2) || Object.keys(entities2).length === 0) return void 0;
+  const stateOf2 = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
   const lights = [];
   for (const [entity, spec] of Object.entries(entities2)) {
-    const state = stateOf(isRecord4(spec) ? spec.state : spec);
+    const state = stateOf2(isRecord5(spec) ? spec.state : spec);
     if (state === void 0) return void 0;
     const light = { entity, state };
-    if (isRecord4(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
-    if (isRecord4(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
+    if (isRecord5(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
+    if (isRecord5(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
     lights.push(light);
   }
   return lights;
@@ -10576,10 +11539,55 @@ function sceneProblems(b) {
   const problems = [];
   const lights = b.tap.kind === "scene" ? b.tap.lights.map((l) => l.entity) : (readScene(b.tap.kind === "yaml" ? b.tap.value : void 0) ?? []).map((l) => l.entity);
   if (lights.length === 0) problems.push("The Tap action is not one scene.apply.");
-  else if (!same2([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
+  else if (!same3([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
   if (b.watch.length > 0) problems.push("LED watches is set, so the LED follows those entities, not the Scene.");
   return problems;
 }
+
+// src/model/device-health.ts
+var LOW_BATTERY = 20;
+var UNAVAILABLE = "unavailable";
+var NO_VALUE = /* @__PURE__ */ new Set([UNAVAILABLE, "unknown", "none", ""]);
+var isEventsEntity = (e) => e.uniqueId.endsWith("_control4_event");
+var isProperty = (uniqueId, property) => new RegExp(`^0x[0-9a-f]{16}_${property}(_|$)`, "i").test(uniqueId);
+function numberOf(state, min, max) {
+  if (state === void 0 || NO_VALUE.has(state.trim().toLowerCase())) return void 0;
+  const n = Number(state);
+  return Number.isFinite(n) && n >= min && n <= max ? n : void 0;
+}
+function lastSeenOf(state) {
+  if (state === void 0 || NO_VALUE.has(state.trim().toLowerCase())) return void 0;
+  const ms = /^\d+(\.\d+)?$/.test(state.trim()) ? Number(state) : Date.parse(state);
+  return Number.isFinite(ms) && ms >= Date.UTC(2001, 0, 1) ? new Date(ms).toISOString() : void 0;
+}
+function deviceHealth(entities2) {
+  const own = entities2.filter((e) => e.platform === "mqtt" && !e.disabled && e.state !== void 0 && !isEventsEntity(e));
+  const offline = own.length > 0 && own.every((e) => e.state === UNAVAILABLE);
+  const stateOf2 = (is) => own.find((e) => e.entityId.startsWith("sensor.") && is(e))?.state;
+  const lastSeen = lastSeenOf(stateOf2((e) => isProperty(e.uniqueId, "last_seen")));
+  const linkQuality = numberOf(
+    stateOf2((e) => isProperty(e.uniqueId, "linkquality")),
+    0,
+    255
+  );
+  const battery = numberOf(
+    stateOf2((e) => e.deviceClass === "battery"),
+    0,
+    100
+  );
+  return {
+    offline,
+    ...lastSeen !== void 0 ? { lastSeen } : {},
+    ...linkQuality !== void 0 ? { linkQuality } : {},
+    ...battery !== void 0 ? { battery: Math.round(battery) } : {}
+  };
+}
+var batteryLow = (h) => h.battery !== void 0 && h.battery < LOW_BATTERY;
+var OFFLINE = "Offline: Home Assistant has it as unavailable. Check its power or batteries; if every device is offline, check Zigbee2MQTT.";
+function healthProblems(h) {
+  return [...h.offline ? [OFFLINE] : [], ...batteryLow(h) ? [`Battery low: ${h.battery} %.`] : []];
+}
+var healthMark = (h) => `${h.offline ? "offline" : "there"} ${h.battery ?? "-"}`;
 
 // src/model/automation-steps.ts
 var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
@@ -10740,8 +11748,8 @@ function gestureText(commands, suffixes) {
   return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
 }
 function blueprintOf(config) {
-  const path4 = config.use_blueprint?.path;
-  return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
+  const path5 = config.use_blueprint?.path;
+  return typeof path5 === "string" ? /([^/]+)\.yaml$/.exec(path5)?.[1] ?? path5 : null;
 }
 var readings = /* @__PURE__ */ new WeakMap();
 function readingOf(config) {
@@ -10785,13 +11793,13 @@ function hearsButtons(config, refs) {
   const r = readingOf(config);
   return names(r.heard, r.heardEntities, refs);
 }
-function buttonsIn(text2, count) {
+function buttonsIn(text2, count3) {
   const found = /* @__PURE__ */ new Set();
   for (const m of text2.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
   for (const m of text2.matchAll(/(?:\\?"|')(top|bottom|outlet_[12])(?:\\?"|')/g)) found.add(buttonOfEvent(m[1]));
   for (const m of text2.matchAll(new RegExp(`\\b(${BUTTON_NAME})_(?:press|release|single|double|triple|quadruple|hold|fast_[a-z]+|tap_known)\\b`, "g")))
     found.add(buttonOfEvent(m[1]));
-  return [...found].filter((n) => n >= 1 && n <= count).sort((a, b) => a - b);
+  return [...found].filter((n) => n >= 1 && n <= count3).sort((a, b) => a - b);
 }
 var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
 function useOf(a, refs) {
@@ -10812,13 +11820,13 @@ function useOf(a, refs) {
 function usesOf(refs, others) {
   return others.flatMap((a) => useOf(a, refs) ?? []).sort((x, y) => x.alias.localeCompare(y.alias));
 }
-function listWords(words) {
+function listWords2(words) {
   return words.length <= 1 ? words[0] ?? "" : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 function buttonWords(numbers, labels) {
   const names2 = numbers.map((n) => labels[n - 1] ?? `Button ${n}`);
-  if (names2.length > 1 && names2.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords(names2.map((x) => x.slice(7)))}`;
-  return listWords(names2);
+  if (names2.length > 1 && names2.every((x) => /^Button \d+$/.test(x))) return `Buttons ${listWords2(names2.map((x) => x.slice(7)))}`;
+  return listWords2(names2);
 }
 
 // src/model/move-shapes.ts
@@ -10841,11 +11849,11 @@ function dims(c) {
 }
 var stepsFan = (c) => /^fan\.(?:increase|decrease)_speed$/.test(c.service);
 function partsOf(c) {
-  const listed = (x) => (Array.isArray(x) ? x : [x]).filter((p) => p?.enabled !== false);
-  if ("and" in c) return { all: true, parts: listed(c.and) };
-  if ("or" in c) return { all: false, parts: listed(c.or) };
-  if (c.condition === "and") return { all: true, parts: listed(c.conditions) };
-  if (c.condition === "or") return { all: false, parts: listed(c.conditions) };
+  const listed2 = (x) => (Array.isArray(x) ? x : [x]).filter((p) => p?.enabled !== false);
+  if ("and" in c) return { all: true, parts: listed2(c.and) };
+  if ("or" in c) return { all: false, parts: listed2(c.or) };
+  if (c.condition === "and") return { all: true, parts: listed2(c.conditions) };
+  if (c.condition === "or") return { all: false, parts: listed2(c.conditions) };
   return null;
 }
 var templateOf = (c) => typeof c === "string" ? c : c?.condition === "template" ? String(c.value_template) : void 0;
@@ -10954,7 +11962,7 @@ function planDeviceMove(o) {
     const leave = (what) => move.left.push({ automation: u.alias, what });
     const shared = u.hears ? o.alsoHeard(u.entityId) : [];
     if (shared.length) {
-      leave(`also works ${listWords([...shared])}: set this up on each of them here, then turn it off`);
+      leave(`also works ${listWords2([...shared])}: set this up on each of them here, then turn it off`);
       continue;
     }
     const buttons = u.hears?.buttons ?? [];
@@ -10975,7 +11983,7 @@ function planDeviceMove(o) {
       const elsewhere = [...new Set(works.flatMap((w) => (w.on ?? []).filter((e) => !isTheirs(w, e))))];
       if (!fan && elsewhere.length) {
         leave(
-          `dims ${listWords(elsewhere)} on a hold of a button whose Targets here don't include ${elsewhere.length === 1 ? "it" : "them"}: make that the same first`
+          `dims ${listWords2(elsewhere)} on a hold of a button whose Targets here don't include ${elsewhere.length === 1 ? "it" : "them"}: make that the same first`
         );
         continue;
       }
@@ -11011,7 +12019,7 @@ function planDeviceMove(o) {
       leave(`sets this dimmer's Default On Brightness: set Night dim here (Dim while this is on, its levels), ${THEN}`);
     if (u.leds === "sets") leave(`sets its LEDs: set its LED look here (what each button's LED watches, its colours and night look), ${THEN}`);
     if (u.leds === "flashes") leave(`flashes its LEDs for an alert: make it an LED alert here, ${THEN}`);
-    if (u.hears) leave(`runs on ${u.hears.gestures.length ? listWords(u.hears.gestures) : "any press"}: set that up on its button here, ${THEN}`);
+    if (u.hears) leave(`runs on ${u.hears.gestures.length ? listWords2(u.hears.gestures) : "any press"}: set that up on its button here, ${THEN}`);
   }
   for (const a of o.others) {
     if (a.config.use_blueprint !== void 0 || !a.enabled) continue;
@@ -11056,9 +12064,116 @@ function planDeviceMove(o) {
   return move;
 }
 
-// src/model/live-state.ts
-var ON_STATES = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
+// src/model/led-preview.ts
+var ON_STATES = /* @__PURE__ */ new Set([
+  "on",
+  "open",
+  "opening",
+  "closing",
+  "unlocked",
+  "unlocking",
+  "playing",
+  "buffering",
+  "home",
+  "heat",
+  "cool",
+  "heat_cool",
+  "auto",
+  "dry",
+  "fan_only",
+  "armed_home",
+  "armed_away",
+  "armed_night",
+  "armed_vacation",
+  "armed_custom_bypass",
+  "triggered",
+  "pending",
+  "arming",
+  "cleaning",
+  "active"
+]);
 var GONE = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
+var SAME_AS_DAY = "(same as day)";
+var TREAT_AS_OFF = "Treat as off";
+var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isNumber = (text2) => /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i.test(text2);
+var float = (v, fallback = 0) => {
+  const n = typeof v === "number" ? v : typeof v === "string" && isNumber(v) ? Number(v) : Number.NaN;
+  return Number.isFinite(n) ? n : fallback;
+};
+var int = (v, fallback = 0) => Math.trunc(float(v, fallback));
+var stateOf = (states, entity) => states[entity]?.state ?? "unknown";
+var isOn2 = (states, entity) => states[entity]?.state === "on";
+function roomAll(config) {
+  return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((b) => b.targets), ...config.roomExtra])];
+}
+function watchedBy(b, config) {
+  if (b.watch.length) return b.watch;
+  return b.mode === "room_off" || b.mode === "room_master" ? roomAll(config) : b.targets;
+}
+function sceneNow(b, states) {
+  const action = writeAction(b.tap);
+  const step = Array.isArray(action) && action.length === 1 && isRecord6(action[0]) ? action[0] : {};
+  const data = isRecord6(step.data) ? step.data : {};
+  const lights = ("action" in step ? step.action : step.service) === "scene.apply" && isRecord6(data.entities) ? data.entities : {};
+  const named = Object.keys(lights).sort();
+  let wrong = named.length === 0 || JSON.stringify(named) !== JSON.stringify([...new Set(b.targets)].sort());
+  let active = true;
+  for (const [entity, spec] of Object.entries(lights)) {
+    const light = isRecord6(spec) ? spec : { state: spec };
+    const state = light.state === true ? "on" : light.state === false ? "off" : light.state;
+    if (state === null || state === void 0) wrong = true;
+    const level = light.brightness != null ? light.brightness : light.brightness_pct != null ? float(light.brightness_pct) * 2.55 : null;
+    const now = states[entity]?.attributes?.brightness ?? null;
+    const offLevel = level !== null && state === "on" && entity.startsWith("light.") && (now === null || Math.abs(float(now) - float(level)) > 5.1);
+    if (stateOf(states, entity) !== String(state) || offLevel) active = false;
+  }
+  return { wrong, active: active && !wrong };
+}
+function nightLook(config, states, night) {
+  const s = config.settings;
+  if (!night || s.night_enabled !== true) return false;
+  if (s.night_needs_dark === false) return true;
+  const lights = Array.isArray(s.room_lights) && s.room_lights.length ? s.room_lights.map(String) : roomAll(config);
+  return !lights.some((e) => isOn2(states, e));
+}
+function nightFollows(config, states) {
+  const entity = config.settings.night_entity;
+  return typeof entity === "string" && entity !== "" ? isOn2(states, entity) : void 0;
+}
+function ledLook(b, config, states, night) {
+  const watched = watchedBy(b, config);
+  const scene = b.mode === "scene" && b.watch.length === 0;
+  if (watched.length === 0 && !scene) return null;
+  const s = config.settings;
+  const now = watched.map((e) => stateOf(states, e));
+  let fault = now.some((st) => GONE.has(st));
+  let on;
+  if (scene) {
+    const sc = sceneNow(b, states);
+    fault ||= sc.wrong;
+    on = sc.active;
+  } else {
+    const lit = now.filter((st) => ON_STATES.has(st) || isNumber(st) && Number(st) > 0).length;
+    on = (s.led_match ?? "any") === "any" ? lit > 0 : lit === now.length;
+  }
+  const nightColour = on ? b.nightOn : b.nightOff;
+  if (nightLook(config, states, night) && nightColour !== SAME_AS_DAY) return { on, colour: nightColour, brightness: int(s.night_brightness ?? 10) };
+  const onBrightness = int(s.led_on_brightness ?? 75);
+  const faultColour = String(s.fault_colour ?? "Red");
+  if (fault && faultColour !== TREAT_AS_OFF) return { on, colour: faultColour, brightness: onBrightness, fault: true };
+  if (!on) return { on, colour: b.off, brightness: int(s.led_off_brightness ?? 15) };
+  if (s.led_follow !== true) return { on, colour: b.on, brightness: onBrightness };
+  const levels = watched.filter((e) => isOn2(states, e)).map((e) => {
+    const v = states[e]?.attributes?.brightness;
+    return v === null || v === void 0 ? 100 : Math.round(float(v, 255) / 2.55);
+  });
+  return { on, colour: b.on, brightness: Math.max(levels.length ? Math.max(...levels) : 100, 5) };
+}
+
+// src/model/live-state.ts
+var ON_STATES2 = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
+var GONE2 = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
 function loadsOf(b, config, own = []) {
   if (b.mode === "room_off" || b.mode === "room_master") return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
   if (b.mode === "scene" && b.tap.kind === "scene") return [.../* @__PURE__ */ new Set([...b.tap.lights.map((l) => l.entity), ...own])];
@@ -11070,8 +12185,8 @@ function percent(s) {
 }
 function partOf(entity, states, nameOf) {
   const s = states[entity];
-  const gone = s === void 0 || GONE.has(s.state);
-  const on = !gone && ON_STATES.has(s.state);
+  const gone = s === void 0 || GONE2.has(s.state);
+  const on = !gone && ON_STATES2.has(s.state);
   const level = on ? percent(s) : void 0;
   const text2 = gone ? "Unavailable" : on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
   return { name: nameOf(entity), on, text: text2, gone, ...level !== void 0 ? { level } : {} };
@@ -11132,38 +12247,6 @@ function deviceLoad(config, states, nameOf, own = []) {
   return s && loads.length === 1 ? { ...s, name: nameOf(loads[0]) } : s;
 }
 
-// src/model/led-preview.ts
-var ON_STATES2 = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
-var num = (v, fallback) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
-function ledIsOn(b, config, states) {
-  const isOn = (e) => ON_STATES2.has(states[e]?.state ?? "");
-  if (b.watch.length === 0 && b.mode === "scene") {
-    if (b.tap.kind !== "scene") return false;
-    return b.tap.lights.every((l) => {
-      const s = states[l.entity];
-      if (s?.state !== l.state) return false;
-      const want = l.brightness ?? (l.brightness_pct !== void 0 ? l.brightness_pct * 2.55 : void 0);
-      if (want === void 0 || l.state !== "on" || !l.entity.startsWith("light.")) return true;
-      return Math.abs(num(s.attributes?.brightness, Number.NaN) - want) <= 5.1;
-    });
-  }
-  let watched = b.watch.length ? b.watch : b.targets;
-  if (b.watch.length === 0 && (b.mode === "room_off" || b.mode === "room_master"))
-    watched = [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
-  if (watched.length === 0) return false;
-  return config.settings.led_match === "all" ? watched.every(isOn) : watched.some(isOn);
-}
-var SAME_AS_DAY = "(same as day)";
-function ledLook(b, config, states, night) {
-  const on = ledIsOn(b, config, states);
-  const s = config.settings;
-  if (night && s.night_enabled === true) {
-    const colour = on ? b.nightOn : b.nightOff;
-    return { on, colour: colour === SAME_AS_DAY ? on ? b.on : b.off : colour, brightness: num(s.night_brightness, 10) };
-  }
-  return { on, colour: on ? b.on : b.off, brightness: on ? num(s.led_on_brightness, 75) : num(s.led_off_brightness, 15) };
-}
-
 // src/model/preview.ts
 var MODE_WORD = { room_off: "Room off", room_master: "Room", scene: "Scene" };
 function engravable(profile) {
@@ -11176,10 +12259,20 @@ function captionOf(profile, b, label, nameOf, engraving) {
   if (b.targets.length) return nameOf(b.targets[0]);
   return b.tap.kind === "none" ? "" : "Action";
 }
+function withAlert(buttons, shown) {
+  if (!shown || shown.buttons === null) return buttons;
+  const on = shown.buttons === "all" ? buttons.map((b) => b.number) : shown.buttons.filter((n) => buttons.some((b) => b.number === n));
+  return buttons.map((b) => {
+    const index = on.indexOf(b.number);
+    if (index < 0) return b;
+    const alert = { name: shown.name, effect: shown.effect, speed: shown.speed, index, of: on.length };
+    return { ...b, led: { colour: shown.colour, brightness: shown.brightness, alert } };
+  });
+}
 function drawnButtons(o) {
   const own = o.own;
   const drivesOwn = (i) => o.paddle?.[i] === true || (o.paddle?.[i] ?? null) === null && usesOwnLoad(o.config);
-  return o.labels.map((label, i) => {
+  const buttons = o.labels.map((label, i) => {
     const b = o.config.buttons[i];
     const engraving = engravable(o.profile) ? o.engravings?.[String(i + 1)] : void 0;
     return {
@@ -11187,17 +12280,22 @@ function drawnButtons(o) {
       label,
       caption: captionOf(o.profile, b, label, o.nameOf, engraving),
       ...engraving ? { engraved: true } : {},
-      led: o.profile.leds ? ledLook(b, o.config, o.states, o.night) : null,
+      led: o.profile.leds ? ledOf(b, o) : null,
       problem: sceneProblems(b).length > 0,
       does: tapText(b, o.nameOf, drivesOwn(i) ? o.profile.kind : void 0, own?.[i]),
       load: buttonLoad(b, o.config, o.states, own?.[i], o.nameOf)
     };
   });
+  return o.profile.leds ? withAlert(buttons, o.alert) : buttons;
 }
-function backlightOf(model, config, night) {
+function ledOf(b, o) {
+  const look = ledLook(b, o.config, o.states, o.night);
+  return look && { colour: look.colour, brightness: look.brightness, ...look.fault ? { fault: true } : {} };
+}
+function backlightOf(model, config, states, night) {
   if (model !== "C4-KC120277") return null;
   const s = config.settings;
-  return Number(night && s.night_enabled === true && s.night_backlight === true ? s.night_backlight_level : s.day_backlight_level);
+  return Number(s.night_backlight === true && nightLook(config, states, night) ? s.night_backlight_level : s.day_backlight_level);
 }
 
 // src/model/device-settings.ts
@@ -11243,7 +12341,7 @@ function ledSlot(key) {
   const part = parts.findIndex((re) => re.test(m[2]));
   return [slot, part === -1 ? parts.length : part];
 }
-function sortSettings(list2) {
+function sortSettings(list3) {
   const groupIndex = (s) => SETTING_GROUPS.findIndex((g) => g.key === s.group);
   const rank = (s) => {
     const order = ORDER[s.group];
@@ -11251,7 +12349,7 @@ function sortSettings(list2) {
     return i === -1 ? order.length : i;
   };
   const slot = (s) => ledSlot(s.key) ?? [-1, -1];
-  return [...list2].sort(
+  return [...list3].sort(
     (a, b) => groupIndex(a) - groupIndex(b) || rank(a) - rank(b) || slot(a)[0] - slot(b)[0] || slot(a)[1] - slot(b)[1] || a.key.localeCompare(b.key, "en", { numeric: true })
   );
 }
@@ -11332,6 +12430,28 @@ function deviceSettings(snap, deviceId, deviceName, automation) {
   return sortSettings(out);
 }
 
+// src/server/health.ts
+var healthEntity = (e, s) => ({
+  entityId: e.entity_id,
+  uniqueId: e.unique_id,
+  platform: e.platform,
+  disabled: !!e.disabled_by,
+  ...s ? { state: s.state } : {},
+  ...typeof s?.attributes?.device_class === "string" ? { deviceClass: s.attributes.device_class } : {}
+});
+function healthOf(snap, deviceId) {
+  return deviceHealth(snap.entities.filter((e) => e.device_id === deviceId).map((e) => healthEntity(e, snap.states[e.entity_id])));
+}
+function healthMarks(snap) {
+  const mine = new Map(snap.devices.filter((d) => profileOf(d.model_id) || remoteProfileOf(d.model_id)).map((d) => [d.id, []]));
+  for (const e of snap.entities) if (e.device_id) mine.get(e.device_id)?.push(healthEntity(e, snap.states[e.entity_id]));
+  return [...mine].map(([id, entities2]) => `${id} ${healthMark(deviceHealth(entities2))}`).join("\n");
+}
+function mayChangeHealth(before, next) {
+  if (before?.state === next?.state) return false;
+  return before?.state === "unavailable" || next?.state === "unavailable" || (next ?? before)?.attributes?.device_class === "battery";
+}
+
 // src/server/inventory.ts
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
@@ -11354,7 +12474,7 @@ function ownLoadsByButton(profile, labels, own) {
 }
 function paddleDrives(snap, deviceId, model, buttons) {
   const mine = snap.entities.filter((e) => e.device_id === deviceId && !e.disabled_by);
-  const stateOf = (re) => {
+  const stateOf2 = (re) => {
     const e = mine.find((x) => re.test(x.unique_id) || re.test(x.entity_id));
     if (!e) return void 0;
     const s = snap.states[e.entity_id]?.state;
@@ -11362,7 +12482,7 @@ function paddleDrives(snap, deviceId, model, buttons) {
   };
   const per = (fn) => Array.from({ length: buttons }, (_, i) => fn(i));
   if (model === "C4-APD120" || model === "C4-SW120277") {
-    const halves = ["top", "bottom"].map((h) => stateOf(behaviourOf(h)));
+    const halves = ["top", "bottom"].map((h) => stateOf2(behaviourOf(h)));
     return per((i) => {
       if (i > 1) return null;
       const s = halves[i];
@@ -11370,7 +12490,7 @@ function paddleDrives(snap, deviceId, model, buttons) {
     });
   }
   if (model === "C4-DIM1-Z") {
-    const local = stateOf(LOCAL_CONTROL);
+    const local = stateOf2(LOCAL_CONTROL);
     return per(() => local === void 0 || local === null ? null : local === "on");
   }
   return per(() => null);
@@ -11393,15 +12513,15 @@ function sharedWith(snap, catalogue2, me, mine) {
   });
 }
 var REMOTE_BLUEPRINTS = ["c4_remote", ...OLDER_REMOTE_BLUEPRINTS];
-function remoteBlueprintOf(path4) {
-  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path4);
+function remoteBlueprintOf(path5) {
+  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path5);
   return m && REMOTE_BLUEPRINTS.includes(m[1]) ? m[1] : void 0;
 }
 function remoteInputOf(blueprint) {
   return blueprint === "c4_sr260_menu_dispatcher" ? "sr260_device" : "remote";
 }
-function isC4DevicePath(path4) {
-  return /(^|\/)c4_device\.yaml$/.test(path4);
+function isC4DevicePath(path5) {
+  return /(^|\/)c4_device\.yaml$/.test(path5);
 }
 var ieeeOf = (d) => d.identifiers.find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1].slice("zigbee2mqtt_".length).toLowerCase() ?? null;
 function eventsEntityOf(snap, deviceId, ieee) {
@@ -11420,7 +12540,8 @@ function listDevices(snap) {
     const events2 = eventsEntityOf(snap, d.id, ieee);
     const mine = snap.automations.filter((a2) => a2.inputs.c4_device === d.id);
     const a = mine[0];
-    const problems = [];
+    const health = healthOf(snap, d.id);
+    const problems = healthProblems(health);
     if (!events2) problems.push(NO_EVENTS);
     if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
     out.push({
@@ -11432,7 +12553,8 @@ function listDevices(snap) {
       ieee,
       automation: a ? { id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled } : null,
       eventsEntity: events2,
-      problems
+      problems,
+      health
     });
   }
   const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
@@ -11478,31 +12600,40 @@ function keycapsOf(snap, ieee) {
     beyond: caps ? [...new Set(caps.map((c) => c.button))].filter((n) => n > 6) : []
   };
 }
-function devicePreviews(snap, catalogue2, looks2 = {}) {
+function devicePreviews(snap, catalogue2, looks2 = {}, alertCatalogue2) {
   const nameOf = (e) => String(snap.states[e]?.attributes?.friendly_name ?? e);
   const out = {};
   const house = houseOf(snap);
+  const alerts = alertCatalogue2 ? snap.ledAlerts.map((a) => ({ alias: a.alias, enabled: a.enabled, alert: readAlert(a.inputs, alertCatalogue2) })) : [];
   for (const summary of house.devices) {
     const { profile, config, labels, keycaps, own, drives, ownByButton } = setupOf(snap, summary, catalogue2);
     const look = looks2[summary.id];
+    const night = nightFollows(config, snap.states) === true;
+    const alert = profile.leds ? shownAlert(
+      alerts.filter((a) => a.alert.devices.includes(summary.id)),
+      snap.states,
+      summary.model
+    ) : null;
     out[summary.id] = {
       buttons: drawnButtons({
         profile,
         labels,
         config,
         states: snap.states,
-        night: false,
+        night,
         nameOf,
         engravings: look?.engravings,
         own: ownByButton,
-        paddle: drives
+        paddle: drives,
+        alert
       }),
-      backlight: backlightOf(summary.model, config, false),
+      backlight: backlightOf(summary.model, config, snap.states, night),
       caps: keycaps?.caps ?? null,
       finish: look?.finish ?? null,
       // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
       load: deviceLoad(config, snap.states, nameOf, ownByButton),
-      elsewhere: elsewhereOf(snap, house, summary, catalogue2, { config, labels, own, drives }).move !== null
+      elsewhere: elsewhereOf(snap, house, summary, catalogue2, { config, labels, own, drives }).move !== null,
+      alert: alert && shownWords(alert, labels)
     };
   }
   return out;
@@ -11531,9 +12662,9 @@ function houseOf(snap) {
 }
 function topicLights(lights, topic) {
   const parts = topic.toLowerCase().replace(/\/set(?:\/.*)?$/, "").split("/");
-  for (const path4 of [parts, parts.slice(0, -1)])
-    for (let i = 1; i < path4.length; i++) {
-      const found = lights.get(path4.slice(i).join("/"));
+  for (const path5 of [parts, parts.slice(0, -1)])
+    for (let i = 1; i < path5.length; i++) {
+      const found = lights.get(path5.slice(i).join("/"));
       if (found) return found;
     }
   return [];
@@ -11594,80 +12725,237 @@ function deviceDetail(snap, id, catalogue2, look = null) {
   };
 }
 
-// src/model/led-alert.ts
-var ALERT_BLUEPRINT = "c4_kp_led_notify";
-function isLedAlertPath(path4) {
-  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path4);
+// src/model/screen-preview.ts
+var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
+var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
+var GONE3 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
+function roundHalfEven(x) {
+  const floor = Math.floor(x);
+  const diff = x - floor;
+  return diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
 }
-var INPUT = {
-  devices: "keypads",
-  watch: "watch_entities",
-  state: "trigger_to",
-  hold: "hold",
-  buttons: "buttons",
-  effect: "effect",
-  color: "color",
-  speed: "speed",
-  count: "count",
-  leadIn: "lead_in",
-  duration: "duration",
-  brightness: "brightness",
-  nightBrightness: "night_brightness",
-  night: "night_entity",
-  priority: "priority",
-  mute: "mute_entity"
-};
-var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
-var number = (v, fallback) => {
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : fallback;
-};
-function effective3(inputs, catalogue2, key) {
-  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
+var cut = (text2, n) => [...text2].slice(0, Math.max(0, n)).join("").trim();
+var hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+function rgbOf(value) {
+  return Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === "number") ? value : [255, 255, 255];
 }
-function readAlert(inputs, catalogue2) {
-  const v = (field) => effective3(inputs, catalogue2, INPUT[field]);
-  const night = v("night");
+function shownColour(rgb) {
+  const [r, g, b] = [Math.floor(rgb[0] / 32), Math.floor(rgb[1] / 32), Math.floor(rgb[2] / 64)];
+  return hex([Math.round(r * 255 / 7), Math.round(g * 255 / 7), Math.round(b * 255 / 3)]);
+}
+function screenLook(o) {
+  const s = o.settings;
+  const stateOf2 = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
+  const maxLength = Number(s.max_length ?? 19);
+  let room = String(s.room_name ?? "").trim();
+  const helper = stateOf2(entityOf(s.room_helper));
+  if (!room && !GONE3.has(helper)) room = o.areaName(helper) ?? "";
+  if (!room) room = o.area ?? "";
+  if (!room) room = String(s.fallback_room ?? "").trim();
+  const player = entityOf(s.screen_player);
+  const playState = player ? stateOf2(player) : "off";
+  const attrs = player ? o.states[player]?.attributes ?? {} : {};
+  const app = OFF.has(playState) ? "" : cut(String(attrs.app_name || attrs.source || ""), maxLength);
+  return { line1: cut(room, maxLength), line2: s.show_app === false ? null : app, colour: o.profile.textColour ? colourOf(o, playState) : null };
+}
+function colourOf(o, playState) {
+  const s = o.settings;
+  const alerts = Array.isArray(s.alert_entities) ? s.alert_entities : [];
+  const alert = alerts.some((e) => ALERT.has(o.states[String(e)]?.state ?? ""));
+  const darkEntity = entityOf(s.dark_entity);
+  const dark = o.dark ?? (darkEntity !== "" && o.states[darkEntity]?.state === "on");
+  const fixed = Number(s.night_level ?? 40);
+  const helper = entityOf(s.night_level_entity);
+  const fromHelper = helper ? Number.parseFloat(o.states[helper]?.state ?? "") : Number.NaN;
+  const level = helper ? Math.min(Math.max(Number.isFinite(fromHelper) ? fromHelper : fixed, 0), 100) : fixed;
+  const base = rgbOf(alert ? s.alert_color : playState === "playing" ? s.playing_color : playState === "paused" ? s.paused_color : s.idle_color);
+  const k2 = dark && !alert ? level / 100 : 1;
+  const rgb = base.map((c, i) => {
+    const v = Math.min(Math.max(roundHalfEven(c * k2), 0), 255);
+    return c > 0 ? Math.max(v, i < 2 ? 32 : 64) : v;
+  });
+  return { sent: hex(rgb), shown: shownColour(rgb) };
+}
+
+// src/server/remotes.ts
+var refOf = (a) => ({ id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled });
+function automationsOf(snap, deviceId) {
+  return snap.remoteAutomations.filter((a) => a.inputs[remoteInputOf(a.blueprint)] === deviceId);
+}
+function listRemotes(snap) {
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const out = [];
+  for (const d of snap.devices) {
+    const profile = remoteProfileOf(d.model_id);
+    if (!profile) continue;
+    const ieee = ieeeOf(d);
+    const events2 = eventsEntityOf(snap, d.id, ieee);
+    const all = automationsOf(snap, d.id);
+    const mine = all.filter((a) => a.blueprint === "c4_remote");
+    const older = all.filter((a) => a.blueprint !== "c4_remote");
+    const olderNames = (list3) => [...new Set(list3.map((a) => a.blueprint))].join(", ");
+    const olderOn = older.filter((a) => a.enabled);
+    const health = healthOf(snap, d.id);
+    const problems = healthProblems(health);
+    if (!events2) problems.push(NO_EVENTS);
+    if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
+    if (mine.length && olderOn.length)
+      problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
+    else if (!mine.length && older.length)
+      problems.push(`${OLDER_ONLY} (${olderNames(older)}). Studio edits c4_remote: open the remote and click Move to c4_remote.`);
+    out.push({
+      id: d.id,
+      name: d.name_by_user || d.name || profile.name,
+      area: d.area_id && areas.get(d.area_id) || null,
+      model: profile.model,
+      modelName: profile.name,
+      ieee,
+      automation: mine[0] ? refOf(mine[0]) : null,
+      older: older.map((a) => ({ ...refOf(a), blueprint: a.blueprint })),
+      eventsEntity: events2,
+      problems,
+      health
+    });
+  }
+  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
+  return out.sort((x, y) => key(x).localeCompare(key(y)));
+}
+function setupOf2(snap, summary, rules) {
+  const profile = remoteProfileOf(summary.model);
+  const inputs = snap.remoteAutomations.find((a) => a.id === summary.automation?.id)?.inputs ?? { remote: summary.id };
+  const config = readRemoteConfig(inputs, rules);
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const screen = screenLook({ profile, settings: config.settings, states: snap.states, area: summary.area, areaName: (id) => areas.get(id) ?? null });
+  return { profile, inputs, config, screen };
+}
+function remotePreviews(snap, rules) {
+  return Object.fromEntries(listRemotes(snap).map((r) => [r.id, { screen: setupOf2(snap, r, rules).screen }]));
+}
+function remoteDetail(snap, id, rules) {
+  const summary = listRemotes(snap).find((r) => r.id === id);
+  if (!summary) return void 0;
+  const { profile, inputs, config, screen } = setupOf2(snap, summary, rules);
+  const entities2 = {};
+  for (const e of namedEntities(inputs)) {
+    const s = snap.states[e];
+    if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
+  }
+  return { ...summary, profile, config, entities: entities2, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
+}
+
+// src/server/export-import.ts
+function keptOf({ snap, looks: looks2, backups: backups2, alertCatalogue: alertCatalogue2 }) {
+  const all = looks2.all();
+  const earlier = (automation) => automation ? backups2.list(automation) : [];
+  const devices = listDevices(snap);
+  const named = new Map(devices.map((d) => [d.id, d]));
+  const kept = (d, look) => ({
+    ieee: d.ieee,
+    id: d.id,
+    name: d.name,
+    model: d.model,
+    appearance: look ? all[d.id] ?? null : null,
+    automation: d.automation?.id ?? null,
+    earlier: earlier(d.automation?.id)
+  });
   return {
-    devices: list(v("devices")),
-    watch: list(v("watch")),
-    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
-    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
-    buttons: String(v("buttons") ?? "all"),
-    effect: String(v("effect") ?? "blink"),
-    color: String(v("color") ?? "white"),
-    speed: number(v("speed"), 800),
-    count: number(v("count"), 3),
-    leadIn: number(v("leadIn"), 0),
-    duration: number(v("duration"), 0),
-    brightness: number(v("brightness"), 100),
-    nightBrightness: number(v("nightBrightness"), 0),
-    night: typeof night === "string" ? night : list(night)[0] ?? "",
-    priority: number(v("priority"), 10),
-    mute: list(v("mute"))
+    devices: devices.map((d) => kept(d, true)),
+    remotes: listRemotes(snap).map((r) => kept(r, false)),
+    alerts: snap.ledAlerts.map((a) => ({
+      id: a.id,
+      name: a.alias,
+      devices: readAlert(a.inputs, alertCatalogue2).devices.map((id) => {
+        const d = named.get(id);
+        return { ieee: d?.ieee ?? null, id, name: d?.name ?? "", model: d?.model ?? "" };
+      }),
+      earlier: earlier(a.id)
+    }))
   };
 }
-function inputValue(field, alert) {
-  if (field === "night") return alert.night ? alert.night : [];
-  return alert[field];
+function exportFile(kept, studio, now = Date.now()) {
+  return writeExport({ studio, now, ...keptOf(kept) });
 }
-function writeAlert(alert, base, catalogue2) {
-  const out = structuredClone(base);
-  for (const field of Object.keys(INPUT)) {
-    const key = INPUT[field];
-    const next = inputValue(field, alert);
-    if (!same3(next, effective3(base, catalogue2, key))) out[key] = structuredClone(next);
+var exportName = (file) => `control4-studio-export-${file.exported.slice(0, 10)}.json`;
+var isRecord7 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function importFile(kept, body, now = Date.now()) {
+  if (!isRecord7(body) || typeof body.text !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  const read2 = readExport(body.text, { now });
+  if (!read2.ok) return { ok: false, status: 400, error: `${read2.error} Nothing was changed.` };
+  const house = keptOf(kept);
+  const here2 = (d) => ({ ...d, kept: d.earlier.map((v) => v.at) });
+  const plan2 = planImport({
+    file: read2.file,
+    refused: read2.refused,
+    here: {
+      devices: house.devices.map(here2),
+      remotes: house.remotes.map(here2),
+      alerts: house.alerts.map((a) => ({ id: a.id, name: a.name, kept: a.earlier.map((v) => v.at) }))
+    },
+    replace: body.replace === true,
+    keep: KEEP
+  });
+  if (body.apply !== true) return { ok: true, applied: false, summary: plan2.summary };
+  try {
+    for (const { id, look } of plan2.looks) kept.looks.set(id, look);
+    for (const { automation, add } of plan2.versions) {
+      for (const v of add) kept.backups.add(automation, v.at, v.config);
+      kept.backups.prune(automation);
+    }
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return {
+      ok: false,
+      status: 500,
+      error: `Studio couldn't write everything from the file (${why}). What it wrote stays: import the file again to finish.`
+    };
   }
-  return out;
+  return { ok: true, applied: true, summary: plan2.summary };
 }
-function alertProblems(alert) {
-  const problems = [];
-  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
-  if (alert.watch.length === 0) problems.push("Pick what it watches.");
-  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
-  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
-  return problems;
+
+// src/server/getting-started.ts
+var count2 = (n, one2) => `${n} ${one2}${n === 1 ? "" : "s"}`;
+function startBlueprint(status, known) {
+  if (!status.readable) return { state: known ? "unread" : "missing" };
+  if (status.same) return { state: "same" };
+  const parts = [
+    status.onlyBundled.length ? `lacks ${count2(status.onlyBundled.length, "input")} Studio's has` : "",
+    status.onlyInstalled.length ? `has ${count2(status.onlyInstalled.length, "input")} Studio's doesn't` : "",
+    status.changedDefaults.length ? `has ${count2(status.changedDefaults.length, "other default")}` : ""
+  ].filter(Boolean);
+  const differs = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return { state: "differs", ...differs ? { differs } : {} };
+}
+function startDevices(snap) {
+  const of = (d, remote) => ({
+    id: d.id,
+    name: d.name,
+    remote,
+    base: d.ieee && snap.z2m[d.ieee]?.base || null,
+    events: d.eventsEntity !== null,
+    setUp: d.automation !== null
+  });
+  return [...listDevices(snap).map((d) => of(d, false)), ...listRemotes(snap).map((r) => of(r, true))];
+}
+function startFacts(snap, overview, blueprints) {
+  const o = overview;
+  return {
+    mqtt: !o ? { ok: false } : o.mqttError === void 0 ? { ok: true } : { ok: false, why: o.mqttError },
+    instances: (o?.instances ?? []).map((i) => ({ base: i.base, externalJs: i.externalJs, version: i.version, problems: i.problems })),
+    ...o?.latest ? { latest: { tag: o.latest.tag, version: o.latest.version } } : {},
+    blueprints,
+    devices: startDevices(snap),
+    alerts: snap.ledAlerts.length
+  };
+}
+
+// src/server/ha.ts
+function endpointFromEnv(env) {
+  if (env.SUPERVISOR_TOKEN) return { rest: "http://supervisor/core/api", ws: "ws://supervisor/core/websocket", token: env.SUPERVISOR_TOKEN };
+  if (env.HA_URL && env.HA_TOKEN) {
+    const base = env.HA_URL.replace(/\/+$/, "");
+    return { rest: `${base}/api`, ws: `${base.replace(/^http/, "ws")}/api/websocket`, token: env.HA_TOKEN };
+  }
+  return void 0;
 }
 
 // src/server/save.ts
@@ -11715,124 +13003,374 @@ function sameInputs(written, readBack) {
   return canonical2(written.use_blueprint?.input ?? {}) === canonical2(readBack?.use_blueprint?.input ?? {});
 }
 
-// src/model/screen-preview.ts
-var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
-var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
-var GONE2 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
-function roundHalfEven(x) {
-  const floor = Math.floor(x);
-  const diff = x - floor;
-  return diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
+// src/model/c4-device-run.ts
+var LED_RUNS = ["led", "led_bri", "boot", "reload"];
+var KEEP_ON = "keep_on";
+var ON_LEVEL = "on_level";
+var MULTI_TAPS = { double: "double", triple: "triple", quad: "quadruple" };
+function readRun(variables, passes) {
+  const bi = typeof variables.bi === "number" ? variables.bi : -1;
+  const run = {
+    passes,
+    does: "nothing",
+    trigger: String(variables.tid ?? ""),
+    button: bi >= 0 ? bi + 1 : null,
+    targets: Array.isArray(variables.tgt) ? [...variables.tgt] : [],
+    variables
+  };
+  if (!passes) return run;
+  if (LED_RUNS.includes(run.trigger)) return { ...run, does: "leds" };
+  if (run.trigger === KEEP_ON) return { ...run, does: "keep load on" };
+  if (run.trigger === ON_LEVEL) return { ...run, does: "set on-level" };
+  const gesture = typeof variables.gesture === "string" && Object.hasOwn(MULTI_TAPS, variables.gesture) ? MULTI_TAPS[variables.gesture] : void 0;
+  const says = [];
+  if (variables.is_tap === true) says.push("tap");
+  if (variables.early === true) says.push("early commit");
+  if (variables.hold_candidate === true) says.push("hold");
+  if (variables.fan_hold === true) says.push("fan hold");
+  if (gesture) says.push(variables.night_tap === true ? "room night" : gesture);
+  if (says.length !== 1)
+    throw new Error(`c4_device: a run on '${run.trigger}' passes, but its variables say ${says.length ? says.join(" and ") : "nothing to do"}`);
+  return { ...run, does: says[0] };
 }
-var cut = (text2, n) => [...text2].slice(0, Math.max(0, n)).join("").trim();
-var hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-function rgbOf(value) {
-  return Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === "number") ? value : [255, 255, 255];
+var isRecord8 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function stepEntries(steps2) {
+  return Object.values(steps2).flat().filter((e) => isRecord8(e)).sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
 }
-function shownColour(rgb) {
-  const [r, g, b] = [Math.floor(rgb[0] / 32), Math.floor(rgb[1] / 32), Math.floor(rgb[2] / 64)];
-  return hex([Math.round(r * 255 / 7), Math.round(g * 255 / 7), Math.round(b * 255 / 3)]);
+var entityIds = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.filter((e) => typeof e === "string") : [];
+function actionCall(result) {
+  const params = result?.params;
+  if (!isRecord8(params) || typeof params.domain !== "string" || typeof params.service !== "string") return void 0;
+  const data = isRecord8(params.service_data) ? params.service_data : {};
+  const target = isRecord8(params.target) ? params.target : {};
+  return { action: `${params.domain}.${params.service}`, entities: [.../* @__PURE__ */ new Set([...entityIds(target.entity_id), ...entityIds(data.entity_id)])], data };
 }
-function screenLook(o) {
-  const s = o.settings;
-  const stateOf = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
-  const maxLength = Number(s.max_length ?? 19);
-  let room = String(s.room_name ?? "").trim();
-  const helper = stateOf(entityOf(s.room_helper));
-  if (!room && !GONE2.has(helper)) room = o.areaName(helper) ?? "";
-  if (!room) room = o.area ?? "";
-  if (!room) room = String(s.fallback_room ?? "").trim();
-  const player = entityOf(s.screen_player);
-  const playState = player ? stateOf(player) : "off";
-  const attrs = player ? o.states[player]?.attributes ?? {} : {};
-  const app = OFF.has(playState) ? "" : cut(String(attrs.app_name || attrs.source || ""), maxLength);
-  return { line1: cut(room, maxLength), line2: s.show_app === false ? null : app, colour: o.profile.textColour ? colourOf(o, playState) : null };
-}
-function colourOf(o, playState) {
-  const s = o.settings;
-  const alerts = Array.isArray(s.alert_entities) ? s.alert_entities : [];
-  const alert = alerts.some((e) => ALERT.has(o.states[String(e)]?.state ?? ""));
-  const darkEntity = entityOf(s.dark_entity);
-  const dark = o.dark ?? (darkEntity !== "" && o.states[darkEntity]?.state === "on");
-  const fixed = Number(s.night_level ?? 40);
-  const helper = entityOf(s.night_level_entity);
-  const fromHelper = helper ? Number.parseFloat(o.states[helper]?.state ?? "") : Number.NaN;
-  const level = helper ? Math.min(Math.max(Number.isFinite(fromHelper) ? fromHelper : fixed, 0), 100) : fixed;
-  const base = rgbOf(alert ? s.alert_color : playState === "playing" ? s.playing_color : playState === "paused" ? s.paused_color : s.idle_color);
-  const k2 = dark && !alert ? level / 100 : 1;
-  const rgb = base.map((c, i) => {
-    const v = Math.min(Math.max(roundHalfEven(c * k2), 0), 255);
-    return c > 0 ? Math.max(v, i < 2 ? 32 : 64) : v;
-  });
-  return { sent: hex(rgb), shown: shownColour(rgb) };
+function readTrace(trace) {
+  const whole2 = isRecord8(trace) ? trace : {};
+  const steps2 = isRecord8(whole2.trace) ? whole2.trace : {};
+  const triggerKey = Object.keys(steps2).find((k2) => /^trigger(\/\d+)?$/.test(k2));
+  if (!triggerKey) throw new Error("c4_device trace: it has no trigger step, so no top-level variables");
+  const first = (key) => steps2[key]?.[0];
+  const { this: _this, trigger: _trigger, context: _context, ...variables } = first(triggerKey)?.changed_variables ?? {};
+  const passes = first("condition/0")?.result?.result === true;
+  const entries = stepEntries(steps2);
+  const set = (name) => entries.find((e) => e.changed_variables && Object.hasOwn(e.changed_variables, name))?.changed_variables?.[name];
+  const calls = set("calls");
+  const hears = set("hears");
+  const stop = entries.find((e) => typeof e.result?.stop === "string")?.result?.stop;
+  const stepError = entries.find((e) => typeof e.error === "string")?.error;
+  const error = typeof whole2.error === "string" ? whole2.error : stepError;
+  return {
+    ...readRun(variables, passes),
+    leds: Array.isArray(calls) ? calls : [],
+    actions: entries.flatMap((e) => actionCall(e.result) ?? []),
+    ...typeof hears === "boolean" ? { hears } : {},
+    ...typeof stop === "string" ? { stop } : {},
+    ...typeof error === "string" && error ? { error } : {},
+    running: whole2.state === "running"
+  };
 }
 
-// src/server/remotes.ts
-var refOf = (a) => ({ id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled });
-function automationsOf(snap, deviceId) {
-  return snap.remoteAutomations.filter((a) => a.inputs[remoteInputOf(a.blueprint)] === deviceId);
+// src/model/run-view.ts
+var STORED_TRACES = 5;
+var DID = {
+  nothing: "Nothing",
+  tap: "Tap",
+  "early commit": "Tap",
+  hold: "Hold",
+  "fan hold": "Hold",
+  double: "Double tap",
+  triple: "Triple tap",
+  quadruple: "Quadruple tap",
+  "room night": "Room Night Mode",
+  leds: "LEDs",
+  "keep load on": "Load kept on",
+  "set on-level": "On level set"
+};
+var EVENTS = {
+  press: "the press itself",
+  release: "the release",
+  tap: "the tap",
+  double: "the double tap",
+  triple: "the triple tap",
+  quad: "the quadruple tap",
+  fast_tap: "the fast tap count",
+  fast_double: "the fast double-tap count",
+  fast_triple: "the fast triple-tap count",
+  fast_quad: "the fast quadruple-tap count",
+  known: "the first tap",
+  hold: "the hold"
+};
+var VERBS = {
+  turn_on: "Turned on",
+  turn_off: "Turned off",
+  toggle: "Toggled",
+  increase_speed: "Sped up",
+  decrease_speed: "Slowed down",
+  set_percentage: "Set the speed of",
+  apply: "Set the scene on"
+};
+var isRecord9 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function isLedPublish(data) {
+  let payload = data.payload;
+  if (typeof payload === "string") {
+    try {
+      payload = JSON.parse(payload);
+    } catch {
+      return false;
+    }
+  }
+  return isRecord9(payload) && "led_status" in payload;
 }
-function listRemotes(snap) {
-  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
-  const out = [];
-  for (const d of snap.devices) {
-    const profile = remoteProfileOf(d.model_id);
-    if (!profile) continue;
-    const ieee = ieeeOf(d);
-    const events2 = eventsEntityOf(snap, d.id, ieee);
-    const all = automationsOf(snap, d.id);
-    const mine = all.filter((a) => a.blueprint === "c4_remote");
-    const older = all.filter((a) => a.blueprint !== "c4_remote");
-    const olderNames = (list2) => [...new Set(list2.map((a) => a.blueprint))].join(", ");
-    const olderOn = older.filter((a) => a.enabled);
-    const problems = [];
-    if (!events2) problems.push(NO_EVENTS);
-    if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
-    if (mine.length && olderOn.length)
-      problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
-    else if (!mine.length && older.length)
-      problems.push(`${OLDER_ONLY} (${olderNames(older)}). Studio edits c4_remote: open the remote and click Move to c4_remote.`);
-    out.push({
-      id: d.id,
-      name: d.name_by_user || d.name || profile.name,
-      area: d.area_id && areas.get(d.area_id) || null,
-      model: profile.model,
-      modelName: profile.name,
-      ieee,
-      automation: mine[0] ? refOf(mine[0]) : null,
-      older: older.map((a) => ({ ...refOf(a), blueprint: a.blueprint })),
-      eventsEntity: events2,
-      problems
+function actOf(call, nameOf) {
+  const [domain, service] = call.action.split(".");
+  if (call.action === "mqtt.publish") return isLedPublish(call.data) ? void 0 : { what: "Published to", on: [String(call.data.topic ?? "MQTT")] };
+  const entities2 = call.action === "scene.apply" && isRecord9(call.data.entities) ? Object.keys(call.data.entities) : call.entities;
+  const step = Number(call.data.brightness_step_pct ?? call.data.brightness_step ?? 0);
+  const verb = service === "turn_on" && step ? step > 0 ? "Brightened" : "Dimmed" : VERBS[service];
+  if (!verb || (domain === "script" || domain === "scene") && service === "turn_on")
+    return { what: entities2.length ? `Called ${call.action} on` : `Called ${call.action}`, on: entities2.map(nameOf) };
+  return { what: verb, on: entities2.map(nameOf) };
+}
+function actsOf(run, nameOf) {
+  const seen = /* @__PURE__ */ new Set();
+  return run.actions.flatMap((c) => {
+    const act = actOf(c, nameOf);
+    const key = JSON.stringify(act);
+    if (!act || seen.has(key)) return [];
+    seen.add(key);
+    return [act];
+  });
+}
+function whyNotPassed(run) {
+  const event = EVENTS[run.trigger];
+  if (run.button === null || !event) return "The automation's condition did not pass, so it did nothing.";
+  return `The automation's condition did not pass for ${event}: another event of the same press acts, or this button has nothing set for it.`;
+}
+function whyRunning(run) {
+  if (run.does === "early commit") return "Still running: it is waiting for the tap count.";
+  if (run.does === "hold" || run.does === "fan hold") return "Still running: the button is held, or it is waiting to see whether it is a hold.";
+  return "Still running.";
+}
+function whyNoAct(run) {
+  if (run.stop === "Not a single tap") return "The press was not a single tap, so this run left it to the run for its tap count.";
+  if (run.stop) return `It stopped itself: ${run.stop}.`;
+  if ((run.does === "hold" || run.does === "fan hold") && run.trigger === "press") return "It waited for a hold, and the button was let go first.";
+  if (run.does === "leds") return "It sent no LED change.";
+  return "It ran, but called no action.";
+}
+function ending(how, run, acted) {
+  if (!run.passes) return { outcome: "nothing", why: whyNotPassed(run) };
+  if (run.error) return { outcome: "stopped", why: `It stopped on an error, so what it called may not have happened: ${run.error}` };
+  if (how === "failed_max_runs" || how === "failed_single")
+    return { outcome: "stopped", why: "Too many runs of this automation were going at once, so this one did not start." };
+  if (how === "cancelled")
+    return { outcome: "stopped", why: "It was cut short: Home Assistant restarted, its automations were reloaded, or the automation was turned off." };
+  if (run.running) return { outcome: "running", why: whyRunning(run) };
+  if (!acted) return { outcome: "nothing", why: whyNoAct(run) };
+  if (run.hears === false) return { outcome: "did", why: "This device has no Control4 events entity, so the automation can't hear its buttons." };
+  return { outcome: "did" };
+}
+function runView(summary, trace, nameOf) {
+  const started = Date.parse(summary.timestamp.start);
+  const base = { id: summary.run_id, at: Number.isNaN(started) ? summary.timestamp.start : new Date(started).toISOString() };
+  let run;
+  try {
+    run = readTrace(trace);
+  } catch (e) {
+    return {
+      ...base,
+      button: null,
+      kind: "unread",
+      did: "A run Studio can't read",
+      outcome: "stopped",
+      acts: [],
+      leds: [],
+      passed: false,
+      why: `${e.message}. Its trace in Home Assistant has it all.`
+    };
+  }
+  const acts = actsOf(run, nameOf);
+  const how = isRecord9(trace) && "script_execution" in trace ? trace.script_execution : summary.script_execution;
+  const { outcome, why } = ending(how, run, acts.length > 0 || run.leds.length > 0);
+  const did = run.trigger === "boot" ? "LEDs, as Home Assistant started" : run.trigger === "reload" ? "LEDs, as automations reloaded" : DID[run.does];
+  return {
+    ...base,
+    button: run.button,
+    kind: run.does,
+    did: run.passes ? did : "Nothing",
+    outcome,
+    acts,
+    leds: run.leds,
+    passed: run.passes,
+    ...why ? { why } : {}
+  };
+}
+
+// src/server/demo-runs.ts
+import { randomUUID } from "node:crypto";
+var list2 = (x) => Array.isArray(x) ? x.filter((e) => typeof e === "string") : typeof x === "string" ? [x] : [];
+function callsOf2(actions) {
+  return (Array.isArray(actions) ? actions : []).flatMap(
+    (a) => typeof a?.action === "string" ? [{ action: a.action, entities: list2(a.target?.entity_id), ...a.data ? { data: a.data } : {} }] : []
+  );
+}
+function buttonsOf(inputs) {
+  const targetsOf = (n) => list2(inputs[`b${n}_targets`]);
+  const room = [...new Set([1, 2, 3, 4, 5, 6].flatMap(targetsOf))];
+  return [1, 2, 3, 4, 5, 6].map((n) => {
+    const mode = String(inputs[`b${n}_mode`] ?? "toggle");
+    const targets = mode === "room_off" || mode === "room_master" ? room : targetsOf(n);
+    const custom = callsOf2(inputs[`b${n}_action`]);
+    const service = mode === "on" ? "turn_on" : mode === "off" || mode === "room_off" ? "turn_off" : "toggle";
+    const tap = custom.length ? custom : targets.length ? [{ action: `homeassistant.${service}`, entities: targets }] : [];
+    return {
+      n,
+      targets,
+      hold: inputs[`b${n}_hold`] === true,
+      tap,
+      double: callsOf2(inputs[`b${n}_double`]),
+      on: String(inputs[`b${n}_on`] ?? "Cyan"),
+      off: String(inputs[`b${n}_off`] ?? "Off")
+    };
+  });
+}
+var iso = (ms) => new Date(ms).toISOString().replace("Z", "+00:00");
+function demoTrace(automationId, r) {
+  let tick = r.at;
+  const step = (path5, more) => ({ path: path5, timestamp: iso(tick++), ...more });
+  const trace = {
+    "trigger/0": [
+      step("trigger/0", {
+        changed_variables: {
+          // Home Assistant's own two, which the reader leaves out, then the blueprint's
+          this: { entity_id: `automation.${automationId}`, state: "on" },
+          trigger: { id: r.button === null ? r.tid : "event", platform: r.button === null ? "state" : "event.received" },
+          tid: r.tid,
+          bi: r.button === null ? -1 : r.button - 1,
+          tgt: r.targets ?? [],
+          is_tap: false,
+          early: false,
+          hold_candidate: false,
+          fan_hold: false,
+          gesture: "",
+          night_tap: false,
+          ...r.says
+        }
+      })
+    ],
+    "condition/0": [step("condition/0", { result: { result: !r.fails, entities: [] } })]
+  };
+  const branch = `action/0/choose/${r.button === null ? 1 : 0}`;
+  if (!r.fails) {
+    trace["action/0"] = [step("action/0", { result: { choice: r.button === null ? 1 : 0 } })];
+    if (r.leds) trace[`${branch}/sequence/2`] = [step(`${branch}/sequence/2`, { changed_variables: { calls: r.leds } })];
+    const calls = [
+      ...r.calls ?? [],
+      ...(r.leds ?? []).map((led) => ({
+        action: "mqtt.publish",
+        entities: [],
+        data: { topic: "control4/0x000fff0000000001/set", payload: { led_status: led } }
+      }))
+    ];
+    calls.forEach((c, i) => {
+      const [domain, service] = c.action.split(".");
+      const path5 = `${branch}/sequence/${3 + i}`;
+      const failed = r.error && i === calls.length - 1;
+      trace[path5] = [
+        step(path5, {
+          result: {
+            params: { domain, service, service_data: c.data ?? {}, target: c.entities.length ? { entity_id: c.entities } : {} },
+            running_script: false
+          },
+          ...failed ? { error: r.error } : {}
+        })
+      ];
     });
   }
-  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
-  return out.sort((x, y) => key(x).localeCompare(key(y)));
+  const summary = {
+    last_step: Object.keys(trace).at(-1) ?? null,
+    run_id: randomUUID().replace(/-/g, ""),
+    state: "stopped",
+    script_execution: r.fails ? "failed_conditions" : r.error ? "error" : "finished",
+    timestamp: { start: iso(r.at), finish: iso(tick + 40) },
+    domain: "automation",
+    item_id: automationId,
+    trigger: r.button === null ? `state of ${r.targets?.[0] ?? "light.light_1"}` : "state of event.control4_events",
+    ...r.error ? { error: r.error } : {}
+  };
+  return { summary, trace: { ...summary, trace } };
 }
-function setupOf2(snap, summary, rules) {
-  const profile = remoteProfileOf(summary.model);
-  const inputs = snap.remoteAutomations.find((a) => a.id === summary.automation?.id)?.inputs ?? { remote: summary.id };
-  const config = readRemoteConfig(inputs, rules);
-  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
-  const screen = screenLook({ profile, settings: config.settings, states: snap.states, area: summary.area, areaName: (id) => areas.get(id) ?? null });
-  return { profile, inputs, config, screen };
+var tapRun = (b, at, error) => ({
+  at,
+  tid: "known",
+  button: b.n,
+  targets: b.targets,
+  says: { early: true },
+  calls: b.tap,
+  ...error ? { error } : {}
+});
+var passedBy = (b, at) => ({ at, tid: "fast_tap", button: b.n, targets: b.targets, fails: true });
+var doubleRun = (b, at) => ({
+  at,
+  tid: "fast_double",
+  button: b.n,
+  targets: b.targets,
+  says: { gesture: "double" },
+  calls: b.double
+});
+var holdRun = (b, at) => ({
+  at,
+  tid: "press",
+  button: b.n,
+  targets: b.targets,
+  says: { hold_candidate: true },
+  calls: Array.from({ length: 4 }, () => ({
+    action: "light.turn_on",
+    entities: b.targets.filter((t) => t.startsWith("light.")),
+    data: { brightness_step_pct: 5 }
+  }))
+});
+function ledRun(inputs, buttons, lit, at) {
+  const shown = buttons.filter((b) => inputs[`b${b.n}_on`] !== void 0);
+  const rest = shown.filter((b) => b !== lit);
+  const leds = [
+    ...lit ? [{ buttons: String(lit.n), color: lit.on, brightness: Number(inputs.led_on_brightness ?? 75) }] : [],
+    ...rest.length ? [{ buttons: rest.map((b) => b.n).join(","), color: rest[0].off, brightness: Number(inputs.led_off_brightness ?? 15) }] : []
+  ];
+  return { at, tid: "led", button: null, targets: lit?.targets, leds };
 }
-function remotePreviews(snap, rules) {
-  return Object.fromEntries(listRemotes(snap).map((r) => [r.id, { screen: setupOf2(snap, r, rules).screen }]));
+var MQTT_DOWN = "Error talking to MQTT: The client is not currently connected.";
+var holds = (b) => b.hold && b.targets.some((t) => t.startsWith("light."));
+function demoRuns(automationId, inputs, now) {
+  const buttons = buttonsOf(inputs);
+  const taps = buttons.filter((b) => b.tap.length);
+  const first = taps[0];
+  const second = taps[1] ?? first;
+  const other = buttons.find((b) => b.double.length) ?? buttons.find(holds);
+  const pressed = now - 2 * 6e4;
+  const runs = [
+    ...first ? [tapRun(first, now - 14 * 6e4, MQTT_DOWN)] : [],
+    ...other ? [other.double.length ? doubleRun(other, now - 9 * 6e4) : holdRun(other, now - 9 * 6e4)] : [],
+    ...second ? [tapRun(second, pressed)] : [],
+    passedBy(second ?? buttons[0], pressed + 350),
+    ledRun(inputs, buttons, second, pressed + 900)
+  ];
+  return runs.map((r) => demoTrace(automationId, r));
 }
-function remoteDetail(snap, id, rules) {
-  const summary = listRemotes(snap).find((r) => r.id === id);
-  if (!summary) return void 0;
-  const { profile, inputs, config, screen } = setupOf2(snap, summary, rules);
-  const entities2 = {};
-  for (const e of namedEntities(inputs)) {
-    const s = snap.states[e];
-    if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
-  }
-  return { ...summary, profile, config, entities: entities2, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
+function demoPress(automationId, inputs, button, turn, now) {
+  const buttons = buttonsOf(inputs);
+  const b = buttons[button - 1];
+  const made = (...runs) => runs.map((r) => demoTrace(automationId, r));
+  if (!b?.tap.length) return made(passedBy(b ?? { ...buttons[0], n: button, targets: [] }, now));
+  if (turn % 6 === 5) return made(tapRun(b, now, MQTT_DOWN));
+  if (turn % 3 === 2 && b.double.length) return made(doubleRun(b, now));
+  if (turn % 3 === 2 && holds(b)) return made(holdRun(b, now));
+  return made(tapRun(b, now), passedBy(b, now + 350), ledRun(inputs, buttons, b, now + 900));
 }
 
 // src/server/store.ts
-function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bundledAlertBlueprint = "") {
+function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bundledAlertBlueprint = "", still) {
   const snap = make();
   const listeners = /* @__PURE__ */ new Set();
   const installed = {
@@ -11840,11 +13378,19 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     c4_remote: bundledRemoteBlueprint,
     c4_kp_led_notify: bundledAlertBlueprint
   };
-  const which = (path4) => remoteBlueprintOf(path4) === "c4_remote" ? "c4_remote" : isLedAlertPath(path4) ? "c4_kp_led_notify" : "c4_device";
+  const which = (path5) => remoteBlueprintOf(path5) === "c4_remote" ? "c4_remote" : isLedAlertPath(path5) ? "c4_kp_led_notify" : "c4_device";
   let opened;
+  const runs = /* @__PURE__ */ new Map();
+  let presses = 0;
+  const startOf = (r) => Date.parse(r.summary.timestamp.start);
+  const keepRuns = (id, all2) => runs.set(id, all2.sort((x, y) => startOf(x) - startOf(y)).slice(-STORED_TRACES));
+  const runsOf = (id, inputs) => {
+    if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, still ?? Date.now()));
+    return runs.get(id) ?? [];
+  };
   setInterval(() => {
     const d = opened && snap.devices.find((x) => x.id === opened);
-    if (!d || !listeners.size) return;
+    if (!d || !listeners.size || still !== void 0) return;
     const remote = remoteProfileOf(d.model_id);
     if (remote) {
       const keys = remoteKeys(remote);
@@ -11854,6 +13400,8 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     }
     const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
     const button = 1 + Math.floor(Math.random() * buttons);
+    const a = snap.automations.find((x) => x.inputs.c4_device === d.id);
+    if (a) keepRuns(a.id, [...runsOf(a.id, a.inputs), ...demoPress(a.id, a.inputs, button, presses++, Date.now())]);
     for (const fn of listeners) fn({ kind: "press", device: d.id, button, event: "initial_switch_press" });
   }, 4e3).unref();
   const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
@@ -11866,10 +13414,26 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     noteOpened(id) {
       opened = id;
     },
+    // what a newer control4-z2m does for a house: the Control4 devices on that instance without their events entity get it
+    control4Updated(base) {
+      let gained = false;
+      for (const d of snap.devices) {
+        const ieee = ieeeOf(d);
+        if (!ieee || snap.z2m[ieee]?.base !== base || !(profileOf(d.model_id) || remoteProfileOf(d.model_id))) continue;
+        const unique_id = `${ieee}_control4_event`;
+        if (snap.entities.some((e) => e.unique_id === unique_id)) continue;
+        const name = d.name_by_user || d.name || "";
+        const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
+        snap.entities.push({ entity_id, device_id: d.id, unique_id, platform: "mqtt", disabled_by: null });
+        snap.states[entity_id] = { state: "unknown", attributes: { friendly_name: `${name} Control4 events` } };
+        gained = true;
+      }
+      if (gained) for (const fn of listeners) fn({ kind: "inventory" });
+    },
     // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
-    installedBlueprint: async (path4) => remoteBlueprintOf(path4) && which(path4) !== "c4_remote" ? void 0 : installed[which(path4)],
-    async installBlueprint(path4, yaml) {
-      installed[which(path4)] = yaml;
+    installedBlueprint: async (path5) => remoteBlueprintOf(path5) && which(path5) !== "c4_remote" ? void 0 : installed[which(path5)],
+    async installBlueprint(path5, yaml) {
+      installed[which(path5)] = yaml;
     },
     async turnOffAutomation(entityId) {
       const a = all().find((x) => x.entity_id === entityId) ?? snap.others.find((x) => x.entityId === entityId);
@@ -11889,11 +13453,15 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
       const state = typeof value === "boolean" ? value ? "on" : "off" : String(value);
       setTimeout(() => {
         snap.states[entity] = { ...snap.states[entity], state };
-        const list2 = control4OwnLoads(snap).has(entity);
-        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list: list2 });
+        const list3 = control4OwnLoads(snap).has(entity);
+        for (const fn of listeners) fn({ kind: "states", states: { [entity]: { state } }, list: list3 });
       }, 150).unref();
     },
     snapshot: async () => structuredClone(snap),
+    async runs(id) {
+      const a = snap.automations.find((x) => x.id === id);
+      return a ? structuredClone(runsOf(a.id, a.inputs)) : [];
+    },
     async storedConfig(id) {
       const a = all().find((x) => x.id === id);
       return a ? structuredClone({ id: a.id, alias: a.alias, description: "", use_blueprint: { path: a.path, input: a.inputs } }) : void 0;
@@ -11907,11 +13475,11 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
         return;
       }
       const entity = `automation.${id}`;
-      const path4 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
-      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path4, inputs: input };
-      const blueprint = remoteBlueprintOf(path4);
+      const path5 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
+      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path5, inputs: input };
+      const blueprint = remoteBlueprintOf(path5);
       if (blueprint) snap.remoteAutomations.push({ ...made, blueprint });
-      else if (isLedAlertPath(path4)) snap.ledAlerts.push(made);
+      else if (isLedAlertPath(path5)) snap.ledAlerts.push(made);
       else snap.automations.push(made);
       snap.automationIds.push(id);
       snap.states[entity] = { state: "on", attributes: { friendly_name: config.alias, id } };
@@ -11928,18 +13496,18 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
 }
-var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord10 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
   return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra) && (b.turnOff === void 0 || Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string"));
 }
 function validRemoteRequest(body) {
-  if (!isRecord5(body) || typeof body.baseHash !== "string" || !isRecord5(body.config)) return false;
+  if (!isRecord10(body) || typeof body.baseHash !== "string" || !isRecord10(body.config)) return false;
   if (body.turnOff !== void 0 && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
   const { keys, menus, settings } = body.config;
-  const action = (a) => isRecord5(a) && (a.kind === "none" || a.kind === "yaml");
-  return isRecord5(settings) && isRecord5(keys) && Object.values(keys).every((k2) => isRecord5(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
-    (m) => isRecord5(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord5(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
+  const action = (a) => isRecord10(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord10(settings) && isRecord10(keys) && Object.values(keys).every((k2) => isRecord10(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord10(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord10(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
   );
 }
 async function saveSetUp(store2, o, backups2) {
@@ -11956,11 +13524,16 @@ async function saveSetUp(store2, o, backups2) {
   } catch (e) {
     return { ok: false, status: 400, error: e.message };
   }
-  if (o.existingId && current) backups2.write(o.existingId, current);
   try {
-    await store2.save(plan2.id, plan2.config);
+    await replacing({
+      backups: backups2,
+      id: o.existingId ?? plan2.id,
+      keep: () => o.existingId && current ? backups2.write(o.existingId, current) : void 0,
+      write: () => store2.save(plan2.id, plan2.config),
+      unchanged: async () => configHash(await store2.storedConfig(plan2.id)) === o.baseHash
+    });
   } catch (e) {
-    return { ok: false, status: 502, error: e.message };
+    return { ok: false, status: e instanceof BackupError ? 500 : 502, error: e.message };
   }
   const readBack = await store2.storedConfig(plan2.id);
   if (!sameInputs(plan2.config, readBack))
@@ -12066,7 +13639,7 @@ function valueProblem(s, value) {
   return void 0;
 }
 async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = SETTLE_MS) {
-  const b = isRecord5(body) ? body : {};
+  const b = isRecord10(body) ? body : {};
   const value = b.value;
   if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
     return { ok: false, status: 400, error: "The page sent a setting this server can't read." };
@@ -12112,20 +13685,23 @@ function alertsOf(snap, deviceId, catalogue2) {
   const names2 = new Map(listDevices(snap).map((d) => [d.id, d.name]));
   return snap.ledAlerts.filter((a) => devicesOf(a, catalogue2).includes(deviceId)).map((a) => {
     const alert = readAlert(a.inputs, catalogue2);
+    const reads = [...alert.watch, ...alert.mute, ...alert.night ? [alert.night] : []];
     return {
       id: a.id,
       entityId: a.entity_id,
       alias: a.alias,
       enabled: a.enabled,
       alert,
-      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names2.get(d) ?? "A device Studio doesn't list" }))
+      alsoOn: alert.devices.filter((d) => d !== deviceId).map((d) => ({ id: d, name: names2.get(d) ?? "A device Studio doesn't list" })),
+      // whether it shows now: the device's drawing shows it (src/model/alert-preview.ts)
+      states: Object.fromEntries(reads.flatMap((e) => snap.states[e] ? [[e, snap.states[e].state]] : []))
     };
   }).sort((x, y) => x.alias.localeCompare(y.alias));
 }
-var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord11 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var strings = (x) => Array.isArray(x) && x.every((s) => typeof s === "string");
 function validAlert(a) {
-  if (!isRecord6(a)) return false;
+  if (!isRecord11(a)) return false;
   const texts = ["state", "buttons", "effect", "color", "night"].every((k2) => typeof a[k2] === "string");
   const numbers = ["speed", "count", "leadIn", "duration", "brightness", "nightBrightness", "priority"].every(
     (k2) => typeof a[k2] === "number" && Number.isFinite(a[k2])
@@ -12133,7 +13709,7 @@ function validAlert(a) {
   return texts && numbers && strings(a.devices) && strings(a.watch) && strings(a.mute) && (a.hold === "until_clear" || a.hold === "cycles");
 }
 function validRequest2(body) {
-  return isRecord6(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
+  return isRecord11(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
 }
 var ledDevices = (snap) => new Map(listDevices(snap).flatMap((d) => profileOf(d.model)?.leds ? [[d.id, d]] : []));
 function planAlertSave(o) {
@@ -12190,7 +13766,7 @@ async function saveAlert(store2, catalogue2, deviceId, body, backups2 = noBackup
   );
 }
 async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2 = noBackups) {
-  if (!isRecord6(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  if (!isRecord11(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
   const snap = await store2.snapshot();
   const a = snap.ledAlerts.find((x) => x.id === alertId);
   if (!a || !devicesOf(a, catalogue2).includes(deviceId))
@@ -12226,11 +13802,17 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
       status: 409,
       error: "This LED alert's automation changed in Home Assistant since you opened it. Reload to see the new version."
     };
-  if (current) backups2.write(a.id, current);
+  const remove = store2.deleteAutomation.bind(store2);
   try {
-    await store2.deleteAutomation(a.id);
+    await replacing({
+      backups: backups2,
+      id: a.id,
+      keep: () => current ? backups2.write(a.id, current) : void 0,
+      write: () => remove(a.id),
+      unchanged: async () => configHash(await store2.storedConfig(a.id)) === body.baseHash
+    });
   } catch (e) {
-    return { ok: false, status: 502, error: e.message };
+    return { ok: false, status: e instanceof BackupError ? 500 : 502, error: e.message };
   }
   return { ok: true, id: a.id, created: false, baseHash: "none", deleted: true };
 }
@@ -12238,7 +13820,9 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
 // src/server/live.ts
 var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 var READY_TIMEOUT = 2e4;
+var MAX_RUNS = 25;
 var PUSH_EVERY = 250;
+var HEALTH_AFTER = 500;
 var defaultDeps = {
   connect: (url) => new WebSocket(url),
   fetch: (...a) => fetch(...a),
@@ -12262,6 +13846,7 @@ function liveStore(ep, deps = defaultDeps) {
   let alertPaths = [];
   let held = /* @__PURE__ */ new Map();
   let referenced = /* @__PURE__ */ new Set();
+  let alertReads = /* @__PURE__ */ new Set();
   let ws;
   let nextId = 1;
   let closed = false;
@@ -12286,6 +13871,17 @@ function liveStore(ep, deps = defaultDeps) {
       emit({ kind: "states", states, list: Object.keys(states).some((e) => referenced.has(e) || own.has(e)) });
     }, PUSH_EVERY);
   };
+  let healthTold = "";
+  let healthTimer;
+  const checkHealthSoon = () => {
+    healthTimer ??= setTimeout(() => {
+      healthTimer = void 0;
+      const now = healthMarks(snap);
+      if (now === healthTold) return;
+      healthTold = now;
+      emit({ kind: "inventory" });
+    }, HEALTH_AFTER);
+  };
   const command = (msg) => new Promise((resolve, reject) => {
     if (!ws) return reject(new Error("not connected to Home Assistant"));
     const id = nextId++;
@@ -12297,10 +13893,10 @@ function liveStore(ep, deps = defaultDeps) {
     subscriptions.set(id, fn);
     await command({ type: "subscribe_events", event_type: eventType });
   };
-  const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  const rest = async (path5, init) => deps.fetch(`${ep.rest}${path5}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
   async function readOthers(skip) {
     const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
-    const read = await Promise.all(
+    const read2 = await Promise.all(
       entities2.map(async (entity) => {
         const res = await command({ type: "automation/config", entity_id: entity }).catch(() => void 0);
         if (!res?.config || typeof res.config !== "object") return void 0;
@@ -12315,18 +13911,18 @@ function liveStore(ep, deps = defaultDeps) {
         };
       })
     );
-    return read.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
+    return read2.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
   }
-  const studios = (path4) => isC4DevicePath(path4) || !!remoteBlueprintOf(path4) || isLedAlertPath(path4);
+  const studios2 = (path5) => isC4DevicePath(path5) || !!remoteBlueprintOf(path5) || isLedAlertPath(path5);
   async function readAutomations() {
-    const list2 = await command({ type: "blueprint/list", domain: "automation" });
-    const paths = Object.keys(list2 ?? {});
+    const list3 = await command({ type: "blueprint/list", domain: "automation" });
+    const paths = Object.keys(list3 ?? {});
     blueprintPaths = paths.filter(isC4DevicePath);
     remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
     alertPaths = paths.filter(isLedAlertPath);
     const entities2 = /* @__PURE__ */ new Set();
-    for (const path4 of paths.filter(studios)) {
-      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
+    for (const path5 of paths.filter(studios2)) {
+      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path5 });
       for (const e of related?.automation ?? []) entities2.add(e);
     }
     const automations = [];
@@ -12340,25 +13936,27 @@ function liveStore(ep, deps = defaultDeps) {
         const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
         if (!res.ok) return;
         const config = await res.json();
-        const path4 = config.use_blueprint?.path;
-        const blueprint = path4 ? remoteBlueprintOf(path4) : void 0;
-        if (!path4 || !studios(path4)) return;
+        const path5 = config.use_blueprint?.path;
+        const blueprint = path5 ? remoteBlueprintOf(path5) : void 0;
+        if (!path5 || !studios2(path5)) return;
         configs.set(id, config);
         const a = {
           id,
           entity_id: entity,
           alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
           enabled: snap.states[entity]?.state === "on",
-          path: path4,
+          path: path5,
           inputs: config.use_blueprint?.input ?? {}
         };
         if (blueprint) remotes.push({ ...a, blueprint });
-        else if (isLedAlertPath(path4)) alerts.push(a);
+        else if (isLedAlertPath(path5)) alerts.push(a);
         else automations.push(a);
       })
     );
     held = configs;
-    referenced = new Set([...automations, ...remotes].flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []));
+    const named = (list4) => list4.flatMap((a) => JSON.stringify(a.inputs).match(/\b[a-z_]+\.[a-z0-9_]+\b/g) ?? []);
+    alertReads = new Set(named(alerts));
+    referenced = /* @__PURE__ */ new Set([...named([...automations, ...remotes]), ...alertReads]);
     const byId = (a, b) => a.id.localeCompare(b.id);
     const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
     snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others };
@@ -12374,6 +13972,7 @@ function liveStore(ep, deps = defaultDeps) {
     const byId = {};
     for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
     snap = { ...snap, devices, areas, entities: entities2, states: byId, automationIds: automationIdsOf(byId) };
+    healthTold = healthMarks(snap);
     await readAutomations();
   }
   const registryReads = {
@@ -12444,7 +14043,8 @@ function liveStore(ep, deps = defaultDeps) {
       const before = snap.states[entity];
       if (next) snap.states[entity] = { state: next.state, attributes: next.attributes };
       else delete snap.states[entity];
-      if (PUSHED.test(entity)) queueState(entity, next);
+      if (PUSHED.test(entity) || alertReads.has(entity)) queueState(entity, next);
+      if (mayChangeHealth(before, next)) checkHealthSoon();
       if (entity.startsWith("event.") && next && next.state !== before?.state) onEvent(entity, next);
       if (!entity.startsWith("automation.")) return;
       if (!before !== !next) {
@@ -12483,8 +14083,8 @@ function liveStore(ep, deps = defaultDeps) {
         clearTimeout(r.timer);
         r.timer = setTimeout(() => {
           command({ type: r.type }).then(
-            (list2) => {
-              snap = { ...snap, [r.key]: list2 };
+            (list3) => {
+              snap = { ...snap, [r.key]: list3 };
               emit({ kind: "inventory" });
             },
             () => {
@@ -12618,9 +14218,9 @@ function liveStore(ep, deps = defaultDeps) {
         });
       }
     },
-    async installBlueprint(path4, yaml, sourceUrl2) {
+    async installBlueprint(path5, yaml, sourceUrl2) {
       await ready();
-      await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, source_url: sourceUrl2, allow_override: true });
+      await command({ type: "blueprint/save", domain: "automation", path: path5, yaml, ...sourceUrl2 ? { source_url: sourceUrl2 } : {}, allow_override: true });
       await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
     },
     async turnOffAutomation(entityId) {
@@ -12632,6 +14232,19 @@ function liveStore(ep, deps = defaultDeps) {
       if (!call) throw new Error(`Studio doesn't set ${entity} to ${JSON.stringify(value)}.`);
       await ready();
       await command({ type: "call_service", domain: call.domain, service: call.service, service_data: call.data, target: { entity_id: entity } });
+    },
+    async runs(automationId) {
+      await ready();
+      const of = { domain: "automation", item_id: automationId };
+      const listed2 = await command({ type: "trace/list", ...of }) ?? [];
+      const newest = listed2.filter((t) => !t.not_triggered).sort((a, b) => String(b.timestamp?.start).localeCompare(String(a.timestamp?.start))).slice(0, MAX_RUNS);
+      const read2 = await Promise.all(
+        newest.map(async (summary) => {
+          const trace = await command({ type: "trace/get", ...of, run_id: summary.run_id }).catch(() => void 0);
+          return trace === void 0 ? void 0 : { summary, trace };
+        })
+      );
+      return read2.filter((r) => r !== void 0);
     },
     mqtt,
     subscribe(fn) {
@@ -12726,6 +14339,8 @@ function movePlan(snap, remoteId, rules, defaults) {
 var POST_ROUTES = {
   /** A blueprint: c4_device's without a name (as the page has always asked for it), else the one named. */
   install: { path: /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))\/install$/, elsewhere: "Install from Control4 Studio's page." },
+  /** An earlier copy of a blueprint, put back in place of the one Home Assistant has (the body names it by its time). */
+  putBack: { path: /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/put-back$/, elsewhere: "Put a blueprint back from Control4 Studio's page." },
   z2mUpdate: { path: /^z2m\/update$/, elsewhere: "Update from Control4 Studio's page." },
   keycaps: { path: /^devices\/([0-9a-f]{32})\/keycaps$/, elsewhere: "Set keycaps from Control4 Studio's page." },
   appearance: { path: /^devices\/([0-9a-f]{32})\/appearance$/, elsewhere: "Change a device's look from Control4 Studio's page." },
@@ -12733,18 +14348,35 @@ var POST_ROUTES = {
   /** A new LED alert or an edit (`alerts/save`), or one taken off or deleted (`alerts/<alert id>/remove`). */
   alert: { path: /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/, elsewhere: "Change LED alerts from Control4 Studio's page." },
   setting: { path: /^devices\/([0-9a-f]{32})\/setting$/, elsewhere: "Change a device's settings from Control4 Studio's page." },
-  remoteSave: { path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." }
+  remoteSave: { path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." },
+  /** What Studio keeps, read from a file: what it would change, and with `apply` in the body the change (export-import.ts). */
+  studioImport: { path: /^import$/, elsewhere: "Import from Control4 Studio's page." }
 };
 var POST_ROUTE_NAMES = Object.keys(POST_ROUTES);
-function postRoute(path4, method, headers2) {
+function postRoute(path5, method, headers2) {
   for (const name of POST_ROUTE_NAMES) {
-    const m = POST_ROUTES[name].path.exec(path4);
+    const m = POST_ROUTES[name].path.exec(path5);
     if (!m) continue;
     if (method !== "POST") return { status: 405, error: "POST only." };
     if (headers2["x-c4s"] !== "1") return { status: 403, error: POST_ROUTES[name].elsewhere };
     return { name, of: m.slice(1) };
   }
-  return void 0;
+  return method === "GET" ? void 0 : { status: 405, error: "GET only." };
+}
+
+// src/server/runs.ts
+async function recentRuns(store2, snap, deviceId) {
+  const device = listDevices(snap).find((d) => d.id === deviceId);
+  if (!device) return { ok: false, status: 404, error: "No such Control4 device." };
+  const automation = device.automation?.id ?? null;
+  if (!automation) return { ok: true, automation, runs: [], kept: STORED_TRACES };
+  if (!store2.runs) return { ok: false, status: 501, error: "This server can't read an automation's runs." };
+  const nameOf = (entity) => String(snap.states[entity]?.attributes?.friendly_name ?? entity);
+  const stored = await store2.runs(automation).catch((e) => {
+    throw new Error(`Home Assistant didn't give this automation's runs: ${e.message}`);
+  });
+  const runs = stored.map((r) => runView(r.summary, r.trace, nameOf)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  return { ok: true, automation, runs, kept: STORED_TRACES };
 }
 
 // src/server/z2m-deploy.ts
@@ -12784,9 +14416,9 @@ function parse(text2) {
     return void 0;
   }
 }
-function codeIn(list2) {
-  if (!Array.isArray(list2)) return void 0;
-  const f = list2.find((x) => x?.name === FILE);
+function codeIn(list3) {
+  if (!Array.isArray(list3)) return void 0;
+  const f = list3.find((x) => x?.name === FILE);
   return typeof f?.code === "string" ? f.code : void 0;
 }
 function plan(retained, build) {
@@ -12915,8 +14547,8 @@ async function rollBack(save, remove, answer, io, target, saved, t) {
       result: `undoing it was NOT confirmed (${verdict ?? `its status didn't show the old build within ${t.rollback / 1e3} s`}): check ${base} by hand`
     };
   }
-  const listed = (kind) => codeIn(parse(io.latest(`${base}/bridge/${kind}s`) ?? "[]")) === kept[kind];
-  if (saved.every(listed)) return { now: null, result: target.action === "install" ? "removed the files again" : "put back the old files" };
+  const listed2 = (kind) => codeIn(parse(io.latest(`${base}/bridge/${kind}s`) ?? "[]")) === kept[kind];
+  if (saved.every(listed2)) return { now: null, result: target.action === "install" ? "removed the files again" : "put back the old files" };
   return { now: null, result: `undoing it was NOT confirmed (its file list doesn't show the old state): check ${base} by hand` };
 }
 var Inbox = class {
@@ -13004,8 +14636,8 @@ function demoBroker(instances, versions, delayMs = 0) {
     );
     if (z.externalJs === false) return;
     for (const kind of ["converter", "extension"]) {
-      const list2 = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
-      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list2), true);
+      const list3 = z.files[kind] === void 0 ? [] : [{ name: FILE, code: z.files[kind] }];
+      deliver(`${z.base}/bridge/${kind}s`, JSON.stringify(list3), true);
     }
   };
   const status = (z) => {
@@ -13093,13 +14725,13 @@ function demoZ2m() {
   const code = (kind, v) => `// control4-z2m ${v}: the demo house's ${kind}
 `;
   const releases = memoryReleases([
-    { tag: "v0.4.2-rc.1", candidate: true, extension: code("extension", "0.4.2-rc.1"), converter: code("converter", "0.4.2-rc.1") },
-    { tag: "v0.4.1", extension: code("extension", "0.4.1"), converter: code("converter", "0.4.1") },
-    { tag: "v0.4.0", extension: code("extension", "0.4.0"), converter: code("converter", "0.4.0") }
+    { tag: "v0.5.1-rc.1", candidate: true, extension: code("extension", "0.5.1-rc.1"), converter: code("converter", "0.5.1-rc.1") },
+    { tag: "v0.5.0", extension: code("extension", "0.5.0"), converter: code("converter", "0.5.0") },
+    { tag: "v0.4.1", extension: code("extension", "0.4.1"), converter: code("converter", "0.4.1") }
   ]);
   const mqtt = demoBroker(
     [
-      { base: "zigbee2mqtt", externalJs: true, files: { extension: code("extension", "0.4.0"), converter: code("converter", "0.4.0") } },
+      { base: "zigbee2mqtt", externalJs: true, files: { extension: code("extension", "0.4.1"), converter: code("converter", "0.4.1") } },
       { base: "zigbee2mqtt_2", externalJs: true, files: {} },
       { base: "zigbee2mqtt_3", externalJs: false, files: {} }
     ],
@@ -13111,21 +14743,6 @@ function demoZ2m() {
 
 // src/server/z2m-releases.ts
 import { createHash as createHash4 } from "node:crypto";
-
-// src/model/z2m-status.ts
-function compareVersions(a, b) {
-  const p = (v) => {
-    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-rc\.?(\d+))?$/.exec(v);
-    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === void 0 ? Number.POSITIVE_INFINITY : Number(m[4])] : void 0;
-  };
-  const x = p(a);
-  const y = p(b);
-  if (!x || !y) return x ? 1 : y ? -1 : 0;
-  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] - y[i];
-  return 0;
-}
-
-// src/server/z2m-releases.ts
 var REPO = "home-controls/control4-z2m";
 var ASSETS = { extension: "control4-extension.mjs", converter: "control4-converter.mjs", sums: "SHA256SUMS" };
 var LIST_TTL = 10 * 6e4;
@@ -13184,7 +14801,7 @@ function parseSums(text2) {
 }
 
 // src/server/z2m-updater.ts
-import { randomUUID } from "node:crypto";
+import { randomUUID as randomUUID2 } from "node:crypto";
 var SETTLE = { quietMs: 2e3, maxMs: 15e3 };
 function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
   const infos = /* @__PURE__ */ new Map();
@@ -13247,7 +14864,7 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
       const release = await releases.download(tag);
       phase("Reading the Zigbee2MQTT instances");
       const inbox = new Inbox((topic, payload) => mqtt.publish(topic, payload));
-      const check = `control4/studio/transport-check/${randomUUID()}`;
+      const check = `control4/studio/transport-check/${randomUUID2()}`;
       for (const topic of [...SUBSCRIBE_TOPICS, check]) unsubscribe.push(await mqtt.subscribe(topic, (tp, p) => inbox.add(tp, p)));
       await inbox.settled(settle.quietMs, settle.maxMs);
       const targets = plan(inbox.retained(), release.build);
@@ -13294,16 +14911,18 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
   }
   return {
     async overview() {
-      await watch().catch(() => {
-      });
-      let list2 = [];
+      const mqttError = await watch().then(
+        () => void 0,
+        (e) => e instanceof Error ? e.message : String(e)
+      );
+      let list3 = [];
       let releasesError;
       try {
-        list2 = await releases.list();
+        list3 = await releases.list();
       } catch (e) {
         releasesError = e.message;
       }
-      const latest = list2.find((r) => !r.candidate);
+      const latest = list3.find((r) => !r.candidate);
       const bases = [.../* @__PURE__ */ new Set([...infos.keys(), ...statuses.keys()])].sort();
       const instances = bases.map((base) => {
         const i = infos.get(base);
@@ -13319,7 +14938,7 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
         };
       });
       const behind = latest ? instances.filter((x) => x.version && x.version !== "dev" && compareVersions(x.version, latest.version) < 0).length : 0;
-      return { instances, releases: list2, releasesError, latest, behind, job };
+      return { ...mqttError === void 0 ? {} : { mqttError }, instances, releases: list3, releasesError, latest, behind, job };
     },
     run(tag, bases) {
       if (running) throw new Error("An update is already running.");
@@ -13345,14 +14964,13 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
 // src/server/main.ts
 var INGRESS_PROXY = "172.30.32.2";
 var PORT = Number(process.env.PORT ?? 8099);
-var MAX_BODY = 1e6;
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
-var here = path3.dirname(fileURLToPath(import.meta.url));
-var STATIC = path3.join(here, "static");
-var bundledBlueprint = fs3.readFileSync(path3.join(here, "c4_device.yaml"), "utf8");
+var here = path4.dirname(fileURLToPath(import.meta.url));
+var STATIC = path4.join(here, "static");
+var bundledBlueprint = fs4.readFileSync(path4.join(here, "c4_device.yaml"), "utf8");
 var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
-var bundledRemote = fs3.readFileSync(path3.join(here, "c4_remote.yaml"), "utf8");
+var bundledRemote = fs4.readFileSync(path4.join(here, "c4_remote.yaml"), "utf8");
 var remoteRules = readRemoteRules(bundledRemote);
 var remoteCatalogueJson = JSON.stringify({
   sections: remoteRules.catalogue.sections,
@@ -13362,43 +14980,55 @@ var remoteCatalogueJson = JSON.stringify({
   transportKeys: remoteRules.transportKeys,
   renamed: remoteRules.renamed
 });
-var bundledAlert = fs3.readFileSync(path3.join(here, "c4_kp_led_notify.yaml"), "utf8");
+var bundledAlert = fs4.readFileSync(path4.join(here, "c4_kp_led_notify.yaml"), "utf8");
 var alertCatalogue = readCatalogue(bundledAlert);
 var alertCatalogueJson = JSON.stringify({ sections: alertCatalogue.sections, inputs: Object.fromEntries(alertCatalogue.inputs) });
 var BUNDLED = { c4_device: bundledBlueprint, c4_remote: bundledRemote, c4_kp_led_notify: bundledAlert };
 var OLDER_BUNDLED = Object.fromEntries(
   OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
-    const file = path3.join(here, "older", `${b}.yaml`);
-    return fs3.existsSync(file) ? [[b, fs3.readFileSync(file, "utf8")]] : [];
+    const file = path4.join(here, "older", `${b}.yaml`);
+    return fs4.existsSync(file) ? [[b, fs4.readFileSync(file, "utf8")]] : [];
   })
 );
 var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
 var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var live = endpoint ? liveStore(endpoint) : void 0;
-var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint, bundledRemote, bundledAlert) : void 0;
+var demoAt = demo && process.env.C4S_DEMO_AT ? Date.parse(process.env.C4S_DEMO_AT) : void 0;
+if (Number.isNaN(demoAt)) throw new Error(`C4S_DEMO_AT is not a time: ${process.env.C4S_DEMO_AT}`);
+var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default, demoAt), bundledBlueprint, bundledRemote, bundledAlert, demoAt) : void 0;
 var store = live ?? demoHouse;
 function makeUpdater() {
   if (live?.mqtt) return updater(live.mqtt, githubReleases());
   if (!demoHouse) return void 0;
+  const house = demoHouse;
   const d = demoZ2m();
-  return updater(d.mqtt, d.releases);
+  const u = updater(d.mqtt, d.releases);
+  u.subscribe(() => {
+    void u.overview().then((o) => {
+      for (const s of o.job?.steps ?? []) if (s.state === "done") house.control4Updated(s.base);
+    });
+  });
+  return u;
 }
 var z2m = makeUpdater();
-var BLUEPRINTS = "/homeassistant/blueprints/automation";
+z2m?.overview().catch(() => {
+});
+var NO_MQTT = "No MQTT through Home Assistant: is its MQTT integration set up?";
+var BLUEPRINTS2 = "/homeassistant/blueprints/automation";
 var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
-  const file = path3.resolve(BLUEPRINTS, p);
-  if (!file.startsWith(BLUEPRINTS + path3.sep)) return void 0;
+  const file = path4.resolve(BLUEPRINTS2, p);
+  if (!file.startsWith(BLUEPRINTS2 + path4.sep)) return void 0;
   try {
-    return await fs3.promises.readFile(file, "utf8");
+    return await fs4.promises.readFile(file, "utf8");
   } catch {
     return void 0;
   }
 });
-var blueprintBackups = inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups");
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.1"}/blueprints/${blueprint}.yaml`;
-var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
-var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
+var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.0"}/blueprints/${blueprint}.yaml`;
+var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
+var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -13408,35 +15038,18 @@ var TYPES = {
   ".woff2": "font/woff2",
   ".json": "application/json"
 };
-var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
-function sendBody(req, res, status, type, body, cache) {
-  const raw = typeof body === "string" ? Buffer.from(body) : body;
-  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
-  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {} });
-  res.end(gz ? gzipSync(raw) : raw);
+async function blueprintAt(house, name) {
+  const snap = await house.snapshot();
+  const devicePath = await house.blueprintPath(snap) ?? "control4-z2m/c4_device.yaml";
+  const at = name === "c4_device" ? devicePath : await house.blueprintPath(snap, name) ?? path4.posix.join(path4.posix.dirname(devicePath), `${name}.yaml`);
+  return { at, installed: await installedBlueprint(at) };
 }
-var send = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on("data", (c) => {
-      size += c.length;
-      if (size > MAX_BODY) {
-        reject(new Error("request too large"));
-        req.destroy();
-      } else chunks.push(c);
-    });
-    req.on("end", () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch {
-        reject(new Error("request is not JSON"));
-      }
-    });
-    req.on("error", reject);
-  });
-}
+var installing = (blueprint, at, replaced) => ({
+  blueprint,
+  path: at,
+  replaced,
+  read: installedBlueprint
+});
 function events(req, res) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(": live\n\n");
@@ -13455,7 +15068,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.7.1", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.8.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -13464,27 +15077,23 @@ async function api(method, route, req, res) {
   const post = postRoute(route, method, req.headers);
   if (post && post.name === void 0) return send(req, res, post.status, { error: post.error });
   const of = post?.of[0] ?? "";
-  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(?:\/install)?$/.exec(route);
-  if (bp) {
-    const name = bp[1] ?? "c4_device";
-    const snap2 = await store.snapshot();
-    const devicePath = await store.blueprintPath(snap2) ?? "control4-z2m/c4_device.yaml";
-    const at = name === "c4_device" ? devicePath : await store.blueprintPath(snap2, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
-    const installed = await installedBlueprint(at);
-    if (method === "GET") return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.1"));
-    if (post?.name !== "install") return send(req, res, 405, { error: "Not that way." });
-    if (!store.installBlueprint) return send(req, res, 501, { error: "This server can't install blueprints." });
-    if (installed !== void 0 && !demoHouse) {
-      fs3.mkdirSync(blueprintBackups, { recursive: true });
-      fs3.writeFileSync(path3.join(blueprintBackups, `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${path3.basename(at)}`), installed);
-    }
-    await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
+  if (post?.name === "install") {
+    const name = post.of[0] ?? "c4_device";
+    const { at, installed } = await blueprintAt(store, name);
+    const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
+    if (!r.ok) return send(req, res, r.status, { error: r.error });
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.0"));
   }
-  if (route === "z2m" || route === "z2m/update") {
-    if (!z2m) return send(req, res, 501, { error: "No MQTT through Home Assistant: is its MQTT integration set up?" });
-    if (method === "GET") return send(req, res, 200, await z2m.overview());
-    if (post?.name !== "z2mUpdate") return send(req, res, 405, { error: "Not that way." });
+  if (post?.name === "putBack") {
+    const name = post.of[0];
+    const body = await readBody(req);
+    const { at, installed } = await blueprintAt(store, name);
+    const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
+    if (!r.ok) return send(req, res, r.status, { error: r.error });
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.0"));
+  }
+  if (post?.name === "z2mUpdate") {
+    if (!z2m) return send(req, res, 501, { error: NO_MQTT });
     const body = await readBody(req);
     const offered = (await z2m.overview()).releases;
     if (typeof body.tag !== "string" || !offered.some((r) => r.tag === body.tag))
@@ -13520,7 +15129,7 @@ async function api(method, route, req, res) {
   if (post?.name === "alert") {
     const body = await readBody(req);
     const alert = post.of[1];
-    const result = alert ? await removeAlert(store, alertCatalogue, of, decodeURIComponent(alert), body, backups) : await saveAlert(store, alertCatalogue, of, body, backups);
+    const result = alert ? await removeAlert(store, alertCatalogue, of, decoded(alert), body, backups) : await saveAlert(store, alertCatalogue, of, body, backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
   if (post?.name === "setting") {
@@ -13531,9 +15140,43 @@ async function api(method, route, req, res) {
     const result = await saveRemote(store, remoteRules, of, await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
-  if (method !== "GET") return send(req, res, 405, { error: "GET only." });
+  if (post?.name === "studioImport") {
+    const body = await readBody(req, IMPORT_MAX_BYTES);
+    const r = importFile({ snap: await store.snapshot(), looks, backups, alertCatalogue }, body);
+    return r.ok ? send(req, res, 200, r) : send(req, res, r.status, { error: r.error });
+  }
+  post;
+  const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))$/.exec(route);
+  if (bp) {
+    const name = bp[1] ?? "c4_device";
+    const { at, installed } = await blueprintAt(store, name);
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.0"));
+  }
+  const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
+  if (copies) {
+    const name = copies[1];
+    const { at, installed } = await blueprintAt(store, name);
+    return send(req, res, 200, { path: at, backups: await copiesOf(blueprintCopies, name, installed, BUNDLED[name]) });
+  }
+  if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, { error: NO_MQTT });
+  if (route === "getting-started") {
+    const house = await store.snapshot();
+    const checks = await Promise.all(
+      STUDIO_BLUEPRINTS.map(async (name) => {
+        const { at, installed } = await blueprintAt(store, name);
+        const known = await store.blueprintPath(house, name) !== void 0;
+        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.0"), known)];
+      })
+    );
+    const blueprints = Object.fromEntries(checks);
+    return send(req, res, 200, gettingStarted(startFacts(house, z2m ? await z2m.overview() : void 0, blueprints)));
+  }
   const snap = await store.snapshot();
-  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
+  if (route === "export") {
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.0");
+    return sendFile(req, res, exportName(file), file);
+  }
+  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue) });
   if (route === "entities") {
     const entities2 = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({
       entity_id: e,
@@ -13543,6 +15186,12 @@ async function api(method, route, req, res) {
       ...e.startsWith("media_player.") ? { supported_features: s.attributes?.supported_features } : {}
     })).sort((a, b) => a.name.localeCompare(b.name));
     return send(req, res, 200, { entities: entities2 });
+  }
+  const ran = /^devices\/([0-9a-f]{32})\/runs$/.exec(route);
+  if (ran) {
+    const result = await recentRuns(store, snap, ran[1]);
+    if (!result.ok) return send(req, res, result.status, { error: result.error });
+    return send(req, res, 200, { automation: result.automation, runs: result.runs, kept: result.kept });
   }
   const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
   if (detail) {
@@ -13576,42 +15225,40 @@ async function api(method, route, req, res) {
 }
 var files = /* @__PURE__ */ new Map();
 function serveStatic(req, urlPath, res) {
-  const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
-  const file = path3.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path3.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+  const rel = urlPath === "/" ? "index.html" : decoded(urlPath).replace(/^\/+/, "");
+  const file = path4.resolve(STATIC, rel);
+  if (!file.startsWith(STATIC + path4.sep)) return refuse(req, res, 404, "Not found");
   let body = files.get(file);
   if (!body) {
-    if (!fs3.existsSync(file) || !fs3.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
-    body = fs3.readFileSync(file);
+    if (!fs4.existsSync(file) || !fs4.statSync(file).isFile()) return refuse(req, res, 404, "Not found");
+    body = fs4.readFileSync(file);
     files.set(file, body);
   }
   sendBody(
     req,
     res,
     200,
-    TYPES[path3.extname(file)] ?? "application/octet-stream",
+    TYPES[path4.extname(file)] ?? "application/octet-stream",
     body,
     rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
   );
 }
 var server = http.createServer((req, res) => {
   const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
-  if (inAddon && remote !== INGRESS_PROXY) {
-    res.writeHead(403, { "Content-Type": "text/plain" });
-    return res.end("Open Control4 Studio from Home Assistant's sidebar.");
+  if (inAddon && remote !== INGRESS_PROXY) return refuse(req, res, 403, "Open Control4 Studio from Home Assistant's sidebar.");
+  try {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const m = /^\/api\/(.+)$/.exec(url.pathname);
+    if (m) {
+      api(req.method ?? "GET", m[1], req, res).catch((e) => sendThrown(req, res, e));
+      return;
+    }
+    if (req.method !== "GET") return refuse(req, res, 405, "GET only");
+    serveStatic(req, url.pathname, res);
+  } catch (e) {
+    sendThrown(req, res, e);
   }
-  const url = new URL(req.url ?? "/", "http://localhost");
-  const m = /^\/api\/(.+)$/.exec(url.pathname);
-  if (m) {
-    api(req.method ?? "GET", m[1], req, res).catch((e) => send(req, res, 502, { error: e.message }));
-    return;
-  }
-  if (req.method !== "GET") {
-    res.writeHead(405, { "Content-Type": "text/plain" });
-    return res.end("GET only");
-  }
-  serveStatic(req, url.pathname, res);
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.7.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.8.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

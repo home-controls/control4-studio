@@ -1,4 +1,4 @@
-// readTrace (tools/c4-device-run.mjs) against real c4_device traces from Home Assistant (#25). The fixtures are
+// readTrace (src/model/c4-device-run.ts) against real c4_device traces from Home Assistant (#25). The fixtures are
 // runs of a KC120277's automation, captured on a live HA (2026-11-28) with its names and ids replaced by neutral
 // ones, and its config and state noise left out: a tap that committed early, a fast count whose condition failed,
 // and an LED run. No c4_device run has errored on that HA, so the errored, running and boot / reload cases below
@@ -8,7 +8,7 @@ import path from "node:path";
 
 import {describe, expect, it} from "vitest";
 
-import {ledLook, readTrace} from "../tools/c4-device-run.mjs";
+import {ledLook, readTrace} from "../src/model/c4-device-run";
 import {tapOwner} from "../tools/c4-scenarios.mjs";
 
 type Trace = {state: string; script_execution: string; error?: string; trace: Record<string, {path: string; timestamp: string}[]>};
@@ -61,6 +61,27 @@ describe("readTrace", () => {
         const step = "action/0/choose/1/sequence/3/repeat/sequence/0";
         const failed = {...led, script_execution: "error", trace: {...led.trace, [step]: [{...led.trace[step][0], error: "Unable to publish"}]}};
         expect(readTrace(failed).error).toBe("Unable to publish");
+    });
+
+    it("reads the actions a run called, from the steps that called them: the action, the entities it named and its data", () => {
+        expect(readTrace(fixture("tap")).actions).toEqual([{action: "homeassistant.turn_off", entities: ["light.one", "light.two"], data: {}}]);
+        // an LED run's publishes are actions too, each with the led_status it sent
+        const led = readTrace(fixture("led")).actions;
+        expect(led.map((a) => a.action)).toEqual(["mqtt.publish", "mqtt.publish"]);
+        expect(led[0]).toMatchObject({entities: [], data: {payload: {led_status: {buttons: "1", color: "Red", brightness: 7}}}});
+        expect(readTrace(fixture("failed")).actions).toEqual([]);
+    });
+
+    it("reads the stop a run ended itself on, as an early commit does when the press was not a single tap", () => {
+        const tap = fixture("tap");
+        // where the blueprint's `stop: Not a single tap` sits, with the result Home Assistant gives a stop step
+        const step = "action/0/choose/0/sequence/0/then/1/then/3/then/0";
+        const stopped = {
+            ...tap,
+            trace: {...tap.trace, [step]: [{path: step, timestamp: "2026-11-25T04:00:04.190000+00:00", result: {stop: "Not a single tap", error: false}}]},
+        };
+        expect(readTrace(stopped).stop).toBe("Not a single tap");
+        expect(readTrace(tap).stop).toBeUndefined();
     });
 
     it("says a run is still running, as an early commit waiting for its count is", () => {

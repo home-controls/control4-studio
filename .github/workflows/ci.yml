@@ -1,8 +1,10 @@
 # CI: the checks every pull request and every push to main must pass; the release workflow runs it first. The jobs
 # and their names follow the Home Controls standard (docs/CODE_STYLE.md, "CI"):
 #   node   Node: lint, types, tests, build     Biome, tsc, Vitest, the build, and the committed add-on build is this one
+#   smoke  Browser: the page opens and saves   the built page, used in headless Chrome against the demo house
 #   addon  Add-on: lint, base images           Home Assistant's add-on linter; base-images.yaml pins build.yaml's bases
-#   image  Image (<arch>)                      the add-on image builds for each architecture and starts inside it
+#   image  Image (<arch>)                      the add-on image builds for each architecture and starts inside it, and
+#                                              its health check (the watchdog) sees a server that hangs
 #   repo   Repository: version, lint, ...      version files and changelog, Ruff, zizmor, the privacy check
 # Read-only: the only secret is the privacy patterns.
 #
@@ -11,7 +13,8 @@
 # they go to GitHub's hosted runners, never the self-hosted one; fork runs also wait for the maintainer's approval
 # (repository setting). The release workflow passes runner "ubuntu-24.04", so a release is always checked on GitHub's
 # clean runners. The add-on and image jobs always run hosted: they need Docker, which the TrueNAS runner doesn't have.
-# Each architecture's image is built on its own runner (ubuntu-24.04-arm for aarch64).
+# Each architecture's image is built on its own runner (ubuntu-24.04-arm for aarch64). The smoke job always runs
+# hosted too: it needs Chrome, which GitHub's runners have.
 name: CI
 
 on:
@@ -63,7 +66,7 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      # control4_studio/app/ is committed (Home Assistant builds the add-on from it without Node's build tools), so the
+      # control4_studio/app/ is committed (the add-on's image is built from it without Node's build tools), so the
       # build must leave the checkout as it found it
       - name: The committed build is this build
         run: |
@@ -72,6 +75,26 @@ jobs:
             echo "::error::the build changed committed files: run npm run build and commit the result"
             exit 1
           fi
+
+  # The tests above run in Node and never draw the page. This builds it, opens it in the runner's Chrome against the
+  # demo house and uses it (tools/smoke.mjs): a console error, an uncaught exception, a failed request or a part of
+  # the page that isn't drawn fails it.
+  smoke:
+    name: "Browser: the page opens and saves"
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install (lockfile only, no install scripts)
+        run: npm ci --ignore-scripts
+      - name: The page opens and saves (build, then headless Chrome and the demo house)
+        run: npm run smoke
 
   addon:
     name: "Add-on: lint, base images"
@@ -131,6 +154,22 @@ jobs:
             | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')
           echo "image answers version '$got', config.yaml says '$want'"
           [ -n "$got" ] && [ "$got" = "$want" ]
+      # The image's own HEALTHCHECK, with the server started as Home Assistant starts it (a SUPERVISOR_TOKEN makes it
+      # answer only Ingress): healthy while the server answers, unhealthy once it stops answering. Only the pace is
+      # changed here (a check every 2 s, one miss), so the step takes seconds.
+      - name: The watchdog sees a server that hangs (the image's health check)
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          docker run -d --name addon --platform "$PLATFORM" -e SUPERVISOR_TOKEN=ci \
+            --health-interval=2s --health-retries=1 addon-under-test >/dev/null
+          health() { docker inspect -f '{{.State.Health.Status}}' addon; }
+          becomes() { for _ in $(seq 60); do [ "$(health)" = "$1" ] && return 0; sleep 1; done; return 1; }
+          becomes healthy || { echo "::error::the add-on never became healthy: $(health)"; docker logs addon; exit 1; }
+          echo "running: $(health)"
+          docker exec addon sh -c 'kill -STOP "$(pidof node)"'
+          becomes unhealthy || { echo "::error::a server that stopped answering stayed $(health)"; exit 1; }
+          echo "server stopped answering: $(health)"
 
   repo:
     name: "Repository: version, lint, workflows, privacy"

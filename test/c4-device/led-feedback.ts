@@ -12,7 +12,7 @@
 
 import type {Environment} from "minijinja-js";
 
-import type {LedCall} from "../../tools/c4-device-run.mjs";
+import type {LedCall} from "../../src/model/c4-device-run";
 import {C4TemplateError, conditionPasses, isTemplate, renderText, renderValue, renderVariables} from "./engine";
 
 type Step = Record<string, unknown>;

@@ -1,144 +1,61 @@
 // The README's screenshots, from the demo house: `npm run screenshots` (it builds first). It starts its own demo
-// server, drives a headless Chrome or Edge through the DevTools protocol, and writes the PNGs to docs/images/. Run it
-// again after a change to the page, and commit the images with it.
+// server, drives a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs, which says how the
+// browser is found), and writes the PNGs to docs/images/. Run it again after a change to the page, and commit the
+// images with it.
+//
+// Two takes give the same pictures, so an image changes only when the page does. For that the demo house stands still
+// at one time (C4S_DEMO_AT: nothing presses its buttons, and its runs and last-seen times are dated from then), and
+// the browser is given the same time, standing still too, with one time zone and one language.
 //
 //   node tools/screenshots.mjs [--only <name>...]
-//
-// The browser is $CHROME if set, else the first Chrome, Edge or Chromium found in the usual places.
-import {spawn} from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import {fileURLToPath} from "node:url";
+import {DEMO_KEYPAD, DEMO_REMOTE, demoId, openDemo, ROOT, sleep, until} from "./browser.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "docs", "images");
-const SERVER_PORT = 8097;
-const DEBUG_PORT = 9337;
-const BASE = `http://127.0.0.1:${SERVER_PORT}/`;
 const WIDTH = 1280;
 const HEIGHT = 820;
+/** The time the demo house and the page's clock stand still at. */
+const AT = "2026-11-30T19:30:00Z";
 
-/** The demo house's device ids are its device numbers, in hex. */
-const device = (n) => n.toString(16).padStart(32, "0");
-/** The black configurable keypad with engravings: the device page and the day/night drawings. */
-const KEYPAD = `#/device/${device(0x09)}`;
-/** The demo's SR260 remote, set up with c4_remote: the remote page. */
-const REMOTE = `#/remote/${device(0x2b)}`;
+/** The device page and the day/night drawings. */
+const KEYPAD = `#/device/${DEMO_KEYPAD}`;
+/** The remote page. */
+const REMOTE = `#/remote/${DEMO_REMOTE}`;
 /** One drawing of each kind of device, for the row of cut-outs. */
 const MODELS = {dimmer: 0x05, "keypad-6": 0x24, "configurable-almond": 0x01, "configurable-black": 0x09, fan: 0x26, outlet: 0x27};
 
 const only = process.argv.includes("--only") ? process.argv.slice(process.argv.indexOf("--only") + 1) : null;
 const wanted = (name) => !only || only.some((o) => name.startsWith(o));
 
-function findBrowser() {
-    const candidates = [
-        process.env.CHROME,
-        "C:/Program Files/Google/Chrome/Application/chrome.exe",
-        "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        "/usr/bin/google-chrome",
-        "/usr/bin/chromium",
-        "/usr/bin/chromium-browser",
-        "/usr/bin/microsoft-edge",
-    ];
-    const found = candidates.find((c) => c && fs.existsSync(c));
-    if (!found) throw new Error("No Chrome, Edge or Chromium found: set CHROME to one.");
-    return found;
-}
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Polls `get` until it returns something truthy. */
-async function until(what, get, ms = 20_000) {
-    const end = Date.now() + ms;
-    while (Date.now() < end) {
-        try {
-            const v = await get();
-            if (v) return v;
-        } catch {}
-        await sleep(150);
-    }
-    throw new Error(`Timed out waiting for ${what}.`);
-}
-
-const server = spawn(process.execPath, [path.join(ROOT, "control4_studio", "app", "server.mjs"), "--demo"], {
-    env: {...process.env, PORT: String(SERVER_PORT)},
-    stdio: "ignore",
-});
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "c4s-screenshots-"));
-const browser = spawn(
-    findBrowser(),
-    [
-        "--headless=new",
-        `--remote-debugging-port=${DEBUG_PORT}`,
-        `--user-data-dir=${profile}`,
-        "--hide-scrollbars",
-        "--no-first-run",
-        "--disable-extensions",
-        // a page kept for Back would keep its live-updates stream, and six of them use up the browser's connections
-        "--disable-features=BackForwardCache",
-        "about:blank",
-    ],
-    {stdio: "ignore"},
-);
-
-function stop() {
-    server.kill();
-    browser.kill();
-}
-
+const {base: BASE, cdp, stop} = await openDemo("screenshots", {C4S_DEMO_AT: AT});
 try {
-    await until("the demo server", async () => (await fetch(`${BASE}api/devices`)).ok);
-    const targets = await until("the browser", async () => {
-        const list = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/list`)).json();
-        return list.some((t) => t.type === "page") && list;
-    });
-    const cdp = await connect(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
     await shoot(cdp);
-    cdp.close();
 } finally {
-    stop();
-    await sleep(500);
-    fs.rmSync(profile, {recursive: true, force: true});
-}
-
-/** A DevTools protocol session: send(method, params) and evaluate(expression). */
-async function connect(url) {
-    const ws = new WebSocket(url);
-    await new Promise((resolve, reject) => {
-        ws.addEventListener("open", resolve, {once: true});
-        ws.addEventListener("error", reject, {once: true});
-    });
-    let seq = 0;
-    const pending = new Map();
-    ws.addEventListener("message", (e) => {
-        const m = JSON.parse(e.data);
-        const p = pending.get(m.id);
-        if (!p) return;
-        pending.delete(m.id);
-        if (m.error) p.reject(new Error(`${p.method}: ${m.error.message}`));
-        else p.resolve(m.result);
-    });
-    const send = (method, params = {}) =>
-        new Promise((resolve, reject) => {
-            const id = ++seq;
-            pending.set(id, {resolve, reject, method});
-            ws.send(JSON.stringify({id, method, params}));
-        });
-    const evaluate = async (expression) => {
-        const r = await send("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true});
-        if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
-        return r.result.value;
-    };
-    return {send, evaluate, close: () => ws.close()};
+    await stop();
 }
 
 async function shoot({send, evaluate}) {
     fs.mkdirSync(OUT, {recursive: true});
     await send("Page.enable");
     await send("Runtime.enable");
+    // the page's clock: the demo house's time, not moving, read the same way wherever this runs
+    await send("Emulation.setTimezoneOverride", {timezoneId: "UTC"});
+    await send("Emulation.setLocaleOverride", {locale: "en-US"});
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+            const at = ${Date.parse(AT)};
+            const Real = Date;
+            globalThis.Date = class extends Real {
+                constructor(...args) {
+                    super(...(args.length ? args : [at]));
+                }
+                static now() {
+                    return at;
+                }
+            };
+        })()`,
+    });
 
     const viewport = (width, height, scale) => send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: scale, mobile: false});
     const theme = async (t) => {
@@ -152,10 +69,12 @@ async function shoot({send, evaluate}) {
         await send("Page.reload", {ignoreCache: true});
         await sleep(300);
         await until(ready, () => evaluate(`!!document.querySelector(${JSON.stringify(ready)})`));
-        // the demo presses a button on the open device every few seconds (to try Find): don't catch a key mid-flash
+        // don't catch an LED alert's effect mid-step. And the demo house always has a step left (its Zigbee2MQTT
+        // instances are there to show an update), which a house that is set up doesn't: its device list has no Getting
+        // started panel
         await evaluate(`(() => {
             const s = document.createElement("style");
-            s.textContent = ".drawing .hit.flash .hit-area { animation: none !important; }";
+            s.textContent = ".drawing .led.alert .led-glow { animation: none !important; } .getting-started { display: none !important; }";
             document.head.append(s);
         })()`);
         await sleep(1200); // the live states and the drawings' fades
@@ -166,12 +85,12 @@ async function shoot({send, evaluate}) {
         fs.writeFileSync(file, Buffer.from(data, "base64"));
         console.log(`${path.relative(ROOT, file)}  ${Math.round(fs.statSync(file).size / 1024)} KB`);
     };
-    /** The drawing card down to the end of its button list (not the keycaps panel and the note under it). */
+    /** The drawing card down to the end of its button list (not Recent, the keycaps panel and the note under them). */
     const drawingCard = () =>
         evaluate(`(() => {
             const card = document.querySelector(".drawing-card");
             const r = card.getBoundingClientRect();
-            const stop = card.querySelector(".keycaps, :scope > p.small");
+            const stop = card.querySelector(".recent, .keycaps, :scope > p.small");
             return {x: r.x, y: r.y, width: r.width, height: (stop ? stop.getBoundingClientRect().top - 4 : r.bottom) - r.y};
         })()`);
 
@@ -204,6 +123,20 @@ async function shoot({send, evaluate}) {
             await save(`drawing-night-${t}`, await drawingCard());
             await viewport(WIDTH, HEIGHT, 1);
         }
+        if (wanted("recent")) {
+            await viewport(WIDTH, 1400, 2);
+            await open(KEYPAD, ".drawing-card .recent .run");
+            await save(
+                `recent-${t}`,
+                await evaluate(`(() => {
+                    const r = document.querySelector(".drawing-card .recent").getBoundingClientRect();
+                    // from its heading, under the line that parts it from the button list
+                    const top = document.querySelector(".drawing-card .recent-head").getBoundingClientRect().top - 6;
+                    return {x: r.x - 12, y: top, width: r.width + 24, height: r.bottom + 12 - top};
+                })()`),
+            );
+            await viewport(WIDTH, HEIGHT, 1);
+        }
         if (wanted("remote-page")) {
             await open(REMOTE, ".drawing-card");
             await save(`remote-page-${t}`);
@@ -228,7 +161,7 @@ async function shoot({send, evaluate}) {
         })()`);
         for (const [name, n] of Object.entries(MODELS)) {
             const clip = await evaluate(`(() => {
-                const e = document.querySelector('a[href="#/device/${device(n)}"] svg.drawing');
+                const e = document.querySelector('a[href="#/device/${demoId(n)}"] svg.drawing');
                 e.scrollIntoView({block: "center"});
                 const r = e.getBoundingClientRect();
                 return {x: r.x + scrollX - 2, y: r.y + scrollY - 2, width: r.width + 4, height: r.height + 4};

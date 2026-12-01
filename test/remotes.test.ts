@@ -1,5 +1,6 @@
 // The add-on's view of the remotes (src/server/remotes.ts), and saving a remote's c4_remote automation through a store
-// (src/server/store.ts), on the demo house: an SR260 set up with c4_remote, an SR250 on the older remote blueprints.
+// (src/server/store.ts), on the demo house: an SR260 set up with c4_remote, an SR250 on the older remote blueprints,
+// and an SR260 not set up yet.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,19 +29,20 @@ const byName = (snap: HaSnapshot, name: string) => {
 };
 
 describe("the remote list", () => {
-    it("lists the SR250 and the SR260, room by room, with their automations, and no wall device", () => {
+    it("lists the SR250 and the SR260s, room by room, with their automations, and no wall device", () => {
         const snap = demo();
         const list = listRemotes(snap);
         expect(list.map((r) => [r.name, r.model, r.area])).toEqual([
             ["Bedroom remote", "C4-SR250B", "Bedroom 1"],
             ["Living room remote", "C4-SR260", "Living room"],
+            ["Office remote", "C4-SR260", "Office"],
         ]);
         const sr260 = byName(snap, "Living room remote");
         expect(sr260).toMatchObject({modelName: "SR260 remote", automation: {id: "c4_remote_living_room_remote", enabled: true}, older: [], problems: []});
         expect(sr260.eventsEntity).toBe("event.living_room_remote_control4_events");
         expect(sr260.ieee).toMatch(/^0x000fff00[0-9a-f]{8}$/);
         // the wall devices' list is as it was
-        expect(listDevices(snap)).toHaveLength(42);
+        expect(listDevices(snap)).toHaveLength(46);
     });
 
     it("names a remote set up with the older remote blueprints, and what moving it is for", () => {
@@ -168,6 +170,22 @@ describe("saving a remote", () => {
         expect(await inputsOf(store, id)).toEqual({...stored?.use_blueprint?.input, select_command: "OK", night_level: 25});
         expect(backups.list(id)[0].config).toEqual(stored);
         expect(result.ok && result.baseHash).toBe(configHash(await store.storedConfig(id)));
+    });
+
+    it("leaves no backup of a save Home Assistant refused", async () => {
+        const {store, remote, stored, config} = await setUp("Living room remote");
+        const backups = memoryBackups();
+        const id = remote.automation?.id ?? "";
+        config.keys.select.command = "OK";
+        const refusing: Store = {
+            ...store,
+            save: async () => {
+                throw new Error("Home Assistant refused the automation: Message malformed");
+            },
+        };
+        expect(await saveRemote(refusing, rules, remote.id, {config, baseHash: configHash(stored)}, backups)).toMatchObject({ok: false, status: 502});
+        expect(await store.storedConfig(id)).toEqual(stored);
+        expect(backups.list(id)).toEqual([]);
     });
 
     it("stops when the automation changed since the editor read it", async () => {

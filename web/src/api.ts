@@ -3,12 +3,14 @@
 // once when opened again, then refreshed), the entity list, and the live events that keep them current.
 import {signal} from "@preact/signals";
 import type {Appearance} from "../../src/model/appearance";
-import type {BlueprintStatus} from "../../src/model/blueprint-status";
+import type {BlueprintCopies, BlueprintCopy, BlueprintStatus, StudioBlueprint} from "../../src/model/blueprint-status";
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
 import type {DeviceSetting} from "../../src/model/device-settings";
+import type {GettingStarted} from "../../src/model/getting-started";
 import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {RemoteConfig} from "../../src/model/remote-config";
+import type {RecentRuns} from "../../src/model/run-view";
 import type {ScreenLook} from "../../src/model/screen-preview";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
 import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/inventory";
@@ -25,6 +27,7 @@ export type {
     LedAlert,
     MovePlan,
     Overview,
+    RecentRuns,
     RemoteConfig,
     RemoteDetail,
     RemoteSummary,
@@ -64,7 +67,7 @@ export interface CatalogueJson {
 /** What a device's drawing shows in the list: its buttons, backlight, keycaps, finish and what it controls now. */
 export type Preview = DevicePreview;
 
-export type {BlueprintStatus};
+export type {BlueprintCopies, BlueprintCopy, BlueprintStatus, StudioBlueprint};
 
 /** One LED alert on a device's page, with the hash of its stored config for the stale check. */
 export type LoadedAlert = AlertView & {baseHash: string};
@@ -265,10 +268,13 @@ export function connectEvents(): void {
         if (e.kind === "states") applyStates(e.states, e.list);
         else if (e.kind === "press") lastPress.value = {device: e.device, button: e.button, at: Date.now()};
         else if (e.kind === "key") lastKey.value = {device: e.device, button: e.button, at: Date.now()};
-        else if (e.kind === "z2m") loadZ2mSoon();
-        else {
+        else if (e.kind === "z2m") {
+            loadZ2mSoon();
+            loadGettingStartedSoon();
+        } else {
             inventoryVersion.value++;
             refreshListSoon(200);
+            loadGettingStartedSoon();
         }
     };
 }
@@ -315,6 +321,8 @@ export async function installBlueprint(): Promise<string | null> {
     const r = await post<BlueprintStatus>("blueprint/install", {});
     if (!r.ok) return r.error;
     blueprint.value = r.body;
+    loadBlueprintCopies("c4_device");
+    loadGettingStarted();
     return null;
 }
 
@@ -356,7 +364,17 @@ export async function installAlertBlueprint(): Promise<string | null> {
     const r = await post<BlueprintStatus>("blueprints/c4_kp_led_notify/install", {});
     if (!r.ok) return r.error;
     alertBlueprint.value = r.body;
+    loadBlueprintCopies("c4_kp_led_notify");
+    loadGettingStarted();
     return null;
+}
+
+/**
+ * What a device's buttons last did: its automation's runs that Home Assistant still has a trace of, newest first. Read
+ * from Home Assistant each time (it keeps the last few; Studio keeps none).
+ */
+export function loadRuns(id: string): Promise<RecentRuns> {
+    return get<RecentRuns>(`devices/${id}/runs`);
 }
 
 /** The automation's earlier set-ups that saves replaced, newest first. */
@@ -400,7 +418,39 @@ export async function installRemoteBlueprint(): Promise<string | null> {
     const r = await post<BlueprintStatus>("blueprints/c4_remote/install", {});
     if (!r.ok) return r.error;
     remoteBlueprint.value = r.body;
+    loadBlueprintCopies("c4_remote");
+    loadGettingStarted();
     return null;
+}
+
+/** The blueprints Studio installs, and where the page keeps what the check found for each. */
+export const STUDIO_BLUEPRINTS: StudioBlueprint[] = ["c4_device", "c4_remote", "c4_kp_led_notify"];
+const blueprintStatus = {c4_device: blueprint, c4_remote: remoteBlueprint, c4_kp_led_notify: alertBlueprint};
+
+/** Each blueprint's earlier copies, newest first: what installs and put-backs replaced (the last 10). None until read. */
+export const blueprintCopies = signal<Partial<Record<StudioBlueprint, BlueprintCopies>>>({});
+/** Reads a blueprint's earlier copies again, or all three's. */
+export async function loadBlueprintCopies(name?: StudioBlueprint): Promise<void> {
+    await Promise.all(
+        (name ? [name] : STUDIO_BLUEPRINTS).map(async (b) => {
+            try {
+                const copies = await get<BlueprintCopies>(`blueprints/${b}/backups`);
+                blueprintCopies.value = {...blueprintCopies.value, [b]: copies};
+            } catch {
+                // the list stays as it was
+            }
+        }),
+    );
+}
+
+/** Puts an earlier copy of a blueprint back into Home Assistant (the copy it replaces is kept, as an install's is). */
+export async function putBackBlueprint(name: StudioBlueprint, at: string): Promise<string | null> {
+    const r = await post<BlueprintStatus>(`blueprints/${name}/put-back`, {at});
+    if (r.ok) blueprintStatus[name].value = r.body;
+    // whether it went or not, the list says what Studio has now
+    await loadBlueprintCopies(name);
+    loadGettingStarted();
+    return r.ok ? null : r.error;
 }
 
 /** A select input's label for a value (`toggle` -> "Toggle the targets as one group"). */
@@ -436,4 +486,33 @@ export async function startZ2mUpdate(tag: string, bases: string[]): Promise<stri
     if (!r.ok) return r.error;
     await loadZ2m();
     return null;
+}
+
+/** Installs Studio's copy of one of its blueprints into Home Assistant (another copy there is kept). */
+export function installStudioBlueprint(name: StudioBlueprint): Promise<string | null> {
+    return name === "c4_device" ? installBlueprint() : name === "c4_remote" ? installRemoteBlueprint() : installAlertBlueprint();
+}
+
+/** Getting started: what is in place and what to do next, as steps (src/model/getting-started.ts). Null until read. */
+export const gettingStarted = signal<GettingStarted | null>(null);
+/** Whether the steps have been asked for and answered, or couldn't be. */
+export const startAsked = signal(false);
+let startAsks = 0;
+/** Reads the steps again. They follow the house: an install, an update and a change to the devices each read them again. */
+export async function loadGettingStarted(): Promise<void> {
+    const ask = ++startAsks;
+    try {
+        const g = await get<GettingStarted>("getting-started");
+        // an answer that comes after a later one's is older news
+        if (ask === startAsks) gettingStarted.value = g;
+    } catch {
+        // the steps stay as they were: the list's own banner says when Home Assistant can't be read
+    }
+    startAsked.value = true;
+}
+let startRefresh: ReturnType<typeof setTimeout> | undefined;
+/** Reads the steps again soon, once for a burst of changes. */
+function loadGettingStartedSoon() {
+    clearTimeout(startRefresh);
+    startRefresh = setTimeout(() => loadGettingStarted(), 400);
 }

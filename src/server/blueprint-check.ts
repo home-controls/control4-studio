@@ -69,6 +69,41 @@ export function blueprintContent(yaml: string): string | undefined {
     return JSON.stringify(canonical(data));
 }
 
+type CatalogueInputs = ReturnType<typeof readCatalogue>["inputs"];
+
+/**
+ * Studio's own copies, read once each: what one says and its inputs. They never change while the add-on runs, and
+ * reading a blueprint is slow (c4_device is 2,000 lines), so every comparison reads only the other copy.
+ */
+const studios = new Map<string, {content: string | undefined; inputs: CatalogueInputs}>();
+function studiosCopy(bundled: string) {
+    let read = studios.get(bundled);
+    if (!read) {
+        read = {content: blueprintContent(bundled), inputs: readCatalogue(bundled).inputs};
+        studios.set(bundled, read);
+    }
+    return read;
+}
+
+/** Whether a blueprint says what Studio's copy says, given what it says (blueprintContent). */
+export const saysStudios = (content: string | undefined, bundled: string) => content !== undefined && content === studiosCopy(bundled).content;
+
+/** The inputs only one of a blueprint and Studio's copy has, and the defaults that differ; none when it can't be read as a blueprint. */
+export function inputDifferences(installed: string, bundled: string): Pick<BlueprintStatus, "onlyInstalled" | "onlyBundled" | "changedDefaults"> {
+    let theirs: CatalogueInputs;
+    try {
+        theirs = readCatalogue(installed).inputs;
+    } catch {
+        return {onlyInstalled: [], onlyBundled: [], changedDefaults: []};
+    }
+    const ours = studiosCopy(bundled).inputs;
+    return {
+        onlyInstalled: [...theirs.keys()].filter((k) => !ours.has(k)),
+        onlyBundled: [...ours.keys()].filter((k) => !theirs.has(k)),
+        changedDefaults: [...ours.keys()].filter((k) => theirs.has(k) && JSON.stringify(ours.get(k)?.default) !== JSON.stringify(theirs.get(k)?.default)),
+    };
+}
+
 /** The two blueprints compared: identical text or content, or the inputs that differ. */
 export function compareBlueprints(path: string, installed: string | undefined, bundled: string, bundledVersion: string): BlueprintStatus {
     const bundledHash = sha256(bundled);
@@ -76,26 +111,6 @@ export function compareBlueprints(path: string, installed: string | undefined, b
     if (installed === undefined) return {...base, readable: false, same: false};
     const installedHash = sha256(installed);
     if (installedHash === bundledHash) return {...base, readable: true, same: true, installedHash};
-    const theirs = blueprintContent(installed);
-    if (theirs !== undefined && theirs === blueprintContent(bundled)) return {...base, readable: true, same: true, installedHash};
-    let inputs: ReturnType<typeof readCatalogue>["inputs"] | undefined;
-    try {
-        inputs = readCatalogue(installed).inputs;
-    } catch {
-        inputs = undefined;
-    }
-    const ours = readCatalogue(bundled).inputs;
-    if (!inputs) return {...base, readable: true, same: false, installedHash};
-    const theirInputs = inputs;
-    return {
-        ...base,
-        readable: true,
-        same: false,
-        installedHash,
-        onlyInstalled: [...theirInputs.keys()].filter((k) => !ours.has(k)),
-        onlyBundled: [...ours.keys()].filter((k) => !theirInputs.has(k)),
-        changedDefaults: [...ours.keys()].filter(
-            (k) => theirInputs.has(k) && JSON.stringify(ours.get(k)?.default) !== JSON.stringify(theirInputs.get(k)?.default),
-        ),
-    };
+    if (saysStudios(blueprintContent(installed), bundled)) return {...base, readable: true, same: true, installedHash};
+    return {...base, readable: true, same: false, installedHash, ...inputDifferences(installed, bundled)};
 }

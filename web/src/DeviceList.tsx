@@ -1,8 +1,12 @@
 // Every Control4 device c4_device takes, and every remote c4_remote takes, by area: each as a card with a small drawing
 // of it (a wall device in its finish with its LEDs as they are now, a remote with its screen), what it controls or
 // shows, whether it is set up, and what is wrong. Filters narrow the list to what is on now, what isn't set up, or
-// what needs attention. Hovering or focusing a card reads its page ahead, so opening it is instant.
+// what needs attention; a device that is offline or low on battery says so in a word, in place of "Needs attention".
+// Hovering or focusing a card reads its page ahead, so opening it is instant. At the top, Getting started, while a step
+// is left (GettingStarted.tsx). At the foot, the blueprints' earlier copies, when Studio has kept any
+// (blueprint-copies.tsx), and Export and import (export-import.tsx).
 import {useState} from "preact/hooks";
+import {healthWord} from "../../src/model/device-health";
 import {remoteProfileOf} from "../../src/model/profiles";
 import {
     type DeviceSummary,
@@ -18,8 +22,11 @@ import {
     remotePreviews,
     remotes,
 } from "./api";
+import {EarlierCopies} from "./blueprint-copies";
 import {Drawing} from "./Drawing";
 import {LoadPill, loadTitle} from "./device-parts";
+import {ExportImport} from "./export-import";
+import {GettingStarted} from "./GettingStarted";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
 
@@ -59,7 +66,13 @@ function RemoteCard({r}: {r: RemoteSummary}) {
                 </span>
                 <span class="status t-small" title={r.problems.join(" ") || undefined}>
                     <span class={`dot ${r.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
-                    {r.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                    {r.problems.length
+                        ? (healthWord(r.health) ?? "Needs attention")
+                        : status === "ok"
+                          ? "Set up"
+                          : status === "off"
+                            ? "Turned off"
+                            : "Not set up"}
                 </span>
             </span>
         </a>
@@ -82,7 +95,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             onFocus={() => prefetchDevice(d.id)}
             onTouchStart={() => prefetchDevice(d.id)}
         >
-            <span class="device-pic">
+            <span class="device-pic" title={p?.alert ? `LED alert: ${p.alert}` : undefined}>
                 {p ? (
                     <Drawing
                         model={d.model}
@@ -114,7 +127,13 @@ function DeviceCard({d}: {d: DeviceSummary}) {
                 </span>
                 <span class="status t-small" title={d.problems.join(" ") || undefined}>
                     <span class={`dot ${d.problems.length ? "bad" : status === "ok" ? "ok" : status === "off" ? "warn" : ""}`} />
-                    {d.problems.length ? "Needs attention" : status === "ok" ? "Set up" : status === "off" ? "Turned off" : "Not set up"}
+                    {d.problems.length
+                        ? (healthWord(d.health) ?? "Needs attention")
+                        : status === "ok"
+                          ? "Set up"
+                          : status === "off"
+                            ? "Turned off"
+                            : "Not set up"}
                 </span>
             </span>
         </a>
@@ -178,6 +197,7 @@ export function DeviceList() {
                     <Search value={q} onInput={setQ} placeholder="Search devices, remotes or rooms" />
                 </div>
             </div>
+            <GettingStarted onShow={setFilter} />
             <div class="stats">
                 <Stat label="Devices" value={all.length} />
                 <Stat label="On now" value={on} tone={on ? "ok" : undefined} />
@@ -199,7 +219,15 @@ export function DeviceList() {
                     ]}
                 />
             </div>
-            {shown.length === 0 && <Empty>{q ? `No device matches “${q}”${why ? ` and ${why}` : ""}.` : `Nothing ${why || "here"}.`}</Empty>}
+            {shown.length === 0 && (
+                <Empty>
+                    {q
+                        ? `No device matches “${q}”${why ? ` and ${why}` : ""}.`
+                        : all.length === 0
+                          ? "No Control4 device in Home Assistant yet."
+                          : `Nothing ${why || "here"}.`}
+                </Empty>
+            )}
             <div class="areas">
                 {areas.map((area) => (
                     <section class="area" key={area}>
@@ -212,6 +240,8 @@ export function DeviceList() {
                     </section>
                 ))}
             </div>
+            <EarlierCopies />
+            <ExportImport />
         </div>
     );
 }

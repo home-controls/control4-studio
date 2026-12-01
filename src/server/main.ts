@@ -3,20 +3,35 @@
  * in memory) or the demo house (store.ts). Inside the add-on it answers only Home Assistant's Ingress proxy; elsewhere
  * only this machine. Responses are gzipped when the browser takes it.
  *
+ * A request that fails is a line in the add-on's log: its method, path, status and what it was told (answers.ts). What
+ * a route throws answers 502 (Home Assistant failed); a body over the limit 413; a body that isn't JSON, or an address
+ * that can't be read, 400.
+ *
  *   node server.mjs            live: the Supervisor's API inside the add-on, else HA_URL + HA_TOKEN
  *   node server.mjs --demo     the demo house, in memory: saves change it until the server stops
+ *                              (C4S_DEMO_AT=<a time, ISO 8601>: it stands still at that time, for the screenshots)
  *
  * GET api/meta, api/catalogue, api/devices, api/devices/<id>, api/devices/<id>/backups, api/entities.
+ * GET api/devices/<id>/runs: what its buttons last did, its c4_device automation's runs that Home Assistant still has a
+ *     trace of, newest first, in words (runs.ts). Read from Home Assistant each time; Studio keeps none.
  * GET api/remote-catalogue, api/remotes, api/remotes/<id>, api/remotes/<id>/backups: the SR250 and SR260 remotes and
  *     their c4_remote automations. GET api/remotes/<id>/move: a remote's older automations as one c4_remote set-up (a
  *     save with turnOff then turns them off).
  * GET api/events: server-sent events, state changes, "the list changed", button and key presses (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
+ * GET api/getting-started: what is in place and what to do next, as steps (src/model/getting-started.ts), from the
+ *     same checks as api/z2m, api/blueprints/<name>, api/devices and api/remotes.
  * GET api/blueprint (c4_device), api/blueprints/c4_remote, api/blueprints/c4_kp_led_notify: Home Assistant's copy
- *     against Studio's.
+ *     against Studio's. GET api/blueprints/<name>/backups: the earlier copies Studio keeps of one (the last 10), each
+ *     with how it differs from Studio's.
+ * GET api/export: what Studio keeps for itself (finishes, engravings, each automation's earlier versions) as a file to
+ *     save (export-import.ts). POST api/import ({text, replace, apply}) reads one back: what it would change, and with
+ *     `apply` the change. Its body may be as large as an export gets (IMPORT_MAX_BYTES), not the usual 1 MB.
  * GET api/alert-catalogue: c4_kp_led_notify's inputs, for the LED alerts on a device's page (api/devices/<id> lists them).
- * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/<name>/install,
- *     api/z2m/update, with the X-C4S header (a form on another site cannot send one).
+ * POST, each one past the guard in routes.ts (POST only, with the X-C4S header: a form on another site cannot send
+ *     one). Any other request to the API that isn't a GET is refused there, so a new POST route is an entry in its table.
+ * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/<name>/install, api/z2m/update.
+ * POST api/blueprints/<name>/put-back ({at}): an earlier copy in place of Home Assistant's, which is kept as an install's is.
  * POST api/devices/<id>/alerts/save (a new LED alert or an edit), api/devices/<id>/alerts/<alert id>/remove.
  * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
  * POST api/devices/<id>/setting: one of a device's own settings ({entity, value}), set in Home Assistant at once; it
@@ -27,18 +42,32 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
-import {gzipSync} from "node:zlib";
 
 import fixtures from "../../test/fixtures/c4-device-automations.json";
 import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
+import {gettingStarted} from "../model/getting-started";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
 import {readRemoteRules} from "../model/remote-config";
 import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
+import {IMPORT_MAX_BYTES} from "../model/studio-export";
+import {decoded, readBody, refuse, send, sendBody, sendFile, sendThrown} from "./answers";
 import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
+import {
+    type BlueprintBackups,
+    copiesOf,
+    fileBlueprintBackups,
+    type Installing,
+    installCopy,
+    memoryBlueprintBackups,
+    putBack,
+    STUDIO_BLUEPRINTS,
+} from "./blueprint-backups";
 import {compareBlueprints} from "./blueprint-check";
 import {DEMO_LOOKS, demoSnapshot} from "./demo";
+import {exportFile, exportName, importFile} from "./export-import";
+import {startBlueprint, startFacts} from "./getting-started";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
@@ -46,6 +75,7 @@ import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
 import {postRoute} from "./routes";
+import {recentRuns} from "./runs";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {demoZ2m} from "./z2m-demo";
@@ -57,8 +87,6 @@ declare const __VERSION__: string;
 /** Home Assistant's Ingress proxy, the only client the add-on answers (its documented address). */
 const INGRESS_PROXY = "172.30.32.2";
 const PORT = Number(process.env.PORT ?? 8099);
-/** The largest request body the server reads: a device's set-up is a few kilobytes. */
-const MAX_BODY = 1_000_000;
 /** Entity domains the pickers never offer. */
 const UNPICKABLE =
     /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
@@ -95,16 +123,35 @@ const demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 const inAddon = !!process.env.SUPERVISOR_TOKEN;
 const endpoint = demo ? undefined : endpointFromEnv(process.env);
 const live: LiveStore | undefined = endpoint ? liveStore(endpoint) : undefined;
-const demoHouse = !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[]), bundledBlueprint, bundledRemote, bundledAlert) : undefined;
+/**
+ * A demo house that stands still at a time: nothing presses its buttons, and what it makes up (its runs, when each
+ * device was last seen) is dated from then. tools/screenshots.mjs sets it, so two takes give the same pictures.
+ */
+const demoAt = demo && process.env.C4S_DEMO_AT ? Date.parse(process.env.C4S_DEMO_AT) : undefined;
+if (Number.isNaN(demoAt)) throw new Error(`C4S_DEMO_AT is not a time: ${process.env.C4S_DEMO_AT}`);
+const demoHouse =
+    !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[], demoAt), bundledBlueprint, bundledRemote, bundledAlert, demoAt) : undefined;
 const store: Store | undefined = live ?? demoHouse;
 /** The Zigbee2MQTT page: control4-z2m on each instance, and updates (the demo house has made-up instances). */
 function makeUpdater(): Updater | undefined {
     if (live?.mqtt) return updater(live.mqtt, githubReleases());
     if (!demoHouse) return undefined;
+    const house = demoHouse;
     const d = demoZ2m();
-    return updater(d.mqtt, d.releases);
+    const u = updater(d.mqtt, d.releases);
+    // as in a house: once control4-z2m is put on an instance, its devices that had no Control4 events entity get one
+    u.subscribe(() => {
+        void u.overview().then((o) => {
+            for (const s of o.job?.steps ?? []) if (s.state === "done") house.control4Updated(s.base);
+        });
+    });
+    return u;
 }
 const z2m = makeUpdater();
+// the instances are heard of a moment after Studio starts listening: start now, so the first page finds them
+z2m?.overview().catch(() => {});
+/** What the Zigbee2MQTT page is told when Home Assistant gives Studio no MQTT. */
+const NO_MQTT = "No MQTT through Home Assistant: is its MQTT integration set up?";
 /** Home Assistant's blueprints, through the add-on's read-only homeassistant_config map (not there outside the add-on). */
 const BLUEPRINTS = "/homeassistant/blueprints/automation";
 const installedBlueprint: InstalledBlueprint =
@@ -118,7 +165,10 @@ const installedBlueprint: InstalledBlueprint =
             return undefined;
         }
     });
-const blueprintBackups = inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups");
+/** Each blueprint's earlier copies, the last 10: Studio's own, in /data (memory for the demo). */
+const blueprintCopies: BlueprintBackups = !endpoint
+    ? memoryBlueprintBackups()
+    : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path.resolve(here, "..", "..", ".data", "blueprint-backups"));
 /** Where Home Assistant says an installed blueprint came from: this release's copy. */
 const sourceUrl = (blueprint: StudioBlueprint) => `https://github.com/home-controls/control4-studio/blob/v${__VERSION__}/blueprints/${blueprint}.yaml`;
 const backups: Backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path.resolve(here, "..", "..", ".data", "backups"));
@@ -137,40 +187,22 @@ const TYPES: Record<string, string> = {
     ".json": "application/json",
 };
 
-const takesGzip = (req: http.IncomingMessage) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
-
-/** Sends a body, gzipped when it is worth it and the browser takes it. */
-function sendBody(req: http.IncomingMessage, res: http.ServerResponse, status: number, type: string, body: Buffer | string, cache: string) {
-    const raw = typeof body === "string" ? Buffer.from(body) : body;
-    const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
-    res.writeHead(status, {"Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...(gz ? {"Content-Encoding": "gzip"} : {})});
-    res.end(gz ? gzipSync(raw) : raw);
+/** Where Home Assistant has one of Studio's blueprints (or would put it), and its text there when it can be read. */
+async function blueprintAt(house: Store, name: StudioBlueprint): Promise<{at: string; installed: string | undefined}> {
+    const snap = await house.snapshot();
+    const devicePath = (await house.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
+    // a c4_remote or c4_kp_led_notify not installed yet goes beside c4_device
+    const at = name === "c4_device" ? devicePath : ((await house.blueprintPath(snap, name)) ?? path.posix.join(path.posix.dirname(devicePath), `${name}.yaml`));
+    return {at, installed: await installedBlueprint(at)};
 }
 
-const send = (req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown) =>
-    sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
-
-function readBody(req: http.IncomingMessage): Promise<unknown> {
-    return new Promise((resolve, reject) => {
-        let size = 0;
-        const chunks: Buffer[] = [];
-        req.on("data", (c: Buffer) => {
-            size += c.length;
-            if (size > MAX_BODY) {
-                reject(new Error("request too large"));
-                req.destroy();
-            } else chunks.push(c);
-        });
-        req.on("end", () => {
-            try {
-                resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-            } catch {
-                reject(new Error("request is not JSON"));
-            }
-        });
-        req.on("error", reject);
-    });
-}
+/** A blueprint as an install or a put-back finds it (blueprint-backups.ts). */
+const installing = (blueprint: StudioBlueprint, at: string, replaced: string | undefined): Installing => ({
+    blueprint,
+    path: at,
+    replaced,
+    read: installedBlueprint,
+});
 
 /** Server-sent events: what the live store says, until the page goes away; a comment every 25 s keeps proxies open. */
 function events(req: http.IncomingMessage, res: http.ServerResponse) {
@@ -195,38 +227,34 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
 
-    // what changes something is answered only past its guard (routes.ts), by the name that gives it
+    // what changes something is answered only past its guard (routes.ts), by the name that gives it; past here, anything
+    // without a name is a GET
     const post = postRoute(route, method, req.headers);
     if (post && post.name === undefined) return send(req, res, post.status, {error: post.error});
     /** The device or remote the route names. */
     const of = post?.of[0] ?? "";
 
-    // api/blueprint is c4_device's (as the page has always asked for it); api/blueprints/<name> is either
-    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))(?:\/install)?$/.exec(route);
-    if (bp) {
-        const name: StudioBlueprint = (bp[1] as StudioBlueprint | undefined) ?? "c4_device";
-        const snap = await store.snapshot();
-        const devicePath = (await store.blueprintPath(snap)) ?? "control4-z2m/c4_device.yaml";
-        // a c4_remote or c4_kp_led_notify not installed yet goes beside c4_device
-        const at =
-            name === "c4_device" ? devicePath : ((await store.blueprintPath(snap, name)) ?? path.posix.join(path.posix.dirname(devicePath), `${name}.yaml`));
-        const installed = await installedBlueprint(at);
-        if (method === "GET") return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
-        if (post?.name !== "install") return send(req, res, 405, {error: "Not that way."});
-        if (!store.installBlueprint) return send(req, res, 501, {error: "This server can't install blueprints."});
-        // the replaced blueprint is kept, so it can be put back by hand
-        if (installed !== undefined && !demoHouse) {
-            fs.mkdirSync(blueprintBackups, {recursive: true});
-            fs.writeFileSync(path.join(blueprintBackups, `${new Date().toISOString().replace(/[:.]/g, "-")}-${path.basename(at)}`), installed);
-        }
-        await store.installBlueprint(at, BUNDLED[name], sourceUrl(name));
+    if (post?.name === "install") {
+        // api/blueprint/install is c4_device's (as the page has always asked for it)
+        const name: StudioBlueprint = (post.of[0] as StudioBlueprint | undefined) ?? "c4_device";
+        const {at, installed} = await blueprintAt(store, name);
+        // the replaced blueprint is kept, so it can be put back
+        const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
+        if (!r.ok) return send(req, res, r.status, {error: r.error});
         return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], __VERSION__));
     }
 
-    if (route === "z2m" || route === "z2m/update") {
-        if (!z2m) return send(req, res, 501, {error: "No MQTT through Home Assistant: is its MQTT integration set up?"});
-        if (method === "GET") return send(req, res, 200, await z2m.overview());
-        if (post?.name !== "z2mUpdate") return send(req, res, 405, {error: "Not that way."});
+    if (post?.name === "putBack") {
+        const name = post.of[0] as StudioBlueprint;
+        const body = (await readBody(req)) as {at?: unknown} | null;
+        const {at, installed} = await blueprintAt(store, name);
+        const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
+        if (!r.ok) return send(req, res, r.status, {error: r.error});
+        return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], __VERSION__));
+    }
+
+    if (post?.name === "z2mUpdate") {
+        if (!z2m) return send(req, res, 501, {error: NO_MQTT});
         const body = (await readBody(req)) as {tag?: unknown; bases?: unknown};
         const offered = (await z2m.overview()).releases;
         if (typeof body.tag !== "string" || !offered.some((r) => r.tag === body.tag))
@@ -267,7 +295,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const body = await readBody(req);
         const alert = post.of[1];
         const result = alert
-            ? await removeAlert(store, alertCatalogue, of, decodeURIComponent(alert), body, backups)
+            ? await removeAlert(store, alertCatalogue, of, decoded(alert), body, backups)
             : await saveAlert(store, alertCatalogue, of, body, backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
@@ -281,10 +309,49 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const result = await saveRemote(store, remoteRules, of, await readBody(req), backups);
         return result.ok ? send(req, res, 200, result) : send(req, res, result.status, {error: result.error});
     }
-    if (method !== "GET") return send(req, res, 405, {error: "GET only."});
+
+    if (post?.name === "studioImport") {
+        // the file is read whole before anything else: one that is too large changes nothing
+        const body = await readBody(req, IMPORT_MAX_BYTES);
+        const r = importFile({snap: await store.snapshot(), looks, backups, alertCatalogue}, body);
+        return r.ok ? send(req, res, 200, r) : send(req, res, r.status, {error: r.error});
+    }
+    // every POST route has its answer above: a new one in routes.ts doesn't compile until it has one here
+    post satisfies undefined;
+
+    // api/blueprint is c4_device's (as the page has always asked for it); api/blueprints/<name> is any of the three
+    const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))$/.exec(route);
+    if (bp) {
+        const name: StudioBlueprint = (bp[1] as StudioBlueprint | undefined) ?? "c4_device";
+        const {at, installed} = await blueprintAt(store, name);
+        return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], __VERSION__));
+    }
+    const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
+    if (copies) {
+        const name = copies[1] as StudioBlueprint;
+        const {at, installed} = await blueprintAt(store, name);
+        return send(req, res, 200, {path: at, backups: await copiesOf(blueprintCopies, name, installed, BUNDLED[name])});
+    }
+    if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, {error: NO_MQTT});
+    if (route === "getting-started") {
+        const house = await store.snapshot();
+        const checks = await Promise.all(
+            STUDIO_BLUEPRINTS.map(async (name) => {
+                const {at, installed} = await blueprintAt(store, name);
+                const known = (await store.blueprintPath(house, name)) !== undefined;
+                return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], __VERSION__), known)] as const;
+            }),
+        );
+        const blueprints = Object.fromEntries(checks) as Record<StudioBlueprint, ReturnType<typeof startBlueprint>>;
+        return send(req, res, 200, gettingStarted(startFacts(house, z2m ? await z2m.overview() : undefined, blueprints)));
+    }
 
     const snap = await store.snapshot();
-    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all())});
+    if (route === "export") {
+        const file = exportFile({snap, looks, backups, alertCatalogue}, __VERSION__);
+        return sendFile(req, res, exportName(file), file);
+    }
+    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue)});
     if (route === "entities") {
         const entities = Object.entries(snap.states)
             .filter(([e]) => !UNPICKABLE.test(e))
@@ -297,6 +364,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
         return send(req, res, 200, {entities});
+    }
+    const ran = /^devices\/([0-9a-f]{32})\/runs$/.exec(route);
+    if (ran) {
+        const result = await recentRuns(store, snap, ran[1]);
+        if (!result.ok) return send(req, res, result.status, {error: result.error});
+        return send(req, res, 200, {automation: result.automation, runs: result.runs, kept: result.kept});
     }
     const detail = /^devices\/([0-9a-f]{32})(\/backups)?$/.exec(route);
     if (detail) {
@@ -333,12 +406,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
 /** Static files, read once and kept (they never change while the add-on runs). */
 const files = new Map<string, Buffer>();
 function serveStatic(req: http.IncomingMessage, urlPath: string, res: http.ServerResponse) {
-    const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
+    const rel = urlPath === "/" ? "index.html" : decoded(urlPath).replace(/^\/+/, "");
     const file = path.resolve(STATIC, rel);
-    if (!file.startsWith(STATIC + path.sep)) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+    if (!file.startsWith(STATIC + path.sep)) return refuse(req, res, 404, "Not found");
     let body = files.get(file);
     if (!body) {
-        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return sendBody(req, res, 404, "text/plain", "Not found", "no-store");
+        if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return refuse(req, res, 404, "Not found");
         body = fs.readFileSync(file);
         files.set(file, body);
     }
@@ -354,21 +427,20 @@ function serveStatic(req: http.IncomingMessage, urlPath: string, res: http.Serve
 
 const server = http.createServer((req, res) => {
     const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
-    if (inAddon && remote !== INGRESS_PROXY) {
-        res.writeHead(403, {"Content-Type": "text/plain"});
-        return res.end("Open Control4 Studio from Home Assistant's sidebar.");
+    if (inAddon && remote !== INGRESS_PROXY) return refuse(req, res, 403, "Open Control4 Studio from Home Assistant's sidebar.");
+    // whatever is thrown, by a route or by an address that can't be read, is answered and logged (answers.ts)
+    try {
+        const url = new URL(req.url ?? "/", "http://localhost");
+        const m = /^\/api\/(.+)$/.exec(url.pathname);
+        if (m) {
+            api(req.method ?? "GET", m[1], req, res).catch((e: unknown) => sendThrown(req, res, e));
+            return;
+        }
+        if (req.method !== "GET") return refuse(req, res, 405, "GET only");
+        serveStatic(req, url.pathname, res);
+    } catch (e) {
+        sendThrown(req, res, e);
     }
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const m = /^\/api\/(.+)$/.exec(url.pathname);
-    if (m) {
-        api(req.method ?? "GET", m[1], req, res).catch((e: Error) => send(req, res, 502, {error: e.message}));
-        return;
-    }
-    if (req.method !== "GET") {
-        res.writeHead(405, {"Content-Type": "text/plain"});
-        return res.end("GET only");
-    }
-    serveStatic(req, url.pathname, res);
 });
 
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {

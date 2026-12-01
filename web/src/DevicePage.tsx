@@ -1,15 +1,17 @@
-// One device, to edit: its drawing (Day / Night) showing the edits as they are made and the lights as they change, the
-// selected button's set-up, the device-wide settings, and Save, which writes its c4_device automation (a new one when
-// it has none). A page opened before shows at once and refreshes behind; unsaved edits are kept in this browser until
-// saved or discarded; earlier versions a save replaced can be loaded back. Below, its LED alerts (LedAlerts.tsx), each
-// saved on its own, and the device's own settings, which are set on the device as they change (DeviceSettings.tsx),
-// both apart from Save.
+// One device, to edit: its drawing (Day / Night) showing the edits as they are made, the lights as they change and the
+// LED alert it shows, the selected button's set-up, what its buttons last did (recent-runs.tsx), the device-wide
+// settings, and Save, which writes its c4_device automation (a new one when it has none). A button's set-up, or the
+// whole device's, can be copied to others (copy-set-up.tsx). A page opened before shows at once and refreshes behind;
+// unsaved edits are kept in this browser until saved or discarded; earlier versions a save replaced can be loaded back.
+// Below, its LED alerts (LedAlerts.tsx), each saved on its own, and the device's own settings, which are set on the
+// device as they change (DeviceSettings.tsx), both apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
+import {shownAlert, shownWords} from "../../src/model/alert-preview";
 import type {Catalogue} from "../../src/model/catalogue";
 import {type ButtonConfig, type DeviceConfig, holdWorks, readConfig, type SceneLight, sceneProblems, setScene} from "../../src/model/device-config";
 import {applyMove, type DeviceMove, stillMoving} from "../../src/model/device-move";
 import {keepDraft, keptDraft, ticked} from "../../src/model/kept-draft";
-import type {EntityState} from "../../src/model/led-preview";
+import {type EntityState, nightFollows, nightLook} from "../../src/model/led-preview";
 import {loadsOf} from "../../src/model/live-state";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
@@ -32,21 +34,25 @@ import {
     saveDevice,
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
+import {CopyButton, CopyDevice} from "./copy-set-up";
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
 import {AutomationNames, ButtonList, EngravingField, FinishPicker, LeftList, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
 import {EveryDevice} from "./every-device";
+import {HealthChips} from "./HealthChips";
 import {KeycapsPanel} from "./KeycapsPanel";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 import {LedAlerts} from "./LedAlerts";
+import {LastPress, type Recent, RecentList, useRecent} from "./recent-runs";
 
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
 
-const draftKey = (id: string) => `c4s.draft.${id}`;
+/** Where the browser keeps a device's unsaved changes (App.tsx removes them when a page that failed is reloaded without them). */
+export const draftKey = (id: string) => `c4s.draft.${id}`;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The catalogue as the model takes it. */
@@ -109,6 +115,7 @@ function ButtonEditor({
     edit,
     go,
     drawn,
+    recent,
     onEngrave,
 }: {
     d: DeviceDetail;
@@ -120,6 +127,8 @@ function ButtonEditor({
     go: (n: number) => void;
     /** The button as drawn now: what it does and what that controls is doing. */
     drawn: DrawnButton | undefined;
+    /** The device's recent runs: this button's last press shows under its name. */
+    recent: Recent;
     /** Keeps the button's engraving (empty: back to Studio's own label). */
     onEngrave: (n: number, text: string) => void;
 }) {
@@ -212,6 +221,7 @@ function ButtonEditor({
                     </nav>
                 )}
             </div>
+            <LastPress recent={recent} button={n} />
             {problems.length > 0 && (
                 <div class="chips problems">
                     {problems.map((p) => (
@@ -342,6 +352,7 @@ function ButtonEditor({
                     </Row>
                 )}
             </details>
+            <CopyButton d={d} draft={draft} n={n} edit={edit} />
         </section>
     );
 }
@@ -602,7 +613,8 @@ export function DevicePage({id}: {id: string}) {
     const [turnOff, setTurnOff] = useState<string[]>([]);
     const off = ticked(moving, turnOff);
     const [selected, setSelected] = useState(1);
-    const [nightChoice, setNight] = useState(false);
+    /** Day or Night as picked on the drawing; until then, Night while the entity Night follows names is on. */
+    const [nightChoice, setNight] = useState<boolean | null>(null);
     const [finding, setFinding] = useState(false);
     /** A button pointed at in the button list: its key is marked on the drawing. */
     const [pointed, setPointed] = useState<number | null>(null);
@@ -613,6 +625,8 @@ export function DevicePage({id}: {id: string}) {
         if (!finding || !press || press.device !== id || !loaded) return;
         if (press.button >= 1 && press.button <= loaded.device.buttons.length) setSelected(press.button);
     }, [press?.at]);
+    // what its buttons last did: read again after a press, and when its automation is saved
+    const recent = useRecent(id, loaded?.baseHash ?? "");
     const draftRef = useRef<{draft: DeviceConfig | null; loaded: Loaded | null}>({draft: null, loaded: null});
     draftRef.current = {draft, loaded};
 
@@ -780,7 +794,11 @@ export function DevicePage({id}: {id: string}) {
     // the drawing follows the edits, and the lights as Home Assistant reports them (live)
     const states: Record<string, EntityState> = Object.fromEntries(Object.entries(d.entities).map(([e, s]) => [e, {state: s.state, attributes: s.attributes}]));
     for (const e of entities.value ?? []) states[e.entity_id] = {state: e.state, attributes: {...states[e.entity_id]?.attributes, brightness: e.brightness}};
-    const night = nightChoice && d.profile.leds;
+    // what the LED alerts read, as the page was read with it; the live states above are newer
+    for (const a of loaded.alerts ?? []) for (const [e, state] of Object.entries(a.states ?? {})) states[e] ??= {state};
+    const night = (nightChoice ?? nightFollows(draft, states) ?? false) && d.profile.leds;
+    const labels = d.buttons.map((b) => b.label);
+    const alert = d.profile.leds ? shownAlert(loaded.alerts ?? [], states, d.model) : null;
     const drawn = drawnButtons({
         profile: d.profile,
         labels: d.buttons.map((b) => b.label),
@@ -791,8 +809,12 @@ export function DevicePage({id}: {id: string}) {
         engravings: d.appearance?.engravings,
         own: d.ownLoads,
         paddle: d.paddle,
+        alert,
     });
     const nightOff = night && draft.settings.night_enabled !== true;
+    // night, but a room light is on and the night look waits for the dark (Only once the room lights are off)
+    const roomLit = night && !nightOff && !nightLook(draft, states, true);
+    const follows = typeof draft.settings.night_entity === "string" && draft.settings.night_entity ? draft.settings.night_entity : null;
     const changes = dirty ? changeCount(draft, d.config) : 0;
 
     /** Keeps a change to the device's look (finish, engravings): Studio's own, saved at once, apart from the automation. */
@@ -824,6 +846,7 @@ export function DevicePage({id}: {id: string}) {
                     </p>
                 </div>
                 <div class="toolbar">
+                    <CopyDevice d={d} unsaved={unsaved} />
                     {d.automation && meta.value?.mode === "live" && (
                         <a class="btn" href={`/config/automation/edit/${encodeURIComponent(d.automation.id)}`} target="_top">
                             <Icon name="external" size={16} /> Open in Home Assistant
@@ -845,6 +868,7 @@ export function DevicePage({id}: {id: string}) {
                         {p}
                     </Chip>
                 ))}
+                <HealthChips health={d.health} />
                 {restored && dirty && <Chip tone="info">Your unsaved changes from before are back</Chip>}
                 {changedThere && (
                     <Chip tone="warn" icon="alert">
@@ -886,12 +910,18 @@ export function DevicePage({id}: {id: string}) {
                         selected={selected}
                         onSelect={setSelected}
                         night={night}
-                        backlight={backlightOf(d.model, draft, night)}
+                        backlight={backlightOf(d.model, draft, states, night)}
                         caps={d.keycaps?.caps ?? null}
                         flash={press && press.device === id ? {button: press.button, at: press.at} : null}
                         finish={d.appearance?.finish}
                         highlight={pointed}
                     />
+                    {alert && (
+                        <p class="alert-now t-small" role="status">
+                            <Icon name="alert" size={14} class="inline-icon alert-icon" />
+                            LED alert: {shownWords(alert, labels)}
+                        </p>
+                    )}
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
                     <PaddleMode
                         paddle={d.paddle ?? []}
@@ -914,13 +944,20 @@ export function DevicePage({id}: {id: string}) {
                     <OtherAutomations uses={shown.others ?? []} labels={d.buttons.map((b) => b.label)} live={meta.value?.mode === "live"} />
                     <FinishPicker value={d.appearance?.finish} busy={lookBusy} onChange={(finish) => setLook({finish}, `Drawn in ${finish}`)} />
                     <ButtonList buttons={drawn} selected={selected} onSelect={setSelected} onPoint={setPointed} />
+                    <RecentList recent={recent} labels={drawn.map((b) => (b.engraved && b.caption ? b.caption : b.label))} onPick={setSelected} />
                     {d.keycaps && <KeycapsPanel id={id} keycaps={d.keycaps} configured={!!d.automation} />}
                     <p class="small muted">
                         {d.profile.leds
                             ? nightOff
                                 ? "Night is off in this automation, so the LEDs keep their day colours."
-                                : "The LEDs follow the lights as they change, with your edits."
+                                : roomLit
+                                  ? "A room light is on, so the LEDs keep their day look: the night look waits until the room lights are off."
+                                  : "The LEDs follow the lights as they change, with your edits."
                             : "c4_device drives no LEDs on this model."}
+                        {d.profile.leds &&
+                            !nightOff &&
+                            follows &&
+                            ` Night follows ${entityName(follows)}, which is ${states[follows]?.state === "on" ? "on" : "off"} now.`}
                         {d.model === "C4-KC120277" && !d.keycaps?.caps && " Until its keycaps are set, it shows the buttons this automation uses."}
                     </p>
                 </div>
@@ -934,6 +971,7 @@ export function DevicePage({id}: {id: string}) {
                     edit={edit}
                     go={setSelected}
                     drawn={drawn[selected - 1]}
+                    recent={recent}
                     onEngrave={(n, text) =>
                         setLook({engraving: [n, text]}, text ? `Engraving kept: “${text}”` : "Engraving cleared: Studio's own label is back")
                     }

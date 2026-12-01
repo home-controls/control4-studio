@@ -2,24 +2,27 @@
  * Where the add-on reads and writes automations: Home Assistant (live.ts), or the demo house in memory, so the editor
  * can be tried without touching a real one. Saving is `saveDevice` (a c4_device automation) and `saveRemote` (a
  * c4_remote one), and an LED alert's in led-alerts.ts: the stale check, the backup, the write and the read-back
- * (`saveSetUp`), the same for each, and for both stores.
+ * (`saveSetUp`), the same for each, and for both stores. A save Home Assistant refuses leaves no backup (backups.ts,
+ * `replacing`).
  */
 
+import type {StudioBlueprint} from "../model/blueprint-status";
 import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
 import {type DeviceSetting, isSetTo, settingService} from "../model/device-settings";
 import {isLedAlertPath} from "../model/led-alert";
-import {remoteKeys, remoteProfileOf} from "../model/profiles";
+import {profileOf, remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
-import {type Backups, noBackups} from "./backups";
-import {control4OwnLoads, deviceDetail, type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
+import {STORED_TRACES, type StoredRun} from "../model/run-view";
+import {BackupError, type Backups, noBackups, replacing} from "./backups";
+import {demoPress, demoRuns} from "./demo-runs";
+import {control4OwnLoads, deviceDetail, type HaSnapshot, ieeeOf, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
 import {listRemotes} from "./remotes";
 import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
 import type {MqttLink} from "./z2m-updater";
 
-/** The blueprints Studio edits automations of: a device's, a remote's, and the LED alerts'. */
-export type StudioBlueprint = "c4_device" | "c4_remote" | "c4_kp_led_notify";
+export type {StudioBlueprint};
 
 /** Reads and writes automations. */
 export interface Store {
@@ -39,8 +42,11 @@ export interface Store {
     subscribe?(fn: (e: LiveEvent) => void): () => void;
     /** Sets a Zigbee2MQTT device's options (a KC120277's keycaps), and waits for Zigbee2MQTT to take them. */
     setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
-    /** Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. */
-    installBlueprint?(path: string, yaml: string, sourceUrl: string): Promise<void>;
+    /**
+     * Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. `sourceUrl` is where
+     * Home Assistant then says it came from; without one, it keeps what the blueprint itself says (a copy put back).
+     */
+    installBlueprint?(path: string, yaml: string, sourceUrl?: string): Promise<void>;
     /** Turns an automation off: it stays, as it was, and can be turned on again. */
     turnOffAutomation?(entityId: string): Promise<void>;
     /**
@@ -51,6 +57,11 @@ export interface Store {
     setSetting?(entity: string, value: boolean | number | string): Promise<void>;
     /** MQTT through Home Assistant: what the Zigbee2MQTT page reads and the control4-z2m updates send. */
     mqtt?: MqttLink;
+    /**
+     * An automation's runs that Home Assistant still has a trace of, each with its trace, in no order. Read now, every
+     * time: Home Assistant keeps them (its last few for each automation), Studio keeps none.
+     */
+    runs?(automationId: string): Promise<StoredRun[]>;
 }
 
 /** Reads an installed blueprint's text; undefined when the store can't see it. */
@@ -59,14 +70,20 @@ export type InstalledBlueprint = (path: string) => Promise<string | undefined>;
 /**
  * The demo house, in memory: saves change it until the server stops. Its c4_device blueprint is an older copy of
  * Studio's (one input fewer, one default different) until "installed"; its c4_remote is Studio's own. The device or
- * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried.
+ * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried; a device's
+ * press adds its runs to its automation's (demo-runs.ts), for the page's Recent list. Its device without a Control4
+ * events entity gets one when control4-z2m is put on its Zigbee2MQTT instance (`control4Updated`).
+ *
+ * With `still` (a time, in ms) the house stands still: nothing is pressed, and its made-up runs are dated from that
+ * time, so two looks at it see the same (tools/screenshots.mjs).
  */
 export function demoStore(
     make: () => HaSnapshot,
     bundledBlueprint = "",
     bundledRemoteBlueprint = "",
     bundledAlertBlueprint = "",
-): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
+    still?: number,
+): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void; control4Updated(base: string): void} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
     const installed: Record<StudioBlueprint, string | undefined> = {
@@ -79,9 +96,18 @@ export function demoStore(
     const which = (path: string): StudioBlueprint =>
         remoteBlueprintOf(path) === "c4_remote" ? "c4_remote" : isLedAlertPath(path) ? "c4_kp_led_notify" : "c4_device";
     let opened: string | undefined;
+    /** Each c4_device automation's runs, made up when first asked for, and kept as Home Assistant would: the newest few (src/server/demo-runs.ts). */
+    const runs = new Map<string, StoredRun[]>();
+    let presses = 0;
+    const startOf = (r: StoredRun) => Date.parse(r.summary.timestamp.start);
+    const keepRuns = (id: string, all: StoredRun[]) => runs.set(id, all.sort((x, y) => startOf(x) - startOf(y)).slice(-STORED_TRACES));
+    const runsOf = (id: string, inputs: Record<string, unknown>): StoredRun[] => {
+        if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, still ?? Date.now()));
+        return runs.get(id) ?? [];
+    };
     setInterval(() => {
         const d = opened && snap.devices.find((x) => x.id === opened);
-        if (!d || !listeners.size) return;
+        if (!d || !listeners.size || still !== undefined) return;
         const remote = remoteProfileOf(d.model_id);
         if (remote) {
             const keys = remoteKeys(remote);
@@ -91,6 +117,9 @@ export function demoStore(
         }
         const buttons = d.model_id === "C4-4SF120" ? 6 : /^C4-K/.test(d.model_id ?? "") ? 5 : 2;
         const button = 1 + Math.floor(Math.random() * buttons);
+        // the press's runs, as its automation would make them: Home Assistant keeps the newest few
+        const a = snap.automations.find((x) => x.inputs.c4_device === d.id);
+        if (a) keepRuns(a.id, [...runsOf(a.id, a.inputs), ...demoPress(a.id, a.inputs, button, presses++, Date.now())]);
         for (const fn of listeners) fn({kind: "press", device: d.id, button, event: "initial_switch_press"});
     }, 4_000).unref();
     const all = () => [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts];
@@ -102,6 +131,22 @@ export function demoStore(
         },
         noteOpened(id) {
             opened = id;
+        },
+        // what a newer control4-z2m does for a house: the Control4 devices on that instance without their events entity get it
+        control4Updated(base) {
+            let gained = false;
+            for (const d of snap.devices) {
+                const ieee = ieeeOf(d);
+                if (!ieee || snap.z2m[ieee]?.base !== base || !(profileOf(d.model_id) || remoteProfileOf(d.model_id))) continue;
+                const unique_id = `${ieee}_control4_event`;
+                if (snap.entities.some((e) => e.unique_id === unique_id)) continue;
+                const name = d.name_by_user || d.name || "";
+                const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
+                snap.entities.push({entity_id, device_id: d.id, unique_id, platform: "mqtt", disabled_by: null});
+                snap.states[entity_id] = {state: "unknown", attributes: {friendly_name: `${name} Control4 events`}};
+                gained = true;
+            }
+            if (gained) for (const fn of listeners) fn({kind: "inventory"});
         },
         // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
         installedBlueprint: async (path) => (remoteBlueprintOf(path) && which(path) !== "c4_remote" ? undefined : installed[which(path)]),
@@ -132,6 +177,10 @@ export function demoStore(
             }, 150).unref();
         },
         snapshot: async () => structuredClone(snap),
+        async runs(id) {
+            const a = snap.automations.find((x) => x.id === id);
+            return a ? structuredClone(runsOf(a.id, a.inputs)) : [];
+        },
         async storedConfig(id) {
             const a = all().find((x) => x.id === id);
             return a ? structuredClone({id: a.id, alias: a.alias, description: "", use_blueprint: {path: a.path, input: a.inputs}}) : undefined;
@@ -191,7 +240,7 @@ export interface RemoteSaveRequest {
  */
 export type SaveResult =
     | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]; deleted?: boolean}
-    | {ok: false; status: 400 | 404 | 409 | 502; error: string};
+    | {ok: false; status: 400 | 404 | 409 | 500 | 502; error: string};
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
 
@@ -234,7 +283,9 @@ function validRemoteRequest(body: unknown): body is RemoteSaveRequest {
 
 /**
  * Saves a set-up: stops if its automation changed since the editor read it, keeps a backup of the old one, writes the
- * new one (a new automation when it had none), and reads it back.
+ * new one (a new automation when it had none), and reads it back. The backup is written first, and a save is never sent
+ * without it (500, saying why: the editor keeps the edits); a save Home Assistant refuses takes it back, so only a save
+ * that went through uses one of an automation's backups.
  */
 export async function saveSetUp(
     store: Store,
@@ -256,11 +307,16 @@ export async function saveSetUp(
     } catch (e) {
         return {ok: false, status: 400, error: (e as Error).message};
     }
-    if (o.existingId && current) backups.write(o.existingId, current);
     try {
-        await store.save(plan.id, plan.config);
+        await replacing({
+            backups,
+            id: o.existingId ?? plan.id,
+            keep: () => (o.existingId && current ? backups.write(o.existingId, current) : undefined),
+            write: () => store.save(plan.id, plan.config),
+            unchanged: async () => configHash(await store.storedConfig(plan.id)) === o.baseHash,
+        });
     } catch (e) {
-        return {ok: false, status: 502, error: (e as Error).message};
+        return {ok: false, status: e instanceof BackupError ? 500 : 502, error: (e as Error).message};
     }
     const readBack = await store.storedConfig(plan.id);
     if (!sameInputs(plan.config, readBack))

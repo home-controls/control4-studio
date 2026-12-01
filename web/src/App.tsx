@@ -1,5 +1,6 @@
 // The page: the Home Controls shell (Control4 Studio's logo and name, the Devices and Zigbee2MQTT tabs, status on the
 // right), then the device list, one device, one remote, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
+// A page that throws while it draws shows what went wrong in its place (PageError), under the same top bar.
 import {useEffect, useState} from "preact/hooks";
 import {
     blueprint,
@@ -9,23 +10,28 @@ import {
     liveConnected,
     loadAll,
     loadBlueprint,
+    loadBlueprintCopies,
     loadEntities,
     loadError,
+    loadGettingStarted,
     loadRemoteBlueprint,
     loadZ2m,
     meta,
     z2m,
 } from "./api";
+import {useEarlierCopies} from "./blueprint-copies";
 import {DeviceList} from "./DeviceList";
-import {DevicePage} from "./DevicePage";
+import {DevicePage, draftKey as deviceDraftKey} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
+import {startSpeaksForBlueprint} from "./GettingStarted";
 import {confirmIt} from "./kit/dialog";
 import {useFamily} from "./kit/family";
 import {Icon} from "./kit/icons";
 import {route} from "./kit/route";
 import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
 import {toast} from "./kit/toast";
-import {RemotePage} from "./RemotePage";
+import {PageError} from "./PageError";
+import {RemotePage, draftKey as remoteDraftKey} from "./RemotePage";
 import {Zigbee2mqttPage} from "./Zigbee2mqttPage";
 
 /** The tabs; Zigbee2MQTT counts the instances on an older control4-z2m release than the newest. */
@@ -40,6 +46,7 @@ export function App({embedded}: {embedded: boolean}) {
             loadEntities().catch(() => {});
             loadBlueprint();
             loadRemoteBlueprint();
+            loadBlueprintCopies();
             loadZ2m();
         });
         connectEvents();
@@ -47,6 +54,8 @@ export function App({embedded}: {embedded: boolean}) {
     const links = useFamily();
     const [page, id] = route.value;
     const m = meta.value;
+    // on the device list an open Getting started says what the blueprint's banner would (GettingStarted.tsx)
+    const onList = page !== "zigbee2mqtt" && !((page === "device" || page === "remote") && id);
     return (
         <Shell
             app="control4"
@@ -72,25 +81,39 @@ export function App({embedded}: {embedded: boolean}) {
                         onClick={() => {
                             loadAll();
                             loadEntities(true);
+                            loadGettingStarted();
                         }}
                     >
                         <Icon name="refresh" size={18} />
                     </button>
                 </>
             }
-            banner={loadError.value ? <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div> : <BlueprintBanner />}
+            banner={
+                loadError.value ? (
+                    <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div>
+                ) : onList && startSpeaksForBlueprint.value ? null : (
+                    <BlueprintBanner />
+                )
+            }
         >
             <DrawingDefs />
             {page === "zigbee2mqtt" ? (
                 <div class="route" key="zigbee2mqtt">
-                    <Zigbee2mqttPage />
+                    <PageError back>
+                        <Zigbee2mqttPage />
+                    </PageError>
                 </div>
             ) : (
                 <>
                     {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
                     {devices.value && (
                         <div class="route" key={page === "device" || page === "remote" ? `${page}-${id}` : "devices"}>
-                            {page === "device" && id ? <DevicePage id={id} /> : page === "remote" && id ? <RemotePage id={id} /> : <DeviceList />}
+                            <PageError
+                                back={(page === "device" || page === "remote") && !!id}
+                                draft={page === "device" && id ? deviceDraftKey(id) : page === "remote" && id ? remoteDraftKey(id) : undefined}
+                            >
+                                {page === "device" && id ? <DevicePage id={id} /> : page === "remote" && id ? <RemotePage id={id} /> : <DeviceList />}
+                            </PageError>
                         </div>
                     )}
                 </>
@@ -101,23 +124,29 @@ export function App({embedded}: {embedded: boolean}) {
 
 /**
  * Says when Home Assistant's c4_device blueprint is not the one Studio was built with: which inputs differ, and an
- * install of Studio's copy (the old one is kept) on confirm.
+ * install of Studio's copy (the old one is kept) on confirm. It lists the earlier copies Studio has kept, to put one
+ * back (blueprint-copies.tsx).
  */
 function BlueprintBanner() {
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
+    const earlier = useEarlierCopies("c4_device");
     const b = blueprint.value;
     if (!b || b.same) return null;
     if (!b.readable)
         return (
-            <div class="banner info">
-                Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own (Control4 Studio {b.bundledVersion}).
+            <div class="banner info blueprint-banner">
+                <span>
+                    Studio can't read Home Assistant's c4_device blueprint, so it can't check that it matches its own (Control4 Studio {b.bundledVersion}).
+                    {earlier.link}
+                </span>
+                {earlier.list}
             </div>
         );
     const install = async () => {
         const ok = await confirmIt({
             title: "Install Studio's c4_device blueprint?",
-            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from Control4 Studio ${b.bundledVersion}, and reloads automations. Every c4_device automation then runs on it. The replaced file is kept in the add-on's backups.`,
+            body: `This replaces blueprints/automation/${b.path} in Home Assistant with the copy from Control4 Studio ${b.bundledVersion}, and reloads automations. Every c4_device automation then runs on it. The copy it replaces is kept, and can be put back.`,
             confirm: "Install",
             danger: true,
         });
@@ -140,6 +169,7 @@ function BlueprintBanner() {
                 <button type="button" class="link-btn" onClick={() => setOpen(!open)}>
                     {open ? "Hide" : "What differs"}
                 </button>
+                {earlier.link}
             </span>
             {open && (
                 <ul class="plain small">
@@ -152,6 +182,7 @@ function BlueprintBanner() {
             <button type="button" class="btn small" onClick={install} disabled={busy}>
                 {busy ? "Installing…" : "Install Studio's copy"}
             </button>
+            {earlier.list}
         </div>
     );
 }

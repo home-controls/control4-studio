@@ -4,19 +4,23 @@
  * snapshot comes from Home Assistant (ha.ts) or the demo (demo.ts).
  */
 
+import {type AlertNow, shownAlert, shownWords} from "../model/alert-preview";
 import type {Appearance} from "../model/appearance";
 import type {Catalogue} from "../model/catalogue";
 import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../model/device-config";
+import {type DeviceHealth, healthProblems} from "../model/device-health";
 import {type DeviceMove, planDeviceMove} from "../model/device-move";
 import type {DeviceSetting} from "../model/device-settings";
 import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
-import type {EntityState} from "../model/led-preview";
+import {readAlert} from "../model/led-alert";
+import {type EntityState, nightFollows} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {type DeviceRefs, hearsButtons, type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
 import {KEEPS_OWN_LOAD, keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 import {deviceSettings} from "./device-settings";
+import {healthOf} from "./health";
 
 /** A device registry entry, as `config/device_registry/list` gives it (the fields used here). */
 export interface DeviceEntry {
@@ -231,8 +235,10 @@ export interface DeviceSummary {
     automation: {id: string; entityId: string | null; alias: string; enabled: boolean} | null;
     /** Its Control4 events entity (control4-z2m's ADR 0005), which c4_device hears its buttons through. */
     eventsEntity: string | null;
-    /** What stops c4_device from working with it, in plain words. */
+    /** What stops c4_device from working with it, and what is wrong with the device itself (offline, battery low), in plain words. */
     problems: string[];
+    /** The device itself: offline, last seen, link quality, battery, as far as Zigbee2MQTT says (device-health.ts). */
+    health: DeviceHealth;
 }
 
 /** One button of a device, as the editor shows it. */
@@ -305,7 +311,8 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
         const events = eventsEntityOf(snap, d.id, ieee);
         const mine = snap.automations.filter((a) => a.inputs.c4_device === d.id);
         const a = mine[0];
-        const problems: string[] = [];
+        const health = healthOf(snap, d.id);
+        const problems: string[] = healthProblems(health);
         if (!events) problems.push(NO_EVENTS);
         if (mine.length > 1) problems.push(`${mine.length} c4_device automations use this device; buttons run each of them.`);
         out.push({
@@ -318,6 +325,7 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
             automation: a ? {id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled} : null,
             eventsEntity: events,
             problems,
+            health,
         });
     }
     const key = (s: DeviceSummary) => `${s.area ?? "￿"}\u0000${s.name}`.toLowerCase();
@@ -386,34 +394,58 @@ export interface DevicePreview {
     load: LoadState | null;
     /** Whether other automations still set up part of it (a move into Studio, or advice on what doesn't move). */
     elsewhere: boolean;
+    /** The LED alert it shows now, in words (shownWords); null when it shows none. */
+    alert: string | null;
 }
 
-/** What each device's drawing shows by day, from its saved automation, the states now and its look: for the device list. */
-export function devicePreviews(snap: HaSnapshot, catalogue: Catalogue, looks: Readonly<Record<string, Appearance>> = {}): Record<string, DevicePreview> {
+/**
+ * What each device's drawing shows now, from its saved automation, the states and its look: for the device list. By
+ * day, or at night while the entity its Night follows names is on; with the LED alert it shows, when `alertCatalogue`
+ * (c4_kp_led_notify's inputs) is given.
+ */
+export function devicePreviews(
+    snap: HaSnapshot,
+    catalogue: Catalogue,
+    looks: Readonly<Record<string, Appearance>> = {},
+    alertCatalogue?: Catalogue,
+): Record<string, DevicePreview> {
     const nameOf = (e: string) => String(snap.states[e]?.attributes?.friendly_name ?? e);
     const out: Record<string, DevicePreview> = {};
     const house = houseOf(snap);
+    const alerts: AlertNow[] = alertCatalogue
+        ? snap.ledAlerts.map((a) => ({alias: a.alias, enabled: a.enabled, alert: readAlert(a.inputs, alertCatalogue)}))
+        : [];
     for (const summary of house.devices) {
         const {profile, config, labels, keycaps, own, drives, ownByButton} = setupOf(snap, summary, catalogue);
         const look = looks[summary.id];
+        const night = nightFollows(config, snap.states) === true;
+        const alert = profile.leds
+            ? shownAlert(
+                  alerts.filter((a) => a.alert.devices.includes(summary.id)),
+                  snap.states,
+                  summary.model,
+              )
+            : null;
         out[summary.id] = {
             buttons: drawnButtons({
                 profile,
                 labels,
                 config,
                 states: snap.states,
-                night: false,
+                night,
                 nameOf,
                 engravings: look?.engravings,
                 own: ownByButton,
                 paddle: drives,
+                alert,
             }),
-            backlight: backlightOf(summary.model, config, false),
+            backlight: backlightOf(summary.model, config, snap.states, night),
             caps: keycaps?.caps ?? null,
             finish: look?.finish ?? null,
             // its own load shows even before it is set up (no automation: no Targets), unless its paddle doesn't drive it
             load: deviceLoad(config, snap.states, nameOf, ownByButton),
             elsewhere: elsewhereOf(snap, house, summary, catalogue, {config, labels, own, drives}).move !== null,
+            alert: alert && shownWords(alert, labels),
         };
     }
     return out;

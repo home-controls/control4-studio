@@ -1,13 +1,19 @@
 # A release: push a tag v<version> (the version in control4_studio/config.yaml and package.json) on a commit that is
 # on main (merged through a pull request). See docs/RELEASING.md. A tag v<x.y.z>-rcN is a release candidate:
-# published as a GitHub pre-release.
-#   1. checks the tag against the version files and the changelog, that the tagged commit is on main, and that the
-#      control4-z2m contract is pinned to a control4-z2m release (contract-follow.yml opens the pull request that pins it once one has it)
+# published as a GitHub pre-release. A release needs one first: a release candidate tag on the same commit.
+#   1. checks the tag against the version files and the changelog, that the tagged commit is on main, that a release
+#      tag has a release candidate tag of its version on the same commit (tools/release-candidate.mjs: where the tags
+#      are, not how long the candidate ran), and that the control4-z2m contract is pinned to a control4-z2m release
+#      (contract-follow.yml opens the pull request that pins it once one has it)
 #   2. runs CI on GitHub's hosted runners (never the self-hosted one)
-#   3. once config.yaml names an image (ghcr.io/<owner>/{arch}-<name>), builds it for each architecture and pushes
-#      it to GitHub's registry with a signed build provenance (gh attestation verify oci://<image> --repo <this repo>);
-#      until then Home Assistant builds the add-on from source, and a release has no images
-#   4. waits for the maintainer's approval (environment "release") and makes the GitHub release from the changelog
+#   3. builds the image config.yaml names (ghcr.io/<owner>/{arch}-<name>) for each architecture and pushes it to
+#      GitHub's registry with a signed build provenance (gh attestation verify oci://<image>:<version> --repo <this
+#      repo>). Its tag is the version being published, a release candidate's own (0.8.0-rc1): the version the
+#      prerelease branch states, so Home Assistant finds it. latest follows releases only.
+#   4. waits for the maintainer's approval, checks that Home Assistant can pull both images (without signing in), and
+#      makes the GitHub release from the changelog. The wait is a repository setting, not this file: environment
+#      "release" with a required reviewer (docs/RELEASING.md, "Set up once", says how to set it and check it). Without
+#      the reviewer nothing waits, and a tag publishes as soon as CI passes.
 #   5. moves the branches Home Assistant's add-on store follows (it installs from a branch, never a GitHub release):
 #      stable to a release's commit; prerelease to every release's and release candidate's commit, with the add-on's
 #      version set to the candidate's own (tools/ha-channels.mjs). Added in Home Assistant as
@@ -44,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 0 # main, to check the tag is on it, and every tag, to find the release candidate
       - id: v
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,6 +61,7 @@ jobs:
               echo "::error::$GITHUB_REF_NAME isn't on main: merge the release pull request first, then tag main"
               exit 1
             fi
+            node tools/release-candidate.mjs "$GITHUB_REF_NAME"
             node tools/contract-status.mjs release
             publish=true
           else
@@ -102,14 +109,25 @@ jobs:
     env:
       ARCH: ${{ matrix.arch }}
       IMAGE: ${{ needs.info.outputs.image }}
+      VERSION: ${{ needs.info.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Home Assistant pulls <name>:<the version its channel's config.yaml states>, so the tag is the version being
+      # published: a release candidate's own (0.8.0-rc1) on the prerelease branch. latest follows releases only.
       - id: x
         run: |
-          echo "from=$(sed -n "s/^  $ARCH: *//p" "$ADDON/base-images.yaml")" >> "$GITHUB_OUTPUT"
-          echo "name=${IMAGE/\{arch\}/$ARCH}" >> "$GITHUB_OUTPUT"
+          name="${IMAGE/\{arch\}/$ARCH}"
+          case "$VERSION" in
+            *-rc*) tags="$name:$VERSION" ;;
+            *) tags="$name:$VERSION,$name:latest" ;;
+          esac
+          {
+            echo "from=$(sed -n "s/^  $ARCH: *//p" "$ADDON/base-images.yaml")"
+            echo "name=$name"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - if: needs.info.outputs.publish == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -127,9 +145,7 @@ jobs:
           provenance: false # one plain image per architecture, the way Home Assistant pulls it
           sbom: false
           build-args: BUILD_FROM=${{ steps.x.outputs.from }}
-          tags: |
-            ${{ steps.x.outputs.name }}:${{ needs.info.outputs.version }}
-            ${{ steps.x.outputs.name }}:latest
+          tags: ${{ steps.x.outputs.tags }}
           labels: |
             io.hass.name=${{ env.TITLE }}
             io.hass.version=${{ needs.info.outputs.version }}
@@ -153,8 +169,8 @@ jobs:
     # the image job is skipped while config.yaml names no image
     if: always() && needs.info.outputs.publish == 'true' && needs.ci.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped')
     runs-on: ubuntu-24.04
-    # Settings, Environments, release: the maintainer is its required reviewer (each release waits for an approval)
-    # and only v* tags may use it
+    # The approval is this environment's setting (Settings, Environments, release): the maintainer as its required
+    # reviewer, and only v* tags may deploy to it. Where it has no reviewer, this job runs without waiting.
     environment: release
     permissions:
       contents: write # make the release, and push the stable and prerelease branches
@@ -166,16 +182,25 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Before anything is published: a version Home Assistant is offered must have an image it can pull. A new
+      # package starts private, so the first release candidate stops here unless both were made public while the run
+      # waited for approval (docs/RELEASING.md, "Images"). The registry answers an anonymous request for a private
+      # package's token with 403.
       - name: Images are public (Home Assistant pulls them without signing in)
         if: needs.info.outputs.image != ''
+        env:
+          # every kind of manifest a tag can be: the registry answers 404 for a kind the request doesn't accept
+          ACCEPT: >-
+            application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json,
+            application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json
         run: |
           for arch in amd64 aarch64; do
             name="${IMAGE/\{arch\}/$arch}"; repo="${name#ghcr.io/}"
-            token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r .token)
-            curl -fsS -o /dev/null -H "Authorization: Bearer $token" \
-              -H "Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+            token=$(curl -fsS "https://ghcr.io/token?scope=repository:$repo:pull" | jq -r '.token // empty') || true
+            curl -fsS -o /dev/null -H "Authorization: Bearer $token" -H "Accept: $ACCEPT" \
               "https://ghcr.io/v2/$repo/manifests/$VERSION" \
-              || { echo "::error::$name:$VERSION can't be pulled anonymously: make the package public (Packages, Package settings, Change visibility), then re-run this job"; exit 1; }
+              || { echo "::error::$name:$VERSION can't be pulled without signing in: make the package public (the organisation's Packages, the package, Package settings, Change visibility), then re-run this job"; exit 1; }
+            echo "$name:$VERSION can be pulled without signing in"
           done
       - name: GitHub release
         env:

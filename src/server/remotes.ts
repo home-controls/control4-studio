@@ -4,10 +4,12 @@
  * one remote in full for the editor. Pure, like inventory.ts.
  */
 
+import {type DeviceHealth, healthProblems} from "../model/device-health";
 import {type RemoteModel, type RemoteProfile, remoteProfileOf} from "../model/profiles";
 import {type RemoteConfig, type RemoteRules, readRemoteConfig} from "../model/remote-config";
 import {OLDER_ONLY} from "../model/remote-migration";
 import {type ScreenLook, screenLook} from "../model/screen-preview";
+import {healthOf} from "./health";
 import {eventsEntityOf, type HaSnapshot, ieeeOf, NO_EVENTS, namedEntities, type RemoteAutomation, type RemoteBlueprint, remoteInputOf} from "./inventory";
 
 /** An automation, as the remote list names it. */
@@ -32,8 +34,10 @@ export interface RemoteSummary {
     older: (AutomationRef & {blueprint: RemoteBlueprint})[];
     /** Its Control4 events entity, which the remote blueprints hear its keys through. */
     eventsEntity: string | null;
-    /** What stops c4_remote from working with it as it should, in plain words. */
+    /** What stops c4_remote from working with it as it should, and what is wrong with the remote itself (offline, battery low), in plain words. */
     problems: string[];
+    /** The remote itself: offline, last seen, link quality, battery, as far as Zigbee2MQTT says (device-health.ts). */
+    health: DeviceHealth;
 }
 
 /** One remote in full: its summary, profile and c4_remote set-up, the entities that names, and its screen now. */
@@ -70,7 +74,8 @@ export function listRemotes(snap: HaSnapshot): RemoteSummary[] {
         const older = all.filter((a) => a.blueprint !== "c4_remote");
         const olderNames = (list: RemoteAutomation[]) => [...new Set(list.map((a) => a.blueprint))].join(", ");
         const olderOn = older.filter((a) => a.enabled);
-        const problems: string[] = [];
+        const health = healthOf(snap, d.id);
+        const problems: string[] = healthProblems(health);
         if (!events) problems.push(NO_EVENTS);
         if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
         if (mine.length && olderOn.length)
@@ -88,6 +93,7 @@ export function listRemotes(snap: HaSnapshot): RemoteSummary[] {
             older: older.map((a) => ({...refOf(a), blueprint: a.blueprint})),
             eventsEntity: events,
             problems,
+            health,
         });
     }
     const key = (s: RemoteSummary) => `${s.area ?? "￿"}\u0000${s.name}`.toLowerCase();

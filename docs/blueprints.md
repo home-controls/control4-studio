@@ -420,8 +420,9 @@ Never edit the contract copy by hand: a test fails if it doesn't match its sourc
 | `tools/port-zha-blueprints.mjs <dir>` | Regenerates the ported blueprints from the ZHA originals (kept in `tools/zha-blueprints/`). |
 | `tools/port-zha-packages.mjs <dir>` | Regenerates the generated packages. |
 | `tools/ha-validate-blueprints.mjs` | Checks every blueprint and package against a live Home Assistant. Read-only. |
-| `tools/c4-scenarios.mjs` | Plays button presses for one device on a live Home Assistant and reports what happened. **Changes real lights.** |
-| `tools/c4-device-run.mjs`, `tools/ha-calls.mjs`, `tools/jinja-conformance.mjs` | Helper modules for the above and the tests. |
+| `tools/c4-scenarios.mjs` | Plays button presses for one device on a live Home Assistant and reports what happened. **Changes real lights.** Needs Node 22.18 or later. |
+| `tools/ha-calls.mjs`, `tools/jinja-conformance.mjs` | Helper modules for the above and the tests. |
+| `src/model/c4-device-run.ts` | Reads a `c4_device` run, from its variables or from a Home Assistant trace. One copy: Studio's server, the tests and `tools/c4-scenarios.mjs` all use it. |
 
 The two live tools need `HA_URL` and a token file:
 
