@@ -20,7 +20,7 @@
 import type {Catalogue} from "./catalogue";
 import {BUTTONS, type ButtonConfig, type DeviceConfig} from "./device-config";
 import {numberingOf, parsePositions} from "./keycaps";
-import {listWords} from "./other-automations";
+import {buttonWords, listWords} from "./other-automations";
 import {profileOf} from "./profiles";
 
 /** A device as a copy sees it: what its page has of it. */
@@ -143,7 +143,7 @@ function copyOne(
 
     // a style means nothing without the hold: it comes with one, and a button that doesn't hold keeps its own
     if (from.hold && o.drives) {
-        if (!to.hold) left.push("hold to dim is left out, because this half of the paddle drives its own load, which a hold ramps by itself");
+        if (!to.hold) left.push("hold to dim is left out: here the paddle drives its own load, which a hold ramps by itself");
     } else if (from.hold ? take("hold", "holdStyle") : take("hold")) came.push("hold to dim");
 
     if (take("double")) came.push("the double tap");
@@ -155,7 +155,8 @@ function copyOne(
     if (o.fromLeds && o.toLeds) {
         if (take("on", "off", "nightOn", "nightOff")) came.push("the LED colours");
         if (o.targets && take("watch")) came.push("its LED watches");
-        if (from.led.length && !same(from.led, to.led)) left.push("the other LEDs it lights there are left out: they are that button's own");
+        if (from.led.length && !same(from.led, to.led))
+            left.push("the other LEDs it lights there are left out: those LED colour selects are that button's own");
     } else if (o.fromLeds && colours) {
         left.push(`the LED colours are left out, because c4_device drives no LEDs on ${aModel(o.toModel)}`);
     } else if (o.toLeds && colours) {
@@ -164,8 +165,15 @@ function copyOne(
     return {button, came, left};
 }
 
-/** A line for one button: its name, then what came over or one thing that didn't. */
-const line = (label: string, words: string) => `${label}: ${words}.`;
+/**
+ * The lines for a device's buttons: each button's name, then what came over or one thing that didn't. Buttons with the
+ * same words share a line ("Buttons 1, 2 and 4: hold to dim and the LED colours.").
+ */
+function lines(parts: readonly [button: number, words: string][], labels: readonly string[]): string[] {
+    const by = new Map<string, number[]>();
+    for (const [n, words] of parts) by.set(words, [...(by.get(words) ?? []), n]);
+    return [...by].map(([words, buttons]) => `${buttonWords(buttons, labels)}: ${words}.`);
+}
 
 /**
  * `from`'s button copied onto `buttons` of `to`. `to` may be `from.place` itself, for the device's own other buttons:
@@ -178,8 +186,8 @@ export function copyButton(from: {place: CopyPlace; button: number}, to: CopyPla
     const missing = buttons.find((n) => !Number.isInteger(n) || n < 1 || n > to.labels.length || !to.config.buttons[n - 1]);
     if (missing !== undefined) return refuse(`${to.name} has no button ${missing}.`);
     const config = structuredClone(to.config);
-    const came: string[] = [];
-    const left: string[] = [];
+    const came: [number, string][] = [];
+    const left: [number, string][] = [];
     for (const n of [...new Set(buttons)].sort((a, b) => a - b)) {
         if (to === from.place && n === from.button) continue;
         const r = copyOne(source, config.buttons[n - 1], {
@@ -191,10 +199,10 @@ export function copyButton(from: {place: CopyPlace; button: number}, to: CopyPla
             targets: options.targets,
         });
         config.buttons[n - 1] = r.button;
-        if (r.came.length) came.push(line(to.labels[n - 1], listWords(r.came)));
-        for (const l of r.left) left.push(line(to.labels[n - 1], l));
+        if (r.came.length) came.push([n, listWords(r.came)]);
+        for (const l of r.left) left.push([n, l]);
     }
-    return {config, came, left};
+    return {config, came: lines(came, to.labels), left: lines(left, to.labels)};
 }
 
 /**
@@ -237,13 +245,12 @@ export function copyDevice(from: CopyPlace, to: CopyPlace, options: CopyOptions,
     if (keycaps.refused) return refuse(keycaps.refused);
 
     const config = structuredClone(to.config);
-    const came: string[] = [];
-    const left: string[] = [];
+    const cameTo: [number, string][] = [];
+    const leftAt: [number, string][] = [];
     const leds = hasLeds(to.model);
     for (let n = 1; n <= BUTTONS; n++) {
         const source = from.config.buttons[n - 1];
         if (!source || !config.buttons[n - 1]) continue;
-        const label = to.labels[n - 1] ?? `Button ${n}`;
         const r = copyOne(source, config.buttons[n - 1], {
             fromLeds: leds,
             toLeds: leds,
@@ -253,9 +260,11 @@ export function copyDevice(from: CopyPlace, to: CopyPlace, options: CopyOptions,
             targets: options.targets,
         });
         config.buttons[n - 1] = r.button;
-        if (r.came.length) came.push(line(label, listWords(r.came)));
-        for (const l of r.left) left.push(line(label, l));
+        if (r.came.length) cameTo.push([n, listWords(r.came)]);
+        for (const l of r.left) leftAt.push([n, l]);
     }
+    const came = lines(cameTo, to.labels);
+    const left = lines(leftAt, to.labels);
 
     const nameOf = (key: string) => catalogue?.inputs.get(key)?.name ?? key;
     const settings: string[] = [];

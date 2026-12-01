@@ -1,9 +1,10 @@
 // One device, to edit: its drawing (Day / Night) showing the edits as they are made, the lights as they change and the
 // LED alert it shows, the selected button's set-up, what its buttons last did (recent-runs.tsx), the device-wide
-// settings, and Save, which writes its c4_device automation (a new one when it has none). A page opened before shows at
-// once and refreshes behind; unsaved edits are kept in this browser until saved or discarded; earlier versions a save
-// replaced can be loaded back. Below, its LED alerts (LedAlerts.tsx), each saved on its own, and the device's own
-// settings, which are set on the device as they change (DeviceSettings.tsx), both apart from Save.
+// settings, and Save, which writes its c4_device automation (a new one when it has none). A button's set-up, or the
+// whole device's, can be copied to others (copy-set-up.tsx). A page opened before shows at once and refreshes behind;
+// unsaved edits are kept in this browser until saved or discarded; earlier versions a save replaced can be loaded back.
+// Below, its LED alerts (LedAlerts.tsx), each saved on its own, and the device's own settings, which are set on the
+// device as they change (DeviceSettings.tsx), both apart from Save.
 import {useEffect, useMemo, useRef, useState} from "preact/hooks";
 import {shownAlert, shownWords} from "../../src/model/alert-preview";
 import type {Catalogue} from "../../src/model/catalogue";
@@ -33,6 +34,7 @@ import {
     saveDevice,
 } from "./api";
 import {ActionEditor, ColourPicker, EntityPicker, nameOf as entityName, SceneEditor, SettingControl} from "./controls";
+import {CopyButton, CopyDevice} from "./copy-set-up";
 import {DeviceSettings} from "./DeviceSettings";
 import {Drawing} from "./Drawing";
 import {AutomationNames, ButtonList, EngravingField, FinishPicker, LeftList, LoadPill, OtherAutomations, PaddleMode, TapModes} from "./device-parts";
@@ -350,6 +352,7 @@ function ButtonEditor({
                     </Row>
                 )}
             </details>
+            <CopyButton d={d} draft={draft} n={n} edit={edit} />
         </section>
     );
 }
@@ -843,6 +846,7 @@ export function DevicePage({id}: {id: string}) {
                     </p>
                 </div>
                 <div class="toolbar">
+                    <CopyDevice d={d} unsaved={unsaved} />
                     {d.automation && meta.value?.mode === "live" && (
                         <a class="btn" href={`/config/automation/edit/${encodeURIComponent(d.automation.id)}`} target="_top">
                             <Icon name="external" size={16} /> Open in Home Assistant

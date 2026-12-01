@@ -63,7 +63,7 @@ describe("copying a button", () => {
         expect(r.came).toEqual([
             "Button 3: what a tap does, its Targets, hold to dim, the double tap, the triple tap, Room Night Mode's tap, the LED colours and its LED watches.",
         ]);
-        expect(r.left).toEqual(["Button 3: the other LEDs it lights there are left out: they are that button's own."]);
+        expect(r.left).toEqual(["Button 3: the other LEDs it lights there are left out: those LED colour selects are that button's own."]);
         // the source is not changed
         expect(from.config).toEqual(keypad().config);
     });
@@ -97,7 +97,7 @@ describe("copying a button", () => {
         const dimmer = (paddle: (boolean | null)[]) => place("C4-DIM1-Z", NO_HOLD, {paddle});
         const drives = copyButton({place: plain(), button: 1}, dimmer([true, true]), [1], {targets: false});
         expect(drives.config.buttons[0]).toMatchObject({hold: false, holdStyle: "stepped", mode: "dim"});
-        expect(drives.left).toEqual(["Top: hold to dim is left out, because this half of the paddle drives its own load, which a hold ramps by itself."]);
+        expect(drives.left).toEqual(["Top: hold to dim is left out: here the paddle drives its own load, which a hold ramps by itself."]);
         expect(drives.came).toEqual(["Top: what a tap does, the double tap, the triple tap, Room Night Mode's tap and the LED colours."]);
         for (const paddle of [
             [false, false],
@@ -308,10 +308,16 @@ describe("copying a device", () => {
         const r = copyDevice(from, place("C4-DIM1-Z", {b1_hold: false, b2_hold: false}, {paddle: [true, true]}), {targets: false}, catalogue);
         expect(r.config.buttons.map((b) => b.hold)).toEqual([false, false, true, true, true, true]);
         expect(r.came).toEqual([]);
-        expect(r.left).toEqual([
-            "Top: hold to dim is left out, because this half of the paddle drives its own load, which a hold ramps by itself.",
-            "Bottom: hold to dim is left out, because this half of the paddle drives its own load, which a hold ramps by itself.",
-        ]);
+        // buttons with the same thing to say share a line
+        expect(r.left).toEqual(["Top and Bottom: hold to dim is left out: here the paddle drives its own load, which a hold ramps by itself."]);
+    });
+
+    it("says once what several buttons have in common", () => {
+        const colours = {on: "Blue", led: ["select.hall_keypad_led_1_color"]};
+        const from = place("C4-KP6-Z", Object.fromEntries([1, 2, 4].flatMap((n) => Object.entries(colours).map(([k, v]) => [`b${n}_${k}`, v]))));
+        const r = copyDevice(from, place("C4-KP6-Z", {b6_hold: false}), {targets: false}, catalogue);
+        expect(r.came).toEqual(["Buttons 1, 2 and 4: the LED colours.", "Button 6: hold to dim."]);
+        expect(r.left).toEqual(["Buttons 1, 2 and 4: the other LEDs it lights there are left out: those LED colour selects are that button's own."]);
     });
 
     it("refuses another model, and changes nothing", () => {
@@ -431,6 +437,6 @@ describe("the demo house", () => {
         to.config.buttons[0].hold = false;
         const r = copyButton({place: place("C4-KP6-Z"), button: 1}, to, [1], {targets: false});
         expect(r.config.buttons[0].hold).toBe(false);
-        expect(r.left).toEqual(["Top: hold to dim is left out, because this half of the paddle drives its own load, which a hold ramps by itself."]);
+        expect(r.left).toEqual(["Top: hold to dim is left out: here the paddle drives its own load, which a hold ramps by itself."]);
     });
 });
