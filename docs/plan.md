@@ -7,6 +7,28 @@ drawn keypad is than the blueprint form. The four decisions under "Settled" were
 the second changed the same day (the editor moved out of control4-z2m into this repo). ADRs named here are
 control4-z2m's (`docs/adr/` there).
 
+## Status, 2026-11-30
+
+All five phases below are built and released (0.1.0 to 0.5.0). What came after has its own plans:
+
+| Release | What | Plan |
+|---|---|---|
+| 0.6.0 | The SR250 and SR260 remotes, with their own blueprint, c4_remote | [plans/remotes.md](plans/remotes.md) |
+| 0.7.0, 0.7.1 | Studio as the one place a device is set up: other automations, Move into Studio, LED alerts, the device's own settings, the night look; and a smooth hold-to-dim | [plans/one-stop.md](plans/one-stop.md), [plans/smooth-hold.md](plans/smooth-hold.md) |
+| 0.8.0 | Ready-made images and a health check, a page tested in a browser, errors that are logged; Getting started, Recent, copying a set-up, export and import, a device that is offline, the LED alerts drawn | [plans/after-review.md](plans/after-review.md) |
+
+What the status of 2026-11-28 below says that is no longer so:
+
+- The blueprints and their generators live here, not in control4-z2m (docs/blueprints.md), and `test/c4-device.ts`
+  here tests what c4_device does.
+- The remotes are in Studio (Settled 4 left them out).
+- The demo house presses a button every 4 s, and each press now leaves runs for **Recent**.
+- A KC120277 is drawn from its `button_layout` once that is set (phase 4). Still drawn by assumption, until someone
+  looks at the devices (#83): the KP6-Z's button order on its 2 x 3 grid, and which half of the KC120277's split pair
+  is up.
+
+The open questions at the end each say where they went.
+
 ## Status, 2026-11-28
 
 - **Phase 1 is built**, in `src/model/` and `test/device-config.test.ts`. It was written in a control4-z2m branch and
@@ -258,5 +280,13 @@ have, and offers to install its copy (with a backup of the old one).
 
 - Should the editor also manage the house-wide pieces c4_device leans on (the Room extras list, the
   `control4_event` dispatcher package), or leave them to HA?
+  *Left to Home Assistant, mostly. Room extras is set on each device's page like any other setting, and since 0.8.0 a
+  copied set-up can bring it along. What became house-wide in Studio is narrower: **Night follows** with **Use on
+  every device** (0.7.0), and the blueprints and control4-z2m themselves, which Studio installs and checks. The
+  packages stay Home Assistant's to install: c4_device needs none of them (docs/blueprints.md).*
 - Is a "test this button" control wanted (fire the tap action from the editor), given it changes real lights?
+  *Yes, behind a confirm, but not by firing the tap action from the editor: Studio never works out what a tap does
+  (Settled 1). It waits for a `press` request in control4-z2m (home-controls/control4-z2m#86), so the real automation
+  runs. Planned for 0.9.0: #89, and [plans/after-review.md](plans/after-review.md).*
 - Tell the Keypad Studio author about this plan, and about `button_layout`, before building?
+  *Not answered in this repository. Keypad Studio is credited in NOTICE.*

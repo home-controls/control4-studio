@@ -23,7 +23,7 @@ Pull requests from forks run CI on GitHub's own runners, and only after the main
 
 ## Building and testing
 
-Node 22 or later.
+Node 22 or later (one by-hand tool, `tools/c4-scenarios.mjs`, needs 22.18 or later).
 
 ```sh
 npm ci --ignore-scripts
@@ -59,7 +59,8 @@ A few rules keep the repository honest:
   has a row in `test/led-preview.test.ts` or `test/alert-preview.test.ts`, which renders the blueprint for the same
   case and compares. Add the row with the rule.
 - **Retake the screenshots when the page changes.** The README shows the page in `docs/images/`. If your change
-  shows there, run `npm run screenshots` and commit the new images with it.
+  shows there, run `npm run screenshots` and commit the new images with it. The demo house stands still for them, so
+  two takes on one machine give the same images: an image that changes shows a change to the page.
 - **Test new editor forms first.** Anything new the editor writes into `c4_device`'s inputs gets a test in
   `test/c4-device.test.ts` first, next to the rule that reads it.
 

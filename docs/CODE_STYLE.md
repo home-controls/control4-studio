@@ -100,8 +100,8 @@ Dependabot (`.github/dependabot.yml`) opens weekly, grouped updates for the work
 
 Control4 Studio is one npm project at the root:
 
-- `src/model/` (the c4_device model, device profiles, LED preview) and `src/server/` (the add-on's server), checked by
-  the root `tsconfig.json`; `web/` is the page (Preact, built by Vite), checked by `web/tsconfig.json`. Both are in the
+- `src/model/` (the c4_device and c4_remote models, device profiles, the LED and LED alert previews, reading a run
+  from a trace) and `src/server/` (the add-on's server), checked by the root `tsconfig.json`; `web/` is the page (Preact, built by Vite), checked by `web/tsconfig.json`. Both are in the
   root npm project, so the CI job is `node`, not `web`: `npm run typecheck` runs `tsc` for each.
 - `test/`: Vitest (`npm test`), with fixtures in `test/fixtures/` (excluded from Biome: they are recorded data).
   The tests run in Node. The page is run by the smoke test, `npm run smoke` (`tools/smoke.mjs`): it builds, opens
@@ -114,7 +114,9 @@ Control4 Studio is one npm project at the root:
   workflow), `release-candidate.mjs` (a release tag has a release candidate tag on its commit, for the release
   workflow too), `smoke.mjs` (the smoke test) and `screenshots.mjs` (the README's screenshots), which share
   `browser.mjs` (the demo house, a headless browser and the DevTools protocol, with no library), `release_info.py`
-  (the only Python file) and `base_digest.sh`.
+  (the only Python file) and `base_digest.sh`. The live Home Assistant tools (`ha-validate-blueprints.mjs`,
+  `c4-scenarios.mjs`) are run by hand; `c4-scenarios.mjs` imports `src/model/c4-device-run.ts` as it is, so it needs
+  Node 22.18 or later, where everything else runs on any Node 22.
 
 Generated, copied or committed, and so not linted or formatted by hand (`biome.json` excludes them):
 
