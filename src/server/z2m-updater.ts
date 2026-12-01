@@ -140,7 +140,11 @@ export function updater(mqtt: MqttLink, releases: Releases, t = TIMEOUTS, settle
 
     return {
         async overview() {
-            await watch().catch(() => {});
+            // without MQTT there is no instance to show: the answer says why
+            const mqttError = await watch().then(
+                () => undefined,
+                (e: unknown) => (e instanceof Error ? e.message : String(e)),
+            );
             let list: ReleaseInfo[] = [];
             let releasesError: string | undefined;
             try {
@@ -164,7 +168,7 @@ export function updater(mqtt: MqttLink, releases: Releases, t = TIMEOUTS, settle
                 };
             });
             const behind = latest ? instances.filter((x) => x.version && x.version !== "dev" && compareVersions(x.version, latest.version) < 0).length : 0;
-            return {instances, releases: list, releasesError, latest, behind, job};
+            return {...(mqttError === undefined ? {} : {mqttError}), instances, releases: list, releasesError, latest, behind, job};
         },
         run(tag, bases) {
             if (running) throw new Error("An update is already running.");

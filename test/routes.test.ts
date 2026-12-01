@@ -61,6 +61,7 @@ describe("the routes that change something", () => {
         "blueprints/other/put-back",
         "blueprint/put-back",
         "z2m",
+        "getting-started",
         "meta",
         "something/new",
     ];
