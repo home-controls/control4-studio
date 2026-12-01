@@ -54,6 +54,10 @@ A few rules keep the repository honest:
   `npm run smoke` does: it opens the demo house in a headless browser, uses it, and fails on a console error, an
   uncaught exception, a failed request or a part of the page that isn't drawn. The steps are a list in
   `tools/smoke.mjs`.
+- **A rule the drawing copies gets a row.** The drawings' LEDs follow copies of the blueprints' rules
+  (`src/model/led-preview.ts` for `c4_device`, `src/model/alert-preview.ts` for the LED alerts). Each rule copied
+  has a row in `test/led-preview.test.ts` or `test/alert-preview.test.ts`, which renders the blueprint for the same
+  case and compares. Add the row with the rule.
 - **Retake the screenshots when the page changes.** The README shows the page in `docs/images/`. If your change
   shows there, run `npm run screenshots` and commit the new images with it.
 - **Test new editor forms first.** Anything new the editor writes into `c4_device`'s inputs gets a test in

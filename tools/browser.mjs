@@ -20,6 +20,8 @@ export const DEMO_KEYPAD = demoId(0x09);
 export const DEMO_REMOTE = demoId(0x2b);
 /** The demo's SR260 remote whose battery is low, not set up yet. */
 export const DEMO_LOW_REMOTE = demoId(0x2d);
+/** The demo's dimmer that shows an LED alert: its bottom LED pulses red while the garage door is open, which it is. */
+export const DEMO_ALERT = demoId(0x14);
 /** The demo's dimmer that is offline: every entity Zigbee2MQTT made for it is unavailable. */
 export const DEMO_OFFLINE = demoId(0x2e);
 

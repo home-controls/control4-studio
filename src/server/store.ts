@@ -11,12 +11,12 @@ import type {Catalogue} from "../model/catalogue";
 import type {DeviceConfig} from "../model/device-config";
 import {type DeviceSetting, isSetTo, settingService} from "../model/device-settings";
 import {isLedAlertPath} from "../model/led-alert";
-import {remoteKeys, remoteProfileOf} from "../model/profiles";
+import {profileOf, remoteKeys, remoteProfileOf} from "../model/profiles";
 import type {RemoteConfig, RemoteRules} from "../model/remote-config";
 import {STORED_TRACES, type StoredRun} from "../model/run-view";
 import {BackupError, type Backups, noBackups, replacing} from "./backups";
 import {demoPress, demoRuns} from "./demo-runs";
-import {control4OwnLoads, deviceDetail, type HaSnapshot, listDevices, remoteBlueprintOf} from "./inventory";
+import {control4OwnLoads, deviceDetail, type HaSnapshot, ieeeOf, listDevices, remoteBlueprintOf} from "./inventory";
 import type {LiveEvent} from "./live";
 import {listRemotes} from "./remotes";
 import {configHash, planRemoteSave, planSave, type SavePlan, type StoredConfig, sameInputs} from "./save";
@@ -71,14 +71,15 @@ export type InstalledBlueprint = (path: string) => Promise<string | undefined>;
  * The demo house, in memory: saves change it until the server stops. Its c4_device blueprint is an older copy of
  * Studio's (one input fewer, one default different) until "installed"; its c4_remote is Studio's own. The device or
  * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried; a device's
- * press adds its runs to its automation's (demo-runs.ts), for the page's Recent list.
+ * press adds its runs to its automation's (demo-runs.ts), for the page's Recent list. Its device without a Control4
+ * events entity gets one when control4-z2m is put on its Zigbee2MQTT instance (`control4Updated`).
  */
 export function demoStore(
     make: () => HaSnapshot,
     bundledBlueprint = "",
     bundledRemoteBlueprint = "",
     bundledAlertBlueprint = "",
-): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void} {
+): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void; control4Updated(base: string): void} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
     const installed: Record<StudioBlueprint, string | undefined> = {
@@ -126,6 +127,22 @@ export function demoStore(
         },
         noteOpened(id) {
             opened = id;
+        },
+        // what a newer control4-z2m does for a house: the Control4 devices on that instance without their events entity get it
+        control4Updated(base) {
+            let gained = false;
+            for (const d of snap.devices) {
+                const ieee = ieeeOf(d);
+                if (!ieee || snap.z2m[ieee]?.base !== base || !(profileOf(d.model_id) || remoteProfileOf(d.model_id))) continue;
+                const unique_id = `${ieee}_control4_event`;
+                if (snap.entities.some((e) => e.unique_id === unique_id)) continue;
+                const name = d.name_by_user || d.name || "";
+                const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
+                snap.entities.push({entity_id, device_id: d.id, unique_id, platform: "mqtt", disabled_by: null});
+                snap.states[entity_id] = {state: "unknown", attributes: {friendly_name: `${name} Control4 events`}};
+                gained = true;
+            }
+            if (gained) for (const fn of listeners) fn({kind: "inventory"});
         },
         // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
         installedBlueprint: async (path) => (remoteBlueprintOf(path) && which(path) !== "c4_remote" ? undefined : installed[which(path)]),

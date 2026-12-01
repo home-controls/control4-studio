@@ -66,6 +66,7 @@ describe("the routes that change something", () => {
         "import/apply",
         "export/import",
         "z2m",
+        "getting-started",
         "meta",
         "something/new",
     ];

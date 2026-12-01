@@ -2,8 +2,9 @@
 // of it (a wall device in its finish with its LEDs as they are now, a remote with its screen), what it controls or
 // shows, whether it is set up, and what is wrong. Filters narrow the list to what is on now, what isn't set up, or
 // what needs attention; a device that is offline or low on battery says so in a word, in place of "Needs attention".
-// Hovering or focusing a card reads its page ahead, so opening it is instant. At the foot, the blueprints' earlier
-// copies, when Studio has kept any (blueprint-copies.tsx), and Export and import (export-import.tsx).
+// Hovering or focusing a card reads its page ahead, so opening it is instant. At the top, Getting started, while a step
+// is left (GettingStarted.tsx). At the foot, the blueprints' earlier copies, when Studio has kept any
+// (blueprint-copies.tsx), and Export and import (export-import.tsx).
 import {useState} from "preact/hooks";
 import {healthWord} from "../../src/model/device-health";
 import {remoteProfileOf} from "../../src/model/profiles";
@@ -25,6 +26,7 @@ import {EarlierCopies} from "./blueprint-copies";
 import {Drawing} from "./Drawing";
 import {LoadPill, loadTitle} from "./device-parts";
 import {ExportImport} from "./export-import";
+import {GettingStarted} from "./GettingStarted";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
 
@@ -93,7 +95,7 @@ function DeviceCard({d}: {d: DeviceSummary}) {
             onFocus={() => prefetchDevice(d.id)}
             onTouchStart={() => prefetchDevice(d.id)}
         >
-            <span class="device-pic">
+            <span class="device-pic" title={p?.alert ? `LED alert: ${p.alert}` : undefined}>
                 {p ? (
                     <Drawing
                         model={d.model}
@@ -195,6 +197,7 @@ export function DeviceList() {
                     <Search value={q} onInput={setQ} placeholder="Search devices, remotes or rooms" />
                 </div>
             </div>
+            <GettingStarted onShow={setFilter} />
             <div class="stats">
                 <Stat label="Devices" value={all.length} />
                 <Stat label="On now" value={on} tone={on ? "ok" : undefined} />
@@ -216,7 +219,15 @@ export function DeviceList() {
                     ]}
                 />
             </div>
-            {shown.length === 0 && <Empty>{q ? `No device matches “${q}”${why ? ` and ${why}` : ""}.` : `Nothing ${why || "here"}.`}</Empty>}
+            {shown.length === 0 && (
+                <Empty>
+                    {q
+                        ? `No device matches “${q}”${why ? ` and ${why}` : ""}.`
+                        : all.length === 0
+                          ? "No Control4 device in Home Assistant yet."
+                          : `Nothing ${why || "here"}.`}
+                </Empty>
+            )}
             <div class="areas">
                 {areas.map((area) => (
                     <section class="area" key={area}>

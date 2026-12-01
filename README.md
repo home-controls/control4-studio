@@ -104,8 +104,10 @@ A few things that help:
   </tr>
 </table>
 
-The LEDs follow your lights as they change. Switch to **Night** to see how the device looks after dark, with its
-night colours. Under the drawing, each button says what it controls and whether that's on right now.
+The LEDs follow your lights as they change, as the device shows them: the lights' own brightness if you chose that,
+the fault colour when a light can't be reached or a Scene is set up wrong, and an LED alert that is showing, with
+its effect. Switch to **Night** to see how the device looks after dark, with its night colours. Under the drawing,
+each button says what it controls and whether that's on right now.
 
 ### Set up a remote
 
@@ -146,8 +148,9 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 - **Configurable keypads (C4-KC120277):** the keypad can't report which keycaps are fitted, so Studio lets you pick
   the layout, sends it to Zigbee2MQTT, and draws the real keycaps.
 - **Blueprint check:** Studio edits automations made from its `c4_device` and `c4_remote` blueprints. If the copy in
-  Home Assistant differs from the one Studio ships, or isn't there yet, a banner says so and offers to install
-  Studio's copy. It keeps the copy each install replaced (the last 10), and **Put back** brings one back.
+  Home Assistant differs from the one Studio ships, or isn't there yet, a banner (or **Getting started**, on the
+  device list) says so and offers to install Studio's copy. It keeps the copy each install replaced (the last 10),
+  and **Put back** brings one back.
 
 [control4_studio/DOCS.md](control4_studio/DOCS.md) is the full guide to the add-on.
 
@@ -190,6 +193,13 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 2. Find **Control4 Studio** in the store, install it, start it, and turn on **Show in sidebar**. Turn on **Watchdog**
    too: Home Assistant then restarts the add-on if it ever stops answering.
 
+3. Open **Control4 Studio** from the sidebar. While something is still missing, a **Getting started** panel at the top
+   of the device list shows each step in order: Home Assistant's MQTT integration, Zigbee2MQTT, control4-z2m on it,
+   Studio's blueprints, your devices, and a first device set up. A step that is done is ticked. The next one says what
+   is wrong and has the button that fixes it (install a blueprint, install or update control4-z2m), or a link to
+   [the guide](control4_studio/DOCS.md#getting-started) where Studio can't do it for you. The panel goes once
+   everything is in place.
+
 Home Assistant downloads the add-on ready to run, so nothing is built on your machine, and offers each new version as
 an update.
 
@@ -214,8 +224,9 @@ install it from Local apps.
 
 ## Good to know
 
-- The LED colours are a preview worked out from your current states. LED follow, Night Dim, and the pressed and
-  fault colours aren't drawn.
+- The LEDs are drawn from your current states, by the same rules the device's automation uses. What shows only for a
+  moment isn't drawn: the pressed colour, and an alert that plays a few cycles. Night dim changes what a tap does, not
+  an LED.
 - A configurable keypad whose keycaps haven't been set in Zigbee2MQTT shows only the buttons its automation uses.
 - The device drawings are drawn from photos of each model, not copied from them. The remotes' keys are laid out from
   their key codes and product photos.
@@ -263,7 +274,7 @@ Where things are:
 
 | Folder | What's in it |
 | --- | --- |
-| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, moving a remote from the older blueprints, and a run of `c4_device` read from its variables or a Home Assistant trace and put in words. No I/O. |
+| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, moving a remote from the older blueprints, a run of `c4_device` read from its variables or a Home Assistant trace and put in words, and Getting started's steps. No I/O. |
 | `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API (`main.ts`), the routes that change something and their one guard (`routes.ts`), and how a request is answered and a failed one logged (`answers.ts`). |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
 | `control4_studio/` | The add-on. Its `app/` is the build, committed so its image is built without Node's build tools. CI fails if it's stale. |

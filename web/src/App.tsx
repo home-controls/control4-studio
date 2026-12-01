@@ -13,6 +13,7 @@ import {
     loadBlueprintCopies,
     loadEntities,
     loadError,
+    loadGettingStarted,
     loadRemoteBlueprint,
     loadZ2m,
     meta,
@@ -22,6 +23,7 @@ import {useEarlierCopies} from "./blueprint-copies";
 import {DeviceList} from "./DeviceList";
 import {DevicePage, draftKey as deviceDraftKey} from "./DevicePage";
 import {DrawingDefs} from "./Drawing";
+import {startSpeaksForBlueprint} from "./GettingStarted";
 import {confirmIt} from "./kit/dialog";
 import {useFamily} from "./kit/family";
 import {Icon} from "./kit/icons";
@@ -52,6 +54,8 @@ export function App({embedded}: {embedded: boolean}) {
     const links = useFamily();
     const [page, id] = route.value;
     const m = meta.value;
+    // on the device list an open Getting started says what the blueprint's banner would (GettingStarted.tsx)
+    const onList = page !== "zigbee2mqtt" && !((page === "device" || page === "remote") && id);
     return (
         <Shell
             app="control4"
@@ -77,13 +81,20 @@ export function App({embedded}: {embedded: boolean}) {
                         onClick={() => {
                             loadAll();
                             loadEntities(true);
+                            loadGettingStarted();
                         }}
                     >
                         <Icon name="refresh" size={18} />
                     </button>
                 </>
             }
-            banner={loadError.value ? <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div> : <BlueprintBanner />}
+            banner={
+                loadError.value ? (
+                    <div class="banner bad">Cannot read Home Assistant: {loadError.value}</div>
+                ) : onList && startSpeaksForBlueprint.value ? null : (
+                    <BlueprintBanner />
+                )
+            }
         >
             <DrawingDefs />
             {page === "zigbee2mqtt" ? (

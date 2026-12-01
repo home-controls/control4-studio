@@ -165,6 +165,15 @@
         height: 120px;
     }
 }
+/* the LED alert the device shows now, in words under its drawing */
+.alert-now {
+    margin: 0;
+    text-align: center;
+    color: var(--text);
+}
+.alert-icon {
+    color: var(--warn);
+}
 .find-hint {
     justify-content: center;
     text-align: center;
@@ -387,6 +396,68 @@
 .drawing .led-shine {
     fill: #fff;
     transition: opacity 0.45s ease;
+}
+/*
+ * An LED alert that is showing plays its effect on its LEDs, a step every --fx-step, as control4-z2m plays it: blink
+ * is a step lit and a step dark; pulse and breathe fade up and down over eight steps each way; strobe is two flashes
+ * and a pause; alternate blinks every other LED the other way; a rainbow turns through the colours in twelve steps,
+ * each LED a little further on. Chase, bounce and fill are drawn as a wave running along the alert's LEDs, not step
+ * for step. With prefers-reduced-motion nothing moves: the LEDs show the alert's colour, steady.
+ */
+@media (prefers-reduced-motion: no-preference) {
+    .drawing .led.alert:is(.fx-blink, .fx-alternate) .led-glow {
+        animation: led-blink calc(var(--fx-step) * 2) steps(1, end) infinite;
+    }
+    .drawing .led.alert.fx-alternate .led-glow {
+        animation-delay: calc(var(--fx-step) * var(--fx-i) * -1);
+    }
+    .drawing .led.alert:is(.fx-pulse, .fx-breathe) .led-glow {
+        animation: led-pulse calc(var(--fx-step) * 8) ease-in-out infinite alternate;
+    }
+    .drawing .led.alert.fx-strobe .led-glow {
+        animation: led-strobe calc(var(--fx-step) * 6) steps(1, end) infinite;
+    }
+    .drawing .led.alert:is(.fx-chase, .fx-bounce, .fx-fill) .led-glow {
+        animation: led-pulse calc(var(--fx-step) * max(2, var(--fx-n)) / 2) ease-in-out infinite alternate-reverse;
+        animation-delay: calc(var(--fx-step) * var(--fx-i) * -1);
+    }
+    .drawing .led.alert.fx-rainbow .led-glow {
+        animation: led-rainbow calc(var(--fx-step) * 12) linear infinite;
+        animation-delay: calc(var(--fx-step) * -12 * var(--fx-i) / var(--fx-n));
+    }
+}
+@keyframes led-blink {
+    0% {
+        opacity: 1;
+    }
+    50%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes led-pulse {
+    from {
+        opacity: 0.06;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@keyframes led-strobe {
+    0%,
+    33.333% {
+        opacity: 1;
+    }
+    16.667%,
+    50%,
+    100% {
+        opacity: 0;
+    }
+}
+@keyframes led-rainbow {
+    to {
+        filter: hue-rotate(360deg);
+    }
 }
 /* a key just pressed on the wall: a ring that fades out */
 .drawing .hit.flash .hit-area {
@@ -1178,6 +1249,131 @@ div.simple-fields > .seg {
 .banner.info {
     background: var(--info-soft);
     color: var(--info);
+}
+
+/* ---------------------------------------------------------------- Getting started, at the top of the device list */
+
+.getting-started {
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+}
+.gs-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+}
+.gs-heading {
+    margin: 0;
+}
+.gs-head .gs-fold {
+    margin-left: auto;
+    padding: 0;
+}
+.gs-steps {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+}
+.gs-step + .gs-step {
+    border-top: 1px solid var(--border);
+}
+/* a step's line: its mark (a tick, or its number), its title and where it stands, and a chevron that says it opens */
+.gs-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-1\.5) 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.gs-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+/* the title, then where it stands, as one run of words: on a narrow screen they wrap together, beside the mark */
+.gs-words {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.45;
+}
+.gs-title {
+    margin-right: var(--space-2);
+    font-weight: 600;
+}
+.gs-summary {
+    color: var(--muted);
+}
+.gs-line::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 var(--space-1);
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+    opacity: 0.7;
+}
+.gs-step.open > .gs-line::after {
+    transform: rotate(45deg);
+}
+/* done: ticked, and quiet */
+.gs-step.done .gs-mark {
+    background: var(--ok-soft);
+    color: var(--ok);
+}
+.gs-step.done .gs-title {
+    font-weight: 400;
+}
+/* waiting for an earlier step: nothing to do here yet */
+.gs-step.waiting .gs-mark {
+    background: var(--surface-2);
+    color: var(--muted);
+}
+.gs-step.waiting .gs-title {
+    font-weight: 400;
+    color: var(--muted);
+}
+/* under the title, not the mark */
+.gs-body {
+    padding: 0 0 var(--space-3) calc(22px + var(--space-2));
+    animation: fold-in 0.18s ease-out backwards;
+}
+.gs-about {
+    margin: 0 0 var(--space-2);
+}
+.gs-items > li {
+    justify-content: space-between;
+    gap: var(--space-1\.5) var(--space-3);
+}
+.gs-items .gs-text {
+    flex: 1 1 320px;
+    min-width: 0;
+    line-height: 1.45;
+}
+.gs-items > li.optional .gs-text {
+    color: var(--muted);
+}
+.gs-items .btn {
+    flex: none;
+}
+.gs-run {
+    margin: var(--space-2) 0 0;
 }
 
 /* ---------------------------------------------------------------- a page that could not be drawn (PageError) */

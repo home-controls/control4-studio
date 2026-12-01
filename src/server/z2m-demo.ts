@@ -1,8 +1,9 @@
 /**
- * The demo house's Zigbee2MQTT side, in memory: a broker with two instances, one running an older control4-z2m
- * release and one with external JS on but no control4-z2m yet, that answer saves, removals and republish the way
- * Zigbee2MQTT 2.14 does (the file written before it is imported, "ok" even when the extension's start() throws, the
- * new extension's status published as it starts). Two made-up releases go with it. The tests use the same broker.
+ * The demo house's Zigbee2MQTT side, in memory: a broker with three instances, one running a control4-z2m release too
+ * old for remote menus, one with external JS on but no control4-z2m yet and one with external JS off, that answer
+ * saves, removals and republish the way Zigbee2MQTT 2.14 does (the file written before it is imported, "ok" even when
+ * the extension's start() throws, the new extension's status published as it starts). Three made-up releases go with
+ * it. The tests use the same broker.
  */
 
 import type {ReleaseInfo} from "../model/z2m-status";
@@ -143,17 +144,20 @@ export function memoryReleases(files: {tag: string; candidate?: boolean; extensi
     };
 }
 
-/** The demo house's Zigbee2MQTT side: two instances and three releases. */
+/**
+ * The demo house's Zigbee2MQTT side: three instances and three releases. The house's devices are on the first, whose
+ * control4-z2m is older than its remotes' menus need (0.5.0): Getting started has an update to offer.
+ */
 export function demoZ2m() {
     const code = (kind: Kind, v: string) => `// control4-z2m ${v}: the demo house's ${kind}\n`;
     const releases = memoryReleases([
-        {tag: "v0.4.2-rc.1", candidate: true, extension: code("extension", "0.4.2-rc.1"), converter: code("converter", "0.4.2-rc.1")},
+        {tag: "v0.5.1-rc.1", candidate: true, extension: code("extension", "0.5.1-rc.1"), converter: code("converter", "0.5.1-rc.1")},
+        {tag: "v0.5.0", extension: code("extension", "0.5.0"), converter: code("converter", "0.5.0")},
         {tag: "v0.4.1", extension: code("extension", "0.4.1"), converter: code("converter", "0.4.1")},
-        {tag: "v0.4.0", extension: code("extension", "0.4.0"), converter: code("converter", "0.4.0")},
     ]);
     const mqtt = demoBroker(
         [
-            {base: "zigbee2mqtt", externalJs: true, files: {extension: code("extension", "0.4.0"), converter: code("converter", "0.4.0")}},
+            {base: "zigbee2mqtt", externalJs: true, files: {extension: code("extension", "0.4.1"), converter: code("converter", "0.4.1")}},
             {base: "zigbee2mqtt_2", externalJs: true, files: {}},
             {base: "zigbee2mqtt_3", externalJs: false, files: {}},
         ],

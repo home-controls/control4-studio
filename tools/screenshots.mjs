@@ -46,10 +46,13 @@ async function shoot({send, evaluate}) {
         await send("Page.reload", {ignoreCache: true});
         await sleep(300);
         await until(ready, () => evaluate(`!!document.querySelector(${JSON.stringify(ready)})`));
-        // the demo presses a button on the open device every few seconds (to try Find): don't catch a key mid-flash
+        // the demo presses a button on the open device every few seconds (to try Find): don't catch a key mid-flash,
+        // nor an LED alert's effect mid-step. And the demo house always has a step left (its Zigbee2MQTT instances are
+        // there to show an update), which a house that is set up doesn't: its device list has no Getting started panel
         await evaluate(`(() => {
             const s = document.createElement("style");
-            s.textContent = ".drawing .hit.flash .hit-area { animation: none !important; }";
+            s.textContent =
+                ".drawing .hit.flash .hit-area, .drawing .led.alert .led-glow { animation: none !important; } .getting-started { display: none !important; }";
             document.head.append(s);
         })()`);
         await sleep(1200); // the live states and the drawings' fades
