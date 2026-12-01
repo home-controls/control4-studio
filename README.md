@@ -65,6 +65,10 @@ A few things that help:
 - **Pressed a button and nothing happened?** **Recent**, under the drawing, says what each button last did and
   what it acted on, and for a press that did nothing or stopped, why. Each one opens its trace in Home Assistant.
   It shows what Home Assistant still has: an automation's last 5 runs, a press or two.
+- **Many devices set up alike?** **Copy to…** on a button's panel copies that button onto other buttons, of the
+  same device or of others. **Copy its set-up to…** at the top of the page copies the whole device onto others of the
+  same model. Each device keeps its own lights unless you ask otherwise, and you see what comes over, and what
+  doesn't, before anything is saved.
 - **Changed your mind?** Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 - **Edited in two places?** If someone changed the automation in Home Assistant after you opened it, Studio stops
   and asks you to reload instead of overwriting their change.

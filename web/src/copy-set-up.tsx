@@ -191,6 +191,8 @@ function Review({plans, yes, onYes}: {plans: Plan[]; yes: ReadonlySet<string>; o
                                 </Chip>
                             ) : !p.changes ? (
                                 <Chip tone="muted">Already has it all</Chip>
+                            ) : !goes(p, yes) ? (
+                                <Chip tone="warn">Left as it is, unless you tick below</Chip>
                             ) : p.here ? (
                                 <Chip tone="info">Unsaved changes on this page</Chip>
                             ) : (
@@ -349,12 +351,14 @@ function ReviewAndCopy({
             <Review
                 plans={plans}
                 yes={yes}
-                onYes={(key, on) => {
-                    const next = new Set(yes);
-                    if (on) next.add(key);
-                    else next.delete(key);
-                    setYes(next);
-                }}
+                onYes={(key, on) =>
+                    setYes((cur) => {
+                        const next = new Set(cur);
+                        if (on) next.add(key);
+                        else next.delete(key);
+                        return next;
+                    })
+                }
             />
             <div class="dialog-btns">
                 <button type="button" class="btn copy-back" disabled={busy} onClick={onBack}>
@@ -414,7 +418,10 @@ export function CopyButton({
         setPlans(null);
         setOpen(true);
     };
-    const toggle = (list: number[], b: number, on: boolean) => (on ? [...list, b] : list.filter((x) => x !== b));
+    const toggle = (list: number[], b: number, on: boolean) => (on ? [...list.filter((x) => x !== b), b] : list.filter((x) => x !== b));
+    /** Ticks or unticks a button of this device (`id` undefined) or of another. */
+    const pick = (id: string | undefined, b: number, on: boolean) =>
+        id === undefined ? setMine((cur) => toggle(cur, b, on)) : setTheirs((cur) => ({...cur, [id]: toggle(cur[id] ?? [], b, on)}));
     const next = async () => {
         // this device as the page has it, edits and all: its own buttons are copied within the page
         const here: CopyPlace = {...placeOf(d), config: draft};
@@ -461,7 +468,7 @@ export function CopyButton({
                                                         type="checkbox"
                                                         data-copy-button={`${d.id}:${b.number}`}
                                                         checked={mine.includes(b.number)}
-                                                        onChange={(e) => setMine(toggle(mine, b.number, (e.target as HTMLInputElement).checked))}
+                                                        onChange={(e) => pick(undefined, b.number, (e.target as HTMLInputElement).checked)}
                                                     />
                                                     {b.label}
                                                 </label>
@@ -497,16 +504,7 @@ export function CopyButton({
                                                                     type="checkbox"
                                                                     data-copy-button={`${x.id}:${b.number}`}
                                                                     checked={(theirs[x.id] ?? []).includes(b.number)}
-                                                                    onChange={(e) =>
-                                                                        setTheirs({
-                                                                            ...theirs,
-                                                                            [x.id]: toggle(
-                                                                                theirs[x.id] ?? [],
-                                                                                b.number,
-                                                                                (e.target as HTMLInputElement).checked,
-                                                                            ),
-                                                                        })
-                                                                    }
+                                                                    onChange={(e) => pick(x.id, b.number, (e.target as HTMLInputElement).checked)}
                                                                 />
                                                                 {buttonWords(b)}
                                                             </label>
@@ -607,9 +605,10 @@ export function CopyDevice({d, unsaved}: {d: DeviceDetail; unsaved: boolean}) {
                                             type="checkbox"
                                             data-copy-device={x.id}
                                             checked={picked.includes(x.id)}
-                                            onChange={(e) =>
-                                                setPicked((e.target as HTMLInputElement).checked ? [...picked, x.id] : picked.filter((id) => id !== x.id))
-                                            }
+                                            onChange={(e) => {
+                                                const on = (e.target as HTMLInputElement).checked;
+                                                setPicked((cur) => [...cur.filter((id) => id !== x.id), ...(on ? [x.id] : [])]);
+                                            }}
                                         />
                                         <Pic d={x} />
                                         <Named d={x} />

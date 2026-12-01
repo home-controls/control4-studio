@@ -2,6 +2,7 @@
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
 // device list, Getting started with what is left and folded by hand, Need attention with the offline device, a device's
 // page, Recent with what its buttons last did, a change to a button and Save, an earlier version loaded and saved back, a
+// button's set-up copied onto another button and saved, a device's set-up copied onto another of its model, a
 // device drawn with the LED alert it shows, a remote's page, Studio's blueprint installed and the earlier copy put back,
 // what Studio keeps exported to a file and imported from it, and the Zigbee2MQTT tab.
 //
@@ -13,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import {DEMO_ALERT, DEMO_KEYPAD, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
+import {DEMO_ALERT, DEMO_KEYPAD, DEMO_KEYPAD_1, DEMO_KEYPAD_LIKE_1, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
 
 /** Says which step failed and why, and makes this run a failure. */
 function failed(step, why) {
@@ -131,6 +132,11 @@ const EXPORT_IMPORT = "details.export-import";
 /** Where the browser saves the export: a folder of this run's own, removed when the run is over. */
 const downloads = fs.mkdtempSync(path.join(os.tmpdir(), "c4s-smoke-export-"));
 
+/** Copying a set-up: its sheet, a device's plan in it (whether it will be copied), and what became of a device. */
+const COPY_SHEET = ".dialog.copy-sheet";
+const copyPlan = (id, goes) => `${COPY_SHEET} .copy-plan[data-device="${id}"][data-goes="${goes}"]`;
+const copyOutcome = (id, outcome) => `${COPY_SHEET} .copy-outcome[data-device="${id}"][data-outcome="${outcome}"]`;
+
 /** Whether button 1 of the keypad held to dim before the test changed it. */
 let heldBefore;
 
@@ -234,6 +240,80 @@ const steps = [
             await click("Save", q(".save-bar .btn.primary"));
             await see("the save to finish", `!${q(".save-bar")} && ${holdIs(heldBefore)}`);
             if ((await storedHold()) !== heldBefore) throw new Error("Saved, but the server doesn't have the earlier version.");
+        },
+    ],
+    [
+        "copy a button's set-up to another button of the device, and save",
+        async () => {
+            const buttons = async () => (await api(`devices/${DEMO_KEYPAD}`)).device.config.buttons;
+            // the other LEDs a button lights are its own: they never come over
+            const copied = (b) => JSON.stringify({...b, led: []});
+            const before = await buttons();
+            if (copied(before[0]) === copied(before[1])) throw new Error("The demo keypad's buttons 1 and 2 are set up alike: nothing to copy.");
+            await click("Copy to…, on button 1's panel", q(`${EDITING} .button-editor [data-copy="button"]`));
+            await see(
+                "the sheet, with the device's other buttons and the other devices",
+                `${q(`${COPY_SHEET} [data-copy-button="${DEMO_KEYPAD}:2"]`)} && ${q(`${COPY_SHEET} .copy-device svg.drawing`)}`,
+            );
+            await click("Button 2", q(`${COPY_SHEET} [data-copy-button="${DEMO_KEYPAD}:2"]`));
+            await click("See what comes over", q(`${COPY_SHEET} .copy-next`));
+            await see(
+                "what comes over to button 2, before anything is changed",
+                `${withText(`${copyPlan(DEMO_KEYPAD, true)} .copy-came li`, "Button 2: ")} && !${q(".save-bar")}`,
+            );
+            await see("what doesn't, and why", withText(`${copyPlan(DEMO_KEYPAD, true)} .copy-left li`, "that button's own"));
+            await click("Copy into this page", q(`${COPY_SHEET} .copy-go`));
+            await see("the copy as unsaved changes: the sheet gone, and Save", `!${q(COPY_SHEET)} && ${unsaved}`);
+            if (copied((await buttons())[1]) !== copied(before[1])) throw new Error("Copied, and the server has it before Save.");
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")}`);
+            const after = await buttons();
+            if (copied(after[1]) !== copied(after[0])) throw new Error("Saved, but the server's button 2 isn't set up as button 1 is.");
+            if (JSON.stringify(after[1].led) !== JSON.stringify(before[1].led)) throw new Error("The copy changed the LEDs button 2 lights.");
+        },
+    ],
+    [
+        "copy a device's set-up to another of its model, and see it on that device's page",
+        async () => {
+            const config = async (id) => (await api(`devices/${id}`)).device.config;
+            const source = await config(DEMO_KEYPAD_1);
+            const before = await config(DEMO_KEYPAD_LIKE_1);
+            if (source.buttons[4].mode !== "room_master" || before.buttons[4].mode === "room_master")
+                throw new Error("The demo's Keypad 1 and the keypad fitted like it aren't set up as this step takes them to be.");
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the device list", q(`a[href="#/device/${DEMO_KEYPAD_1}"] svg.drawing`));
+            await click("Keypad 1's card", q(`a[href="#/device/${DEMO_KEYPAD_1}"]`));
+            await see(
+                "Keypad 1's page, and Copy its set-up to…",
+                `${q(`${EDITING} .page-head [data-copy="device"]`)} && !${q(`${EDITING} .page-head [data-copy="device"]`)}?.disabled`,
+            );
+            await click("Copy its set-up to…", q(`${EDITING} .page-head [data-copy="device"]`));
+            await see("the keypads of its model, drawn", q(`${COPY_SHEET} label.copy-device svg.drawing`));
+            // a keypad whose keycaps aren't set can be picked, and is refused with the reason
+            await click("The keypad fitted like it", q(`${COPY_SHEET} [data-copy-device="${DEMO_KEYPAD_LIKE_1}"]`));
+            await click("The keypad whose keycaps aren't set", q(`${COPY_SHEET} [data-copy-device="${DEMO_KEYPAD}"]`));
+            await click("See what comes over", q(`${COPY_SHEET} .copy-next`));
+            await see("what comes over to the keypad fitted like it", withText(`${copyPlan(DEMO_KEYPAD_LIKE_1, true)} .copy-came li`, "Automation settings: "));
+            await see("why the other is not copied onto", `${q(copyPlan(DEMO_KEYPAD, false))}?.textContent.includes("keycaps are not set")`);
+            if ((await config(DEMO_KEYPAD_LIKE_1)).buttons[4].mode === "room_master") throw new Error("Saved before Copy was pressed.");
+            await click("Copy, and save on 1 device", withText(`${COPY_SHEET} .copy-go`, "save on 1 device"));
+            await see(
+                "it saved on the one, and the other left as it was",
+                `${q(copyOutcome(DEMO_KEYPAD_LIKE_1, "saved"))} && ${q(copyOutcome(DEMO_KEYPAD, "left"))}`,
+            );
+            const after = await config(DEMO_KEYPAD_LIKE_1);
+            if (after.buttons[4].mode !== "room_master" || JSON.stringify(after.settings) !== JSON.stringify(source.settings))
+                throw new Error("Saved, but the server's copy doesn't have Keypad 1's buttons and settings.");
+            if (JSON.stringify(after.buttons.map((b) => b.targets)) !== JSON.stringify(before.buttons.map((b) => b.targets)))
+                throw new Error("The copy changed the keypad's own Targets.");
+            await click("Open it", q(`${copyOutcome(DEMO_KEYPAD_LIKE_1, "saved")} a`));
+            const {device} = await api(`devices/${DEMO_KEYPAD_LIKE_1}`);
+            await see("that keypad's page, without the sheet", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(device.name)} && !${q(COPY_SHEET)}`);
+            await see(
+                "the copy on its page: button 5 is the Room master, and nothing is unsaved",
+                `${q(`${EDITING} .button-list li:nth-child(5) .button-row-does`)}?.textContent.includes("Room master") && !${q(".save-bar")}`,
+            );
+            await see("what it had before, under its Earlier versions", `${withText("details.setting-group", "Earlier versions")}?.querySelector("li button")`);
         },
     ],
     [

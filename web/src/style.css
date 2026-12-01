@@ -2235,14 +2235,11 @@ div.simple-fields > .seg {
 .copy-named {
     display: flex;
     flex-direction: column;
-    flex: 0 0 170px;
+    flex: 1 0 150px;
     min-width: 0;
 }
-.copy-device.pickable .copy-named {
-    flex: 1;
-}
 .copy-device .copy-pills {
-    flex: 1;
+    flex: 0 1 auto;
     justify-content: flex-end;
 }
 .copy-all {
