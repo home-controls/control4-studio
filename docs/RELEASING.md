@@ -63,9 +63,11 @@ On a branch from `main`, with the changes themselves:
    contract-follow has opened a pull request that syncs it: merge that first. The release workflow
    refuses to publish without a release tag, because the blueprints are only promised to work with a released
    control4-z2m.
-2. Set the version in `control4_studio/config.yaml` and `package.json`.
+2. Set the version in `control4_studio/config.yaml` and `package.json` (`npm version x.y.z --no-git-tag-version` sets
+   `package.json` and `package-lock.json`).
 3. Add `## x.y.z` to the top of `control4_studio/CHANGELOG.md`: Home Assistant shows it on the add-on's page.
-   `python3 tools/release_info.py` checks the versions agree and the entry is there (CI's `repo` job runs it too).
+   `python3 tools/release_info.py` checks the versions agree and the entry is there (CI's `repo` job runs it too;
+   without Python installed, `uv run --python 3.12 tools/release_info.py`).
 4. `npm run build` and commit `control4_studio/app/` (CI's `node` job fails if it is stale).
 5. Open the PR, titled `Release x.y.z`.
 
@@ -97,11 +99,33 @@ use: a press, a hold, the night look coming on.
 
 Try at least this on it:
 
-- Open the list, a device and a remote.
+- Open the list, a device and a remote. A house that is set up shows no **Getting started** panel.
 - Save a change, then load the earlier version back (**Earlier versions**).
-- Press a button on the wall, and hold one.
-- Watch the switch into night.
+- Press a button on the wall, and hold one. **Recent** on the device's page then says what each did, and **Trace**
+  opens its trace.
+- Watch the switch into night: the LEDs repaint, and the drawing's **Night** matches the wall.
 - Update control4-z2m from the **Zigbee2MQTT** tab, if a release of it is out.
+
+And what the release adds. For 0.8.0 that is what was built against the demo house and never seen on a real Home
+Assistant (#83 has the whole list):
+
+- **The image:** the candidate installs by pulling its image on an amd64 machine and on an aarch64 one, and an
+  install of the release before updates to it.
+- **The health check:** with **Watchdog** on, stop the server without stopping the container (from the host's shell,
+  `docker exec <the add-on's container> sh -c 'kill -STOP "$(pidof node)"'`, as CI's `image` job does). Home Assistant
+  restarts the add-on after about two minutes.
+- **A blueprint put back:** from **Earlier copies**, put an earlier copy of c4_device back. Getting started shows the
+  step again; install Studio's copy from it.
+- **A device unplugged:** with `availability` on in Zigbee2MQTT, it says **Offline** under **Need attention** once
+  Zigbee2MQTT gives it up (10 minutes for a mains device), and comes back when plugged in.
+- **An LED alert** that is showing is drawn on its LEDs.
+- **A copy:** a set-up copied to another device of the same model does there what it does on the first.
+- **An export and an import:** export from the stable add-on and import the file into the pre-release one. The
+  finishes, engravings and earlier versions arrive. Try the download and the file picker in the phone app too.
+- **The log:** a request that fails (a save with the automation changed in Home Assistant meanwhile) is a line in the
+  add-on's log.
+
+Take a line off this second list once a release has shown it.
 
 This is a rule for the maintainer, not something the workflow times. The workflow can't see a Home Assistant: all it
 checks is that the release's commit has a release candidate tag.

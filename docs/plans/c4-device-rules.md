@@ -22,6 +22,9 @@ From `/supermatt:improve-architecture` on 2026-10-29 (verdict: Localized, candid
     `sceneOf` and `roomOf` stay for `buttonConfig`; `towardOn` stays as the runner's own check of Direction.
   - **Not yet done:** step 9's by-hand run of the new runner against real lights.
 - Below, the steps 8-9 markers say what is built.
+- *(Since 0.8.0 `tools/c4-device-run.mjs` and its `.d.mts` are one file, `src/model/c4-device-run.ts`: Studio's server
+  reads a device's runs with it for **Recent**, and `tools/c4-scenarios.mjs` imports it as it is. The by-hand run
+  against real lights is on #83's list.)*
 
 ## Problem
 

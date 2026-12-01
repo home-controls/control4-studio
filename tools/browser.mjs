@@ -104,13 +104,18 @@ function start(exe, args, env = process.env) {
 /**
  * Starts the demo house and a headless browser, each on a free port (the browser's profile is a new folder named
  * after `name`), and waits for both. Answers the page's address, a DevTools session with the browser's one page, and
- * `stop`, which ends both and removes the profile.
+ * `stop`, which ends both and removes the profile. `env` is added to the demo house's environment (C4S_DEMO_AT, to
+ * have it stand still).
  */
-export async function openDemo(name) {
+export async function openDemo(name, env = {}) {
     const exe = findBrowser();
     const port = await freePort();
     const base = `http://127.0.0.1:${port}/`;
-    const server = start(process.execPath, [path.join(ROOT, "control4_studio", "app", "server.mjs"), "--demo"], {...process.env, PORT: String(port)});
+    const server = start(process.execPath, [path.join(ROOT, "control4_studio", "app", "server.mjs"), "--demo"], {
+        ...process.env,
+        ...env,
+        PORT: String(port),
+    });
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), `c4s-${name}-`));
     const browser = start(exe, [
         "--headless=new",

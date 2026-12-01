@@ -73,12 +73,16 @@ export type InstalledBlueprint = (path: string) => Promise<string | undefined>;
  * remote last opened gets a simulated press every few seconds, so finding a button or a key can be tried; a device's
  * press adds its runs to its automation's (demo-runs.ts), for the page's Recent list. Its device without a Control4
  * events entity gets one when control4-z2m is put on its Zigbee2MQTT instance (`control4Updated`).
+ *
+ * With `still` (a time, in ms) the house stands still: nothing is pressed, and its made-up runs are dated from that
+ * time, so two looks at it see the same (tools/screenshots.mjs).
  */
 export function demoStore(
     make: () => HaSnapshot,
     bundledBlueprint = "",
     bundledRemoteBlueprint = "",
     bundledAlertBlueprint = "",
+    still?: number,
 ): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void; control4Updated(base: string): void} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
@@ -98,12 +102,12 @@ export function demoStore(
     const startOf = (r: StoredRun) => Date.parse(r.summary.timestamp.start);
     const keepRuns = (id: string, all: StoredRun[]) => runs.set(id, all.sort((x, y) => startOf(x) - startOf(y)).slice(-STORED_TRACES));
     const runsOf = (id: string, inputs: Record<string, unknown>): StoredRun[] => {
-        if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, Date.now()));
+        if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, still ?? Date.now()));
         return runs.get(id) ?? [];
     };
     setInterval(() => {
         const d = opened && snap.devices.find((x) => x.id === opened);
-        if (!d || !listeners.size) return;
+        if (!d || !listeners.size || still !== undefined) return;
         const remote = remoteProfileOf(d.model_id);
         if (remote) {
             const keys = remoteKeys(remote);

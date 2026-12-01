@@ -3,6 +3,10 @@
 // browser is found), and writes the PNGs to docs/images/. Run it again after a change to the page, and commit the
 // images with it.
 //
+// Two takes give the same pictures, so an image changes only when the page does. For that the demo house stands still
+// at one time (C4S_DEMO_AT: nothing presses its buttons, and its runs and last-seen times are dated from then), and
+// the browser is given the same time, standing still too, with one time zone and one language.
+//
 //   node tools/screenshots.mjs [--only <name>...]
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +15,8 @@ import {DEMO_KEYPAD, DEMO_REMOTE, demoId, openDemo, ROOT, sleep, until} from "./
 const OUT = path.join(ROOT, "docs", "images");
 const WIDTH = 1280;
 const HEIGHT = 820;
+/** The time the demo house and the page's clock stand still at. */
+const AT = "2026-11-30T19:30:00Z";
 
 /** The device page and the day/night drawings. */
 const KEYPAD = `#/device/${DEMO_KEYPAD}`;
@@ -22,7 +28,7 @@ const MODELS = {dimmer: 0x05, "keypad-6": 0x24, "configurable-almond": 0x01, "co
 const only = process.argv.includes("--only") ? process.argv.slice(process.argv.indexOf("--only") + 1) : null;
 const wanted = (name) => !only || only.some((o) => name.startsWith(o));
 
-const {base: BASE, cdp, stop} = await openDemo("screenshots");
+const {base: BASE, cdp, stop} = await openDemo("screenshots", {C4S_DEMO_AT: AT});
 try {
     await shoot(cdp);
 } finally {
@@ -33,6 +39,23 @@ async function shoot({send, evaluate}) {
     fs.mkdirSync(OUT, {recursive: true});
     await send("Page.enable");
     await send("Runtime.enable");
+    // the page's clock: the demo house's time, not moving, read the same way wherever this runs
+    await send("Emulation.setTimezoneOverride", {timezoneId: "UTC"});
+    await send("Emulation.setLocaleOverride", {locale: "en-US"});
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+            const at = ${Date.parse(AT)};
+            const Real = Date;
+            globalThis.Date = class extends Real {
+                constructor(...args) {
+                    super(...(args.length ? args : [at]));
+                }
+                static now() {
+                    return at;
+                }
+            };
+        })()`,
+    });
 
     const viewport = (width, height, scale) => send("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: scale, mobile: false});
     const theme = async (t) => {
@@ -46,13 +69,12 @@ async function shoot({send, evaluate}) {
         await send("Page.reload", {ignoreCache: true});
         await sleep(300);
         await until(ready, () => evaluate(`!!document.querySelector(${JSON.stringify(ready)})`));
-        // the demo presses a button on the open device every few seconds (to try Find): don't catch a key mid-flash,
-        // nor an LED alert's effect mid-step. And the demo house always has a step left (its Zigbee2MQTT instances are
-        // there to show an update), which a house that is set up doesn't: its device list has no Getting started panel
+        // don't catch an LED alert's effect mid-step. And the demo house always has a step left (its Zigbee2MQTT
+        // instances are there to show an update), which a house that is set up doesn't: its device list has no Getting
+        // started panel
         await evaluate(`(() => {
             const s = document.createElement("style");
-            s.textContent =
-                ".drawing .hit.flash .hit-area, .drawing .led.alert .led-glow { animation: none !important; } .getting-started { display: none !important; }";
+            s.textContent = ".drawing .led.alert .led-glow { animation: none !important; } .getting-started { display: none !important; }";
             document.head.append(s);
         })()`);
         await sleep(1200); // the live states and the drawings' fades
@@ -63,12 +85,12 @@ async function shoot({send, evaluate}) {
         fs.writeFileSync(file, Buffer.from(data, "base64"));
         console.log(`${path.relative(ROOT, file)}  ${Math.round(fs.statSync(file).size / 1024)} KB`);
     };
-    /** The drawing card down to the end of its button list (not the keycaps panel and the note under it). */
+    /** The drawing card down to the end of its button list (not Recent, the keycaps panel and the note under them). */
     const drawingCard = () =>
         evaluate(`(() => {
             const card = document.querySelector(".drawing-card");
             const r = card.getBoundingClientRect();
-            const stop = card.querySelector(".keycaps, :scope > p.small");
+            const stop = card.querySelector(".recent, .keycaps, :scope > p.small");
             return {x: r.x, y: r.y, width: r.width, height: (stop ? stop.getBoundingClientRect().top - 4 : r.bottom) - r.y};
         })()`);
 
@@ -99,6 +121,20 @@ async function shoot({send, evaluate}) {
             await evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Night").click()`);
             await sleep(800);
             await save(`drawing-night-${t}`, await drawingCard());
+            await viewport(WIDTH, HEIGHT, 1);
+        }
+        if (wanted("recent")) {
+            await viewport(WIDTH, 1400, 2);
+            await open(KEYPAD, ".drawing-card .recent .run");
+            await save(
+                `recent-${t}`,
+                await evaluate(`(() => {
+                    const r = document.querySelector(".drawing-card .recent").getBoundingClientRect();
+                    // from its heading, under the line that parts it from the button list
+                    const top = document.querySelector(".drawing-card .recent-head").getBoundingClientRect().top - 6;
+                    return {x: r.x - 12, y: top, width: r.width + 24, height: r.bottom + 12 - top};
+                })()`),
+            );
             await viewport(WIDTH, HEIGHT, 1);
         }
         if (wanted("remote-page")) {

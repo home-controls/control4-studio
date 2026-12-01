@@ -5,6 +5,21 @@ Control4 Studio shows every Control4 wall device that its c4_device blueprint wo
 switches, the fireplace switch, the fan controller and the switched outlet. It shows the SR250 and SR260 remotes too,
 which its c4_remote blueprint works with (see **Remotes** below).
 
+## What it needs
+
+- Home Assistant's MQTT integration, on the broker Zigbee2MQTT uses.
+- The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device and
+  c4_remote hear a device's buttons and a remote's keys through its **Control4 events** entity, and Control4 Studio
+  says when one has none. Remote menus need control4-z2m 0.5.0 or later.
+- The `c4_device` and `c4_remote` blueprints in Home Assistant, and `c4_kp_led_notify` for LED alerts. Studio ships
+  them and offers to install them (see **Blueprints** below).
+
+**Getting started**, next, checks each of these and says what to do about one that is missing.
+
+The other Control4 blueprints (the older SR250 and SR260 remote blueprints) and the packages come from the same
+repository, but Studio doesn't install them. To use them, see
+[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md).
+
 ## Getting started
 
 Open Control4 Studio from the sidebar. While something is still missing, the device list has a **Getting started**
@@ -26,8 +41,8 @@ where it can't. Click any line to open it. The steps follow the house, so a step
    there. Install it there too if it has.
 4. **Studio's blueprints in Home Assistant.** **Install** adds a blueprint Home Assistant doesn't have, and
    **Install Studio's copy** replaces one that differs from the copy Studio was built with (the copy it replaces is
-   kept, see **Putting a blueprint back** below). c4_device is for wall devices. c4_remote is **Optional** until the
-   house has a remote, and c4_kp_led_notify until it has an LED alert.
+   kept, see **Blueprints** below). c4_device is for wall devices. c4_remote is **Optional** until the house has a
+   remote, and c4_kp_led_notify until it has an LED alert.
 5. **Your Control4 devices in Home Assistant.** Pair them in Zigbee2MQTT, on an instance with control4-z2m, with
    Zigbee2MQTT's Home Assistant integration turned on. Each one shows in the list as soon as Home Assistant has it. A
    device with no **Control4 events** entity can't run an automation: update control4-z2m on its Zigbee2MQTT instance,
@@ -40,28 +55,11 @@ enough, and the rest are counted under **Not set up**. If something goes missing
 Studio is updated, a device without its events entity), the panel is back. **Hide** folds it to one line, which this
 browser remembers until something else goes missing; **Show** opens it again.
 
-On the device list the open panel speaks for the c4_device blueprint, so the blueprint's banner (see **Blueprint**
-below) isn't drawn above it. The banner shows there when the panel is folded or gone, and on every other page.
+## The device list
 
-## Devices
-
-Pick a device to see it drawn as it sits on the wall:
-
-- what each button does on a tap, a double, triple or quadruple tap, and a hold;
-- what its LED shows, in the colour and brightness the current states give it, by day and by night: on and off, the
-  Fault colour (something it watches can't be reached, or a Scene's set-up is wrong), the lights' own brightness with
-  **ON brightness follows the lights**, and the night look, which waits for the room lights to go off when
-  **Only once the room lights are off** is on. **Night** is picked for you while the entity **Night follows** names is
-  on;
-- the LED alert it shows now, on the LEDs the alert names, in its colour and with its effect, and named under the
-  drawing. Of several alerts the one with the highest priority shows, as on the device;
-- what each button controls and whether that is on right now, in the list under the drawing (pointing at a row marks
-  its key);
-- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold;
-- the device's own settings, which Zigbee2MQTT exposes for it (see **Device settings** below).
-
-The device list shows each device's LEDs and what it controls, live, with the LED alert it shows, and filters to
-what is on now, what isn't set up, and what needs attention.
+The device list shows every device and remote, room by room: each device's LEDs and what it controls, live, with the
+LED alert it shows. Its filters show what is on now, what isn't set up, what needs attention, and what other
+automations still set up in part (**Set up elsewhere**, see **Other automations** below).
 
 **A device in trouble.** A device that is off the network says **Offline** on its card, and a remote whose battery is
 under 20 % says **Battery low**. Both count under **Need attention**, with a device that has no Control4 events entity
@@ -82,19 +80,29 @@ so each part shows only when Zigbee2MQTT gives it:
 - **Link quality** needs the device's **Linkquality** entity enabled in Home Assistant; it is disabled to start with too.
 - **Battery** is the remote's own battery entity, which is there without any setting.
 
-**Finish and engravings.** Pick the device's finish under its drawing, and type a key's engraving in the button
-editor (keypads and the fan controller), so the drawing looks like the wall. Studio keeps these itself, in
-`/data/appearance.json`: they never change the device or its automation, and they are saved as soon as you pick or
-type them.
+At the foot of the list are **Earlier blueprint copies**, once Studio has kept one (see **Blueprints** below), and
+**Export and import** (its own section below).
 
-**Device settings.** At the bottom of a device's page are the settings that live on the device itself, as
-Zigbee2MQTT exposes them in Home Assistant: "Paddle controls local load", each paddle half's button behaviour, Default
-On, minimum and maximum brightness, fades and hold ramps, LED modes and colours, the backlight, multi-tap timing.
-They are grouped (Paddle and load, Dimming, LEDs, Timing, Other) and drawn from what the device has, so a setting a
-newer Zigbee2MQTT adds shows up too. Each one is set on the device the moment you change it, through Home Assistant,
-as its own device page does: there is no Save, and the change says whether the device reported it back. A setting
-the device's automation writes itself (a keypad's backlight brightness, with **Dim the backlight at night** on; a
-dimmer's Default On Brightness, with **Night dim**) is shown but not edited here: change it in the automation's settings.
+## A device's page
+
+Pick a device to see it drawn as it sits on the wall:
+
+- what each button does on a tap, a double, triple or quadruple tap, and a hold;
+- what its LED shows, in the colour and brightness the current states give it, by day and by night: on and off, the
+  Fault colour (something it watches can't be reached, or a Scene's set-up is wrong), the lights' own brightness with
+  **ON brightness follows the lights**, and the night look, which waits for the room lights to go off when
+  **Only once the room lights are off** is on. **Night** is picked for you while the entity **Night follows** names is
+  on;
+- the LED alert it shows now, on the LEDs the alert names, in its colour and with its effect, and named under the
+  drawing. Of several alerts the one with the highest priority shows, as on the device;
+- what each button controls and whether that is on right now, in the list under the drawing (pointing at a row marks
+  its key);
+- what its buttons last did, under **Recent**;
+- the device-wide settings of its c4_device automation, with the ones changed from the blueprint's defaults in bold;
+- the device's own settings, which Zigbee2MQTT exposes for it (see **Device settings** below).
+
+**Find a button.** Press a button on the wall; its key flashes on the drawing. Turn on **Find** to have the editor
+jump to the button you press.
 
 **Editing.** Click a button on the drawing to set it up: what a tap does, its Targets or Scene, double, triple and
 quadruple taps (one of which can be **Room Night Mode**: it toggles the room's night look), hold to dim, and its LED. A
@@ -108,7 +116,18 @@ it. Its automation's settings are below. Under **Day / night**, **Night follows*
 **Save** writes the device's c4_device automation (a new one for a device that has none); it is a normal Home Assistant
 automation, which still opens in Home Assistant's own editor. If someone changed it there since you opened it, Save
 stops and asks you to reload. Each save keeps the version it replaced (the last 10), under **Earlier versions**; a
-save Home Assistant refuses keeps none.
+save Home Assistant refuses keeps none. If Studio can't keep that copy (the add-on's disk is full, say), nothing is
+saved and the message says so: your edits stay in the editor.
+
+**Keycaps (C4-KC120277).** The configurable keypad can't report which keycaps are fitted. **Set keycaps** picks the
+layout and writes it to Zigbee2MQTT (`button_layout`, numbered by keycap); button numbers can change, so check each
+button after (**Check buttons**). The split up/down pair's halves are drawn left = position 6, right = 7; which is up
+is not confirmed on this model.
+
+**Finish and engravings.** Pick the device's finish under its drawing, and type a key's engraving in the button
+editor (keypads and the fan controller), so the drawing looks like the wall. Studio keeps these itself, in
+`/data/appearance.json`: they never change the device or its automation, and they are saved as soon as you pick or
+type them.
 
 **Copying a set-up.** A house has many devices that are set up alike, so a set-up can be copied instead of made
 again by hand. Both copies show, for each device, what comes over and what doesn't before anything is changed.
@@ -161,19 +180,17 @@ and lists them under the drawing with what each does with it. A button whose tap
 tap one of them handles says so on that row ("Holding it runs “…”"), and warns when this automation acts there too.
 Each name opens the automation in Home Assistant. Studio never changes them, except when you move one in.
 
-**Move into Studio.** When c4_device can do what another automation does for a device, the page offers to move it in:
-a written-out hold that dims becomes the button's hold (Smooth when it sent Zigbee level moves), one that steps a fan's
+**Move into Studio.** When c4_device can do what another automation does for a device, the page offers to move it in: a
+written-out hold that dims becomes the button's hold (Smooth when it sent Zigbee level moves), one that steps a fan's
 speed becomes the fan hold, and an automation that turns a dimmer's load back on for its smart bulbs becomes **Keep its
 own load on**. It comes over as unsaved changes, with a list of what comes over, what saving turns off and what doesn't
-move (with what to do instead), and it stays with your unsaved changes if you leave the page. Saving turns off
-the old automations you tick; none is ticked to start with, and none is deleted. Look at one before you tick it: what
-else it did stops. Only an automation whose whole work comes over, as far as Studio can read it, can be ticked: one
-that does more (a script on another button, a message, another light, another remote, only at a time) stays on and is
-listed, as is one Studio can't read. An automation
-that keeps several devices' loads on stays on until the last of them has moved, and one that also works another
-device's buttons is never turned off by one device's move. Where nothing can move, the page still lists what other
-automations do and what to do about each. The device list's **Set up elsewhere** filter shows every device other
-automations still set up in part.
+move (with what to do instead), and it stays with your unsaved changes if you leave the page. Saving turns off the old
+automations you tick; none is ticked to start with, and none is deleted. Look at one before you tick it: what else it
+did stops. Only an automation whose whole work comes over, as far as Studio can read it, can be ticked: one that does
+more (a script on another button, a message, another light, another remote, only at a time) stays on and is listed, as
+is one Studio can't read. An automation that keeps several devices' loads on stays on until the last of them has moved,
+and one that also works another device's buttons is never turned off by one device's move. Where nothing can move, the
+page still lists what other automations do and what to do about each.
 
 **LED alerts.** Below the drawing, a device with LEDs lists the alerts that show on it: while something is in a
 state (a door open, the washer finished, a lock unlocked), an effect in a colour on the LEDs you pick, until it clears
@@ -185,6 +202,15 @@ it from this one and leaves it on the others, **Delete** removes the last one (S
 If Home Assistant has no c4_kp_led_notify, or an older one, the section offers to install Studio's. An automation
 of your own that flashes the LEDs itself hands them over by turning on an entity the alert watches: see
 [Handing an LED over to an alert](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md#handing-an-led-over-to-an-alert).
+
+**Device settings.** At the bottom of a device's page are the settings that live on the device itself, as
+Zigbee2MQTT exposes them in Home Assistant: "Paddle controls local load", each paddle half's button behaviour, Default
+On, minimum and maximum brightness, fades and hold ramps, LED modes and colours, the backlight, multi-tap timing.
+They are grouped (Paddle and load, Dimming, LEDs, Timing, Other) and drawn from what the device has, so a setting a
+newer Zigbee2MQTT adds shows up too. Each one is set on the device the moment you change it, through Home Assistant,
+as its own device page does: there is no Save, and the change says whether the device reported it back. A setting
+the device's automation writes itself (a keypad's backlight brightness, with **Dim the backlight at night** on; a
+dimmer's Default On Brightness, with **Night dim**) is shown but not edited here: change it in the automation's settings.
 
 ## Remotes (SR250 and SR260)
 
@@ -215,14 +241,41 @@ A remote's page draws it with its screen as c4_remote will show it. **Save** wri
   change what you like, and save: the c4_remote automation is made, then the older automations are turned off. None
   is deleted, so turning them back on undoes the move.
 
-## Releases and pre-releases
+## Blueprints
 
-Home Assistant installs Control4 Studio from a branch of its repository: add
-`https://github.com/home-controls/control4-studio#stable` for releases, or `#prerelease` for each release candidate as
-well (shown as **Control4 Studio (pre-releases)**). To change channel, remove one repository and add the other: Home
-Assistant counts them as two add-ons, so the new one starts without the old one's finishes, engravings and earlier
-versions. Export them from the old one before you remove it, and import the file into the new one (**Export and
-import**, below).
+Studio edits automations made from three blueprints, and carries its own copy of each: c4_device, c4_remote and
+c4_kp_led_notify.
+
+- **The check:** if Home Assistant's copy of one differs from Studio's, or isn't there, a banner says so and can
+  install Studio's copy, and so does **Getting started** on the device list. Studio keeps the copy each install
+  replaced, the last 10 of each blueprint (in the add-on's `/data/blueprint-backups`).
+- **Banner or Getting started:** on the device list the open **Getting started** panel speaks for the c4_device
+  blueprint, so the blueprint's banner isn't drawn above it. The banner shows there when the panel is folded or gone,
+  and on every other page.
+- **Putting a blueprint back:** to go back to a copy an install replaced, click **Earlier copies** in the blueprint's
+  banner. Where there is no banner (Home Assistant's copy matches Studio's, or Getting started stands in for it), open
+  **Earlier blueprint copies** at the foot of the device list instead. Each copy says when it was replaced and how it
+  differs from Studio's (the inputs only one of them has, and the defaults that differ). **Put back** asks first, then
+  replaces the blueprint in Home Assistant with that copy and reloads automations. The copy it replaces is kept too,
+  so a put-back can itself be put back.
+
+## Zigbee2MQTT: keeping control4-z2m up to date
+
+The **Zigbee2MQTT** tab lists every Zigbee2MQTT instance on the broker, with its Zigbee2MQTT version, the control4-z2m
+release it runs, and any problem it reports. When a newer control4-z2m release is out, the tab shows a badge with how
+many instances are behind.
+
+- **Update:** pick a release (release candidates are marked: they are for testing), then **Update** for every instance
+  that runs control4-z2m, or **Update** on one row. **Install** puts control4-z2m on an instance that has external JS on
+  but doesn't have it yet. Each one asks first.
+- **What happens:** Studio downloads the release's extension and converter from GitHub and checks them against its
+  SHA256SUMS. Then, one instance at a time, it saves the converter, then the extension, through Zigbee2MQTT's bridge
+  requests. Zigbee2MQTT loads them straight away, without restarting itself or the coordinator.
+- **How it knows it worked:** an update counts only when the instance's own status reports the new build with no new
+  problem. If it doesn't within a minute or so, Studio saves back the files the instance had before (on a first
+  install, removes them again) and stops, leaving the remaining instances alone. The run's card shows each step.
+- **Needs:** `advanced.enable_external_js` on in each instance's settings (an instance with it off is listed, but
+  left alone), and Home Assistant's MQTT integration on the same broker as Zigbee2MQTT.
 
 ## Export and import
 
@@ -256,62 +309,21 @@ Home Assistant.
   or one from a newer Control4 Studio (update first). Inside a file it does read, anything it wouldn't keep itself is
   left out and listed. The largest import is 15 MB.
 
-## If it stops answering
+## Releases and pre-releases
 
-Turn on **Watchdog** on the add-on's page (**Settings → Apps → Control4 Studio**). Every 30 seconds the add-on is
-asked whether its server still answers. If it doesn't for about two minutes, or the add-on stops by itself, Home
-Assistant restarts it. With Watchdog off, a server that hangs stays that way until you restart the add-on.
-
-## What it needs
-
-- The control4-z2m extension on Zigbee2MQTT, with Zigbee2MQTT's Home Assistant integration on: c4_device and
-  c4_remote hear a device's buttons and a remote's keys through its **Control4 events** entity, and Control4 Studio
-  says when one has none. Remote menus need control4-z2m 0.5.0 or later.
-- The `c4_device` and `c4_remote` blueprints in Home Assistant. Studio ships them and offers to install them (see
-  **Blueprint** below).
-
-The other Control4 blueprints (the older SR250 and SR260 remote blueprints, keypad LEDs) and the packages come from
-the same repository, but Studio doesn't install them. To use them, see
-[docs/blueprints.md](https://github.com/home-controls/control4-studio/blob/main/docs/blueprints.md).
-
-## Phase 4: buttons, keycaps and the blueprint
-
-- **Find a button:** press a button on the wall; its key flashes on the drawing. Turn on **Find** to have the
-  editor jump to the button you press.
-- **Keycaps (C4-KC120277):** the keypad can't report which keycaps are fitted. **Set keycaps** picks the layout
-  and writes it to Zigbee2MQTT (`button_layout`, numbered by keycap); button numbers can change, so check each
-  button after (**Check buttons**). The split up/down pair's halves are drawn left = position 6, right = 7; which
-  is up is not confirmed on this model.
-- **Blueprint:** if Home Assistant's c4_device, c4_remote or c4_kp_led_notify blueprint differs from Studio's copy, or
-  isn't there, a banner says so and can install Studio's copy, and so does **Getting started** on the device list.
-  Studio keeps the copy each install replaced, the last 10 of each blueprint (in the add-on's
-  `/data/blueprint-backups`).
-- **Putting a blueprint back:** to go back to a copy an install replaced, click **Earlier copies** in the blueprint's
-  banner. Once Home Assistant's copy matches Studio's the banner is gone, and it isn't drawn on the device list while
-  Getting started is open there: open **Earlier blueprint copies** at the foot of the device list instead. Each copy says when it was replaced and how it differs from Studio's (the inputs only one
-  of them has, and the defaults that differ). **Put back** asks first, then replaces the blueprint in Home Assistant
-  with that copy and reloads automations. The copy it replaces is kept too, so a put-back can itself be put back.
-
-## Zigbee2MQTT: keeping control4-z2m up to date
-
-The **Zigbee2MQTT** tab lists every Zigbee2MQTT instance on the broker, with its Zigbee2MQTT version, the control4-z2m
-release it runs, and any problem it reports. When a newer control4-z2m release is out, the tab shows a badge with how
-many instances are behind.
-
-- **Update:** pick a release (release candidates are marked: they are for testing), then **Update** for every instance
-  that runs control4-z2m, or **Update** on one row. **Install** puts control4-z2m on an instance that has external JS on
-  but doesn't have it yet. Each one asks first.
-- **What happens:** Studio downloads the release's extension and converter from GitHub and checks them against its
-  SHA256SUMS. Then, one instance at a time, it saves the converter, then the extension, through Zigbee2MQTT's bridge
-  requests. Zigbee2MQTT loads them straight away, without restarting itself or the coordinator.
-- **How it knows it worked:** an update counts only when the instance's own status reports the new build with no new
-  problem. If it doesn't within a minute or so, Studio saves back the files the instance had before (on a first
-  install, removes them again) and stops, leaving the remaining instances alone. The run's card shows each step.
-- **Needs:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and `advanced.enable_external_js`
-  on in each instance's settings (an instance with it off is listed, but left alone).
+Home Assistant installs Control4 Studio from a branch of its repository: add
+`https://github.com/home-controls/control4-studio#stable` for releases, or `#prerelease` for each release candidate as
+well (shown as **Control4 Studio (pre-releases)**). Either way it downloads the add-on as a ready-made image; nothing
+is built on your machine. To change channel, remove one repository and add the other: Home Assistant counts them as
+two add-ons, so the new one starts without the old one's finishes, engravings and earlier versions. Export them from
+the old one before you remove it, and import the file into the new one (**Export and import**, above).
 
 ## When something goes wrong
 
+- **If it stops answering:** turn on **Watchdog** on the add-on's page (**Settings → Apps → Control4 Studio**). Every
+  30 seconds the add-on is asked whether its server still answers. If it doesn't for about two minutes, or the add-on
+  stops by itself, Home Assistant restarts it. With Watchdog off, a server that hangs stays that way until you restart
+  the add-on.
 - **A message in the corner** says what a save, an install or an update was told when it failed. **Something went
   wrong** there means Studio hit an error it didn't expect; reload the page if it keeps happening.
 - **"This page couldn't be shown"** takes a page's place when Studio fails to draw it. It shows the error, **Reload**,
@@ -328,17 +340,18 @@ many instances are behind.
   blueprint). Not drawn: the pressed colour, an alert that plays a set number of cycles and the blinks before an alert
   (**Blink first**), which all show for a moment; a button that lights other LEDs than its own (**Other LEDs**); and an
   alert whose LEDs are numbered by slot on a configurable keypad (the page names it). A room's own Night Mode switch
-  isn't read: pick **Night** to see its look. An alert's chase, bounce and fill are drawn as a wave. **Night dim**
-  changes what a tap does, not an LED: with **ON brightness follows the lights**, the LED shows the level the lights
-  came on at.
+  isn't read: pick **Night** to see its look. An alert's chase, bounce and fill are drawn as a wave, and an alert with
+  **Give up after** is drawn for as long as its condition holds. **Night dim** changes what a tap does, not an LED:
+  with **ON brightness follows the lights**, the LED shows the level the lights came on at.
 - Of two alerts with the same priority the device shows whichever came last; Studio draws one and names the other.
 - A configurable keypad (C4-KC120277) without its keycaps set in Zigbee2MQTT shows the buttons its automation uses.
 - What another automation does with a device is read from its config, not run. A blueprint's automation shows only
   that it uses the device (its triggers are in the blueprint), except the keypad LED notification blueprint, which
   flashes its LEDs.
-- **Recent** shows the runs Home Assistant still has a trace of, its last 5 for an automation by default: a press or
-  two. It has been tried in the demo house and against traces captured from a real Home Assistant, not yet on a real
-  one's page: a hold's and a multi-tap's runs follow what Home Assistant's source says a trace holds.
+- A button can't be tried from its page: the way to test one is to press it on the wall, and **Recent** then says
+  what it did.
+- **Recent** has been tried in the demo house and against traces captured from a real Home Assistant, not yet on a
+  real one's page: a hold's and a multi-tap's runs follow what Home Assistant's source says a trace holds.
 - Offline, last seen, link quality and battery follow what Zigbee2MQTT's documentation and source say it gives Home
   Assistant. A real device has not been unplugged to see it yet.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends. The remotes' keys are

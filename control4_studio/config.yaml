@@ -1,5 +1,5 @@
 name: Control4 Studio
-version: "0.7.1"
+version: "0.8.0"
 slug: control4_studio
 description: >-
   Set up every Control4 wall device and SR250 / SR260 remote by clicking on it: what each button or key does, LEDs
@@ -17,7 +17,7 @@ ingress: true
 panel_icon: mdi:light-switch
 panel_title: Control4 Studio
 homeassistant_api: true
-# Read-only: the add-on compares Home Assistant's c4_device and c4_remote blueprints with its own copies, and reads the
-# older remote blueprints' defaults when it moves a remote to c4_remote
+# Read-only: the add-on compares Home Assistant's c4_device, c4_remote and c4_kp_led_notify blueprints with its own
+# copies, and reads the older remote blueprints' defaults when it moves a remote to c4_remote
 map:
   - homeassistant_config:ro

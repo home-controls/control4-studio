@@ -72,6 +72,12 @@ A few things that help:
 - **Changed your mind?** Each save keeps the version it replaced (the last 10), under **Earlier versions**.
 - **Edited in two places?** If someone changed the automation in Home Assistant after you opened it, Studio stops
   and asks you to reload instead of overwriting their change.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/recent-dark.png">
+  <img src="docs/images/recent-light.png" width="330" alt="Recent, under a keypad's drawing: the LEDs repainting, a tap that toggled a light, a double tap that turned two lights on, and a tap that stopped on an error, each with its time and a link to its trace.">
+</picture>
+
 ### Everything else about the device, in the same place
 
 - **Its LED alerts:** while something is in a state (the garage open after dark, the washer finished), an effect in a
@@ -82,8 +88,8 @@ A few things that help:
   night by itself. A dimmer whose load only powers smart bulbs can keep that load on.
 - **What else uses it:** another automation that uses the device, such as a hold-to-dim you wrote yourself or one
   that sets its LEDs, is listed under the drawing, and the button's setting says so: "Holding it runs “…”". Where
-  Studio can do the same itself, **Move into Studio** brings it in and turns the old automation off when you save, if you tick it (it's
-  never deleted).
+  Studio can do the same itself, **Move into Studio** brings it in and turns the old automation off when you save, if
+  you tick it (it's never deleted).
 
 ### Preview it by day and by night
 
@@ -151,10 +157,16 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 
 - **Configurable keypads (C4-KC120277):** the keypad can't report which keycaps are fitted, so Studio lets you pick
   the layout, sends it to Zigbee2MQTT, and draws the real keycaps.
-- **Blueprint check:** Studio edits automations made from its `c4_device` and `c4_remote` blueprints. If the copy in
-  Home Assistant differs from the one Studio ships, or isn't there yet, a banner (or **Getting started**, on the
-  device list) says so and offers to install Studio's copy. It keeps the copy each install replaced (the last 10),
-  and **Put back** brings one back.
+- **Blueprint check:** Studio edits automations made from its `c4_device`, `c4_remote` and `c4_kp_led_notify`
+  blueprints. If the copy in Home Assistant differs from the one Studio ships, or isn't there yet, a banner (or
+  **Getting started**, on the device list) says so and offers to install Studio's copy. It keeps the copy each install
+  replaced (the last 10), and **Put back** brings one back.
+- **Getting started:** in a house where something is still missing, the device list opens with the steps in order,
+  each with what is wrong and the button that fixes it (see **Install** below).
+- **Export and import:** the finishes, engravings and earlier versions Studio keeps can be saved to a file and read
+  back in another add-on or another Home Assistant.
+- **When something fails:** the page says what a save, an install or an update was told, and the add-on's log has a
+  line for every request that failed.
 
 [control4_studio/DOCS.md](control4_studio/DOCS.md) is the full guide to the add-on.
 
@@ -176,13 +188,14 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 
 ## What you need
 
-- **Home Assistant** with its App store.
-- **Your Control4 devices paired to Zigbee2MQTT**, with Zigbee2MQTT's Home Assistant integration turned on.
+- **Home Assistant** with its App store, on an amd64 or aarch64 machine.
+- **Your Control4 devices paired to Zigbee2MQTT**, with Zigbee2MQTT's Home Assistant integration turned on, and
+  **Home Assistant's MQTT integration** on the broker Zigbee2MQTT uses. Studio finds Zigbee2MQTT through it.
 - **[control4-z2m](https://github.com/home-controls/control4-z2m) on every Zigbee2MQTT instance.** It's what lets
   Zigbee2MQTT talk to Control4 devices, and it gives each device the **Control4 events** entity that Studio's
   automations listen to. Remote menus need control4-z2m 0.5.0 or later.
-- **For the Zigbee2MQTT tab:** Home Assistant's MQTT integration on the same broker as Zigbee2MQTT, and
-  `advanced.enable_external_js` turned on in each instance's settings.
+- **For Studio to install or update control4-z2m:** `advanced.enable_external_js` turned on in each Zigbee2MQTT
+  instance's settings.
 - **To see a device that is offline:** `availability` turned on in Zigbee2MQTT, and for when it was last seen,
   `advanced.last_seen` (see **See the whole house at a glance** above). Studio works without them.
 
@@ -232,16 +245,24 @@ install it from Local apps.
   moment isn't drawn: the pressed colour, and an alert that plays a few cycles. Night dim changes what a tap does, not
   an LED.
 - A configurable keypad whose keycaps haven't been set in Zigbee2MQTT shows only the buttons its automation uses.
+- **Recent** shows what Home Assistant still has a trace of: an automation's last 5 runs, a press or two. Studio keeps
+  none itself.
+- A copy onto other devices is saved at once, device by device. Each keeps the version it replaced under its
+  **Earlier versions**; there is no single undo for the whole copy.
+- An export holds what Studio keeps (finishes, engravings, earlier versions), not the automations: Home Assistant's
+  own backup covers those.
+- No device is shown as **Offline** unless `availability` is on in Zigbee2MQTT. If every device is Offline at once,
+  look at Zigbee2MQTT itself.
 - The device drawings are drawn from photos of each model, not copied from them. The remotes' keys are laid out from
   their key codes and product photos.
 - No SR250 has been tried yet: its keys and screen follow recordings of what an SR250 sends.
 
 ## Blueprints and packages (with or without Studio)
 
-This repository is also home to the Control4 **blueprints** and **packages** for Home Assistant: the `c4_device` and
-`c4_remote` blueprints that Studio edits, the older blueprints for the SR250 and SR260 remotes, a blueprint for keypad
-LEDs, and ready-made packages. You can use them without Studio. [docs/blueprints.md](docs/blueprints.md) explains each one and how to
-install it.
+This repository is also home to the Control4 **blueprints** and **packages** for Home Assistant: the `c4_device`,
+`c4_remote` and `c4_kp_led_notify` (LED alerts) blueprints that Studio edits, the older blueprints for the SR250 and
+SR260 remotes, and ready-made packages. You can use them without Studio. [docs/blueprints.md](docs/blueprints.md)
+explains each one and how to install it.
 
 ## How it fits with control4-z2m
 
@@ -261,7 +282,7 @@ details.
 
 ## Development
 
-You need Node 22 or later.
+You need Node 22 or later. One by-hand tool, `tools/c4-scenarios.mjs`, needs Node 22.18 or later.
 
 ```sh
 npm ci --ignore-scripts
@@ -278,14 +299,14 @@ Where things are:
 
 | Folder | What's in it |
 | --- | --- |
-| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED and screen previews, moving a remote from the older blueprints, a run of `c4_device` read from its variables or a Home Assistant trace and put in words, and Getting started's steps. No I/O. |
-| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API (`main.ts`), the routes that change something and their one guard (`routes.ts`), and how a request is answered and a failed one logged (`answers.ts`). |
+| `src/model/` | The models of a `c4_device` and a `c4_remote` automation, the device and remote profiles, the LED, LED alert and screen previews, moving a remote from the older blueprints, a run of `c4_device` read from its variables or a Home Assistant trace and put in words, a device's health, copying a set-up, the export file, and Getting started's steps. No I/O. |
+| `src/server/` | The add-on's server: reading Home Assistant (`ha.ts`, `live.ts`), the device and remote inventory, the demo house, the API (`main.ts`), the routes that change something and their one guard (`routes.ts`), how a request is answered and a failed one logged (`answers.ts`), and what Studio keeps in `/data`: finishes and engravings, earlier versions, blueprint copies, and their export and import. |
 | `web/` | The page (Preact). `web/src/kit/` is the Home Controls UI kit, copied in by its `tools/sync.mjs`: don't edit it here. |
 | `control4_studio/` | The add-on. Its `app/` is the build, committed so its image is built without Node's build tools. CI fails if it's stale. |
 | `blueprints/`, `packages/` | The Home Assistant blueprints and packages. Files that are generated say so at the top. |
 | `contract/` | The pinned copy of control4-z2m's contract, and where it came from. Change it only with `npm run sync-contract`. |
 | `test/` | The tests, including the blueprints rendered as Home Assistant would (`test/c4-device.ts`, `test/c4-remote.ts`). They run in Node; the page itself is run by the smoke test (`tools/smoke.mjs`). |
-| `tools/` | The build, the contract sync, the blueprint generators, the smoke test, the screenshots, and the live Home Assistant tools. |
+| `tools/` | The build, the contract sync, the blueprint generators, the smoke test and the screenshots (which share `browser.mjs`), the release workflow's checks, and the live Home Assistant tools. |
 | `docs/` | The guides, the plans, and the README's screenshots (`docs/images/`). |
 
 **Nothing personal goes in this repository**: no names of people, rooms or houses, no hostnames, IP addresses or

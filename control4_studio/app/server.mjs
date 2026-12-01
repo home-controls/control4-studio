@@ -13370,7 +13370,7 @@ function demoPress(automationId, inputs, button, turn, now) {
 }
 
 // src/server/store.ts
-function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bundledAlertBlueprint = "") {
+function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bundledAlertBlueprint = "", still) {
   const snap = make();
   const listeners = /* @__PURE__ */ new Set();
   const installed = {
@@ -13385,12 +13385,12 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
   const startOf = (r) => Date.parse(r.summary.timestamp.start);
   const keepRuns = (id, all2) => runs.set(id, all2.sort((x, y) => startOf(x) - startOf(y)).slice(-STORED_TRACES));
   const runsOf = (id, inputs) => {
-    if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, Date.now()));
+    if (!runs.has(id)) keepRuns(id, demoRuns(id, inputs, still ?? Date.now()));
     return runs.get(id) ?? [];
   };
   setInterval(() => {
     const d = opened && snap.devices.find((x) => x.id === opened);
-    if (!d || !listeners.size) return;
+    if (!d || !listeners.size || still !== void 0) return;
     const remote = remoteProfileOf(d.model_id);
     if (remote) {
       const keys = remoteKeys(remote);
@@ -14994,7 +14994,9 @@ var demo = process.argv.includes("--demo") || process.env.C4S_DEMO === "1";
 var inAddon = !!process.env.SUPERVISOR_TOKEN;
 var endpoint = demo ? void 0 : endpointFromEnv(process.env);
 var live = endpoint ? liveStore(endpoint) : void 0;
-var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default), bundledBlueprint, bundledRemote, bundledAlert) : void 0;
+var demoAt = demo && process.env.C4S_DEMO_AT ? Date.parse(process.env.C4S_DEMO_AT) : void 0;
+if (Number.isNaN(demoAt)) throw new Error(`C4S_DEMO_AT is not a time: ${process.env.C4S_DEMO_AT}`);
+var demoHouse = !live && demo ? demoStore(() => demoSnapshot(c4_device_automations_default, demoAt), bundledBlueprint, bundledRemote, bundledAlert, demoAt) : void 0;
 var store = live ?? demoHouse;
 function makeUpdater() {
   if (live?.mqtt) return updater(live.mqtt, githubReleases());
@@ -15024,7 +15026,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.7.1"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.0"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -15066,7 +15068,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.7.1", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.8.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -15080,7 +15082,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.0"));
   }
   if (post?.name === "putBack") {
     const name = post.of[0];
@@ -15088,7 +15090,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.7.1"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.0"));
   }
   if (post?.name === "z2mUpdate") {
     if (!z2m) return send(req, res, 501, { error: NO_MQTT });
@@ -15148,7 +15150,7 @@ async function api(method, route, req, res) {
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.7.1"));
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.0"));
   }
   const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
   if (copies) {
@@ -15163,7 +15165,7 @@ async function api(method, route, req, res) {
       STUDIO_BLUEPRINTS.map(async (name) => {
         const { at, installed } = await blueprintAt(store, name);
         const known = await store.blueprintPath(house, name) !== void 0;
-        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.7.1"), known)];
+        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.0"), known)];
       })
     );
     const blueprints = Object.fromEntries(checks);
@@ -15171,7 +15173,7 @@ async function api(method, route, req, res) {
   }
   const snap = await store.snapshot();
   if (route === "export") {
-    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.7.1");
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.0");
     return sendFile(req, res, exportName(file), file);
   }
   if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue) });
@@ -15258,5 +15260,5 @@ var server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.7.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.8.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });
