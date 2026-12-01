@@ -9,7 +9,8 @@
  * report their battery, one dimmer is offline and a third remote's battery is low. For the drawings: two alerts are
  * showing (the washer's steady on Dimmer 2, the garage door's pulsing on Dimmer 20), Dimmer 23's top button is a Scene
  * whose set-up is wrong (the Fault colour), and Dimmer 19's LEDs follow its light's brightness, with its night from the
- * house's Night Mode and Night dim (DEMO_SET_UPS). Names, areas and states are invented.
+ * house's Night Mode and Night dim (DEMO_SET_UPS). For copying a set-up: three more keypads with the keycaps Keypad 1
+ * has, two set up a little and one not at all (LIKE_KEYPAD_1). Names, areas and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
@@ -45,6 +46,19 @@ const DEMO_SET_UPS: Record<number, Inputs> = {
         b1_mode: "scene",
         b1_action: [{action: "scene.apply", data: {entities: {"light.light_40": {state: "on", brightness_pct: 60}, "light.reading_lamp": "on"}}}],
     },
+};
+
+/** Keypad 1's keycaps: five, numbered by keycap. */
+const KEYPAD_1_KEYCAPS = {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"};
+
+/**
+ * Three more keypads fitted as Keypad 1 is, so its set-up can be copied onto them: by name, each one's automation's
+ * inputs, or null for one not set up yet.
+ */
+const LIKE_KEYPAD_1: Record<string, Inputs | null> = {
+    "Keypad 36": {b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off"},
+    "Keypad 37": {b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue"},
+    "Keypad 38": null,
 };
 
 /** A stable pseudo-random number in [0, 1) for a text. */
@@ -344,6 +358,20 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
             attributes: {friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}`},
         };
     }
+    // the keypads fitted as Keypad 1 is, after every other device so those keep their ids
+    Object.entries(LIKE_KEYPAD_1).forEach(([name, inputs], i) => {
+        const d = addDevice("C4-KC120277", name);
+        const number = fixtures.length + i + 1;
+        if (inputs)
+            automations.push({
+                id: `c4_device_demo_${number}`,
+                entity_id: `automation.demo_${number}`,
+                alias: name,
+                enabled: true,
+                path: "control4/c4_device.yaml",
+                inputs: {...inputs, c4_device: d.id},
+            });
+    });
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -448,12 +476,12 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
         ledAlerts,
         automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => (a.id ? [a.id] : [])),
         others,
-        // the first keypad's keycaps are set (five, the last double height); the others are not
+        // the first keypad's keycaps are set (five, the last double height), and those of the keypads fitted like it; the others are not
         z2m: Object.fromEntries(
             devices.flatMap((d) => {
                 const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
                 return d.model_id === "C4-KC120277"
-                    ? [[ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" ? {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"} : {}}]]
+                    ? [[ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {}}]]
                     : [];
             }),
         ),

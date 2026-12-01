@@ -22,8 +22,8 @@ describe("the device list", () => {
         const snap = demo();
         snap.devices.push({...snap.devices[0], id: "f".repeat(32), model_id: "C4-SR260", name: "A remote"});
         const list = listDevices(snap);
-        expect(list).toHaveLength(43);
-        expect(list.filter((d) => d.automation)).toHaveLength(35);
+        expect(list).toHaveLength(46);
+        expect(list.filter((d) => d.automation)).toHaveLength(37);
         expect(list.some((d) => d.model === "C4-SR260")).toBe(false);
     });
 

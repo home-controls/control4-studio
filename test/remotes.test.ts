@@ -42,7 +42,7 @@ describe("the remote list", () => {
         expect(sr260.eventsEntity).toBe("event.living_room_remote_control4_events");
         expect(sr260.ieee).toMatch(/^0x000fff00[0-9a-f]{8}$/);
         // the wall devices' list is as it was
-        expect(listDevices(snap)).toHaveLength(43);
+        expect(listDevices(snap)).toHaveLength(46);
     });
 
     it("names a remote set up with the older remote blueprints, and what moving it is for", () => {
