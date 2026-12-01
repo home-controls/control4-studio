@@ -30,11 +30,28 @@ export class RequestError extends Error {
 const takesGzip = (req: http.IncomingMessage) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
 
 /** Sends a body, gzipped when it is worth it and the browser takes it. */
-export function sendBody(req: http.IncomingMessage, res: http.ServerResponse, status: number, type: string, body: Buffer | string, cache: string) {
+export function sendBody(
+    req: http.IncomingMessage,
+    res: http.ServerResponse,
+    status: number,
+    type: string,
+    body: Buffer | string,
+    cache: string,
+    headers: Record<string, string> = {},
+) {
     const raw = typeof body === "string" ? Buffer.from(body) : body;
     const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
-    res.writeHead(status, {"Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...(gz ? {"Content-Encoding": "gzip"} : {})});
+    res.writeHead(status, {"Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...(gz ? {"Content-Encoding": "gzip"} : {}), ...headers});
     res.end(gz ? gzipSync(raw) : raw);
+}
+
+/**
+ * Answers with JSON for a person to keep: indented, and named as a file to save (`name`: letters, digits, `.`, `-` and
+ * `_`), so a browser given the address saves it under that name.
+ */
+export function sendFile(req: http.IncomingMessage, res: http.ServerResponse, name: string, body: unknown) {
+    const safe = name.replace(/[^\w.-]/g, "_");
+    sendBody(req, res, 200, "application/json", `${JSON.stringify(body, null, 2)}\n`, "no-store", {"Content-Disposition": `attachment; filename="${safe}"`});
 }
 
 const sendJson = (req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown) =>

@@ -3,6 +3,7 @@
  * an earlier set-up can be brought back into the editor. And what every backup of Studio's has in common, these and a
  * blueprint's earlier copies (blueprint-backups.ts): the last KEEP are kept, and a write to Home Assistant goes through
  * `replacing`, which keeps what the write replaces and takes the copy back when Home Assistant refused the write.
+ * An import (export-import.ts) adds configs that were kept elsewhere, each under the time it was kept there.
  */
 
 import fs from "node:fs";
@@ -34,16 +35,27 @@ export interface Backups extends Keeper {
     write(id: string, config: StoredConfig): string;
     /** The kept configs, newest first. */
     list(id: string): Backup[];
+    /**
+     * Keeps a config that was kept elsewhere, under its own time (an import). False, and nothing is kept, when one is kept
+     * at that time already, or the time isn't one Studio writes. Nothing older is removed until `prune`.
+     */
+    add(id: string, at: string, config: StoredConfig): boolean;
 }
 
 /** No backups. */
-export const noBackups: Backups = {write: () => "", remove: () => {}, prune: () => {}, list: () => []};
+export const noBackups: Backups = {write: () => "", remove: () => {}, prune: () => {}, list: () => [], add: () => false};
 
 /** A time as it is in a file's name (`2026-01-02T03-04-05-678Z`), and back. */
 export const stampOf = (at: string) => at.replace(/[:.]/g, "-");
 export const atOf = (stamp: string) => stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, "T$1:$2:$3.$4Z");
 /** A time in a file's name, as a pattern. */
 export const STAMP = String.raw`\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z`;
+
+/** Whether `at` is a time as Studio writes one (`2026-01-02T03:04:05.678Z`): what a kept copy's time, and its file's name, is made of. */
+export function isTime(at: string): boolean {
+    const t = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) ? Date.parse(at) : Number.NaN;
+    return !Number.isNaN(t) && new Date(t).toISOString() === at;
+}
 
 /** Now, as an ISO time no kept copy has yet: a millisecond later when two are kept in the same one. */
 export function freeTime(taken: (at: string) => boolean, now = Date.now()): string {
@@ -53,7 +65,12 @@ export function freeTime(taken: (at: string) => boolean, now = Date.now()): stri
 }
 
 /** Copies in memory, newest first, until the server stops (the demo, the tests): what both kinds of backup keep there. */
-export function memoryKept<T>(): Keeper & {write(id: string, value: T): string; list(id: string): {at: string; value: T}[]} {
+export function memoryKept<T>(): Keeper & {
+    write(id: string, value: T): string;
+    list(id: string): {at: string; value: T}[];
+    /** Keeps a copy under a time of its own, in its place by time; false when one is kept at that time already. */
+    add(id: string, at: string, value: T): boolean;
+} {
     const kept = new Map<string, {at: string; value: T}[]>();
     const of = (id: string) => kept.get(id) ?? [];
     return {
@@ -61,6 +78,14 @@ export function memoryKept<T>(): Keeper & {write(id: string, value: T): string; 
             const at = freeTime((t) => of(id).some((b) => b.at === t));
             kept.set(id, [{at, value: structuredClone(value)}, ...of(id)]);
             return at;
+        },
+        add(id, at, value) {
+            if (!isTime(at) || of(id).some((b) => b.at === at)) return false;
+            kept.set(
+                id,
+                [...of(id), {at, value: structuredClone(value)}].sort((a, b) => (a.at < b.at ? 1 : -1)),
+            );
+            return true;
         },
         remove(id, at) {
             kept.set(
@@ -101,6 +126,12 @@ export function fileBackups(dir: string): Backups {
             const at = freeTime((t) => fs.existsSync(fileOf(id, t)));
             fs.writeFileSync(fileOf(id, at), JSON.stringify({at, config}, null, 2));
             return at;
+        },
+        add(id, at, config) {
+            if (!isTime(at) || fs.existsSync(fileOf(id, at))) return false;
+            fs.mkdirSync(folderOf(id), {recursive: true});
+            fs.writeFileSync(fileOf(id, at), JSON.stringify({at, config}, null, 2));
+            return true;
         },
         remove(id, at) {
             if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs.rmSync(fileOf(id, at), {force: true});

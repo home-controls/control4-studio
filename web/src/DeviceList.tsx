@@ -4,7 +4,7 @@
 // what needs attention; a device that is offline or low on battery says so in a word, in place of "Needs attention".
 // Hovering or focusing a card reads its page ahead, so opening it is instant. At the top, Getting started, while a step
 // is left (GettingStarted.tsx). At the foot, the blueprints' earlier copies, when Studio has kept any
-// (blueprint-copies.tsx).
+// (blueprint-copies.tsx), and Export and import (export-import.tsx).
 import {useState} from "preact/hooks";
 import {healthWord} from "../../src/model/device-health";
 import {remoteProfileOf} from "../../src/model/profiles";
@@ -25,6 +25,7 @@ import {
 import {EarlierCopies} from "./blueprint-copies";
 import {Drawing} from "./Drawing";
 import {LoadPill, loadTitle} from "./device-parts";
+import {ExportImport} from "./export-import";
 import {GettingStarted} from "./GettingStarted";
 import {Empty, Search, Seg, Stat} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
@@ -240,6 +241,7 @@ export function DeviceList() {
                 ))}
             </div>
             <EarlierCopies />
+            <ExportImport />
         </div>
     );
 }
