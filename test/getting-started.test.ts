@@ -541,7 +541,7 @@ describe("the demo house", () => {
         expect(new Set(devices.map((d) => d.base))).toEqual(new Set(["zigbee2mqtt"]));
         expect(devices.filter((d) => !d.events).map((d) => d.name)).toEqual(["Old extension dimmer"]);
         expect(devices.filter((d) => d.remote)).toHaveLength(3);
-        expect(devices.filter((d) => !d.setUp)).toHaveLength(10);
+        expect(devices.filter((d) => !d.setUp)).toHaveLength(11);
     });
 
     it("shows a mix: MQTT and Zigbee2MQTT in place, an update, a blueprint and an events entity to do, devices set up", async () => {
