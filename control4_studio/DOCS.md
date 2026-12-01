@@ -143,7 +143,39 @@ A remote's page draws it with its screen as c4_remote will show it. **Save** wri
 Home Assistant installs Control4 Studio from a branch of its repository: add
 `https://github.com/home-controls/control4-studio#stable` for releases, or `#prerelease` for each release candidate as
 well (shown as **Control4 Studio (pre-releases)**). To change channel, remove one repository and add the other: Home
-Assistant counts them as two add-ons, so the new one starts without the old one's finishes, engravings and backups.
+Assistant counts them as two add-ons, so the new one starts without the old one's finishes, engravings and earlier
+versions. Export them from the old one before you remove it, and import the file into the new one (**Export and
+import**, below).
+
+## Export and import
+
+Studio keeps some things in the add-on itself, not in Home Assistant: each device's finish and engravings, and the
+earlier versions of each automation it saved (a device's, a remote's, an LED alert's). **Export and import**, at the
+foot of the device list, carries them to another add-on (stable and pre-release each keep their own) or to another
+Home Assistant.
+
+- **Export to a file** saves `control4-studio-export-<date>.json`. Nothing is changed by it. If no file is saved (some
+  phone apps can't save one), **Show it as text instead** shows the same text to copy.
+- **Import** takes a file Studio exported, or its text pasted. It first lists what it would change, device by device,
+  and changes nothing until you press **Import**.
+- **What is in the file:** for each device its Zigbee address, Home Assistant's id for it, its name and model, its
+  finish and engravings, and its automation's earlier versions. It is JSON you can read.
+- **What is not:** the automations themselves. They are Home Assistant's, and its own backup covers them. The
+  blueprints' earlier copies stay behind too: a blueprint is the rules every device runs, and a file should not be a
+  way to bring those in unread. Earlier versions of an automation Home Assistant no longer has (an LED alert you
+  deleted) are not in it either.
+- **Finding a device:** by its Zigbee address first, so the file still fits after a device was paired again or the
+  house moved; else by Home Assistant's id. An LED alert is found by its automation's id, else by its name when one
+  alert has it. What isn't in this Home Assistant is listed and left out.
+- **Finishes and engravings:** the file fills what is empty here. Where a device here already has another finish, or a
+  button another engraving, it stays, unless you tick **Replace what is here**. Nothing here is ever removed.
+- **Earlier versions** are added by their time, never twice, under the automation the device has here, and each
+  automation keeps its last 10. A device with no automation here yet can't keep any: set it up and save it, then
+  import the file again.
+- **Importing the same file again** changes nothing.
+- **A file Studio can't use** is refused whole, and nothing is changed: one that isn't Studio's export, a damaged one,
+  or one from a newer Control4 Studio (update first). Inside a file it does read, anything it wouldn't keep itself is
+  left out and listed. The largest import is 15 MB.
 
 ## If it stops answering
 

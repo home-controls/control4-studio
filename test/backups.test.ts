@@ -62,6 +62,49 @@ describe.each(KINDS)("backups %s", (_kind, make) => {
         b.remove("a", "../../elsewhere");
         expect(aliases(b, "a")).toEqual(["Version 3", "Version 1"]);
     });
+
+    it("add one kept elsewhere under its own time, in its place by time, and never twice", () => {
+        const b = make();
+        const now = b.write("a", config(3));
+        expect(b.add("a", "2026-01-02T03:04:05.678Z", config(2))).toBe(true);
+        expect(b.add("a", "2025-06-01T00:00:00.000Z", config(1))).toBe(true);
+        expect(b.list("a")).toEqual([
+            {at: now, config: config(3)},
+            {at: "2026-01-02T03:04:05.678Z", config: config(2)},
+            {at: "2025-06-01T00:00:00.000Z", config: config(1)},
+        ]);
+        // one is kept at that time already: the one here stays
+        expect(b.add("a", "2026-01-02T03:04:05.678Z", config(9))).toBe(false);
+        expect(b.add("a", now, config(9))).toBe(false);
+        expect(aliases(b, "a")).toEqual(["Version 3", "Version 2", "Version 1"]);
+    });
+
+    it("add nothing under a time Studio wouldn't write, wherever it points", () => {
+        const b = make();
+        for (const at of [
+            "",
+            "yesterday",
+            "2026-01-02",
+            "2026-01-02T03:04:05Z",
+            "2026-13-45T03:04:05.678Z",
+            "../../elsewhere",
+            "2026-01-02T03:04:05.678Z/../x",
+        ])
+            expect(b.add("a", at, config(1)), at).toBe(false);
+        expect(b.list("a")).toEqual([]);
+    });
+
+    it("prune by time, whichever way each was kept", () => {
+        const b = make();
+        for (let n = 1; n <= KEEP; n++) b.write("a", config(n));
+        // older than all ten: it goes; then one newer than all of them: the oldest written goes
+        b.add("a", "2001-01-01T00:00:00.000Z", config(0));
+        b.prune("a");
+        expect(aliases(b, "a")).toEqual(Array.from({length: KEEP}, (_, i) => `Version ${KEEP - i}`));
+        b.add("a", "2999-01-01T00:00:00.000Z", config(99));
+        b.prune("a");
+        expect(aliases(b, "a")).toEqual(["Version 99", ...Array.from({length: KEEP - 1}, (_, i) => `Version ${KEEP - i}`)]);
+    });
 });
 
 describe("a time no kept copy has", () => {

@@ -200,7 +200,10 @@ Add `https://github.com/home-controls/control4-studio#prerelease` instead. You g
 `0.5.0-rc3`) as well as each release, and the add-on shows as **Control4 Studio (pre-releases)**.
 
 To switch between the two, remove one repository and add the other, then install the add-on from it. Home Assistant
-treats them as two different add-ons, so the new one starts without the old one's finishes, engravings and backups.
+treats them as two different add-ons, so the new one starts without the old one's finishes, engravings and earlier
+versions. To take them along, **export** them from the old add-on before you remove it and **import** the file into
+the new one: **Export and import** is at the foot of the device list
+([how it works](control4_studio/DOCS.md#export-and-import)).
 
 Don't add the bare repository URL: `main` is work in progress. To run a build of your own, copy the
 `control4_studio/` folder to `/addons/` on the Home Assistant host, put a `#` in front of the `image:` line in the

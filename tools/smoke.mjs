@@ -2,12 +2,16 @@
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
 // device list, Need attention with the offline device, a device's page, Recent with what its buttons last did, a
 // change to a button and Save, an earlier version loaded and saved back, a remote's page, Studio's blueprint installed
-// and the earlier copy put back, and the Zigbee2MQTT tab.
+// and the earlier copy put back, what Studio keeps exported to a file and imported from it, and the Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
 //
 // A piece of work that adds something to the page adds its step to `steps` below.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
 import {DEMO_KEYPAD, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
 
 /** Says which step failed and why, and makes this run a failure. */
@@ -116,6 +120,11 @@ const unsaved = `${q(".save-bar .btn.primary")} && !${q(".save-bar .btn.primary"
 const BLUEPRINT_BANNER = ".banner.blueprint-banner";
 const EARLIER_COPIES = "details.earlier-copies";
 const ANSWER_YES = ".dialog .dialog-btns .btn.danger";
+
+/** Export and import, at the foot of the device list. */
+const EXPORT_IMPORT = "details.export-import";
+/** Where the browser saves the export: a folder of this run's own, removed when the run is over. */
+const downloads = fs.mkdtempSync(path.join(os.tmpdir(), "c4s-smoke-export-"));
 
 /** Whether button 1 of the keypad held to dim before the test changed it. */
 let heldBefore;
@@ -238,6 +247,57 @@ const steps = [
         },
     ],
     [
+        "export what Studio keeps, change a finish, and import it back",
+        async () => {
+            const card = `a[href="#/device/${DEMO_KEYPAD}"]`;
+            /** The keypad's finish, as the server has it and as its card is drawn. */
+            const finish = async () => (await api("devices")).previews[DEMO_KEYPAD].finish;
+            const drawnIn = (name) => `${q(`${card} svg.drawing`)}?.style.getPropertyValue("--c4-plate-fill").includes("plate-${name}")`;
+            const said = (text) => withText(`${EXPORT_IMPORT} [aria-live] *`, text);
+            if ((await finish()) !== "Black") throw new Error("The demo house's keypad isn't Black to begin with.");
+            await see("the keypad drawn in Black", drawnIn("black"));
+
+            // Export: the link saves the file, as a browser does
+            await click("Export and import", `${q(EXPORT_IMPORT)}?.querySelector("summary")`);
+            await see("Export and import to open", `${q(EXPORT_IMPORT)}?.open`);
+            await send("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: downloads});
+            await click("Export to a file", `${q(EXPORT_IMPORT)}?.querySelector("a[download]")`);
+            const saved = await until("the export to be saved as a file", () =>
+                fs.readdirSync(downloads).find((f) => /^control4-studio-export-\d{4}-\d{2}-\d{2}\.json$/.test(f)),
+            );
+            const file = path.join(downloads, saved);
+            const exported = JSON.parse(fs.readFileSync(file, "utf8"));
+            const keypad = exported.devices?.find((d) => d.id === DEMO_KEYPAD);
+            if (exported.format !== "control4-studio-export" || keypad?.appearance?.finish !== "Black" || !/^0x[0-9a-f]{16}$/.test(keypad?.ieee))
+                throw new Error(`The file saved isn't the export, with the keypad in Black by its Zigbee address: ${JSON.stringify(exported).slice(0, 400)}`);
+
+            // the finish is changed, as a device's page changes it
+            await evaluate(
+                `fetch("api/devices/${DEMO_KEYPAD}/appearance", {method: "POST", headers: {"Content-Type": "application/json", "X-C4S": "1"}, body: JSON.stringify({...${JSON.stringify(keypad.appearance)}, finish: "Ivory"})}).then((r) => r.json())`,
+            );
+            if ((await finish()) !== "Ivory") throw new Error("The keypad's finish didn't change to Ivory.");
+            await click("Refresh", q(`button[aria-label="Refresh"]`));
+            await see("the keypad drawn in Ivory", drawnIn("ivory"));
+
+            // Import: the file is handed to the page's file box, as picking it does
+            const {root} = await send("DOM.getDocument");
+            const {nodeId} = await send("DOM.querySelector", {nodeId: root.nodeId, selector: `${EXPORT_IMPORT} input[type="file"]`});
+            if (!nodeId) throw new Error("Import's file box isn't on the page.");
+            await send("DOM.setFileInputFiles", {files: [file], nodeId});
+            await see("what the import would change: the finish here stays, until asked to replace it", said("Finish stays Ivory (the file has Black)"));
+            if ((await finish()) !== "Ivory") throw new Error("Reading the file changed the finish before Import was pressed.");
+            await click("Replace what is here", `${q(EXPORT_IMPORT)}?.querySelector(".import-replace input")`);
+            await see(
+                "the finish to be replaced, and Import",
+                `${said("Finish: Black, in place of Ivory")} && ${withText(`${EXPORT_IMPORT} .btn.primary`, "Import 1 change")}`,
+            );
+            await click("Import 1 change", withText(`${EXPORT_IMPORT} .btn.primary`, "Import 1 change"));
+            await see("the import to finish", withText(`${EXPORT_IMPORT} .import-done`, "Imported 1 change"));
+            if ((await finish()) !== "Black") throw new Error("Imported, but the server doesn't have the finish back.");
+            await see("the keypad drawn in Black again", drawnIn("black"));
+        },
+    ],
+    [
         "the Zigbee2MQTT tab",
         async () => {
             await click("The Zigbee2MQTT tab", q(`nav[aria-label="Pages"] a[href="#/zigbee2mqtt"]`));
@@ -274,6 +334,7 @@ try {
     }
 } finally {
     await stop();
+    fs.rmSync(downloads, {recursive: true, force: true});
 }
 
 if (failure) failed(failure.name, failure.why);

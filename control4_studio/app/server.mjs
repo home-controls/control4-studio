@@ -605,8 +605,8 @@ var require_Node = __commonJS({
         };
         const res = toJS.toJS(this, "", ctx);
         if (typeof onAnchor === "function")
-          for (const { count, res: res2 } of ctx.anchors.values())
-            onAnchor(res2, count);
+          for (const { count: count2, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count2);
         return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
       }
     };
@@ -714,13 +714,13 @@ var require_Alias = __commonJS({
         const anchor = anchors2 && source && anchors2.get(source);
         return anchor ? anchor.count * anchor.aliasCount : 0;
       } else if (identity.isCollection(node)) {
-        let count = 0;
+        let count2 = 0;
         for (const item of node.items) {
           const c = getAliasCount(doc, item, anchors2);
-          if (c > count)
-            count = c;
+          if (c > count2)
+            count2 = c;
         }
-        return count;
+        return count2;
       } else if (identity.isPair(node)) {
         const kc = getAliasCount(doc, node.key, anchors2);
         const vc = getAliasCount(doc, node.value, anchors2);
@@ -1847,8 +1847,8 @@ var require_Pair = __commonJS({
         return new _Pair(key, value);
       }
       toJSON(_, ctx) {
-        const pair = ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
-        return addPairToJSMap.addPairToJSMap(ctx, pair, this);
+        const pair2 = ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+        return addPairToJSMap.addPairToJSMap(ctx, pair2, this);
       }
       toString(ctx, onComment, onChompKeep) {
         return ctx?.doc ? stringifyPair.stringifyPair(this, ctx, onComment, onChompKeep) : JSON.stringify(this);
@@ -2073,14 +2073,14 @@ var require_YAMLMap = __commonJS({
        * @param overwrite - If not set `true`, using a key that is already in the
        *   collection will throw. Otherwise, overwrites the previous value.
        */
-      add(pair, overwrite) {
+      add(pair2, overwrite) {
         let _pair;
-        if (identity.isPair(pair))
-          _pair = pair;
-        else if (!pair || typeof pair !== "object" || !("key" in pair)) {
-          _pair = new Pair.Pair(pair, pair?.value);
+        if (identity.isPair(pair2))
+          _pair = pair2;
+        else if (!pair2 || typeof pair2 !== "object" || !("key" in pair2)) {
+          _pair = new Pair.Pair(pair2, pair2?.value);
         } else
-          _pair = new Pair.Pair(pair.key, pair.value);
+          _pair = new Pair.Pair(pair2.key, pair2.value);
         const prev = findPair(this.items, _pair.key);
         const sortEntries = this.schema?.sortMapEntries;
         if (prev) {
@@ -2671,16 +2671,16 @@ var require_pairs = __commonJS({
           else if (identity.isMap(item)) {
             if (item.items.length > 1)
               onError("Each pair must have its own sequence indicator");
-            const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
+            const pair2 = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
             if (item.commentBefore)
-              pair.key.commentBefore = pair.key.commentBefore ? `${item.commentBefore}
-${pair.key.commentBefore}` : item.commentBefore;
+              pair2.key.commentBefore = pair2.key.commentBefore ? `${item.commentBefore}
+${pair2.key.commentBefore}` : item.commentBefore;
             if (item.comment) {
-              const cn = pair.value ?? pair.key;
+              const cn = pair2.value ?? pair2.key;
               cn.comment = cn.comment ? `${item.comment}
 ${cn.comment}` : item.comment;
             }
-            item = pair;
+            item = pair2;
           }
           seq.items[i] = identity.isPair(item) ? item : new Pair.Pair(item);
         }
@@ -2761,13 +2761,13 @@ var require_omap = __commonJS({
         const map = /* @__PURE__ */ new Map();
         if (ctx?.onCreate)
           ctx.onCreate(map);
-        for (const pair of this.items) {
+        for (const pair2 of this.items) {
           let key, value;
-          if (identity.isPair(pair)) {
-            key = toJS.toJS(pair.key, "", ctx);
-            value = toJS.toJS(pair.value, key, ctx);
+          if (identity.isPair(pair2)) {
+            key = toJS.toJS(pair2.key, "", ctx);
+            value = toJS.toJS(pair2.value, key, ctx);
           } else {
-            key = toJS.toJS(pair, "", ctx);
+            key = toJS.toJS(pair2, "", ctx);
           }
           if (map.has(key))
             throw new Error("Ordered maps must not include duplicate keys");
@@ -2983,24 +2983,24 @@ var require_set = __commonJS({
         this.tag = _YAMLSet.tag;
       }
       add(key) {
-        let pair;
+        let pair2;
         if (identity.isPair(key))
-          pair = key;
+          pair2 = key;
         else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
-          pair = new Pair.Pair(key.key, null);
+          pair2 = new Pair.Pair(key.key, null);
         else
-          pair = new Pair.Pair(key, null);
-        const prev = YAMLMap.findPair(this.items, pair.key);
+          pair2 = new Pair.Pair(key, null);
+        const prev = YAMLMap.findPair(this.items, pair2.key);
         if (!prev)
-          this.items.push(pair);
+          this.items.push(pair2);
       }
       /**
        * If `keepPair` is `true`, returns the Pair matching `key`.
        * Otherwise, returns the value of that Pair's key.
        */
       get(key, keepPair) {
-        const pair = YAMLMap.findPair(this.items, key);
-        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+        const pair2 = YAMLMap.findPair(this.items, key);
+        return !keepPair && identity.isPair(pair2) ? identity.isScalar(pair2.key) ? pair2.key.value : pair2.key : pair2;
       }
       set(key, value) {
         if (typeof value !== "boolean")
@@ -3673,8 +3673,8 @@ var require_Document = __commonJS({
         };
         const res = toJS.toJS(this.contents, jsonArg ?? "", ctx);
         if (typeof onAnchor === "function")
-          for (const { count, res: res2 } of ctx.anchors.values())
-            onAnchor(res2, count);
+          for (const { count: count2, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count2);
         return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
       }
       /**
@@ -3751,12 +3751,12 @@ var require_errors = __commonJS({
         lineStr = prev + lineStr;
       }
       if (/[^ ]/.test(lineStr)) {
-        let count = 1;
+        let count2 = 1;
         const end = error.linePos[1];
         if (end?.line === line && end.col > col) {
-          count = Math.max(1, Math.min(end.col - col, 80 - ci));
+          count2 = Math.max(1, Math.min(end.col - col, 80 - ci));
         }
-        const pointer = " ".repeat(ci) + "^".repeat(count);
+        const pointer = " ".repeat(ci) + "^".repeat(count2);
         error.message += `:
 
 ${lineStr}
@@ -3975,7 +3975,7 @@ var require_util_map_includes = __commonJS({
       if (uniqueKeys === false)
         return false;
       const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity.isScalar(a) && identity.isScalar(b) && a.value === b.value;
-      return items.some((pair) => isEqual(pair.key, search));
+      return items.some((pair2) => isEqual(pair2.key, search));
     }
     exports.mapIncludes = mapIncludes;
   }
@@ -4061,10 +4061,10 @@ var require_resolve_block_map = __commonJS({
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
-          const pair = new Pair.Pair(keyNode, valueNode);
+          const pair2 = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
-            pair.srcToken = collItem;
-          map.items.push(pair);
+            pair2.srcToken = collItem;
+          map.items.push(pair2);
         } else {
           if (implicitKey)
             onError(keyNode.range, "MISSING_CHAR", "Implicit map keys need to be followed by map values");
@@ -4074,10 +4074,10 @@ var require_resolve_block_map = __commonJS({
             else
               keyNode.comment = valueProps.comment;
           }
-          const pair = new Pair.Pair(keyNode);
+          const pair2 = new Pair.Pair(keyNode);
           if (ctx.options.keepSourceTokens)
-            pair.srcToken = collItem;
-          map.items.push(pair);
+            pair2.srcToken = collItem;
+          map.items.push(pair2);
         }
       }
       if (commentEnd && commentEnd < offset)
@@ -4328,18 +4328,18 @@ var require_resolve_flow_collection = __commonJS({
             else
               keyNode.comment = valueProps.comment;
           }
-          const pair = new Pair.Pair(keyNode, valueNode);
+          const pair2 = new Pair.Pair(keyNode, valueNode);
           if (ctx.options.keepSourceTokens)
-            pair.srcToken = collItem;
+            pair2.srcToken = collItem;
           if (isMap) {
             const map = coll;
             if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
               onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-            map.items.push(pair);
+            map.items.push(pair2);
           } else {
             const map = new YAMLMap.YAMLMap(ctx.schema);
             map.flow = true;
-            map.items.push(pair);
+            map.items.push(pair2);
             const endRange = (valueNode ?? keyNode).range;
             map.range = [keyNode.range[0], endRange[1], endRange[2]];
             coll.items.push(map);
@@ -9535,7 +9535,7 @@ var HOLD_CHANGE = "Holding a key repeats only the arrows, volume, channel, page,
 function planRemoteMove(r) {
   const { rules } = r;
   const left = [];
-  const changes = [];
+  const changes2 = [];
   const note = (a, what) => left.push({ automation: a.alias, what });
   const effective4 = (a) => ({ ...structuredClone(r.defaults[a.blueprint] ?? {}), ...structuredClone(a.inputs) });
   const keys = remoteKeys(REMOTE_PROFILES[r.model]).map((k2) => k2.key);
@@ -9558,8 +9558,8 @@ function planRemoteMove(r) {
       if (text(e.display_text).trim() !== "")
         note(player, `Its LCD text ("${text(e.display_text)}") doesn't move: c4_remote's screen shows the room and the player's app.`);
       const once = keys.filter((k2) => !rules.repeatKeys.includes(k2) && want[k2]?.kind === "command");
-      if (once.length) changes.push(HOLD_CHANGE);
-    } else if (one(e.volume_player)) changes.push("Mute goes only to a volume player that can mute.");
+      if (once.length) changes2.push(HOLD_CHANGE);
+    } else if (one(e.volume_player)) changes2.push("Mute goes only to a volume player that can mute.");
   }
   const menus = [];
   const dispatcherIds = dispatchers.flatMap((d) => d.entityId ? [d.entityId] : []);
@@ -9671,13 +9671,13 @@ function planRemoteMove(r) {
         timeout
       });
     if (follow && (entities(e.red_entities).length || entities(e.green_entities).length))
-      changes.push(
+      changes2.push(
         "Away from the remote's own room, the Red and Green menus list that room's lights, switches, fans, thermostats, scenes and scripts, where they listed lights and scenes (Red) and fans, thermostats and sensors (Green)."
       );
     if (entities(e.blue_exclude).length) note(a, `Its "Never show" entities don't move: a menu that follows the room lists all of that room's.`);
     if (text(e.short_names).trim() !== "") note(a, "Its short names don't move: the menus show each entity's name, without its room.");
     if (entities(e.red_entities).length + entities(e.green_entities).length + entities(e.yellow_entities).length > 0)
-      changes.push('A menu lists an unavailable entity too, marked "- ", where the colour-key menus left it out.');
+      changes2.push('A menu lists an unavailable entity too, marked "- ", where the colour-key menus left it out.');
   }
   const byKey = /* @__PURE__ */ new Map();
   for (const m of menus) {
@@ -9715,11 +9715,11 @@ function planRemoteMove(r) {
           );
       }
     }
-  if (!of("c4_sr250_room_display").length) changes.push(`Line 1 of the screen shows the remote's room: its area in Home Assistant, else "Home".`);
+  if (!of("c4_sr250_room_display").length) changes2.push(`Line 1 of the screen shows the remote's room: its area in Home Assistant, else "Home".`);
   if (r.model === "C4-SR260" && !of("c4_sr260_screen").length)
-    changes.push("c4_remote sets the SR260's text colour: by the screen player's state when it has one, else white.");
+    changes2.push("c4_remote sets the SR260's text colour: by the screen player's state when it has one, else white.");
   if (screenFrom.get("screen_player") && !of("c4_sr260_screen").length && !of("c4_sr250_now_playing").length)
-    changes.push("Line 2 shows the player's app all the time, not only after a pick from a colour-key menu.");
+    changes2.push("Line 2 shows the player's app all the time, not only after a pick from a colour-key menu.");
   const base = { remote: r.remote };
   const config = readRemoteConfig(base, rules);
   for (const [k2, v] of Object.entries(settings))
@@ -9728,7 +9728,7 @@ function planRemoteMove(r) {
     const sel = rules.catalogue.inputs.get("menu_timeout")?.selector;
     const longest = Math.max(...timeouts);
     config.settings.menu_timeout = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
-    if (timeouts.length > 1) changes.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
+    if (timeouts.length > 1) changes2.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
   }
   placed.forEach((m, i) => {
     const items = config.menus[i].items.map((it, j) => {
@@ -9764,87 +9764,8 @@ function planRemoteMove(r) {
     if (got.action) config.keys[key].action = { kind: "yaml", value: got.action };
   }
   const replaces = r.automations.filter((a) => a.enabled && !stillRun.has(a.id) && (a.blueprint !== "c4_sr260_menu_dispatcher" || shown.has(a.id))).map((a) => a.id);
-  return { inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes)], replaces };
+  return { inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes2)], replaces };
 }
-
-// src/server/answers.ts
-import { gzipSync } from "node:zlib";
-var MAX_BODY = 1e6;
-var RequestError = class extends Error {
-  status;
-  constructor(status, message) {
-    super(message);
-    this.name = "RequestError";
-    this.status = status;
-  }
-};
-var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
-function sendBody(req, res, status, type, body, cache) {
-  const raw = typeof body === "string" ? Buffer.from(body) : body;
-  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
-  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {} });
-  res.end(gz ? gzipSync(raw) : raw);
-}
-var sendJson = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
-var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
-function logFailure(req, status, message, thrown) {
-  const path5 = (req.url ?? "/").split("?")[0];
-  const line = `Control4 Studio: ${req.method ?? "GET"} ${path5} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
-  if (status < 500) return console.log(line);
-  console.error(line);
-  if (thrown === void 0 || isOwnMessage(thrown)) return;
-  if (thrown instanceof Error && thrown.stack) console.error(thrown.stack);
-  if (thrown instanceof Error && thrown.cause !== void 0) console.error(`  caused by: ${String(thrown.cause)}`);
-}
-var errorOf = (body) => String(body?.error ?? "");
-function send(req, res, status, body) {
-  if (status >= 400) logFailure(req, status, errorOf(body));
-  sendJson(req, res, status, body);
-}
-function refuse(req, res, status, text2) {
-  logFailure(req, status, text2);
-  sendBody(req, res, status, "text/plain", text2, "no-store");
-}
-function sendThrown(req, res, e) {
-  const status = e instanceof RequestError ? e.status : 502;
-  const message = e instanceof Error ? e.message : String(e);
-  logFailure(req, status, message, e instanceof RequestError ? void 0 : e);
-  if (res.headersSent) res.end();
-  else sendJson(req, res, status, { error: message });
-}
-function decoded(part) {
-  try {
-    return decodeURIComponent(part);
-  } catch {
-    throw new RequestError(400, "request address can't be read");
-  }
-}
-function readBody(req, max = MAX_BODY) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on("data", (c) => {
-      if (size > max) return;
-      size += c.length;
-      if (size <= max) return void chunks.push(c);
-      chunks.length = 0;
-      reject(new RequestError(413, "request too large"));
-    });
-    req.on("end", () => {
-      if (size > max) return;
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch {
-        reject(new RequestError(400, "request is not JSON"));
-      }
-    });
-    req.on("error", reject);
-  });
-}
-
-// src/server/appearance.ts
-import fs from "node:fs";
-import path from "node:path";
 
 // src/model/appearance.ts
 var FINISHES = {
@@ -9940,7 +9861,356 @@ function cleanAppearance(x) {
   return out.finish || out.engravings ? out : null;
 }
 
+// src/model/studio-export.ts
+var EXPORT_FORMAT = "control4-studio-export";
+var EXPORT_VERSION = 1;
+var IMPORT_MAX_BYTES = 15 * 1024 * 1024;
+var VERSION_MAX_CHARS = 256 * 1024;
+var AHEAD_MS = 24 * 60 * 60 * 1e3;
+var ABOUT = "What Control4 Studio keeps for itself: each device's finish and keycap engravings, and the earlier versions of each automation it saved. The automations themselves are not in this file: they are Home Assistant's, and Home Assistant's own backup covers them. The blueprints' earlier copies are not in it either. Import it at the foot of Control4 Studio's device list.";
+var newestFirst = (a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0;
+function writeExport(o) {
+  const device = (d, looks2) => {
+    const appearance = looks2 ? cleanAppearance(d.appearance) : null;
+    if (!appearance && d.earlier.length === 0) return [];
+    return [
+      {
+        ieee: d.ieee,
+        id: d.id,
+        name: d.name,
+        model: d.model,
+        ...appearance ? { appearance } : {},
+        ...d.earlier.length && d.automation ? { automation: d.automation } : {},
+        ...d.earlier.length ? { earlier: [...d.earlier].sort(newestFirst) } : {}
+      }
+    ];
+  };
+  return {
+    format: EXPORT_FORMAT,
+    version: EXPORT_VERSION,
+    studio: o.studio,
+    exported: new Date(o.now).toISOString(),
+    about: ABOUT,
+    devices: o.devices.flatMap((d) => device(d, true)),
+    remotes: o.remotes.flatMap((d) => device(d, false)),
+    alerts: o.alerts.filter((a) => a.earlier.length).map((a) => ({ id: a.id, name: a.name, devices: a.devices, earlier: [...a.earlier].sort(newestFirst) }))
+  };
+}
+var BLUEPRINT = { device: "c4_device", remote: "c4_remote", alert: "c4_kp_led_notify" };
+var WORD = { device: "device", remote: "remote", alert: "LED alert" };
+var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var lineOf = (x, max) => typeof x === "string" ? x.replace(/\s+/g, " ").trim().slice(0, max) : "";
+var count = (n, one2, many = `${one2}s`) => `${n} ${n === 1 ? one2 : many}`;
+function timeProblem(at, now) {
+  if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at)) return "no time Studio can read";
+  const t = Date.parse(at);
+  if (Number.isNaN(t) || new Date(t).toISOString() !== at) return "no time Studio can read";
+  return t > now + AHEAD_MS ? "dated in the future" : void 0;
+}
+function configProblem(config, kind) {
+  const uses = isRecord3(config) ? config.use_blueprint : void 0;
+  const fits = isRecord3(uses) && typeof uses.path === "string" && new RegExp(`(^|/)${BLUEPRINT[kind]}\\.yaml$`).test(uses.path) && isRecord3(uses.input) && ["id", "alias", "description"].every(
+    (k2) => config[k2] === void 0 || typeof config[k2] === "string"
+  );
+  if (!fits) return `not a ${BLUEPRINT[kind]} set-up`;
+  return JSON.stringify(config).length > VERSION_MAX_CHARS ? "too large" : void 0;
+}
+function readVersions(list3, kind, now) {
+  const left = /* @__PURE__ */ new Map();
+  const leave = (why) => left.set(why, (left.get(why) ?? 0) + 1);
+  const versions = /* @__PURE__ */ new Map();
+  if (list3 !== void 0 && !Array.isArray(list3)) leave("not a list");
+  for (const v of Array.isArray(list3) ? list3 : []) {
+    const problem = !isRecord3(v) ? "not a version" : timeProblem(v.at, now) ?? configProblem(v.config, kind);
+    if (problem) leave(problem);
+    else if (versions.has(v.at)) leave("the same time twice");
+    else versions.set(v.at, { at: v.at, config: v.config });
+  }
+  return { versions: [...versions.values()].sort(newestFirst), left };
+}
+function readName(x) {
+  if (!isRecord3(x)) return null;
+  const ieee = typeof x.ieee === "string" && /^0x[0-9a-f]{16}$/i.test(x.ieee) ? x.ieee.toLowerCase() : null;
+  const id = typeof x.id === "string" && /^[0-9a-f]{32}$/.test(x.id) ? x.id : null;
+  if (!ieee && !id) return null;
+  return { ieee, id, name: lineOf(x.name, 200), model: lineOf(x.model, 60) };
+}
+var UPGRADES = {};
+function readExport(text2, o) {
+  const current = o.current ?? EXPORT_VERSION;
+  const upgrades = o.upgrades ?? UPGRADES;
+  let file;
+  try {
+    file = JSON.parse(text2);
+  } catch {
+    return { ok: false, error: "This isn't a Control4 Studio export: it isn't JSON." };
+  }
+  if (!isRecord3(file) || file.format !== EXPORT_FORMAT) return { ok: false, error: "This isn't a Control4 Studio export: it doesn't say it is one." };
+  const version = file.version;
+  if (typeof version !== "number" || !Number.isInteger(version) || version < 0)
+    return { ok: false, error: "This Control4 Studio export doesn't say which version of the file it is." };
+  const studio = lineOf(file.studio, 40);
+  if (version > current)
+    return {
+      ok: false,
+      error: `This export is from a newer Control4 Studio${studio ? ` (${studio})` : ""}: its file is version ${version}, and this Studio reads up to version ${current}. Update Control4 Studio, then import it again.`
+    };
+  for (let v = version; v < current; v++) {
+    const step = upgrades[v];
+    if (!step) return { ok: false, error: `This export's file is version ${version}, which this Control4 Studio can't read.` };
+    try {
+      file = step(file);
+    } catch {
+      file = null;
+    }
+    if (!isRecord3(file)) return { ok: false, error: `This export is damaged: Studio couldn't read it as a version ${version} file.` };
+  }
+  const doc = file;
+  const lists = { devices: doc.devices ?? [], remotes: doc.remotes ?? [], alerts: doc.alerts ?? [] };
+  for (const [name, list3] of Object.entries(lists)) if (!Array.isArray(list3)) return { ok: false, error: `This export is damaged: its ${name} aren't a list.` };
+  const refused = [];
+  const leftOut = (name, left) => {
+    for (const [why, n] of left) refused.push(`${name}: ${count(n, "earlier version")} left out (${why}).`);
+  };
+  const devices = (list3, kind) => list3.flatMap((x, i) => {
+    const named = readName(x);
+    if (!named) {
+      refused.push(`A ${kind} in the file (number ${i + 1}) has no Zigbee address or Home Assistant id Studio can read: left out.`);
+      return [];
+    }
+    const entry = x;
+    const appearance = kind === "device" ? cleanAppearance(entry.appearance) : null;
+    const { versions, left } = readVersions(entry.earlier, kind, o.now);
+    leftOut(named.name || named.ieee || named.id || kind, left);
+    const automation = lineOf(entry.automation, 200);
+    return [
+      {
+        ...named,
+        ...appearance ? { appearance } : {},
+        ...versions.length && automation ? { automation } : {},
+        ...versions.length ? { earlier: versions } : {}
+      }
+    ];
+  });
+  const walls = devices(lists.devices, "device");
+  const remotes = devices(lists.remotes, "remote");
+  const alerts = lists.alerts.flatMap((x, i) => {
+    const id = isRecord3(x) ? lineOf(x.id, 200) : "";
+    const name = isRecord3(x) ? lineOf(x.name, 200) : "";
+    if (!isRecord3(x) || !id && !name) {
+      refused.push(`An LED alert in the file (number ${i + 1}) has no automation id or name: left out.`);
+      return [];
+    }
+    const { versions, left } = readVersions(x.earlier, "alert", o.now);
+    leftOut(name || id, left);
+    const on = Array.isArray(x.devices) ? x.devices.flatMap((d) => readName(d) ?? []) : [];
+    return [{ id, name, devices: on, earlier: versions }];
+  });
+  const exported = typeof doc.exported === "string" && !Number.isNaN(Date.parse(doc.exported)) ? new Date(doc.exported).toISOString() : "";
+  return {
+    ok: true,
+    file: {
+      format: EXPORT_FORMAT,
+      version: current,
+      studio,
+      exported,
+      about: ABOUT,
+      devices: walls,
+      remotes,
+      alerts
+    },
+    refused
+  };
+}
+var changeOf = (to, from, replace) => from === to ? "same" : from === null ? "set" : replace ? "replace" : "keep";
+var changes = (c) => c === "set" || c === "replace";
+function pair(file, here2, keys) {
+  const found = /* @__PURE__ */ new Map();
+  const taken = /* @__PURE__ */ new Set();
+  const twice = /* @__PURE__ */ new Set();
+  for (const key of keys)
+    for (const f of file) {
+      const value = key.of(f);
+      if (found.has(f) || twice.has(f) || !value) continue;
+      const matches = here2.filter((h) => key.in(h) === value);
+      if (matches.length === 0 || key.onlyOne && matches.length > 1) continue;
+      if (taken.has(matches[0])) twice.add(f);
+      else {
+        taken.add(matches[0]);
+        found.set(f, { here: matches[0], by: key.by });
+      }
+    }
+  return { found, twice };
+}
+function mergeVersions(file, kept, keep2) {
+  const here2 = new Set(kept);
+  const fresh = file.filter((v) => !here2.has(v.at));
+  const last = new Set([...kept, ...fresh.map((v) => v.at)].sort().reverse().slice(0, keep2));
+  const add = fresh.filter((v) => last.has(v.at));
+  return { add, here: file.length - fresh.length, older: fresh.length - add.length, drop: add.length ? kept.filter((t) => !last.has(t)).length : 0 };
+}
+function planImport(o) {
+  const items = [];
+  const missing = [];
+  const refused = [...o.refused ?? []];
+  const looks2 = [];
+  const versions = [];
+  const versionsOf = (earlier, automation, kept) => {
+    if (!earlier?.length) return void 0;
+    if (!automation) return { add: 0, here: 0, older: 0, drop: 0, unplaced: earlier.length };
+    const m = mergeVersions(earlier, kept, o.keep);
+    if (m.add.length) versions.push({ automation, add: m.add });
+    return { add: m.add.length, here: m.here, older: m.older, drop: m.drop, unplaced: 0 };
+  };
+  const second = (kind, name) => refused.push(`${name || `A ${WORD[kind]}`}: the file has it twice; the second one is left out.`);
+  for (const kind of ["device", "remote"]) {
+    const file = kind === "device" ? o.file.devices : o.file.remotes;
+    const { found: found2, twice: twice2 } = pair(file, kind === "device" ? o.here.devices : o.here.remotes, [
+      { by: "address", of: (f) => f.ieee, in: (h) => h.ieee },
+      { by: "id", of: (f) => f.id, in: (h) => h.id }
+    ]);
+    for (const f of file) {
+      const match = found2.get(f);
+      if (twice2.has(f)) second(kind, f.name);
+      else if (!match)
+        missing.push({
+          kind,
+          name: f.name,
+          model: f.model,
+          ieee: f.ieee,
+          finish: !!f.appearance?.finish,
+          engravings: Object.keys(f.appearance?.engravings ?? {}).length,
+          versions: f.earlier?.length ?? 0
+        });
+      else {
+        const { here: here2, by } = match;
+        const item = { kind, id: here2.id, name: here2.name, by, engravings: [] };
+        const look = structuredClone(here2.appearance ?? {});
+        if (f.appearance?.finish) {
+          const from = here2.appearance?.finish ?? null;
+          item.finish = { to: f.appearance.finish, from, change: changeOf(f.appearance.finish, from, o.replace) };
+          if (changes(item.finish.change)) look.finish = f.appearance.finish;
+        }
+        for (const [button, to] of Object.entries(f.appearance?.engravings ?? {}).sort()) {
+          const from = here2.appearance?.engravings?.[button] ?? null;
+          const change = changeOf(to, from, o.replace);
+          item.engravings.push({ button, to, from, change });
+          if (changes(change)) look.engravings = { ...look.engravings, [button]: to };
+        }
+        if (item.finish && changes(item.finish.change) || item.engravings.some((e) => changes(e.change))) looks2.push({ id: here2.id, look });
+        const v = versionsOf(f.earlier, here2.automation, here2.kept);
+        if (v) item.versions = v;
+        items.push(item);
+      }
+    }
+  }
+  const { found, twice } = pair(o.file.alerts, o.here.alerts, [
+    { by: "id", of: (f) => f.id, in: (h) => h.id },
+    { by: "name", of: (f) => f.name, in: (h) => h.name, onlyOne: true }
+  ]);
+  for (const f of o.file.alerts) {
+    const match = found.get(f);
+    if (twice.has(f)) second("alert", f.name);
+    else if (!match) missing.push({ kind: "alert", name: f.name || f.id, model: "", ieee: null, finish: false, engravings: 0, versions: f.earlier.length });
+    else {
+      const v = versionsOf(f.earlier, match.here.id, match.here.kept);
+      items.push({ kind: "alert", id: match.here.id, name: match.here.name, by: match.by, engravings: [], ...v ? { versions: v } : {} });
+    }
+  }
+  const changed = items.reduce(
+    (n, i) => n + (i.finish && changes(i.finish.change) ? 1 : 0) + i.engravings.filter((e) => changes(e.change)).length + (i.versions?.add ?? 0),
+    0
+  );
+  return {
+    summary: { studio: o.file.studio, exported: o.file.exported, replace: o.replace, items, missing, refused, changes: changed },
+    looks: looks2,
+    versions
+  };
+}
+
+// src/server/answers.ts
+import { gzipSync } from "node:zlib";
+var MAX_BODY = 1e6;
+var RequestError = class extends Error {
+  status;
+  constructor(status, message) {
+    super(message);
+    this.name = "RequestError";
+    this.status = status;
+  }
+};
+var takesGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] ?? ""));
+function sendBody(req, res, status, type, body, cache, headers2 = {}) {
+  const raw = typeof body === "string" ? Buffer.from(body) : body;
+  const gz = raw.length > 1024 && takesGzip(req) && !type.startsWith("image/png") && !type.startsWith("font/");
+  res.writeHead(status, { "Content-Type": type, "Cache-Control": cache, Vary: "Accept-Encoding", ...gz ? { "Content-Encoding": "gzip" } : {}, ...headers2 });
+  res.end(gz ? gzipSync(raw) : raw);
+}
+function sendFile(req, res, name, body) {
+  const safe2 = name.replace(/[^\w.-]/g, "_");
+  sendBody(req, res, 200, "application/json", `${JSON.stringify(body, null, 2)}
+`, "no-store", { "Content-Disposition": `attachment; filename="${safe2}"` });
+}
+var sendJson = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
+var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
+function logFailure(req, status, message, thrown) {
+  const path5 = (req.url ?? "/").split("?")[0];
+  const line = `Control4 Studio: ${req.method ?? "GET"} ${path5} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
+  if (status < 500) return console.log(line);
+  console.error(line);
+  if (thrown === void 0 || isOwnMessage(thrown)) return;
+  if (thrown instanceof Error && thrown.stack) console.error(thrown.stack);
+  if (thrown instanceof Error && thrown.cause !== void 0) console.error(`  caused by: ${String(thrown.cause)}`);
+}
+var errorOf = (body) => String(body?.error ?? "");
+function send(req, res, status, body) {
+  if (status >= 400) logFailure(req, status, errorOf(body));
+  sendJson(req, res, status, body);
+}
+function refuse(req, res, status, text2) {
+  logFailure(req, status, text2);
+  sendBody(req, res, status, "text/plain", text2, "no-store");
+}
+function sendThrown(req, res, e) {
+  const status = e instanceof RequestError ? e.status : 502;
+  const message = e instanceof Error ? e.message : String(e);
+  logFailure(req, status, message, e instanceof RequestError ? void 0 : e);
+  if (res.headersSent) res.end();
+  else sendJson(req, res, status, { error: message });
+}
+function decoded(part) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    throw new RequestError(400, "request address can't be read");
+  }
+}
+function readBody(req, max = MAX_BODY) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      if (size > max) return;
+      size += c.length;
+      if (size <= max) return void chunks.push(c);
+      chunks.length = 0;
+      reject(new RequestError(413, "request too large"));
+    });
+    req.on("end", () => {
+      if (size > max) return;
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        reject(new RequestError(400, "request is not JSON"));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
 // src/server/appearance.ts
+import fs from "node:fs";
+import path from "node:path";
 function keep(read2, write) {
   return {
     all: () => structuredClone(read2()),
@@ -9995,10 +10265,14 @@ import path2 from "node:path";
 var KEEP = 10;
 var noBackups = { write: () => "", remove: () => {
 }, prune: () => {
-}, list: () => [] };
+}, list: () => [], add: () => false };
 var stampOf = (at) => at.replace(/[:.]/g, "-");
 var atOf = (stamp) => stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, "T$1:$2:$3.$4Z");
 var STAMP = String.raw`\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z`;
+function isTime(at) {
+  const t = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at) ? Date.parse(at) : Number.NaN;
+  return !Number.isNaN(t) && new Date(t).toISOString() === at;
+}
 function freeTime(taken, now = Date.now()) {
   let t = now;
   while (taken(new Date(t).toISOString())) t++;
@@ -10012,6 +10286,14 @@ function memoryKept() {
       const at = freeTime((t) => of(id).some((b) => b.at === t));
       kept.set(id, [{ at, value: structuredClone(value) }, ...of(id)]);
       return at;
+    },
+    add(id, at, value) {
+      if (!isTime(at) || of(id).some((b) => b.at === at)) return false;
+      kept.set(
+        id,
+        [...of(id), { at, value: structuredClone(value) }].sort((a, b) => a.at < b.at ? 1 : -1)
+      );
+      return true;
     },
     remove(id, at) {
       kept.set(
@@ -10040,6 +10322,12 @@ function fileBackups(dir) {
       const at = freeTime((t) => fs2.existsSync(fileOf(id, t)));
       fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
       return at;
+    },
+    add(id, at, config) {
+      if (!isTime(at) || fs2.existsSync(fileOf(id, at))) return false;
+      fs2.mkdirSync(folderOf(id), { recursive: true });
+      fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
+      return true;
     },
     remove(id, at) {
       if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs2.rmSync(fileOf(id, at), { force: true });
@@ -10097,10 +10385,10 @@ import path3 from "node:path";
 var import_yaml3 = __toESM(require_dist(), 1);
 import { createHash } from "node:crypto";
 var sha256 = (text2) => createHash("sha256").update(text2).digest("hex");
-var isRecord3 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var LISTED = /* @__PURE__ */ new Set(["domain", "device_class"]);
 function selectorContent(kind, settings) {
-  if (!isRecord3(settings)) return settings ?? {};
+  if (!isRecord4(settings)) return settings ?? {};
   const out = {};
   for (const [k2, v] of Object.entries(settings)) {
     if (v === false) continue;
@@ -10116,7 +10404,7 @@ function selectorContent(kind, settings) {
 }
 function canonical(node, key = "") {
   if (Array.isArray(node)) return node.map((x) => canonical(x));
-  if (!isRecord3(node)) return node;
+  if (!isRecord4(node)) return node;
   if (key === "selector")
     return Object.fromEntries(
       Object.keys(node).sort().map((kind) => [kind, canonical(selectorContent(kind, node[kind]))])
@@ -10129,7 +10417,7 @@ function blueprintContent(yaml) {
   const doc = (0, import_yaml3.parseDocument)(yaml, { customTags: [INPUT_TAG], uniqueKeys: true });
   if (doc.errors.length) return void 0;
   const data = doc.toJS();
-  if (isRecord3(data.blueprint)) delete data.blueprint.source_url;
+  if (isRecord4(data.blueprint)) delete data.blueprint.source_url;
   return JSON.stringify(canonical(data));
 }
 var studios = /* @__PURE__ */ new Map();
@@ -10697,14 +10985,80 @@ var DEMO_LOOKS = {
   [1 .toString(16).padStart(32, "0")]: { finish: "Light Almond" }
 };
 
-// src/server/ha.ts
-function endpointFromEnv(env) {
-  if (env.SUPERVISOR_TOKEN) return { rest: "http://supervisor/core/api", ws: "ws://supervisor/core/websocket", token: env.SUPERVISOR_TOKEN };
-  if (env.HA_URL && env.HA_TOKEN) {
-    const base = env.HA_URL.replace(/\/+$/, "");
-    return { rest: `${base}/api`, ws: `${base.replace(/^http/, "ws")}/api/websocket`, token: env.HA_TOKEN };
+// src/model/led-alert.ts
+var ALERT_BLUEPRINT = "c4_kp_led_notify";
+function isLedAlertPath(path5) {
+  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
+}
+var INPUT = {
+  devices: "keypads",
+  watch: "watch_entities",
+  state: "trigger_to",
+  hold: "hold",
+  buttons: "buttons",
+  effect: "effect",
+  color: "color",
+  speed: "speed",
+  count: "count",
+  leadIn: "lead_in",
+  duration: "duration",
+  brightness: "brightness",
+  nightBrightness: "night_brightness",
+  night: "night_entity",
+  priority: "priority",
+  mute: "mute_entity"
+};
+var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
+var number = (v, fallback) => {
+  const n = typeof v === "number" ? v : Number(v);
+  return Number.isFinite(n) ? n : fallback;
+};
+function effective2(inputs, catalogue2, key) {
+  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
+}
+function readAlert(inputs, catalogue2) {
+  const v = (field) => effective2(inputs, catalogue2, INPUT[field]);
+  const night = v("night");
+  return {
+    devices: list(v("devices")),
+    watch: list(v("watch")),
+    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
+    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
+    buttons: String(v("buttons") ?? "all"),
+    effect: String(v("effect") ?? "blink"),
+    color: String(v("color") ?? "white"),
+    speed: number(v("speed"), 800),
+    count: number(v("count"), 3),
+    leadIn: number(v("leadIn"), 0),
+    duration: number(v("duration"), 0),
+    brightness: number(v("brightness"), 100),
+    nightBrightness: number(v("nightBrightness"), 0),
+    night: typeof night === "string" ? night : list(night)[0] ?? "",
+    priority: number(v("priority"), 10),
+    mute: list(v("mute"))
+  };
+}
+function inputValue(field, alert) {
+  if (field === "night") return alert.night ? alert.night : [];
+  return alert[field];
+}
+function writeAlert(alert, base, catalogue2) {
+  const out = structuredClone(base);
+  for (const field of Object.keys(INPUT)) {
+    const key = INPUT[field];
+    const next = inputValue(field, alert);
+    if (!same2(next, effective2(base, catalogue2, key))) out[key] = structuredClone(next);
   }
-  return void 0;
+  return out;
+}
+function alertProblems(alert) {
+  const problems = [];
+  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
+  if (alert.watch.length === 0) problems.push("Pick what it watches.");
+  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
+  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
+  return problems;
 }
 
 // src/model/device-config.ts
@@ -10745,20 +11099,20 @@ var MODEL_FIELD = {
   night_on: "nightOn",
   night_off: "nightOff"
 };
-var isRecord4 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-var same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function buttonField(key) {
   const m = /^b(\d+)_(.+)$/.exec(key);
   if (!m) return void 0;
   return BUTTON_FIELDS.includes(m[2]) && Number(m[1]) <= BUTTONS ? m[2] : null;
 }
-function effective2(inputs, input) {
+function effective3(inputs, input) {
   return input.key in inputs ? inputs[input.key] : input.default;
 }
 function readConfig(inputs, catalogue2) {
   const value = (key) => {
     const input = catalogue2.inputs.get(key);
-    return structuredClone(input ? effective2(inputs, input) : inputs[key]);
+    return structuredClone(input ? effective3(inputs, input) : inputs[key]);
   };
   const buttons = [];
   for (let n = 1; n <= BUTTONS; n++) {
@@ -10777,7 +11131,7 @@ function readConfig(inputs, catalogue2) {
 function writeConfig(config, base, catalogue2) {
   const out = structuredClone(base);
   const put = (input, next) => {
-    if (!same2(next, effective2(base, input))) out[input.key] = structuredClone(next);
+    if (!same3(next, effective3(base, input))) out[input.key] = structuredClone(next);
   };
   for (const input of catalogue2.inputs.values()) {
     const field = buttonField(input.key);
@@ -10796,7 +11150,7 @@ function writeConfig(config, base, catalogue2) {
 function readAction(value) {
   if (Array.isArray(value) && value.length === 0) return { kind: "none" };
   const lights = readScene(value);
-  if (lights && same2(writeScene(lights), value)) return { kind: "scene", lights };
+  if (lights && same3(writeScene(lights), value)) return { kind: "scene", lights };
   return { kind: "yaml", value };
 }
 function writeAction(action) {
@@ -10805,17 +11159,17 @@ function writeAction(action) {
   return action.value;
 }
 function readScene(value) {
-  if (!Array.isArray(value) || value.length !== 1 || !isRecord4(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
-  const entities2 = isRecord4(value[0].data) ? value[0].data.entities : void 0;
-  if (!isRecord4(entities2) || Object.keys(entities2).length === 0) return void 0;
+  if (!Array.isArray(value) || value.length !== 1 || !isRecord5(value[0]) || (value[0].action ?? value[0].service) !== "scene.apply") return void 0;
+  const entities2 = isRecord5(value[0].data) ? value[0].data.entities : void 0;
+  if (!isRecord5(entities2) || Object.keys(entities2).length === 0) return void 0;
   const stateOf = (s) => s === true || s === "on" ? "on" : s === false || s === "off" ? "off" : void 0;
   const lights = [];
   for (const [entity, spec] of Object.entries(entities2)) {
-    const state = stateOf(isRecord4(spec) ? spec.state : spec);
+    const state = stateOf(isRecord5(spec) ? spec.state : spec);
     if (state === void 0) return void 0;
     const light = { entity, state };
-    if (isRecord4(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
-    if (isRecord4(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
+    if (isRecord5(spec) && typeof spec.brightness === "number") light.brightness = spec.brightness;
+    if (isRecord5(spec) && typeof spec.brightness_pct === "number") light.brightness_pct = spec.brightness_pct;
     lights.push(light);
   }
   return lights;
@@ -10843,7 +11197,7 @@ function sceneProblems(b) {
   const problems = [];
   const lights = b.tap.kind === "scene" ? b.tap.lights.map((l) => l.entity) : (readScene(b.tap.kind === "yaml" ? b.tap.value : void 0) ?? []).map((l) => l.entity);
   if (lights.length === 0) problems.push("The Tap action is not one scene.apply.");
-  else if (!same2([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
+  else if (!same3([...new Set(lights)].sort(), [...new Set(b.targets)].sort())) problems.push("The Scene and Targets name different lights.");
   if (b.watch.length > 0) problems.push("LED watches is set, so the LED follows those entities, not the Scene.");
   return problems;
 }
@@ -11097,13 +11451,13 @@ function hearsButtons(config, refs) {
   const r = readingOf(config);
   return names(r.heard, r.heardEntities, refs);
 }
-function buttonsIn(text2, count) {
+function buttonsIn(text2, count2) {
   const found = /* @__PURE__ */ new Set();
   for (const m of text2.matchAll(/\bbutton_([0-9]+)\b/g)) found.add(Number(m[1]));
   for (const m of text2.matchAll(/(?:\\?"|')(top|bottom|outlet_[12])(?:\\?"|')/g)) found.add(buttonOfEvent(m[1]));
   for (const m of text2.matchAll(new RegExp(`\\b(${BUTTON_NAME})_(?:press|release|single|double|triple|quadruple|hold|fast_[a-z]+|tap_known)\\b`, "g")))
     found.add(buttonOfEvent(m[1]));
-  return [...found].filter((n) => n >= 1 && n <= count).sort((a, b) => a - b);
+  return [...found].filter((n) => n >= 1 && n <= count2).sort((a, b) => a - b);
 }
 var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
 function useOf(a, refs) {
@@ -11930,80 +12284,201 @@ function deviceDetail(snap, id, catalogue2, look = null) {
   };
 }
 
-// src/model/led-alert.ts
-var ALERT_BLUEPRINT = "c4_kp_led_notify";
-function isLedAlertPath(path5) {
-  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
+// src/model/screen-preview.ts
+var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
+var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
+var GONE2 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
+function roundHalfEven(x) {
+  const floor = Math.floor(x);
+  const diff = x - floor;
+  return diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
 }
-var INPUT = {
-  devices: "keypads",
-  watch: "watch_entities",
-  state: "trigger_to",
-  hold: "hold",
-  buttons: "buttons",
-  effect: "effect",
-  color: "color",
-  speed: "speed",
-  count: "count",
-  leadIn: "lead_in",
-  duration: "duration",
-  brightness: "brightness",
-  nightBrightness: "night_brightness",
-  night: "night_entity",
-  priority: "priority",
-  mute: "mute_entity"
-};
-var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-var list = (v) => Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? [v] : [];
-var number = (v, fallback) => {
-  const n = typeof v === "number" ? v : Number(v);
-  return Number.isFinite(n) ? n : fallback;
-};
-function effective3(inputs, catalogue2, key) {
-  return key in inputs ? inputs[key] : catalogue2.inputs.get(key)?.default;
+var cut = (text2, n) => [...text2].slice(0, Math.max(0, n)).join("").trim();
+var hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+function rgbOf(value) {
+  return Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === "number") ? value : [255, 255, 255];
 }
-function readAlert(inputs, catalogue2) {
-  const v = (field) => effective3(inputs, catalogue2, INPUT[field]);
-  const night = v("night");
+function shownColour(rgb) {
+  const [r, g, b] = [Math.floor(rgb[0] / 32), Math.floor(rgb[1] / 32), Math.floor(rgb[2] / 64)];
+  return hex([Math.round(r * 255 / 7), Math.round(g * 255 / 7), Math.round(b * 255 / 3)]);
+}
+function screenLook(o) {
+  const s = o.settings;
+  const stateOf = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
+  const maxLength = Number(s.max_length ?? 19);
+  let room = String(s.room_name ?? "").trim();
+  const helper = stateOf(entityOf(s.room_helper));
+  if (!room && !GONE2.has(helper)) room = o.areaName(helper) ?? "";
+  if (!room) room = o.area ?? "";
+  if (!room) room = String(s.fallback_room ?? "").trim();
+  const player = entityOf(s.screen_player);
+  const playState = player ? stateOf(player) : "off";
+  const attrs = player ? o.states[player]?.attributes ?? {} : {};
+  const app = OFF.has(playState) ? "" : cut(String(attrs.app_name || attrs.source || ""), maxLength);
+  return { line1: cut(room, maxLength), line2: s.show_app === false ? null : app, colour: o.profile.textColour ? colourOf(o, playState) : null };
+}
+function colourOf(o, playState) {
+  const s = o.settings;
+  const alerts = Array.isArray(s.alert_entities) ? s.alert_entities : [];
+  const alert = alerts.some((e) => ALERT.has(o.states[String(e)]?.state ?? ""));
+  const darkEntity = entityOf(s.dark_entity);
+  const dark = o.dark ?? (darkEntity !== "" && o.states[darkEntity]?.state === "on");
+  const fixed = Number(s.night_level ?? 40);
+  const helper = entityOf(s.night_level_entity);
+  const fromHelper = helper ? Number.parseFloat(o.states[helper]?.state ?? "") : Number.NaN;
+  const level = helper ? Math.min(Math.max(Number.isFinite(fromHelper) ? fromHelper : fixed, 0), 100) : fixed;
+  const base = rgbOf(alert ? s.alert_color : playState === "playing" ? s.playing_color : playState === "paused" ? s.paused_color : s.idle_color);
+  const k2 = dark && !alert ? level / 100 : 1;
+  const rgb = base.map((c, i) => {
+    const v = Math.min(Math.max(roundHalfEven(c * k2), 0), 255);
+    return c > 0 ? Math.max(v, i < 2 ? 32 : 64) : v;
+  });
+  return { sent: hex(rgb), shown: shownColour(rgb) };
+}
+
+// src/server/remotes.ts
+var refOf = (a) => ({ id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled });
+function automationsOf(snap, deviceId) {
+  return snap.remoteAutomations.filter((a) => a.inputs[remoteInputOf(a.blueprint)] === deviceId);
+}
+function listRemotes(snap) {
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const out = [];
+  for (const d of snap.devices) {
+    const profile = remoteProfileOf(d.model_id);
+    if (!profile) continue;
+    const ieee = ieeeOf(d);
+    const events2 = eventsEntityOf(snap, d.id, ieee);
+    const all = automationsOf(snap, d.id);
+    const mine = all.filter((a) => a.blueprint === "c4_remote");
+    const older = all.filter((a) => a.blueprint !== "c4_remote");
+    const olderNames = (list3) => [...new Set(list3.map((a) => a.blueprint))].join(", ");
+    const olderOn = older.filter((a) => a.enabled);
+    const health = healthOf(snap, d.id);
+    const problems = healthProblems(health);
+    if (!events2) problems.push(NO_EVENTS);
+    if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
+    if (mine.length && olderOn.length)
+      problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
+    else if (!mine.length && older.length)
+      problems.push(`${OLDER_ONLY} (${olderNames(older)}). Studio edits c4_remote: open the remote and click Move to c4_remote.`);
+    out.push({
+      id: d.id,
+      name: d.name_by_user || d.name || profile.name,
+      area: d.area_id && areas.get(d.area_id) || null,
+      model: profile.model,
+      modelName: profile.name,
+      ieee,
+      automation: mine[0] ? refOf(mine[0]) : null,
+      older: older.map((a) => ({ ...refOf(a), blueprint: a.blueprint })),
+      eventsEntity: events2,
+      problems,
+      health
+    });
+  }
+  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
+  return out.sort((x, y) => key(x).localeCompare(key(y)));
+}
+function setupOf2(snap, summary, rules) {
+  const profile = remoteProfileOf(summary.model);
+  const inputs = snap.remoteAutomations.find((a) => a.id === summary.automation?.id)?.inputs ?? { remote: summary.id };
+  const config = readRemoteConfig(inputs, rules);
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const screen = screenLook({ profile, settings: config.settings, states: snap.states, area: summary.area, areaName: (id) => areas.get(id) ?? null });
+  return { profile, inputs, config, screen };
+}
+function remotePreviews(snap, rules) {
+  return Object.fromEntries(listRemotes(snap).map((r) => [r.id, { screen: setupOf2(snap, r, rules).screen }]));
+}
+function remoteDetail(snap, id, rules) {
+  const summary = listRemotes(snap).find((r) => r.id === id);
+  if (!summary) return void 0;
+  const { profile, inputs, config, screen } = setupOf2(snap, summary, rules);
+  const entities2 = {};
+  for (const e of namedEntities(inputs)) {
+    const s = snap.states[e];
+    if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
+  }
+  return { ...summary, profile, config, entities: entities2, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
+}
+
+// src/server/export-import.ts
+function keptOf({ snap, looks: looks2, backups: backups2, alertCatalogue: alertCatalogue2 }) {
+  const all = looks2.all();
+  const earlier = (automation) => automation ? backups2.list(automation) : [];
+  const devices = listDevices(snap);
+  const named = new Map(devices.map((d) => [d.id, d]));
+  const kept = (d, look) => ({
+    ieee: d.ieee,
+    id: d.id,
+    name: d.name,
+    model: d.model,
+    appearance: look ? all[d.id] ?? null : null,
+    automation: d.automation?.id ?? null,
+    earlier: earlier(d.automation?.id)
+  });
   return {
-    devices: list(v("devices")),
-    watch: list(v("watch")),
-    state: v("state") === null || v("state") === void 0 ? "" : String(v("state")),
-    hold: v("hold") === "cycles" ? "cycles" : "until_clear",
-    buttons: String(v("buttons") ?? "all"),
-    effect: String(v("effect") ?? "blink"),
-    color: String(v("color") ?? "white"),
-    speed: number(v("speed"), 800),
-    count: number(v("count"), 3),
-    leadIn: number(v("leadIn"), 0),
-    duration: number(v("duration"), 0),
-    brightness: number(v("brightness"), 100),
-    nightBrightness: number(v("nightBrightness"), 0),
-    night: typeof night === "string" ? night : list(night)[0] ?? "",
-    priority: number(v("priority"), 10),
-    mute: list(v("mute"))
+    devices: devices.map((d) => kept(d, true)),
+    remotes: listRemotes(snap).map((r) => kept(r, false)),
+    alerts: snap.ledAlerts.map((a) => ({
+      id: a.id,
+      name: a.alias,
+      devices: readAlert(a.inputs, alertCatalogue2).devices.map((id) => {
+        const d = named.get(id);
+        return { ieee: d?.ieee ?? null, id, name: d?.name ?? "", model: d?.model ?? "" };
+      }),
+      earlier: earlier(a.id)
+    }))
   };
 }
-function inputValue(field, alert) {
-  if (field === "night") return alert.night ? alert.night : [];
-  return alert[field];
+function exportFile(kept, studio, now = Date.now()) {
+  return writeExport({ studio, now, ...keptOf(kept) });
 }
-function writeAlert(alert, base, catalogue2) {
-  const out = structuredClone(base);
-  for (const field of Object.keys(INPUT)) {
-    const key = INPUT[field];
-    const next = inputValue(field, alert);
-    if (!same3(next, effective3(base, catalogue2, key))) out[key] = structuredClone(next);
+var exportName = (file) => `control4-studio-export-${file.exported.slice(0, 10)}.json`;
+var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function importFile(kept, body, now = Date.now()) {
+  if (!isRecord6(body) || typeof body.text !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  const read2 = readExport(body.text, { now });
+  if (!read2.ok) return { ok: false, status: 400, error: `${read2.error} Nothing was changed.` };
+  const house = keptOf(kept);
+  const here2 = (d) => ({ ...d, kept: d.earlier.map((v) => v.at) });
+  const plan2 = planImport({
+    file: read2.file,
+    refused: read2.refused,
+    here: {
+      devices: house.devices.map(here2),
+      remotes: house.remotes.map(here2),
+      alerts: house.alerts.map((a) => ({ id: a.id, name: a.name, kept: a.earlier.map((v) => v.at) }))
+    },
+    replace: body.replace === true,
+    keep: KEEP
+  });
+  if (body.apply !== true) return { ok: true, applied: false, summary: plan2.summary };
+  try {
+    for (const { id, look } of plan2.looks) kept.looks.set(id, look);
+    for (const { automation, add } of plan2.versions) {
+      for (const v of add) kept.backups.add(automation, v.at, v.config);
+      kept.backups.prune(automation);
+    }
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    return {
+      ok: false,
+      status: 500,
+      error: `Studio couldn't write everything from the file (${why}). What it wrote stays: import the file again to finish.`
+    };
   }
-  return out;
+  return { ok: true, applied: true, summary: plan2.summary };
 }
-function alertProblems(alert) {
-  const problems = [];
-  if (alert.devices.length === 0) problems.push("Pick a device to show it on.");
-  if (alert.watch.length === 0) problems.push("Pick what it watches.");
-  if (alert.hold === "until_clear" && !alert.state.trim()) problems.push("Say which state shows it.");
-  if (!alert.buttons.trim()) problems.push("Pick its LEDs.");
-  return problems;
+
+// src/server/ha.ts
+function endpointFromEnv(env) {
+  if (env.SUPERVISOR_TOKEN) return { rest: "http://supervisor/core/api", ws: "ws://supervisor/core/websocket", token: env.SUPERVISOR_TOKEN };
+  if (env.HA_URL && env.HA_TOKEN) {
+    const base = env.HA_URL.replace(/\/+$/, "");
+    return { rest: `${base}/api`, ws: `${base.replace(/^http/, "ws")}/api/websocket`, token: env.HA_TOKEN };
+  }
+  return void 0;
 }
 
 // src/server/save.ts
@@ -12081,21 +12556,21 @@ function readRun(variables, passes) {
     throw new Error(`c4_device: a run on '${run.trigger}' passes, but its variables say ${says.length ? says.join(" and ") : "nothing to do"}`);
   return { ...run, does: says[0] };
 }
-var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord7 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function stepEntries(steps2) {
-  return Object.values(steps2).flat().filter((e) => isRecord5(e)).sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
+  return Object.values(steps2).flat().filter((e) => isRecord7(e)).sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")));
 }
 var entityIds = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.filter((e) => typeof e === "string") : [];
 function actionCall(result) {
   const params = result?.params;
-  if (!isRecord5(params) || typeof params.domain !== "string" || typeof params.service !== "string") return void 0;
-  const data = isRecord5(params.service_data) ? params.service_data : {};
-  const target = isRecord5(params.target) ? params.target : {};
+  if (!isRecord7(params) || typeof params.domain !== "string" || typeof params.service !== "string") return void 0;
+  const data = isRecord7(params.service_data) ? params.service_data : {};
+  const target = isRecord7(params.target) ? params.target : {};
   return { action: `${params.domain}.${params.service}`, entities: [.../* @__PURE__ */ new Set([...entityIds(target.entity_id), ...entityIds(data.entity_id)])], data };
 }
 function readTrace(trace) {
-  const whole = isRecord5(trace) ? trace : {};
-  const steps2 = isRecord5(whole.trace) ? whole.trace : {};
+  const whole = isRecord7(trace) ? trace : {};
+  const steps2 = isRecord7(whole.trace) ? whole.trace : {};
   const triggerKey = Object.keys(steps2).find((k2) => /^trigger(\/\d+)?$/.test(k2));
   if (!triggerKey) throw new Error("c4_device trace: it has no trigger step, so no top-level variables");
   const first = (key) => steps2[key]?.[0];
@@ -12158,7 +12633,7 @@ var VERBS = {
   set_percentage: "Set the speed of",
   apply: "Set the scene on"
 };
-var isRecord6 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord8 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function isLedPublish(data) {
   let payload = data.payload;
   if (typeof payload === "string") {
@@ -12168,12 +12643,12 @@ function isLedPublish(data) {
       return false;
     }
   }
-  return isRecord6(payload) && "led_status" in payload;
+  return isRecord8(payload) && "led_status" in payload;
 }
 function actOf(call, nameOf) {
   const [domain, service] = call.action.split(".");
   if (call.action === "mqtt.publish") return isLedPublish(call.data) ? void 0 : { what: "Published to", on: [String(call.data.topic ?? "MQTT")] };
-  const entities2 = call.action === "scene.apply" && isRecord6(call.data.entities) ? Object.keys(call.data.entities) : call.entities;
+  const entities2 = call.action === "scene.apply" && isRecord8(call.data.entities) ? Object.keys(call.data.entities) : call.entities;
   const step = Number(call.data.brightness_step_pct ?? call.data.brightness_step ?? 0);
   const verb = service === "turn_on" && step ? step > 0 ? "Brightened" : "Dimmed" : VERBS[service];
   if (!verb || (domain === "script" || domain === "scene") && service === "turn_on")
@@ -12239,7 +12714,7 @@ function runView(summary, trace, nameOf) {
     };
   }
   const acts = actsOf(run, nameOf);
-  const how = isRecord6(trace) && "script_execution" in trace ? trace.script_execution : summary.script_execution;
+  const how = isRecord8(trace) && "script_execution" in trace ? trace.script_execution : summary.script_execution;
   const { outcome, why } = ending(how, run, acts.length > 0 || run.leds.length > 0);
   const did = run.trigger === "boot" ? "LEDs, as Home Assistant started" : run.trigger === "reload" ? "LEDs, as automations reloaded" : DID[run.does];
   return {
@@ -12417,124 +12892,6 @@ function demoPress(automationId, inputs, button, turn, now) {
   return made(tapRun(b, now), passedBy(b, now + 350), ledRun(inputs, buttons, b, now + 900));
 }
 
-// src/model/screen-preview.ts
-var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
-var ALERT = /* @__PURE__ */ new Set(["on", "open", "unlocked"]);
-var GONE2 = /* @__PURE__ */ new Set(["", "unknown", "unavailable"]);
-function roundHalfEven(x) {
-  const floor = Math.floor(x);
-  const diff = x - floor;
-  return diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
-}
-var cut = (text2, n) => [...text2].slice(0, Math.max(0, n)).join("").trim();
-var hex = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-function rgbOf(value) {
-  return Array.isArray(value) && value.length === 3 && value.every((c) => typeof c === "number") ? value : [255, 255, 255];
-}
-function shownColour(rgb) {
-  const [r, g, b] = [Math.floor(rgb[0] / 32), Math.floor(rgb[1] / 32), Math.floor(rgb[2] / 64)];
-  return hex([Math.round(r * 255 / 7), Math.round(g * 255 / 7), Math.round(b * 255 / 3)]);
-}
-function screenLook(o) {
-  const s = o.settings;
-  const stateOf = (entity) => entity ? o.states[entity]?.state ?? "unknown" : "";
-  const maxLength = Number(s.max_length ?? 19);
-  let room = String(s.room_name ?? "").trim();
-  const helper = stateOf(entityOf(s.room_helper));
-  if (!room && !GONE2.has(helper)) room = o.areaName(helper) ?? "";
-  if (!room) room = o.area ?? "";
-  if (!room) room = String(s.fallback_room ?? "").trim();
-  const player = entityOf(s.screen_player);
-  const playState = player ? stateOf(player) : "off";
-  const attrs = player ? o.states[player]?.attributes ?? {} : {};
-  const app = OFF.has(playState) ? "" : cut(String(attrs.app_name || attrs.source || ""), maxLength);
-  return { line1: cut(room, maxLength), line2: s.show_app === false ? null : app, colour: o.profile.textColour ? colourOf(o, playState) : null };
-}
-function colourOf(o, playState) {
-  const s = o.settings;
-  const alerts = Array.isArray(s.alert_entities) ? s.alert_entities : [];
-  const alert = alerts.some((e) => ALERT.has(o.states[String(e)]?.state ?? ""));
-  const darkEntity = entityOf(s.dark_entity);
-  const dark = o.dark ?? (darkEntity !== "" && o.states[darkEntity]?.state === "on");
-  const fixed = Number(s.night_level ?? 40);
-  const helper = entityOf(s.night_level_entity);
-  const fromHelper = helper ? Number.parseFloat(o.states[helper]?.state ?? "") : Number.NaN;
-  const level = helper ? Math.min(Math.max(Number.isFinite(fromHelper) ? fromHelper : fixed, 0), 100) : fixed;
-  const base = rgbOf(alert ? s.alert_color : playState === "playing" ? s.playing_color : playState === "paused" ? s.paused_color : s.idle_color);
-  const k2 = dark && !alert ? level / 100 : 1;
-  const rgb = base.map((c, i) => {
-    const v = Math.min(Math.max(roundHalfEven(c * k2), 0), 255);
-    return c > 0 ? Math.max(v, i < 2 ? 32 : 64) : v;
-  });
-  return { sent: hex(rgb), shown: shownColour(rgb) };
-}
-
-// src/server/remotes.ts
-var refOf = (a) => ({ id: a.id, entityId: a.entity_id, alias: a.alias, enabled: a.enabled });
-function automationsOf(snap, deviceId) {
-  return snap.remoteAutomations.filter((a) => a.inputs[remoteInputOf(a.blueprint)] === deviceId);
-}
-function listRemotes(snap) {
-  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
-  const out = [];
-  for (const d of snap.devices) {
-    const profile = remoteProfileOf(d.model_id);
-    if (!profile) continue;
-    const ieee = ieeeOf(d);
-    const events2 = eventsEntityOf(snap, d.id, ieee);
-    const all = automationsOf(snap, d.id);
-    const mine = all.filter((a) => a.blueprint === "c4_remote");
-    const older = all.filter((a) => a.blueprint !== "c4_remote");
-    const olderNames = (list3) => [...new Set(list3.map((a) => a.blueprint))].join(", ");
-    const olderOn = older.filter((a) => a.enabled);
-    const health = healthOf(snap, d.id);
-    const problems = healthProblems(health);
-    if (!events2) problems.push(NO_EVENTS);
-    if (mine.length > 1) problems.push(`${mine.length} c4_remote automations use this remote; its keys run each of them.`);
-    if (mine.length && olderOn.length)
-      problems.push(`Also set up with the older remote blueprints (${olderNames(olderOn)}): a key press runs both. Turn those automations off.`);
-    else if (!mine.length && older.length)
-      problems.push(`${OLDER_ONLY} (${olderNames(older)}). Studio edits c4_remote: open the remote and click Move to c4_remote.`);
-    out.push({
-      id: d.id,
-      name: d.name_by_user || d.name || profile.name,
-      area: d.area_id && areas.get(d.area_id) || null,
-      model: profile.model,
-      modelName: profile.name,
-      ieee,
-      automation: mine[0] ? refOf(mine[0]) : null,
-      older: older.map((a) => ({ ...refOf(a), blueprint: a.blueprint })),
-      eventsEntity: events2,
-      problems,
-      health
-    });
-  }
-  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
-  return out.sort((x, y) => key(x).localeCompare(key(y)));
-}
-function setupOf2(snap, summary, rules) {
-  const profile = remoteProfileOf(summary.model);
-  const inputs = snap.remoteAutomations.find((a) => a.id === summary.automation?.id)?.inputs ?? { remote: summary.id };
-  const config = readRemoteConfig(inputs, rules);
-  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
-  const screen = screenLook({ profile, settings: config.settings, states: snap.states, area: summary.area, areaName: (id) => areas.get(id) ?? null });
-  return { profile, inputs, config, screen };
-}
-function remotePreviews(snap, rules) {
-  return Object.fromEntries(listRemotes(snap).map((r) => [r.id, { screen: setupOf2(snap, r, rules).screen }]));
-}
-function remoteDetail(snap, id, rules) {
-  const summary = listRemotes(snap).find((r) => r.id === id);
-  if (!summary) return void 0;
-  const { profile, inputs, config, screen } = setupOf2(snap, summary, rules);
-  const entities2 = {};
-  for (const e of namedEntities(inputs)) {
-    const s = snap.states[e];
-    if (s) entities2[e] = { name: String(s.attributes?.friendly_name ?? e), state: s.state, attributes: s.attributes ?? {} };
-  }
-  return { ...summary, profile, config, entities: entities2, areaNames: Object.fromEntries(snap.areas.map((a) => [a.area_id, a.name])), screen };
-}
-
 // src/server/store.ts
 function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bundledAlertBlueprint = "") {
   const snap = make();
@@ -12646,18 +13003,18 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     blueprintPath: async (_snap, blueprint = "c4_device") => `control4/${blueprint}.yaml`
   };
 }
-var isRecord7 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord9 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 function validRequest(body) {
   const b = body;
   return !!b && typeof b.baseHash === "string" && !!b.config && Array.isArray(b.config.buttons) && b.config.buttons.length === 6 && typeof b.config.settings === "object" && Array.isArray(b.config.roomExtra) && (b.turnOff === void 0 || Array.isArray(b.turnOff) && b.turnOff.every((e) => typeof e === "string"));
 }
 function validRemoteRequest(body) {
-  if (!isRecord7(body) || typeof body.baseHash !== "string" || !isRecord7(body.config)) return false;
+  if (!isRecord9(body) || typeof body.baseHash !== "string" || !isRecord9(body.config)) return false;
   if (body.turnOff !== void 0 && !(Array.isArray(body.turnOff) && body.turnOff.every((id) => typeof id === "string"))) return false;
   const { keys, menus, settings } = body.config;
-  const action = (a) => isRecord7(a) && (a.kind === "none" || a.kind === "yaml");
-  return isRecord7(settings) && isRecord7(keys) && Object.values(keys).every((k2) => isRecord7(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
-    (m) => isRecord7(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord7(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
+  const action = (a) => isRecord9(a) && (a.kind === "none" || a.kind === "yaml");
+  return isRecord9(settings) && isRecord9(keys) && Object.values(keys).every((k2) => isRecord9(k2) && typeof k2.command === "string" && action(k2.action)) && Array.isArray(menus) && menus.every(
+    (m) => isRecord9(m) && typeof m.key === "string" && typeof m.kind === "string" && Array.isArray(m.items) && m.items.every((i) => isRecord9(i) && typeof i.label === "string" && action(i.action)) && Array.isArray(m.entities) && Array.isArray(m.areas)
   );
 }
 async function saveSetUp(store2, o, backups2) {
@@ -12789,7 +13146,7 @@ function valueProblem(s, value) {
   return void 0;
 }
 async function setDeviceSetting(store2, catalogue2, deviceId, body, settleMs = SETTLE_MS) {
-  const b = isRecord7(body) ? body : {};
+  const b = isRecord9(body) ? body : {};
   const value = b.value;
   if (typeof b.entity !== "string" || !(typeof value === "boolean" || typeof value === "number" || typeof value === "string"))
     return { ok: false, status: 400, error: "The page sent a setting this server can't read." };
@@ -12845,10 +13202,10 @@ function alertsOf(snap, deviceId, catalogue2) {
     };
   }).sort((x, y) => x.alias.localeCompare(y.alias));
 }
-var isRecord8 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var isRecord10 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
 var strings = (x) => Array.isArray(x) && x.every((s) => typeof s === "string");
 function validAlert(a) {
-  if (!isRecord8(a)) return false;
+  if (!isRecord10(a)) return false;
   const texts = ["state", "buttons", "effect", "color", "night"].every((k2) => typeof a[k2] === "string");
   const numbers = ["speed", "count", "leadIn", "duration", "brightness", "nightBrightness", "priority"].every(
     (k2) => typeof a[k2] === "number" && Number.isFinite(a[k2])
@@ -12856,7 +13213,7 @@ function validAlert(a) {
   return texts && numbers && strings(a.devices) && strings(a.watch) && strings(a.mute) && (a.hold === "until_clear" || a.hold === "cycles");
 }
 function validRequest2(body) {
-  return isRecord8(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
+  return isRecord10(body) && typeof body.baseHash === "string" && typeof body.alias === "string" && (body.id === void 0 || typeof body.id === "string") && validAlert(body.alert);
 }
 var ledDevices = (snap) => new Map(listDevices(snap).flatMap((d) => profileOf(d.model)?.leds ? [[d.id, d]] : []));
 function planAlertSave(o) {
@@ -12913,7 +13270,7 @@ async function saveAlert(store2, catalogue2, deviceId, body, backups2 = noBackup
   );
 }
 async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2 = noBackups) {
-  if (!isRecord8(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
+  if (!isRecord10(body) || typeof body.baseHash !== "string") return { ok: false, status: 400, error: "The page sent a request this server can't read." };
   const snap = await store2.snapshot();
   const a = snap.ledAlerts.find((x) => x.id === alertId);
   if (!a || !devicesOf(a, catalogue2).includes(deviceId))
@@ -13492,7 +13849,9 @@ var POST_ROUTES = {
   /** A new LED alert or an edit (`alerts/save`), or one taken off or deleted (`alerts/<alert id>/remove`). */
   alert: { path: /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/, elsewhere: "Change LED alerts from Control4 Studio's page." },
   setting: { path: /^devices\/([0-9a-f]{32})\/setting$/, elsewhere: "Change a device's settings from Control4 Studio's page." },
-  remoteSave: { path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." }
+  remoteSave: { path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page." },
+  /** What Studio keeps, read from a file: what it would change, and with `apply` in the body the change (export-import.ts). */
+  studioImport: { path: /^import$/, elsewhere: "Import from Control4 Studio's page." }
 };
 var POST_ROUTE_NAMES = Object.keys(POST_ROUTES);
 function postRoute(path5, method, headers2) {
@@ -14284,6 +14643,11 @@ async function api(method, route, req, res) {
     const result = await saveRemote(store, remoteRules, of, await readBody(req), backups);
     return result.ok ? send(req, res, 200, result) : send(req, res, result.status, { error: result.error });
   }
+  if (post?.name === "studioImport") {
+    const body = await readBody(req, IMPORT_MAX_BYTES);
+    const r = importFile({ snap: await store.snapshot(), looks, backups, alertCatalogue }, body);
+    return r.ok ? send(req, res, 200, r) : send(req, res, r.status, { error: r.error });
+  }
   post;
   const bp = /^(?:blueprint|blueprints\/(c4_device|c4_remote|c4_kp_led_notify))$/.exec(route);
   if (bp) {
@@ -14299,6 +14663,10 @@ async function api(method, route, req, res) {
   }
   if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, { error: NO_MQTT });
   const snap = await store.snapshot();
+  if (route === "export") {
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.7.1");
+    return sendFile(req, res, exportName(file), file);
+  }
   if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all()) });
   if (route === "entities") {
     const entities2 = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({

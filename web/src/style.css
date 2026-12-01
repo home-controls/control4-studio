@@ -1119,6 +1119,61 @@ div.simple-fields > .seg {
 .earlier-copies h3 {
     margin: 0 0 var(--space-1);
 }
+/* Export and import, at the foot of the device list under the blueprints' earlier copies */
+.export-import {
+    margin-top: var(--space-5);
+}
+.earlier-copies + .export-import {
+    margin-top: var(--space-3);
+}
+.export-import section {
+    margin-top: var(--space-3);
+}
+.export-import h3,
+.export-import h4 {
+    margin: var(--space-2) 0 var(--space-1);
+}
+.export-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    margin: var(--space-2) 0;
+}
+.export-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: var(--space-2) 0;
+}
+.import-file {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+}
+.import-file input {
+    font: inherit;
+    max-width: 100%;
+}
+.import-replace {
+    margin: var(--space-2) 0;
+    cursor: pointer;
+}
+.import-replace b {
+    color: var(--text);
+    font-weight: 500;
+}
+.import-items > li {
+    align-items: baseline;
+}
+.import-lines {
+    flex-basis: 100%;
+}
+.import-done {
+    color: var(--ok);
+}
 /* the kit has warn and bad banners; this one only informs */
 .banner.info {
     background: var(--info-soft);

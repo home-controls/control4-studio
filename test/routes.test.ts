@@ -29,6 +29,7 @@ const PATHS = {
     alert: `devices/${ID}/alerts/c4_led_alert_door/remove`,
     setting: `devices/${ID}/setting`,
     remoteSave: `remotes/${ID}/save`,
+    studioImport: "import",
 };
 
 describe("the routes that change something", () => {
@@ -40,6 +41,7 @@ describe("the routes that change something", () => {
         expect(of("blueprint/install")).toEqual({name: "install", of: [undefined]});
         expect(of(PATHS.putBack)).toEqual({name: "putBack", of: ["c4_kp_led_notify"]});
         expect(of(PATHS.z2mUpdate)).toEqual({name: "z2mUpdate", of: []});
+        expect(of(PATHS.studioImport)).toEqual({name: "studioImport", of: []});
         // an LED alert: a new one or an edit, or one taken off or deleted by its id
         expect(of(`devices/${ID}/alerts/save`)).toEqual({name: "alert", of: [ID, undefined]});
         expect(of(PATHS.alert)).toEqual({name: "alert", of: [ID, "c4_led_alert_door"]});
@@ -60,6 +62,9 @@ describe("the routes that change something", () => {
         "blueprints/c4_device/backups",
         "blueprints/other/put-back",
         "blueprint/put-back",
+        "export",
+        "import/apply",
+        "export/import",
         "z2m",
         "meta",
         "something/new",

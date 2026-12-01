@@ -22,6 +22,8 @@ const POST_ROUTES = {
     alert: {path: /^devices\/([0-9a-f]{32})\/alerts\/(?:save|([^/]+)\/remove)$/, elsewhere: "Change LED alerts from Control4 Studio's page."},
     setting: {path: /^devices\/([0-9a-f]{32})\/setting$/, elsewhere: "Change a device's settings from Control4 Studio's page."},
     remoteSave: {path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page."},
+    /** What Studio keeps, read from a file: what it would change, and with `apply` in the body the change (export-import.ts). */
+    studioImport: {path: /^import$/, elsewhere: "Import from Control4 Studio's page."},
 } as const;
 
 export type PostRoute = keyof typeof POST_ROUTES;
