@@ -1,6 +1,6 @@
 // The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
-// device list, Need attention with the offline device, a device's page, Recent with what its buttons last did, a
+// device list, Getting started with what is left and folded by hand, Need attention with the offline device, a device's page, Recent with what its buttons last did, a
 // change to a button and Save, an earlier version loaded and saved back, a device drawn with the LED alert it shows, a
 // remote's page, Studio's blueprint installed and the earlier copy put back, and the Zigbee2MQTT tab.
 //
@@ -116,6 +116,10 @@ const unsaved = `${q(".save-bar .btn.primary")} && !${q(".save-bar .btn.primary"
 const BLUEPRINT_BANNER = ".banner.blueprint-banner";
 const EARLIER_COPIES = "details.earlier-copies";
 const ANSWER_YES = ".dialog .dialog-btns .btn.danger";
+/** Getting started, at the top of the device list: the panel, one of its steps in a state (done, todo, waiting), and the steps left. */
+const STARTED = ".getting-started";
+const startStep = (id, state) => `${STARTED} .gs-step.${state}[data-step="${id}"]`;
+const stepsLeft = (n) => `${q(`${STARTED} .gs-left`)}?.textContent.trim() === "${n} of 6 steps left"`;
 
 /** Whether button 1 of the keypad held to dim before the test changed it. */
 let heldBefore;
@@ -126,6 +130,32 @@ const steps = [
         async () => {
             await send("Page.navigate", {url: base});
             await see("the device list", `${q(`a[href="#/device/${DEMO_KEYPAD}"] svg.drawing`)} && ${q(`a[href="#/remote/${DEMO_REMOTE}"]`)}`);
+        },
+    ],
+    [
+        "Getting started: what is left, and folded by hand",
+        async () => {
+            // the demo house has three steps left: a control4-z2m too old for its remotes, an older c4_device, a device without its events entity
+            await see("Getting started, with three steps left", stepsLeft(3));
+            await see("MQTT and Zigbee2MQTT ticked", `${q(startStep("mqtt", "done"))} && ${q(startStep("zigbee2mqtt", "done"))}`);
+            await see(
+                "the first step to do open, and only it: control4-z2m, with its update",
+                `document.querySelectorAll("${STARTED} .gs-step.open").length === 1 && ${withText(`${startStep("control4-z2m", "todo")}.open .gs-items button`, "Update to v0.5.0")}`,
+            );
+            await see(
+                "the blueprints step closed, saying what is wrong",
+                `${q(`${startStep("blueprints", "todo")} .gs-summary`)}?.textContent === "c4_device differs from Studio's"`,
+            );
+            if ((await api("blueprint")).same) throw new Error("The demo house's c4_device is Studio's already, under a step that says it differs.");
+            // the open panel speaks for the blueprint on the device list: its banner doesn't say the same above it
+            await see("no blueprint banner while the panel is open", `!${q(BLUEPRINT_BANNER)}`);
+            await click("Hide", q(`${STARTED} .gs-fold`));
+            await see(
+                "the panel folded to its line",
+                `${q(`${STARTED}.folded`)} && ${q("#gs-steps")}?.hidden && ${q(`${STARTED} .gs-fold`)}?.getAttribute("aria-expanded") === "false"`,
+            );
+            // folded, the banner is back: the step that installs from it, below, finds it on the device list
+            await see("the blueprint's banner again", withText(`${BLUEPRINT_BANNER} button`, "Install Studio's copy"));
         },
     ],
     [
@@ -253,6 +283,27 @@ const steps = [
             const {backups} = await api("blueprints/c4_device/backups");
             if (backups.length !== 2 || !backups[0].studios || !backups[1].current)
                 throw new Error(`Put back, but the copies kept aren't Studio's, then the one put back: ${JSON.stringify(backups)}`);
+        },
+    ],
+    [
+        "Getting started: Studio's c4_device installed from it ticks its step",
+        async () => {
+            // still folded, as it was left: nothing else went missing. The copy put back above is the older one again
+            await see("Getting started still folded", q(`${STARTED}.folded`));
+            await click("Show", q(`${STARTED} .gs-fold`));
+            await see("the panel open, and no blueprint banner", `${stepsLeft(3)} && !${q("#gs-steps")}?.hidden && !${q(BLUEPRINT_BANNER)}`);
+            const install = withText(`${startStep("blueprints", "todo")}.open .gs-items button`, "Install Studio's copy");
+            await click("The blueprints step", q(`${startStep("blueprints", "todo")} .gs-line`));
+            await see("the blueprints step open, with Studio's copy to install", install);
+            await click("Install Studio's copy", install);
+            await see("the question before the install", q(ANSWER_YES));
+            await click("Install", q(ANSWER_YES));
+            await see("the blueprints step ticked, and two steps left", `${q(startStep("blueprints", "done"))} && ${stepsLeft(2)} && !${q(ANSWER_YES)}`);
+            await see("the step closed again, and no banner", `!${q(`${startStep("blueprints", "done")}.open`)} && !${q(BLUEPRINT_BANNER)}`);
+            if (!(await api("blueprint")).same) throw new Error("Ticked, but the server doesn't have Studio's copy.");
+            const {steps: served, next} = await api("getting-started");
+            if (served.find((x) => x.id === "blueprints")?.state !== "done" || next !== "control4-z2m")
+                throw new Error(`Ticked, but the server's steps don't say so: ${JSON.stringify(served.map((x) => [x.id, x.state]))}`);
         },
     ],
     [

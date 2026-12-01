@@ -5,7 +5,47 @@ Control4 Studio shows every Control4 wall device that its c4_device blueprint wo
 switches, the fireplace switch, the fan controller and the switched outlet. It shows the SR250 and SR260 remotes too,
 which its c4_remote blueprint works with (see **Remotes** below).
 
-Open it from the sidebar. Pick a device to see it drawn as it sits on the wall:
+## Getting started
+
+Open Control4 Studio from the sidebar. While something is still missing, the device list has a **Getting started**
+panel at its top: one line for each step, in the order to do them. A step that is done is ticked. The first one that
+isn't is open: it says what is wrong, and has the button that fixes it where Studio can, or a link to this section
+where it can't. Click any line to open it. The steps follow the house, so a step ticks as soon as it is done.
+
+1. **Home Assistant's MQTT integration.** Add it in Home Assistant (**Settings → Devices & services → Add
+   integration → MQTT**), on the broker Zigbee2MQTT uses. Zigbee2MQTT's devices reach Home Assistant through it, and
+   Studio finds Zigbee2MQTT through it.
+2. **Zigbee2MQTT.** Studio lists every Zigbee2MQTT instance it finds on that broker. If it finds none, check that
+   Zigbee2MQTT is running and uses the same broker as Home Assistant's MQTT integration.
+3. **control4-z2m on Zigbee2MQTT.** [control4-z2m](https://github.com/home-controls/control4-z2m) is what lets
+   Zigbee2MQTT talk to Control4 devices. **Install** puts its newest release on an instance, and **Update** a newer one
+   where the release there is too old for something the house has (the menus on a remote's screen need 0.5.0). Studio
+   can do this only where `advanced.enable_external_js` is on in the instance's Zigbee2MQTT settings: turn it on there,
+   or install control4-z2m by hand as its own README says. Once one instance has control4-z2m, another without it is
+   marked **Optional**: Studio can't tell whether it has Control4 devices, because they only show once control4-z2m is
+   there. Install it there too if it has.
+4. **Studio's blueprints in Home Assistant.** **Install** adds a blueprint Home Assistant doesn't have, and
+   **Install Studio's copy** replaces one that differs from the copy Studio was built with (the copy it replaces is
+   kept, see **Putting a blueprint back** below). c4_device is for wall devices. c4_remote is **Optional** until the
+   house has a remote, and c4_kp_led_notify until it has an LED alert.
+5. **Your Control4 devices in Home Assistant.** Pair them in Zigbee2MQTT, on an instance with control4-z2m, with
+   Zigbee2MQTT's Home Assistant integration turned on. Each one shows in the list as soon as Home Assistant has it. A
+   device with no **Control4 events** entity can't run an automation: update control4-z2m on its Zigbee2MQTT instance,
+   and check that Zigbee2MQTT's Home Assistant integration is on.
+6. **A first device set up.** Pick a device in the list, click a button on its drawing, choose what it does, and
+   **Save**.
+
+When every step is done the panel goes. Devices that aren't set up yet don't keep it there: one device set up is
+enough, and the rest are counted under **Not set up**. If something goes missing later (a blueprint that differs after
+Studio is updated, a device without its events entity), the panel is back. **Hide** folds it to one line, which this
+browser remembers until something else goes missing; **Show** opens it again.
+
+On the device list the open panel speaks for the c4_device blueprint, so the blueprint's banner (see **Blueprint**
+below) isn't drawn above it. The banner shows there when the panel is folded or gone, and on every other page.
+
+## Devices
+
+Pick a device to see it drawn as it sits on the wall:
 
 - what each button does on a tap, a double, triple or quadruple tap, and a hold;
 - what its LED shows, in the colour and brightness the current states give it, by day and by night: on and off, the
@@ -178,11 +218,12 @@ the same repository, but Studio doesn't install them. To use them, see
   button after (**Check buttons**). The split up/down pair's halves are drawn left = position 6, right = 7; which
   is up is not confirmed on this model.
 - **Blueprint:** if Home Assistant's c4_device, c4_remote or c4_kp_led_notify blueprint differs from Studio's copy, or
-  isn't there, a banner says so and can install Studio's copy. Studio keeps the copy each install replaced, the last 10
-  of each blueprint (in the add-on's `/data/blueprint-backups`).
+  isn't there, a banner says so and can install Studio's copy, and so does **Getting started** on the device list.
+  Studio keeps the copy each install replaced, the last 10 of each blueprint (in the add-on's
+  `/data/blueprint-backups`).
 - **Putting a blueprint back:** to go back to a copy an install replaced, click **Earlier copies** in the blueprint's
-  banner. Once Home Assistant's copy matches Studio's the banner is gone: open **Earlier blueprint copies** at the foot
-  of the device list instead. Each copy says when it was replaced and how it differs from Studio's (the inputs only one
+  banner. Once Home Assistant's copy matches Studio's the banner is gone, and it isn't drawn on the device list while
+  Getting started is open there: open **Earlier blueprint copies** at the foot of the device list instead. Each copy says when it was replaced and how it differs from Studio's (the inputs only one
   of them has, and the defaults that differ). **Put back** asks first, then replaces the blueprint in Home Assistant
   with that copy and reloads automations. The copy it replaces is kept too, so a put-back can itself be put back.
 

@@ -7,6 +7,7 @@ import type {BlueprintCopies, BlueprintCopy, BlueprintStatus, StudioBlueprint} f
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
 import type {DeviceSetting} from "../../src/model/device-settings";
+import type {GettingStarted} from "../../src/model/getting-started";
 import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {RemoteConfig} from "../../src/model/remote-config";
 import type {RecentRuns} from "../../src/model/run-view";
@@ -267,10 +268,13 @@ export function connectEvents(): void {
         if (e.kind === "states") applyStates(e.states, e.list);
         else if (e.kind === "press") lastPress.value = {device: e.device, button: e.button, at: Date.now()};
         else if (e.kind === "key") lastKey.value = {device: e.device, button: e.button, at: Date.now()};
-        else if (e.kind === "z2m") loadZ2mSoon();
-        else {
+        else if (e.kind === "z2m") {
+            loadZ2mSoon();
+            loadGettingStartedSoon();
+        } else {
             inventoryVersion.value++;
             refreshListSoon(200);
+            loadGettingStartedSoon();
         }
     };
 }
@@ -318,6 +322,7 @@ export async function installBlueprint(): Promise<string | null> {
     if (!r.ok) return r.error;
     blueprint.value = r.body;
     loadBlueprintCopies("c4_device");
+    loadGettingStarted();
     return null;
 }
 
@@ -360,6 +365,7 @@ export async function installAlertBlueprint(): Promise<string | null> {
     if (!r.ok) return r.error;
     alertBlueprint.value = r.body;
     loadBlueprintCopies("c4_kp_led_notify");
+    loadGettingStarted();
     return null;
 }
 
@@ -413,6 +419,7 @@ export async function installRemoteBlueprint(): Promise<string | null> {
     if (!r.ok) return r.error;
     remoteBlueprint.value = r.body;
     loadBlueprintCopies("c4_remote");
+    loadGettingStarted();
     return null;
 }
 
@@ -442,6 +449,7 @@ export async function putBackBlueprint(name: StudioBlueprint, at: string): Promi
     if (r.ok) blueprintStatus[name].value = r.body;
     // whether it went or not, the list says what Studio has now
     await loadBlueprintCopies(name);
+    loadGettingStarted();
     return r.ok ? null : r.error;
 }
 
@@ -478,4 +486,33 @@ export async function startZ2mUpdate(tag: string, bases: string[]): Promise<stri
     if (!r.ok) return r.error;
     await loadZ2m();
     return null;
+}
+
+/** Installs Studio's copy of one of its blueprints into Home Assistant (another copy there is kept). */
+export function installStudioBlueprint(name: StudioBlueprint): Promise<string | null> {
+    return name === "c4_device" ? installBlueprint() : name === "c4_remote" ? installRemoteBlueprint() : installAlertBlueprint();
+}
+
+/** Getting started: what is in place and what to do next, as steps (src/model/getting-started.ts). Null until read. */
+export const gettingStarted = signal<GettingStarted | null>(null);
+/** Whether the steps have been asked for and answered, or couldn't be. */
+export const startAsked = signal(false);
+let startAsks = 0;
+/** Reads the steps again. They follow the house: an install, an update and a change to the devices each read them again. */
+export async function loadGettingStarted(): Promise<void> {
+    const ask = ++startAsks;
+    try {
+        const g = await get<GettingStarted>("getting-started");
+        // an answer that comes after a later one's is older news
+        if (ask === startAsks) gettingStarted.value = g;
+    } catch {
+        // the steps stay as they were: the list's own banner says when Home Assistant can't be read
+    }
+    startAsked.value = true;
+}
+let startRefresh: ReturnType<typeof setTimeout> | undefined;
+/** Reads the steps again soon, once for a burst of changes. */
+function loadGettingStartedSoon() {
+    clearTimeout(startRefresh);
+    startRefresh = setTimeout(() => loadGettingStarted(), 400);
 }

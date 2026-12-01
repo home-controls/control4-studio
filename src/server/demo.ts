@@ -9,7 +9,9 @@
  * report their battery, one dimmer is offline and a third remote's battery is low. For the drawings: two alerts are
  * showing (the washer's steady on Dimmer 2, the garage door's pulsing on Dimmer 20), Dimmer 23's top button is a Scene
  * whose set-up is wrong (the Fault colour), and Dimmer 19's LEDs follow its light's brightness, with its night from the
- * house's Night Mode and Night dim (DEMO_SET_UPS). Names, areas and states are invented.
+ * house's Night Mode and Night dim (DEMO_SET_UPS). For Getting started: every device is on the first Zigbee2MQTT
+ * instance (z2m-demo.ts), whose control4-z2m is an older one, which is why one device has no events entity. Names, areas
+ * and states are invented.
  */
 
 import type {Appearance} from "../model/appearance";
@@ -448,13 +450,12 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
         ledAlerts,
         automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => (a.id ? [a.id] : [])),
         others,
-        // the first keypad's keycaps are set (five, the last double height); the others are not
+        // every device is on the first Zigbee2MQTT instance (z2m-demo.ts); the first keypad's keycaps are set (five, the
+        // last double height), the others' are not
         z2m: Object.fromEntries(
-            devices.flatMap((d) => {
+            devices.map((d) => {
                 const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-                return d.model_id === "C4-KC120277"
-                    ? [[ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" ? {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"} : {}}]]
-                    : [];
+                return [ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" ? {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"} : {}}];
             }),
         ),
     };

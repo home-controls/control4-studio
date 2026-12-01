@@ -18,6 +18,8 @@
  *     save with turnOff then turns them off).
  * GET api/events: server-sent events, state changes, "the list changed", button and key presses (live only).
  * GET api/z2m: the Zigbee2MQTT instances, the control4-z2m release each runs, the releases on offer, the last update.
+ * GET api/getting-started: what is in place and what to do next, as steps (src/model/getting-started.ts), from the
+ *     same checks as api/z2m, api/blueprints/<name>, api/devices and api/remotes.
  * GET api/blueprint (c4_device), api/blueprints/c4_remote, api/blueprints/c4_kp_led_notify: Home Assistant's copy
  *     against Studio's. GET api/blueprints/<name>/backups: the earlier copies Studio keeps of one (the last 10), each
  *     with how it differs from Studio's.
@@ -40,15 +42,26 @@ import {fileURLToPath} from "node:url";
 import fixtures from "../../test/fixtures/c4-device-automations.json";
 import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
+import {gettingStarted} from "../model/getting-started";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
 import {readRemoteRules} from "../model/remote-config";
 import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
 import {decoded, readBody, refuse, send, sendBody, sendThrown} from "./answers";
 import {type Appearances, fileAppearances, memoryAppearances} from "./appearance";
 import {type Backups, fileBackups, memoryBackups} from "./backups";
-import {type BlueprintBackups, copiesOf, fileBlueprintBackups, type Installing, installCopy, memoryBlueprintBackups, putBack} from "./blueprint-backups";
+import {
+    type BlueprintBackups,
+    copiesOf,
+    fileBlueprintBackups,
+    type Installing,
+    installCopy,
+    memoryBlueprintBackups,
+    putBack,
+    STUDIO_BLUEPRINTS,
+} from "./blueprint-backups";
 import {compareBlueprints} from "./blueprint-check";
 import {DEMO_LOOKS, demoSnapshot} from "./demo";
+import {startBlueprint, startFacts} from "./getting-started";
 import {endpointFromEnv} from "./ha";
 import {deviceDetail, devicePreviews, listDevices} from "./inventory";
 import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
@@ -110,10 +123,20 @@ const store: Store | undefined = live ?? demoHouse;
 function makeUpdater(): Updater | undefined {
     if (live?.mqtt) return updater(live.mqtt, githubReleases());
     if (!demoHouse) return undefined;
+    const house = demoHouse;
     const d = demoZ2m();
-    return updater(d.mqtt, d.releases);
+    const u = updater(d.mqtt, d.releases);
+    // as in a house: once control4-z2m is put on an instance, its devices that had no Control4 events entity get one
+    u.subscribe(() => {
+        void u.overview().then((o) => {
+            for (const s of o.job?.steps ?? []) if (s.state === "done") house.control4Updated(s.base);
+        });
+    });
+    return u;
 }
 const z2m = makeUpdater();
+// the instances are heard of a moment after Studio starts listening: start now, so the first page finds them
+z2m?.overview().catch(() => {});
 /** What the Zigbee2MQTT page is told when Home Assistant gives Studio no MQTT. */
 const NO_MQTT = "No MQTT through Home Assistant: is its MQTT integration set up?";
 /** Home Assistant's blueprints, through the add-on's read-only homeassistant_config map (not there outside the add-on). */
@@ -290,6 +313,18 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         return send(req, res, 200, {path: at, backups: await copiesOf(blueprintCopies, name, installed, BUNDLED[name])});
     }
     if (route === "z2m") return z2m ? send(req, res, 200, await z2m.overview()) : send(req, res, 501, {error: NO_MQTT});
+    if (route === "getting-started") {
+        const house = await store.snapshot();
+        const checks = await Promise.all(
+            STUDIO_BLUEPRINTS.map(async (name) => {
+                const {at, installed} = await blueprintAt(store, name);
+                const known = (await store.blueprintPath(house, name)) !== undefined;
+                return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], __VERSION__), known)] as const;
+            }),
+        );
+        const blueprints = Object.fromEntries(checks) as Record<StudioBlueprint, ReturnType<typeof startBlueprint>>;
+        return send(req, res, 200, gettingStarted(startFacts(house, z2m ? await z2m.overview() : undefined, blueprints)));
+    }
 
     const snap = await store.snapshot();
     if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue)});

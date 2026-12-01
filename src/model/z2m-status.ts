@@ -45,6 +45,8 @@ export interface JobView {
 }
 
 export interface Overview {
+    /** Why Studio can't listen to MQTT through Home Assistant (it has no MQTT integration, say); absent when it can. */
+    mqttError?: string;
     instances: InstanceView[];
     releases: ReleaseInfo[];
     releasesError?: string;
