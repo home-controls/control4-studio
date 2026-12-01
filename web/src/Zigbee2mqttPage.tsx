@@ -3,13 +3,47 @@
 // on one that has external JS on but no control4-z2m. Each push is proven by the instance's own status, and undone
 // when it can't be (the server's z2m-deploy.ts); the run shows as it goes.
 import {useEffect, useState} from "preact/hooks";
-import {compareVersions} from "../../src/model/z2m-status";
+import {compareVersions, type ReleaseInfo} from "../../src/model/z2m-status";
 import {type InstanceView, type JobView, loadZ2m, meta, startZ2mUpdate, z2m, z2mError} from "./api";
 import {ask} from "./kit/dialog";
 import {toast} from "./kit/toast";
 import {Card, Chip, Empty} from "./kit/ui";
 
 const RELEASES = "https://github.com/home-controls/control4-z2m/releases";
+
+/**
+ * Asks before a control4-z2m release is put on instances, saying what Studio will do and how it knows it worked. True to
+ * go ahead. Getting started asks the same before its own Install and Update.
+ */
+export async function confirmZ2mUpdate(release: Pick<ReleaseInfo, "tag" | "version" | "candidate">, bases: string[], install: boolean): Promise<boolean> {
+    const names = bases.join(", ");
+    const ok = await ask({
+        title: install
+            ? `Install control4-z2m ${release.tag} on ${names}?`
+            : `Put control4-z2m ${release.tag} on ${bases.length === 1 ? names : `${bases.length} instances`}?`,
+        body: (
+            <>
+                <p>
+                    Studio downloads the release from GitHub, checks it against its SHA256SUMS, and saves the converter, then the extension, on{" "}
+                    {bases.length === 1 ? "the instance" : "each instance in turn"} ({names}). Zigbee2MQTT loads them at once: it doesn't restart, and neither
+                    does the coordinator.
+                </p>
+                <p>
+                    It counts only when the instance's own status reports the new build with no new problem. If it doesn't, Studio puts back what was there
+                    before{install ? " (on a first install, removes the files again)" : ""} and stops.
+                </p>
+                {release.candidate && (
+                    <p class="warn-text">
+                        {release.tag} is a release candidate: it is for testing, before {release.version.replace(/-rc.*$/, "")} is released.
+                    </p>
+                )}
+            </>
+        ),
+        confirm: install ? "Install" : "Update",
+        danger: release.candidate,
+    });
+    return ok !== null;
+}
 
 export function Zigbee2mqttPage() {
     useEffect(() => {
@@ -28,34 +62,7 @@ export function Zigbee2mqttPage() {
     const toUpdate = o.instances.filter(behindChosen);
 
     async function go(bases: string[], install: boolean) {
-        if (!release) return;
-        const names = bases.join(", ");
-        const ok = await ask({
-            title: install
-                ? `Install control4-z2m ${release.tag} on ${names}?`
-                : `Put control4-z2m ${release.tag} on ${bases.length === 1 ? names : `${bases.length} instances`}?`,
-            body: (
-                <>
-                    <p>
-                        Studio downloads the release from GitHub, checks it against its SHA256SUMS, and saves the converter, then the extension, on{" "}
-                        {bases.length === 1 ? "the instance" : "each instance in turn"} ({names}). Zigbee2MQTT loads them at once: it doesn't restart, and
-                        neither does the coordinator.
-                    </p>
-                    <p>
-                        It counts only when the instance's own status reports the new build with no new problem. If it doesn't, Studio puts back what was there
-                        before{install ? " (on a first install, removes the files again)" : ""} and stops.
-                    </p>
-                    {release.candidate && (
-                        <p class="warn-text">
-                            {release.tag} is a release candidate: it is for testing, before {release.version.replace(/-rc.*$/, "")} is released.
-                        </p>
-                    )}
-                </>
-            ),
-            confirm: install ? "Install" : "Update",
-            danger: release.candidate,
-        });
-        if (!ok) return;
+        if (!release || !(await confirmZ2mUpdate(release, bases, install))) return;
         const err = await startZ2mUpdate(release.tag, bases);
         if (err) toast(err, "error");
     }
@@ -67,6 +74,7 @@ export function Zigbee2mqttPage() {
                     control4-z2m {o.latest.tag} is out: {o.behind} instance{o.behind === 1 ? " runs" : "s run"} an older release.
                 </div>
             )}
+            {o.mqttError && <div class="note warn">Studio can't use MQTT through Home Assistant: {o.mqttError}</div>}
             {o.releasesError && <div class="note warn">Can't list control4-z2m's releases: {o.releasesError}</div>}
             {o.job && <JobCard job={o.job} />}
             <Card

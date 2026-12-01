@@ -1196,6 +1196,131 @@ div.simple-fields > .seg {
     color: var(--info);
 }
 
+/* ---------------------------------------------------------------- Getting started, at the top of the device list */
+
+.getting-started {
+    margin-bottom: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+}
+.gs-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+}
+.gs-heading {
+    margin: 0;
+}
+.gs-head .gs-fold {
+    margin-left: auto;
+    padding: 0;
+}
+.gs-steps {
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+}
+.gs-step + .gs-step {
+    border-top: 1px solid var(--border);
+}
+/* a step's line: its mark (a tick, or its number), its title and where it stands, and a chevron that says it opens */
+.gs-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    width: 100%;
+    padding: var(--space-1\.5) 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.gs-mark {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+/* the title, then where it stands, as one run of words: on a narrow screen they wrap together, beside the mark */
+.gs-words {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.45;
+}
+.gs-title {
+    margin-right: var(--space-2);
+    font-weight: 600;
+}
+.gs-summary {
+    color: var(--muted);
+}
+.gs-line::after {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin: 0 var(--space-1);
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
+    transform: rotate(-45deg);
+    transition: transform 0.2s ease;
+    opacity: 0.7;
+}
+.gs-step.open > .gs-line::after {
+    transform: rotate(45deg);
+}
+/* done: ticked, and quiet */
+.gs-step.done .gs-mark {
+    background: var(--ok-soft);
+    color: var(--ok);
+}
+.gs-step.done .gs-title {
+    font-weight: 400;
+}
+/* waiting for an earlier step: nothing to do here yet */
+.gs-step.waiting .gs-mark {
+    background: var(--surface-2);
+    color: var(--muted);
+}
+.gs-step.waiting .gs-title {
+    font-weight: 400;
+    color: var(--muted);
+}
+/* under the title, not the mark */
+.gs-body {
+    padding: 0 0 var(--space-3) calc(22px + var(--space-2));
+    animation: fold-in 0.18s ease-out backwards;
+}
+.gs-about {
+    margin: 0 0 var(--space-2);
+}
+.gs-items > li {
+    justify-content: space-between;
+    gap: var(--space-1\.5) var(--space-3);
+}
+.gs-items .gs-text {
+    flex: 1 1 320px;
+    min-width: 0;
+    line-height: 1.45;
+}
+.gs-items > li.optional .gs-text {
+    color: var(--muted);
+}
+.gs-items .btn {
+    flex: none;
+}
+.gs-run {
+    margin: var(--space-2) 0 0;
+}
+
 /* ---------------------------------------------------------------- a page that could not be drawn (PageError) */
 
 .page-error pre {
