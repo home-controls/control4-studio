@@ -12,6 +12,7 @@ import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {RemoteConfig} from "../../src/model/remote-config";
 import type {RecentRuns} from "../../src/model/run-view";
 import type {ScreenLook} from "../../src/model/screen-preview";
+import type {UnsupportedDevice} from "../../src/model/unsupported";
 import type {InstanceView, JobView, Overview} from "../../src/model/z2m-status";
 import type {DeviceDetail, DevicePreview, DeviceSummary} from "../../src/server/inventory";
 import type {MovePlan} from "../../src/server/remote-move";
@@ -32,6 +33,7 @@ export type {
     RemoteDetail,
     RemoteSummary,
     ScreenLook,
+    UnsupportedDevice,
 };
 
 /** c4_remote's catalogue as JSON, with the tables its rules use (src/model/remote-config.ts's RemoteRules). */
@@ -92,6 +94,8 @@ export const catalogue = signal<CatalogueJson | null>(null);
 export const alertCatalogue = signal<CatalogueJson | null>(null);
 export const devices = signal<DeviceSummary[] | null>(null);
 export const previews = signal<Record<string, Preview>>({});
+/** The Control4 devices Studio can't set up, and why (src/server/unsupported.ts). */
+export const unsupported = signal<UnsupportedDevice[]>([]);
 export const loadError = signal<string | null>(null);
 /** The device pages opened so far, by device id. */
 export const details = signal<Record<string, Loaded>>({});
@@ -118,11 +122,12 @@ export async function loadAll(): Promise<void> {
                 get<CatalogueJson>("alert-catalogue"),
             ]);
         const [r, rr] = await Promise.all([
-            get<{devices: DeviceSummary[]; previews: Record<string, Preview>}>("devices"),
+            get<{devices: DeviceSummary[]; previews: Record<string, Preview>; unsupported?: UnsupportedDevice[]}>("devices"),
             get<{remotes: RemoteSummary[]; previews: Record<string, {screen: ScreenLook}>}>("remotes"),
         ]);
         devices.value = r.devices;
         previews.value = r.previews;
+        unsupported.value = r.unsupported ?? [];
         remotes.value = rr.remotes;
         remotePreviews.value = rr.previews;
     } catch (e) {

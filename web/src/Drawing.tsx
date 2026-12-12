@@ -313,7 +313,7 @@ function capKeys(p: Props, caps: Cap[]): Parts {
     return {body, spots, engravings};
 }
 
-/** KP3-Z / KP6-Z: one column of wide keys, or two columns of square ones, an LED bar centred near each key's top. */
+/** KP2-Z / KP3-Z / KP6-Z: one column of wide keys, or two columns of square ones, an LED bar centred near each key's top. */
 function gridKeys(p: Props, columns: number): Parts {
     const body: ComponentChildren[] = [];
     const spots: Spot[] = [];
@@ -462,7 +462,7 @@ export function Drawing(p: Props) {
                   ? capKeys(p, p.caps)
                   : kind === "C4-KP6-Z"
                     ? gridKeys(p, 2)
-                    : kind === "C4-KP3-Z"
+                    : kind === "C4-KP3-Z" || kind === "C4-KP2-Z"
                       ? gridKeys(p, 1)
                       : stackedKeys(p, kind === "C4-4SF120");
     const glowText = p.night && p.backlight !== null && p.backlight > 0;

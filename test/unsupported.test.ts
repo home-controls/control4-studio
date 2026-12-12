@@ -1,0 +1,102 @@
+// The Control4 devices Studio can't set up (src/server/unsupported.ts): every one is listed with why, so none is left
+// out of Studio without a word, above all a device that has just joined and that control4-z2m can't name yet.
+import fs from "node:fs";
+import path from "node:path";
+
+import {describe, expect, it} from "vitest";
+
+import type {Inputs} from "../src/model/device-config";
+import {demoSnapshot} from "../src/server/demo";
+import type {DeviceEntry, HaSnapshot} from "../src/server/inventory";
+import {listDevices} from "../src/server/inventory";
+import {listRemotes} from "../src/server/remotes";
+import {GENERIC_MODEL, listUnsupported, whyUnsupported} from "../src/server/unsupported";
+
+const ROOT = path.resolve(__dirname, "..");
+const fixtures: Inputs[] = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "c4-device-automations.json"), "utf8"));
+
+/** The demo house with one more device. */
+function withDevice(entry: Partial<DeviceEntry> & {id: string}, change?: (snap: HaSnapshot) => void): HaSnapshot {
+    const snap = demoSnapshot(fixtures);
+    snap.devices.push({...snap.devices[0], name_by_user: null, area_id: null, ...entry});
+    change?.(snap);
+    return snap;
+}
+
+/** The one device of `id` among those Studio can't set up, or undefined. */
+const theOne = (snap: HaSnapshot, id: string) => listUnsupported(snap).find((u) => u.id === id);
+
+describe("the Control4 devices Studio can't set up", () => {
+    it("are, in the demo house, just the device that has just joined: every other is a model the blueprints take", () => {
+        expect(listUnsupported(demoSnapshot(fixtures)).map((u) => [u.name, u.model, u.reportedModel])).toEqual([["Just joined", GENERIC_MODEL, null]]);
+    });
+
+    it("no longer include the KP2-Z, which c4_device takes", () => {
+        const snap = withDevice({id: "9".repeat(32), model_id: "C4-KP2-Z", name: "Guest keypad"});
+        expect(theOne(snap, "9".repeat(32))).toBeUndefined();
+        expect(listDevices(snap).find((d) => d.id === "9".repeat(32))?.modelName).toBe("2-button keypad");
+    });
+
+    it("include a model control4-z2m supports and the blueprints don't, and say so", () => {
+        const snap = withDevice({id: "a".repeat(32), model_id: "C4-KD120", name: "Hall keypad dimmer"});
+        expect(theOne(snap, "a".repeat(32))).toEqual({
+            id: "a".repeat(32),
+            name: "Hall keypad dimmer",
+            area: null,
+            model: "C4-KD120",
+            reportedModel: null,
+            why: "control4-z2m supports the C4-KD120, but Studio's blueprints can't set it up yet.",
+        });
+        expect(listDevices(snap).some((d) => d.id === "a".repeat(32))).toBe(false);
+    });
+
+    it("include a device that has just joined, before its check-in names its model", () => {
+        const u = theOne(withDevice({id: "b".repeat(32), model_id: GENERIC_MODEL, name: "0x000fff0000aaaaaa"}), "b".repeat(32));
+        expect(u?.model).toBe(GENERIC_MODEL);
+        expect(u?.reportedModel).toBeNull();
+        expect(u?.why).toMatch(/^control4-z2m doesn't know its model yet\. Press one of its buttons/);
+    });
+
+    it("name the model a device checked in as, when this control4-z2m doesn't support it", () => {
+        const id = "c".repeat(32);
+        const snap = withDevice({id, model_id: GENERIC_MODEL, name: "New thing"}, (s) => {
+            s.entities.push(
+                {
+                    entity_id: "sensor.new_thing_reported_model",
+                    device_id: id,
+                    unique_id: "0x000fff0000cccccc_reported_model_zigbee2mqtt",
+                    platform: "mqtt",
+                    disabled_by: null,
+                },
+                {
+                    entity_id: "text.new_thing_c4_model",
+                    device_id: id,
+                    unique_id: "0x000fff0000cccccc_c4_model_zigbee2mqtt",
+                    platform: "mqtt",
+                    disabled_by: null,
+                },
+            );
+            s.states["sensor.new_thing_reported_model"] = {state: "C4-KCZ-1", attributes: {}};
+        });
+        const u = theOne(snap, id);
+        expect(u?.reportedModel).toBe("C4-KCZ-1");
+        expect(u?.why).toBe("It checked in as a C4-KCZ-1, which this control4-z2m doesn't support yet. Update control4-z2m, or ask for the model to be added.");
+    });
+
+    it("leave out remotes and other makers' devices", () => {
+        const snap = withDevice({id: "d".repeat(32), model_id: "C4-SR260", name: "Remote"}, (s) =>
+            s.devices.push({...s.devices[0], id: "e".repeat(32), model_id: "MS-105Z", manufacturer: "Moes", name: "Puck"}),
+        );
+        expect(theOne(snap, "d".repeat(32)) ?? theOne(snap, "e".repeat(32))).toBeUndefined();
+        expect(listRemotes(snap).some((r) => r.id === "d".repeat(32))).toBe(true);
+    });
+
+    it("take a Control4 model by its name when Home Assistant has no manufacturer for it", () => {
+        const u = theOne(withDevice({id: "f".repeat(32), model_id: "C4-FPD120", manufacturer: null, name: "Dimmer"}), "f".repeat(32));
+        expect(u?.model).toBe("C4-FPD120");
+    });
+
+    it("say plainly when neither control4-z2m nor Studio knows a model", () => {
+        expect(whyUnsupported("C4-NEW1", null)).toBe("Neither control4-z2m nor Studio knows the C4-NEW1.");
+    });
+});

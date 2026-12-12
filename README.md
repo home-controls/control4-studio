@@ -178,6 +178,7 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 | C4-APD120 | Adaptive phase dimmer |
 | C4-SW120277 | Switch |
 | C4-FS1-Z | Fireplace switch |
+| C4-KP2-Z | 2-button keypad (control4-z2m's support not yet tried on a real one) |
 | C4-KP3-Z | 3-button keypad |
 | C4-KP6-Z | 6-button keypad |
 | C4-KC120277 | Configurable keypad |
@@ -185,6 +186,9 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 | LOZ-5S1-W | Switched outlet |
 | C4-SR260 | SR260 remote |
 | C4-SR250B | SR250 remote (not yet tried on a real one) |
+
+Any other Control4 device in Home Assistant is listed under **Can't be set up here yet**, with why. A device that has
+just joined is there too until its check-in names its model.
 
 ## What you need
 
