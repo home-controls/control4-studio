@@ -780,6 +780,15 @@ describe("the LEDs", () => {
         ]);
     });
 
+    it("a KP2-Z, a keypad and no paddle, paints both its LEDs: button_1 (top) and button_2 (bottom)", () => {
+        const kp2 = c4Device({model: "C4-KP2-Z", buttons: {1: hall, 2: kitchen}});
+        expect(kp2.on(change("light.hall", 200)).leds).toEqual([
+            {buttons: "button_1", color: "Green", brightness: 75},
+            {buttons: "button_2", color: "Off", brightness: 15},
+        ]);
+        expect(kp2.on(boot()).leds).toEqual([{buttons: "button_1,button_2", color: "Off", brightness: 15}]);
+    });
+
     it.each(["C4-APD120", "C4-SW120277"])("a %s's paddle LEDs are button_1 (top) and button_2 (bottom), as a DIM1-Z's", (model) => {
         const dev = c4Device({model, buttons: {1: hall, 2: kitchen}});
         expect(dev.on(change("light.hall", 200)).leds).toEqual([
