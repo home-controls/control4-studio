@@ -279,21 +279,9 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
             inputs: {...inputs, ...DEMO_SET_UPS[i + 1], c4_device: d.id},
         });
     });
-    for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-KP2-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
+    for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
         addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
     addDevice("C4-DIM1-Z", "Old extension dimmer", false);
-    // a device that has just joined: until its check-in names its model, control4-z2m gives it its generic one, no events
-    // entity, and an empty "Reported model" reading (src/server/unsupported.ts)
-    const joined = addDevice(GENERIC_MODEL, "Just joined", false);
-    entities.push({
-        entity_id: "sensor.just_joined_reported_model",
-        device_id: joined.id,
-        unique_id: `${joined.identifiers[0][1].replace("zigbee2mqtt_", "")}_reported_model_zigbee2mqtt`,
-        platform: "mqtt",
-        disabled_by: null,
-        entity_category: "diagnostic",
-    });
-    states["sensor.just_joined_reported_model"] = {state: "unknown", attributes: {friendly_name: "Just joined Reported model"}};
 
     // Two remotes, with their screens' text entities as control4-z2m exposes them (only an SR260 has a text colour),
     // and the players they drive: an SR260 set up with c4_remote, an SR250 still on the older remote blueprints.
@@ -391,6 +379,20 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
                 inputs: {...inputs, c4_device: d.id},
             });
     });
+    // the models added since, after every other device so those keep their ids: a KP2-Z, not set up
+    addDevice("C4-KP2-Z", `New ${MODEL_NAMES["C4-KP2-Z"].replace("Control4 ", "")}`);
+    // a device that has just joined: until its check-in names its model, control4-z2m gives it its generic one, no events
+    // entity, and an empty "Reported model" reading (src/server/unsupported.ts)
+    const joined = addDevice(GENERIC_MODEL, "Just joined", false);
+    entities.push({
+        entity_id: "sensor.just_joined_reported_model",
+        device_id: joined.id,
+        unique_id: `${joined.identifiers[0][1].replace("zigbee2mqtt_", "")}_reported_model_zigbee2mqtt`,
+        platform: "mqtt",
+        disabled_by: null,
+        entity_category: "diagnostic",
+    });
+    states["sensor.just_joined_reported_model"] = {state: "unknown", attributes: {friendly_name: "Just joined Reported model"}};
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],
