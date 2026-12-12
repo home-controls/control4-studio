@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.2
+
+A remote's key can show a menu and run its action too.
+
+- **Also run the key's action.** Before, a key with a menu showed it instead of its action, so Watch could list the
+  TV's apps or turn on the TV, the receiver and the projector, not both. A menu now has **Also run the key's action**:
+  on, a press runs the key's action first, once, then shows the menu. It is off unless you turn it on, so a remote
+  set up before does what it did. Install Studio's copy of the c4_remote blueprint (the banner offers it) to use it
+  from Home Assistant's own form too.
+- **Moving from the older remote blueprints keeps both.** A key that ran an action and opened a menu (Watch with
+  `on_watch` and the Watch menu) used to lose its action in the move, listed under what doesn't move. It now keeps
+  it, with the menu's new switch on.
+
 ## 0.8.1
 
 No Control4 device is left out of Studio without a word, and the 2-button keypad can be set up.

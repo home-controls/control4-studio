@@ -167,7 +167,9 @@ tried yet: its tests replay recordings of what an SR250 sends.
   when they have no command, and Mute only to a player that can mute. Only the arrows, volume, channel, page, rewind
   and fast forward repeat while held: a held 5 types one 5.
 - **Menus**, up to six. Each has the key that shows it (instead of its command or action), a title (blank: the key's
-  name), and what's in it:
+  name), and what's in it. **Also run the key's action** runs the key's action as well, first, once per press: Watch
+  turns the TV and the receiver on, then lists the TV's apps. Off, the action runs only while the menu has nothing to
+  list.
   - **Items of your own:** up to eight, each a label and an action.
   - **A media player's sources** (its apps or inputs), opening on the one playing, with some left out (`HDMI 1|Settings`).
     A player that is asleep and reports none is turned on first.

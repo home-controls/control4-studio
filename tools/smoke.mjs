@@ -343,6 +343,21 @@ const steps = [
             await click("The remote's card", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
             await see("the remote's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(remote.name)}`);
             await see("the remote's drawing", q(`${EDITING} .drawing-card svg`));
+
+            // menu 1 (on List) can run List's action first: the switch marks the menu edited, and turned back it isn't
+            const runsAction = q(`#menu-1 button[role="switch"][aria-label="Menu 1: also run the key's action"]`);
+            await click("Menu 1", q("#menu-1 > summary"));
+            await see("menu 1 open, with its switch off", `${q("#menu-1")}?.open && ${runsAction}?.getAttribute("aria-checked") === "false"`);
+            await click("Also run the key's action", runsAction);
+            await see(
+                "the switch on, and menu 1 edited",
+                `${runsAction}?.getAttribute("aria-checked") === "true" && ${withText("#menu-1 > summary", "edited")}`,
+            );
+            await click("Also run the key's action, back off", runsAction);
+            await see(
+                "the switch off, and menu 1 as it was",
+                `${runsAction}?.getAttribute("aria-checked") === "false" && !${withText("#menu-1 > summary", "edited")}`,
+            );
         },
     ],
     [

@@ -86,6 +86,24 @@ describe("c4_remote's menus", () => {
             expect(remote(custom).press("select")).toEqual([{action: "remote.send_command", target: {entity_id: NAV}, data: {command: ["select"]}}]);
         });
 
+        it("runs the key's action as well, before the menu shows, when the menu says so; once per press", () => {
+            const both = {...custom, list_action: A3, menu_1_action_first: true};
+            const r = remote(both);
+            const runs = r.runs(r.payload("list_press"));
+            expect(acted(runs)).toEqual(A3);
+            expect(shown(runs)).toEqual([{title: "List", items: ["Movie", "Dinner"], selected_index: 0, tag: "menu_1"}]);
+            const calls = runs[0].calls.map((c) => c.action);
+            expect(calls.indexOf("script.turn_on")).toBeLessThan(calls.indexOf("mqtt.publish"));
+            expect(r.runs(r.payload("list_hold")).every((run) => !run.passes)).toBe(true);
+        });
+
+        it("without that, the key's action runs only while the menu has nothing to list", () => {
+            const r = remote({...custom, list_action: A3});
+            expect(acted(r.runs(r.payload("list_press")))).toEqual([]);
+            expect(remote({menu_1_kind: "custom", list_action: A3}).press("list")).toEqual(A3);
+            expect(remote({menu_1_kind: "custom", list_action: A3, menu_1_action_first: true}).press("list")).toEqual(A3);
+        });
+
         it("on a remote with two menus on one key, shows the first that has anything to list", () => {
             const r = remote({menu_1_kind: "custom", menu_2_key: "list", menu_2_item_1: "Second", menu_2_action_1: A1});
             expect(shown(r.runs(r.payload("list_press")))[0]).toMatchObject({items: ["Second"], tag: "menu_2"});

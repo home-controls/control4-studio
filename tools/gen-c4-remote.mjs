@@ -409,7 +409,7 @@ function menuSection(n) {
       input:
         menu_${n}_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -417,6 +417,15 @@ function menuSection(n) {
                 - label: Not shown
                   value: none
 ${MENU_KEYS.map(([key, label]) => `                - label: ${y(label)}\n                  value: ${key}`).join("\n")}
+        menu_${n}_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_${n}_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -520,7 +529,8 @@ const DESC = `  name: Control4 Remote (SR250 / SR260) - Zigbee2MQTT
 
 
     MENUS. Up to ${MENUS} menus on the remote's screen, each shown by a key you
-    pick (instead of that key's action or command): items of your own, each
+    pick (instead of that key's command, and of its action unless the menu
+    runs that first): items of your own, each
     running an action; a media player's sources; entities to switch, with a
     light's levels, a fan's speeds and a thermostat's modes one level down; or
     rooms to switch the remote to (kept in the room helper, which Entities
@@ -1093,7 +1103,8 @@ ${Array.from({length: ITEMS}, (_, j) => `        - !input menu_${i + 1}_item_${j
       exclude: !input menu_${i + 1}_exclude
       entities: !input menu_${i + 1}_entities
       follow_room: !input menu_${i + 1}_follow_room
-      areas: !input menu_${i + 1}_areas`,
+      areas: !input menu_${i + 1}_areas
+      action_first: !input menu_${i + 1}_action_first`,
 ).join("\n")}
   menu_timeout: !input menu_timeout
 ${MENU_VARIABLES}
@@ -1114,9 +1125,13 @@ const transportBranches = Object.entries(TRANSPORT)
     .join("\n");
 
 const KEY_ACTIONS = `  - choose:
-      # A key with a menu shows it, instead of its action or command.
+      # A key with a menu shows it, instead of its command. Its action runs first if the menu says so, else not at all.
       - conditions: "{{ menu_n > 0 }}"
         sequence:
+          - if: "{{ has_action and menus[menu_n - 1].action_first }}"
+            then:
+              - choose:
+${indent(actionBranches, 10)}
 ${indent(SHOW_MENU, 10)}
       # A key's action runs instead of its command.
 ${actionBranches}

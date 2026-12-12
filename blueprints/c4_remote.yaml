@@ -34,7 +34,8 @@ blueprint:
 
 
     MENUS. Up to 6 menus on the remote's screen, each shown by a key you
-    pick (instead of that key's action or command): items of your own, each
+    pick (instead of that key's command, and of its action unless the menu
+    runs that first): items of your own, each
     running an action; a media player's sources; entities to switch, with a
     light's levels, a fan's speeds and a thermostat's modes one level down; or
     rooms to switch the remote to (kept in the room helper, which Entities
@@ -903,7 +904,7 @@ blueprint:
       input:
         menu_1_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -982,6 +983,15 @@ blueprint:
                   value: star
                 - label: "#"
                   value: hash
+        menu_1_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_1_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -1132,7 +1142,7 @@ blueprint:
       input:
         menu_2_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -1211,6 +1221,15 @@ blueprint:
                   value: star
                 - label: "#"
                   value: hash
+        menu_2_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_2_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -1361,7 +1380,7 @@ blueprint:
       input:
         menu_3_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -1440,6 +1459,15 @@ blueprint:
                   value: star
                 - label: "#"
                   value: hash
+        menu_3_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_3_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -1590,7 +1618,7 @@ blueprint:
       input:
         menu_4_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -1669,6 +1697,15 @@ blueprint:
                   value: star
                 - label: "#"
                   value: hash
+        menu_4_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_4_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -1819,7 +1856,7 @@ blueprint:
       input:
         menu_5_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -1898,6 +1935,15 @@ blueprint:
                   value: star
                 - label: "#"
                   value: hash
+        menu_5_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_5_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -2048,7 +2094,7 @@ blueprint:
       input:
         menu_6_key:
           name: Shown by
-          description: The key that shows this menu, instead of its action or command.
+          description: The key that shows this menu, instead of its command, and instead of its action unless the switch below is on.
           default: none
           selector:
             select:
@@ -2127,6 +2173,15 @@ blueprint:
                   value: star
                 - label: "#"
                   value: hash
+        menu_6_action_first:
+          name: Also run the key's action
+          description: >-
+            The key's action runs as well, once per press, before the menu
+            shows: to turn on what the menu is for. Off, the action runs only
+            while this menu has nothing to list.
+          default: false
+          selector:
+            boolean: {}
         menu_6_title:
           name: Title
           description: The menu's title on the screen. Leave empty for the key's name.
@@ -2652,6 +2707,7 @@ variables:
       entities: !input menu_1_entities
       follow_room: !input menu_1_follow_room
       areas: !input menu_1_areas
+      action_first: !input menu_1_action_first
     - key: !input menu_2_key
       title: !input menu_2_title
       kind: !input menu_2_kind
@@ -2669,6 +2725,7 @@ variables:
       entities: !input menu_2_entities
       follow_room: !input menu_2_follow_room
       areas: !input menu_2_areas
+      action_first: !input menu_2_action_first
     - key: !input menu_3_key
       title: !input menu_3_title
       kind: !input menu_3_kind
@@ -2686,6 +2743,7 @@ variables:
       entities: !input menu_3_entities
       follow_room: !input menu_3_follow_room
       areas: !input menu_3_areas
+      action_first: !input menu_3_action_first
     - key: !input menu_4_key
       title: !input menu_4_title
       kind: !input menu_4_kind
@@ -2703,6 +2761,7 @@ variables:
       entities: !input menu_4_entities
       follow_room: !input menu_4_follow_room
       areas: !input menu_4_areas
+      action_first: !input menu_4_action_first
     - key: !input menu_5_key
       title: !input menu_5_title
       kind: !input menu_5_kind
@@ -2720,6 +2779,7 @@ variables:
       entities: !input menu_5_entities
       follow_room: !input menu_5_follow_room
       areas: !input menu_5_areas
+      action_first: !input menu_5_action_first
     - key: !input menu_6_key
       title: !input menu_6_title
       kind: !input menu_6_kind
@@ -2737,6 +2797,7 @@ variables:
       entities: !input menu_6_entities
       follow_room: !input menu_6_follow_room
       areas: !input menu_6_areas
+      action_first: !input menu_6_action_first
   menu_timeout: !input menu_timeout
   pick_tag: >-
     {%- set ts = trigger.to_state if trigger.to_state is defined and trigger.id == 'pick' else none -%}
@@ -2770,9 +2831,112 @@ action:
   - if: "{{ trigger.id in ['press', 'hold'] }}"
     then:
       - choose:
-          # A key with a menu shows it, instead of its action or command.
+          # A key with a menu shows it, instead of its command. Its action runs first if the menu says so, else not at all.
           - conditions: "{{ menu_n > 0 }}"
             sequence:
+              - if: "{{ has_action and menus[menu_n - 1].action_first }}"
+                then:
+                  - choose:
+                    - conditions: "{{ key == 'up' and has_action }}"
+                      sequence: !input up_action
+                    - conditions: "{{ key == 'down' and has_action }}"
+                      sequence: !input down_action
+                    - conditions: "{{ key == 'left' and has_action }}"
+                      sequence: !input left_action
+                    - conditions: "{{ key == 'right' and has_action }}"
+                      sequence: !input right_action
+                    - conditions: "{{ key == 'select' and has_action }}"
+                      sequence: !input select_action
+                    - conditions: "{{ key == 'cancel' and has_action }}"
+                      sequence: !input cancel_action
+                    - conditions: "{{ key == 'menu' and has_action }}"
+                      sequence: !input menu_action
+                    - conditions: "{{ key == 'control4' and has_action }}"
+                      sequence: !input control4_action
+                    - conditions: "{{ key == 'info' and has_action }}"
+                      sequence: !input info_action
+                    - conditions: "{{ key == 'guide' and has_action }}"
+                      sequence: !input guide_action
+                    - conditions: "{{ key == 'play' and has_action }}"
+                      sequence: !input play_action
+                    - conditions: "{{ key == 'pause' and has_action }}"
+                      sequence: !input pause_action
+                    - conditions: "{{ key == 'stop' and has_action }}"
+                      sequence: !input stop_action
+                    - conditions: "{{ key == 'skip_back' and has_action }}"
+                      sequence: !input skip_back_action
+                    - conditions: "{{ key == 'skip_forward' and has_action }}"
+                      sequence: !input skip_forward_action
+                    - conditions: "{{ key == 'rewind' and has_action }}"
+                      sequence: !input rewind_action
+                    - conditions: "{{ key == 'fast_forward' and has_action }}"
+                      sequence: !input fast_forward_action
+                    - conditions: "{{ key == 'record' and has_action }}"
+                      sequence: !input record_action
+                    - conditions: "{{ key == 'dvr' and has_action }}"
+                      sequence: !input dvr_action
+                    - conditions: "{{ key == 'prev' and has_action }}"
+                      sequence: !input prev_action
+                    - conditions: "{{ key == 'volume_up' and has_action }}"
+                      sequence: !input volume_up_action
+                    - conditions: "{{ key == 'volume_down' and has_action }}"
+                      sequence: !input volume_down_action
+                    - conditions: "{{ key == 'mute' and has_action }}"
+                      sequence: !input mute_action
+                    - conditions: "{{ key == 'channel_up' and has_action }}"
+                      sequence: !input channel_up_action
+                    - conditions: "{{ key == 'channel_down' and has_action }}"
+                      sequence: !input channel_down_action
+                    - conditions: "{{ key == 'page_up' and has_action }}"
+                      sequence: !input page_up_action
+                    - conditions: "{{ key == 'page_down' and has_action }}"
+                      sequence: !input page_down_action
+                    - conditions: "{{ key == 'red' and has_action }}"
+                      sequence: !input red_action
+                    - conditions: "{{ key == 'green' and has_action }}"
+                      sequence: !input green_action
+                    - conditions: "{{ key == 'yellow' and has_action }}"
+                      sequence: !input yellow_action
+                    - conditions: "{{ key == 'blue' and has_action }}"
+                      sequence: !input blue_action
+                    - conditions: "{{ key == 'digit_1' and has_action }}"
+                      sequence: !input digit_1_action
+                    - conditions: "{{ key == 'digit_2' and has_action }}"
+                      sequence: !input digit_2_action
+                    - conditions: "{{ key == 'digit_3' and has_action }}"
+                      sequence: !input digit_3_action
+                    - conditions: "{{ key == 'digit_4' and has_action }}"
+                      sequence: !input digit_4_action
+                    - conditions: "{{ key == 'digit_5' and has_action }}"
+                      sequence: !input digit_5_action
+                    - conditions: "{{ key == 'digit_6' and has_action }}"
+                      sequence: !input digit_6_action
+                    - conditions: "{{ key == 'digit_7' and has_action }}"
+                      sequence: !input digit_7_action
+                    - conditions: "{{ key == 'digit_8' and has_action }}"
+                      sequence: !input digit_8_action
+                    - conditions: "{{ key == 'digit_9' and has_action }}"
+                      sequence: !input digit_9_action
+                    - conditions: "{{ key == 'digit_0' and has_action }}"
+                      sequence: !input digit_0_action
+                    - conditions: "{{ key == 'star' and has_action }}"
+                      sequence: !input star_action
+                    - conditions: "{{ key == 'hash' and has_action }}"
+                      sequence: !input hash_action
+                    - conditions: "{{ key == 'room_off' and has_action }}"
+                      sequence: !input room_off_action
+                    - conditions: "{{ key == 'watch' and has_action }}"
+                      sequence: !input watch_action
+                    - conditions: "{{ key == 'listen' and has_action }}"
+                      sequence: !input listen_action
+                    - conditions: "{{ key == 'list' and has_action }}"
+                      sequence: !input list_action
+                    - conditions: "{{ key == 'i' and has_action }}"
+                      sequence: !input i_action
+                    - conditions: "{{ key == 'ii' and has_action }}"
+                      sequence: !input ii_action
+                    - conditions: "{{ key == 'iii' and has_action }}"
+                      sequence: !input iii_action
               - variables:
                   ieee: >-
                     {{ ((device_attr(remote, 'identifiers') or []) | map('last') | select('search', '^zigbee2mqtt_0x')
