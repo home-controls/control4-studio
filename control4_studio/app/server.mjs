@@ -9515,7 +9515,8 @@ var MENU_FIELDS = {
   exclude: "exclude",
   entities: "entities",
   follow_room: "followRoom",
-  areas: "areas"
+  areas: "areas",
+  action_first: "actionFirst"
 };
 function menuInput(input) {
   const m = /^menu_(\d+)_(.+)$/.exec(input);
@@ -9572,7 +9573,8 @@ function readRemoteConfig(inputs, rules) {
       exclude: String(f("exclude") ?? ""),
       entities: list3(f("entities")),
       followRoom: f("follow_room") === true,
-      areas: list3(f("areas"))
+      areas: list3(f("areas")),
+      actionFirst: f("action_first") === true
     };
   });
   const settings = {};
@@ -9813,6 +9815,7 @@ function planRemoteMove(r) {
         exclude: "",
         entities: [],
         followRoom: false,
+        actionFirst: false,
         areas: [],
         from: d.alias,
         timeout: durationSeconds(e.selection_timeout)
@@ -9845,6 +9848,7 @@ function planRemoteMove(r) {
         exclude: text(e[`${key}_exclude`]),
         entities: [],
         followRoom: false,
+        actionFirst: false,
         areas: [],
         from: a.alias,
         timeout
@@ -9860,6 +9864,7 @@ function planRemoteMove(r) {
         exclude: "",
         entities: entities(e.list_entities),
         followRoom: false,
+        actionFirst: false,
         areas: [],
         from: a.alias,
         timeout
@@ -9882,6 +9887,7 @@ function planRemoteMove(r) {
           exclude: "",
           entities: list3,
           followRoom: follow && key !== "yellow",
+          actionFirst: false,
           areas: [],
           from: a.alias,
           timeout
@@ -9898,6 +9904,7 @@ function planRemoteMove(r) {
         exclude: "",
         entities: [],
         followRoom: false,
+        actionFirst: false,
         areas,
         from: a.alias,
         timeout
@@ -9922,13 +9929,7 @@ function planRemoteMove(r) {
   for (const m of kept.slice(shape.menus))
     left.push({ automation: m.from, what: `Its ${labelOf[m.key]} menu doesn't move: c4_remote has ${shape.menus} menus.` });
   const placed2 = kept.slice(0, shape.menus);
-  for (const m of placed2) {
-    const w = want[m.key];
-    if (w?.kind === "action") {
-      left.push({ automation: player?.alias ?? m.from, what: `${labelOf[m.key]}'s action doesn't move: ${labelOf[m.key]} shows "${m.from}"'s menu.` });
-      want[m.key] = { kind: "nothing" };
-    }
-  }
+  for (const m of placed2) if (want[m.key]?.kind === "action") m.actionFirst = true;
   const timeouts = [...new Set(placed2.flatMap((m) => m.timeout === void 0 ? [] : [m.timeout]))];
   const screenFrom = /* @__PURE__ */ new Map();
   for (const b of ["c4_sr260_screen", "c4_sr250_now_playing", "c4_sr250_room_display", "c4_sr250_color_menus"])
@@ -18309,7 +18310,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.1"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.2"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -18351,7 +18352,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.8.1", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.8.2", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -18365,7 +18366,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.1"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.2"));
   }
   if (post?.name === "putBack") {
     const name = post.of[0];
@@ -18373,7 +18374,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.1"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.2"));
   }
   if (post?.name === "z2mUpdate") {
     if (!z2m) return send(req, res, 501, { error: NO_MQTT });
@@ -18433,7 +18434,7 @@ async function api(method, route, req, res) {
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.1"));
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.2"));
   }
   const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
   if (copies) {
@@ -18448,7 +18449,7 @@ async function api(method, route, req, res) {
       STUDIO_BLUEPRINTS.map(async (name) => {
         const { at, installed } = await blueprintAt(store, name);
         const known = await store.blueprintPath(house, name) !== void 0;
-        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.1"), known)];
+        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.2"), known)];
       })
     );
     const blueprints = Object.fromEntries(checks);
@@ -18456,7 +18457,7 @@ async function api(method, route, req, res) {
   }
   const snap = await store.snapshot();
   if (route === "export") {
-    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.1");
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.2");
     return sendFile(req, res, exportName(file), file);
   }
   if (route === "devices")
@@ -18548,5 +18549,5 @@ var server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.8.1"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.8.2"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

@@ -98,6 +98,8 @@ export interface MenuConfig {
     followRoom: boolean;
     /** Rooms menus: the areas, by id. */
     areas: string[];
+    /** Whether the key's action runs as well, before the menu shows (else only while the menu has nothing to list). */
+    actionFirst: boolean;
 }
 
 /** One c4_remote automation's inputs, as the editor shows them. */
@@ -122,6 +124,7 @@ const MENU_FIELDS: Record<string, keyof MenuConfig> = {
     entities: "entities",
     follow_room: "followRoom",
     areas: "areas",
+    action_first: "actionFirst",
 };
 
 /** A menu input's menu number and field (`menu_2_item_3` is menu 2, item_3); undefined for any other input. */
@@ -246,6 +249,7 @@ export function readRemoteConfig(inputs: Inputs, rules: RemoteRules): RemoteConf
             entities: list(f("entities")),
             followRoom: f("follow_room") === true,
             areas: list(f("areas")),
+            actionFirst: f("action_first") === true,
         };
     });
     const settings: Record<string, unknown> = {};
@@ -300,8 +304,8 @@ export function writeRemoteConfig(config: RemoteConfig, base: Inputs, rules: Rem
 
 /** What a press of a key does. */
 export type KeyEffect =
-    /** Shows its menu (1-6). */
-    | {kind: "menu"; menu: number}
+    /** Shows its menu (1-6), after running the key's action when the menu says so and the key has one. */
+    | {kind: "menu"; menu: number; action: boolean}
     /** Runs the key's action. */
     | {kind: "action"}
     /** Sends a command to the remote entity: the key's own, or the preset's. */
@@ -323,7 +327,8 @@ export function entityOf(value: unknown): string {
 }
 
 /**
- * What a press of `key` does, as c4_remote decides it: its menu, when one on it has anything to list; else its action;
+ * What a press of `key` does, as c4_remote decides it: its menu, when one on it has anything to list (its action first,
+ * when the menu says so); else its action;
  * else its command (its own, or the preset's) to the remote entity; else, for a volume key, the volume player; else,
  * for a transport key when Transport says so, the transport player. Mute goes only to a player that can mute: with `states`, a player whose supported_features lack
  * it gets nothing; without, it is taken that it can.
@@ -337,7 +342,7 @@ function keyEffect(config: RemoteConfig, rules: RemoteRules, key: string, states
     const k = config.keys[key];
     if (!k) return {kind: "nothing"};
     const menu = menuOfKey(config, key);
-    if (menu > 0) return {kind: "menu", menu};
+    if (menu > 0) return {kind: "menu", menu, action: config.menus[menu - 1].actionFirst && k.action.kind !== "none"};
     if (k.action.kind !== "none") return {kind: "action"};
     const s = config.settings;
     const own = k.command.trim();
