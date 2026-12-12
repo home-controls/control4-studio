@@ -154,6 +154,7 @@ describe("blueprints", () => {
                 "C4-DIM1-Z",
                 "C4-FS1-Z",
                 "C4-KC120277",
+                "C4-KP2-Z",
                 "C4-KP3-Z",
                 "C4-KP6-Z",
                 "C4-SW120277",

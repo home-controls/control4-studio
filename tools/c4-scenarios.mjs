@@ -89,6 +89,8 @@ const FIXTURE_MODEL = {
     "C4-4SF120": "C4-KC120277",
     "LOZ-5S1-W": "C4-KC120277",
     "KPZ-3B1": "KPZ-3B1",
+    // The KP2-Z is a KP-generation keypad like the KP3-Z: its two buttons report as the KP3-Z's do.
+    "C4-KP2-Z": "KPZ-3B1",
     "C4-KP3-Z": "KPZ-3B1",
     "C4-KP6-Z": "KPZ-3B1",
 };

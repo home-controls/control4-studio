@@ -482,7 +482,7 @@ describe("keep its own load on", () => {
         // Every model with its paddle free, were it one, and its own load off, were it to have one.
         const free = {paddleLocal: false, buttonBehaviour: {top: "event_only", bottom: "event_only"}};
         const keeps = models.filter((model) => {
-            const own = ["C4-KP3-Z", "C4-KP6-Z", "C4-KC120277"].includes(model) ? {} : {ownLoad: "off" as const};
+            const own = ["C4-KP2-Z", "C4-KP3-Z", "C4-KP6-Z", "C4-KC120277"].includes(model) ? {} : {ownLoad: "off" as const};
             return c4Device({model, inputs: {keep_load_on: true}, ...free, ...own}).on(boot()).loads.length > 0;
         });
         expect(keeps.sort()).toEqual([...KEEPS_OWN_LOAD].sort());
@@ -1231,7 +1231,7 @@ describe("every model the picker offers, played its own events from the contract
     const plain = {targets: ["light.hall"], hold: false};
 
     it("is every model c4_device names", () => {
-        expect(PICKER).toHaveLength(9);
+        expect(PICKER).toHaveLength(10);
     });
 
     it.each(PICKER.flatMap((model) => ["auto", "fast", "instant", "wait"].map((response) => [model, response])))(

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.1
+
+No Control4 device is left out of Studio without a word, and the 2-button keypad can be set up.
+
+- **Devices Studio can't set up are listed, with why.** Before, a Control4 device of a model Studio doesn't take was
+  left out of the device list with nothing to say it was there. That includes every device that has just joined
+  Zigbee2MQTT: until its check-in names its model, control4-z2m calls it **C4-Zigbee**. They now show under the list,
+  in **Can't be set up here yet**, each with what to do: press one of its buttons so it checks in, update control4-z2m
+  for a model it doesn't support yet (named, from the device's **Reported model**), or wait for Studio to take a model
+  control4-z2m already supports. They count among the devices that aren't set up. A device that has just joined moves
+  into the list by itself once it checks in.
+- **The C4-KP2-Z 2-button keypad.** c4_device and Studio take it like the KP3-Z: two buttons, top and bottom, each
+  with its LED. Install Studio's copy of the c4_device blueprint (the banner offers it) to pick one in Home Assistant.
+  control4-z2m's support for the KP2-Z is still marked untested: if the bottom button does nothing, say so in an issue
+  on control4-z2m.
+
 ## 0.8.0
 
 Control4 Studio says more about the house and about itself: what a button last did, a device that is offline, what

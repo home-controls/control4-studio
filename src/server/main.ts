@@ -78,6 +78,7 @@ import {postRoute} from "./routes";
 import {recentRuns} from "./runs";
 import {configHash} from "./save";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
+import {listUnsupported} from "./unsupported";
 import {demoZ2m} from "./z2m-demo";
 import {githubReleases} from "./z2m-releases";
 import {type Updater, updater} from "./z2m-updater";
@@ -351,7 +352,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const file = exportFile({snap, looks, backups, alertCatalogue}, __VERSION__);
         return sendFile(req, res, exportName(file), file);
     }
-    if (route === "devices") return send(req, res, 200, {devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue)});
+    if (route === "devices")
+        return send(req, res, 200, {
+            devices: listDevices(snap),
+            previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue),
+            unsupported: listUnsupported(snap),
+        });
     if (route === "entities") {
         const entities = Object.entries(snap.states)
             .filter(([e]) => !UNPICKABLE.test(e))

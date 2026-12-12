@@ -17,7 +17,7 @@ import {fileURLToPath} from "node:url";
 
 const N = 6;
 /** The models whose buttons c4_device drives (Zigbee2MQTT's model_id); the picker offers only these. */
-const PICKER_MODELS = ["C4-DIM1-Z", "C4-FS1-Z", "C4-APD120", "C4-SW120277", "C4-KC120277", "C4-KP3-Z", "C4-KP6-Z", "C4-4SF120", "LOZ-5S1-W"];
+const PICKER_MODELS = ["C4-DIM1-Z", "C4-FS1-Z", "C4-APD120", "C4-SW120277", "C4-KC120277", "C4-KP2-Z", "C4-KP3-Z", "C4-KP6-Z", "C4-4SF120", "LOZ-5S1-W"];
 const PALETTE = ["Off", "White", "Warm White", "Red", "Orange", "Amber", "Yellow", "Lime", "Green", "Teal", "Cyan", "Blue", "Purple", "Magenta", "Pink"];
 const DOMAINS = "[light, switch, fan, input_boolean, media_player, humidifier, siren, remote]";
 const q = (s) => `"${s}"`;
@@ -201,10 +201,10 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     what every button does, what its LED shows, and how the LEDs behave at
     night. Works with the paddles of the C4-DIM1-Z and C4-APD120 dimmers,
     the C4-SW120277 switch and the C4-FS1-Z fireplace switch (button 1 =
-    top, 2 = bottom), the C4-KC120277 scene controller, the C4-KP3-Z /
-    C4-KP6-Z keypads, the C4-4SF120 fan controller (buttons 1-6 from the
-    top: top, high, medium high, medium low, low, off) and the LOZ-5S1-W
-    outlet (button 1 = outlet 1, 2 = outlet 2).
+    top, 2 = bottom), the C4-KC120277 scene controller, the C4-KP2-Z,
+    C4-KP3-Z and C4-KP6-Z keypads, the C4-4SF120 fan controller (buttons
+    1-6 from the top: top, high, medium high, medium low, low, off) and the
+    LOZ-5S1-W outlet (button 1 = outlet 1, 2 = outlet 2).
 
 
     REQUIRED: the control4-z2m extension on every Zigbee2MQTT instance, with
@@ -895,7 +895,7 @@ const VARIABLES =
   is_paddle: "{{ model in ['C4-DIM1-Z', 'C4-APD120', 'C4-SW120277', 'C4-FS1-Z'] }}"
   # How many of its buttons have an LED the extension can find by the button's name
   # (on a paddle, Button 1 the top LED and Button 2 the bottom).
-  led_buttons: "{{ {'C4-DIM1-Z': 2, 'C4-APD120': 2, 'C4-SW120277': 2, 'C4-KP3-Z': 3, 'C4-KP6-Z': 6, 'C4-KC120277': 6}.get(model, 0) }}"
+  led_buttons: "{{ {'C4-DIM1-Z': 2, 'C4-APD120': 2, 'C4-SW120277': 2, 'C4-KP2-Z': 2, 'C4-KP3-Z': 3, 'C4-KP6-Z': 6, 'C4-KC120277': 6}.get(model, 0) }}"
   # A model with none (FS1-Z, fan, outlet) takes no led_status: this automation never paints it.
   paints_leds: "{{ led_buttons | int > 0 }}"
   response: !input tap_response

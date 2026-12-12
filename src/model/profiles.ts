@@ -27,6 +27,7 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
     "C4-APD120": {model: "C4-APD120", name: "Adaptive phase dimmer", kind: "paddle", buttons: PADDLE, leds: true},
     "C4-SW120277": {model: "C4-SW120277", name: "Switch", kind: "paddle", buttons: PADDLE, leds: true},
     "C4-FS1-Z": {model: "C4-FS1-Z", name: "Fireplace switch", kind: "paddle", buttons: PADDLE, leds: false},
+    "C4-KP2-Z": {model: "C4-KP2-Z", name: "2-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2"], leds: true},
     "C4-KP3-Z": {model: "C4-KP3-Z", name: "3-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true},
     "C4-KP6-Z": {
         model: "C4-KP6-Z",
