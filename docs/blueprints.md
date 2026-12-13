@@ -53,16 +53,19 @@ reload automations. Your automations keep their settings.
 One automation per device. You pick a device, then set what each button does for a tap, double, triple and quadruple
 tap, and a hold. It also paints the device's LEDs from the state of what they control.
 
-**Devices it offers:** the DIM1-Z, APD120, SW120277 and FS1-Z paddles, the KC120277, KP3 and KP6 keypads, the 4SF120
-fan controller and the LOZ-5S1-W outlet. Each press wakes only its own device's automation.
+**Devices it offers:** the DIM1-Z, APD120, FPD120, SW120277 and FS1-Z paddles, the KC120277, KP2, KP3 and KP6 keypads,
+the 4SF120 fan controller, the LOZ-5S1-W and LOZ-5D1-W outlets and the V-ROSW120 receptacle. Each press wakes only its
+own device's automation. An FPD120 is taken as an APD120 throughout (control4-z2m runs it as one): what this page says
+of an APD120 holds for it.
 
 **Button numbers:**
 
 | Device | Buttons |
 |---|---|
-| Paddles (DIM1-Z, APD120, SW120277, FS1-Z) | 1 = top half, 2 = bottom half |
+| Paddles (DIM1-Z, APD120, FPD120, SW120277, FS1-Z) | 1 = top half, 2 = bottom half |
 | 4SF120 fan | 1-6 from the top: `top`, `high`, `medium_high`, `medium_low`, `low`, `off` |
-| LOZ-5S1-W outlet | 1 = `outlet_1`, 2 = `outlet_2` |
+| LOZ-5S1-W and LOZ-5D1-W outlets | 1 = `outlet_1`, 2 = `outlet_2` |
+| V-ROSW120 receptacle | 1 = `button_1`, its one button |
 
 **Paddle halves.** Each half either drives the device's own load or only sends its presses to Home Assistant:
 
@@ -118,7 +121,8 @@ lights instead.
 - On a DIM1-Z, APD120 or SW120277, button 1 lights the top LED and button 2 the bottom one.
 - On an APD120 or SW120277, a painted LED shows the automation's colours instead of following the load. A half with
   no targets or watches is never painted, so its LED keeps following the load.
-- The FS1-Z, the fan and the outlet have no LEDs `c4_device` drives. For those it only checks that it can hear them.
+- The FS1-Z, the fan, the outlets and the receptacle have no LEDs `c4_device` drives. For those it only checks that it
+  can hear them.
 
 **Night.** With **Use a night look** on, each button's night colours apply at the night brightness at night: from
 **Night starts** to **Night ends**, or, when **Night follows** names an entity (a house Night Mode `input_boolean` or

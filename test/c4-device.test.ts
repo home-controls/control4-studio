@@ -164,7 +164,7 @@ describe("hold to dim", () => {
         expect(c4Device({model: "C4-DIM1-Z", buttons: {1: lights}, paddleLocal: false}).on(hold(1)).does).toBe("hold");
     });
 
-    describe.each(["C4-APD120", "C4-SW120277"])("on a %s, by its halves' button behaviour", (model) => {
+    describe.each(["C4-APD120", "C4-FPD120", "C4-SW120277"])("on a %s, by its halves' button behaviour", (model) => {
         const both = {1: lights, 2: lights};
 
         it("never on a half that drives the load: any behaviour but event_only", () => {
@@ -393,7 +393,7 @@ describe("a Smooth hold", () => {
 });
 
 describe("paddles", () => {
-    it.each(["C4-APD120", "C4-SW120277"])("a %s's top half is Button 1 and its bottom half Button 2", (model) => {
+    it.each(["C4-APD120", "C4-FPD120", "C4-SW120277"])("a %s's top half is Button 1 and its bottom half Button 2", (model) => {
         const dev = c4Device({model, buttons: {1: {targets: ["light.a"]}, 2: {targets: ["light.b"]}}});
         expect([dev.on(knownTap(1)).targets, dev.on(knownTap(2)).targets]).toEqual([["light.a"], ["light.b"]]);
     });
@@ -405,7 +405,7 @@ describe("paddles", () => {
         expect(halves.map((half) => apd.on(event({...tap, button: half})).button)).toEqual([1, 2]);
     });
 
-    it.each(["C4-APD120", "C4-SW120277", "C4-DIM1-Z", "C4-FS1-Z"])("a %s has no Button 3", (model) => {
+    it.each(["C4-APD120", "C4-FPD120", "C4-SW120277", "C4-DIM1-Z", "C4-FS1-Z"])("a %s has no Button 3", (model) => {
         expect(() => c4Device({model, buttons: {3: {targets: ["light.a"]}}})).toThrow(/Button 3/);
         expect(() => c4Device({model}).on(knownTap(3))).toThrow(/Button 3/);
     });
@@ -451,9 +451,9 @@ describe("keep its own load on", () => {
         expect(dim({inputs: {}, ownLoad: "off"}).on(boot()).loads).toEqual([]);
     });
 
-    describe.each(["C4-APD120", "C4-SW120277"])("on a %s", (model) => {
+    describe.each(["C4-APD120", "C4-FPD120", "C4-SW120277"])("on a %s", (model) => {
         const load = ownLoadOf(model);
-        const on = model === "C4-APD120" ? lightOn(load) : switchOn(load);
+        const on = model === "C4-SW120277" ? switchOn(load) : lightOn(load);
         const dev = (buttonBehaviour: DeviceSetup["buttonBehaviour"], setup: DeviceSetup = {}) =>
             c4Device({model, inputs: {keep_load_on: true}, buttonBehaviour, ownLoad: 255, ...setup});
 
@@ -473,7 +473,7 @@ describe("keep its own load on", () => {
         });
     });
 
-    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("a %s never keeps its own load on", (model) => {
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W", "LOZ-5D1-W", "C4-V-ROSW120"])("a %s never keeps its own load on", (model) => {
         expect(c4Device({model, inputs: {keep_load_on: true}, paddleLocal: false, ownLoad: "off"}).on(boot()).loads).toEqual([]);
     });
 
@@ -646,10 +646,13 @@ describe("Room Night Mode as a tap choice", () => {
         expect([wait.on(fastCount(3, "triple")).does, wait.on(deviceCount(3, "triple")).does]).toEqual(["nothing", "room night"]);
     });
 
-    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("on a %s, which has no LEDs c4_device paints, does the rest without a blink", (model) => {
-        const r = kp({model, buttons: {1: button}}).on(fastCount(1, "triple"));
-        expect(r.roomNight).toMatchObject({switches: [A, B], to: "on", blink: null});
-    });
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W", "LOZ-5D1-W", "C4-V-ROSW120"])(
+        "on a %s, which has no LEDs c4_device paints, does the rest without a blink",
+        (model) => {
+            const r = kp({model, buttons: {1: button}}).on(fastCount(1, "triple"));
+            expect(r.roomNight).toMatchObject({switches: [A, B], to: "on", blink: null});
+        },
+    );
 });
 
 describe("the fan and the outlet", () => {
@@ -672,7 +675,20 @@ describe("the fan and the outlet", () => {
         expect(() => outlet.on(knownTap(3))).toThrow(/LOZ-5S1-W has no Button 3/);
     });
 
-    it.each(["C4-4SF120", "LOZ-5S1-W"])("a %s button holds as a keypad's does: its paddle-down owns the hold", (model) => {
+    it("numbers the dimmable outlet's buttons as the switched outlet's", () => {
+        const outlet = c4Device({model: "LOZ-5D1-W", buttons: {1: {targets: ["light.a"]}, 2: {targets: ["light.b"]}}});
+        expect([outlet.on(knownTap(1)).targets, outlet.on(knownTap(2)).targets]).toEqual([["light.a"], ["light.b"]]);
+        expect(() => outlet.on(knownTap(3))).toThrow(/LOZ-5D1-W has no Button 3/);
+    });
+
+    it("takes the receptacle's one button, button_1, as Button 1, and it has no Button 2", () => {
+        const receptacle = c4Device({model: "C4-V-ROSW120", buttons: {1: {targets: ["light.a"]}}});
+        const tap = receptacle.runs(knownTap(1))[0].variables.evt as Record<string, unknown>;
+        expect([tap.button, receptacle.on(knownTap(1)).targets]).toEqual(["button_1", ["light.a"]]);
+        expect(() => receptacle.on(knownTap(2))).toThrow(/C4-V-ROSW120 has no Button 2/);
+    });
+
+    it.each(["C4-4SF120", "LOZ-5S1-W", "LOZ-5D1-W", "C4-V-ROSW120"])("a %s button holds as a keypad's does: its paddle-down owns the hold", (model) => {
         const dev = c4Device({model, buttons: {1: {targets: ["light.hall"]}}});
         expect(dev.play("hold", 1).map((r) => r.does)).toEqual(["hold", "nothing", "nothing"]);
     });
@@ -789,7 +805,7 @@ describe("the LEDs", () => {
         expect(kp2.on(boot()).leds).toEqual([{buttons: "button_1,button_2", color: "Off", brightness: 15}]);
     });
 
-    it.each(["C4-APD120", "C4-SW120277"])("a %s's paddle LEDs are button_1 (top) and button_2 (bottom), as a DIM1-Z's", (model) => {
+    it.each(["C4-APD120", "C4-FPD120", "C4-SW120277"])("a %s's paddle LEDs are button_1 (top) and button_2 (bottom), as a DIM1-Z's", (model) => {
         const dev = c4Device({model, buttons: {1: hall, 2: kitchen}});
         expect(dev.on(change("light.hall", 200)).leds).toEqual([
             {buttons: "button_1", color: "Green", brightness: 75},
@@ -797,15 +813,21 @@ describe("the LEDs", () => {
         ]);
     });
 
-    it.each(["C4-APD120", "C4-SW120277"])("a %s half with no targets or watches is never painted, so its LED keeps following the load", (model) => {
-        const dev = c4Device({model, buttons: {2: kitchen}, buttonBehaviour: {top: "load_on", bottom: "event_only"}});
-        expect(dev.on(boot()).leds).toEqual([{buttons: "button_2", color: "Off", brightness: 15}]);
-    });
+    it.each(["C4-APD120", "C4-FPD120", "C4-SW120277"])(
+        "a %s half with no targets or watches is never painted, so its LED keeps following the load",
+        (model) => {
+            const dev = c4Device({model, buttons: {2: kitchen}, buttonBehaviour: {top: "load_on", bottom: "event_only"}});
+            expect(dev.on(boot()).leds).toEqual([{buttons: "button_2", color: "Off", brightness: 15}]);
+        },
+    );
 
-    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("a %s gets no LED calls, colour selects or not: it has no LEDs c4_device drives", (model) => {
-        const led = ["select.test_keypad_led_1_on_color"];
-        expect(c4Device({model, buttons: {1: {...hall, led}}}).on(change("light.hall", 200)).leds).toEqual([]);
-    });
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W", "LOZ-5D1-W", "C4-V-ROSW120"])(
+        "a %s gets no LED calls, colour selects or not: it has no LEDs c4_device drives",
+        (model) => {
+            const led = ["select.test_keypad_led_1_on_color"];
+            expect(c4Device({model, buttons: {1: {...hall, led}}}).on(change("light.hall", 200)).leds).toEqual([]);
+        },
+    );
 
     it("led_match all: lit only while every watched entity is on", () => {
         const both = {buttons: {1: {targets: ["light.hall", "light.kitchen"]}}, states: {"light.kitchen": "off"}};
@@ -1240,7 +1262,7 @@ describe("every model the picker offers, played its own events from the contract
     const plain = {targets: ["light.hall"], hold: false};
 
     it("is every model c4_device names", () => {
-        expect(PICKER).toHaveLength(10);
+        expect(PICKER).toHaveLength(13);
     });
 
     it.each(PICKER.flatMap((model) => ["auto", "fast", "instant", "wait"].map((response) => [model, response])))(
@@ -1260,7 +1282,7 @@ describe("every model the picker offers, played its own events from the contract
             const dev = c4Device({
                 model,
                 buttons: {1: {targets: ["light.hall"]}},
-                buttonBehaviour: ["C4-APD120", "C4-SW120277"].includes(model) ? {top: "event_only"} : undefined,
+                buttonBehaviour: ["C4-APD120", "C4-FPD120", "C4-SW120277"].includes(model) ? {top: "event_only"} : undefined,
             });
             expect(doing(dev.play("hold", 1))).toEqual(["hold"]);
         },
@@ -1277,7 +1299,7 @@ describe("hearing the device (ADR 0005)", () => {
         expect(c4Device({eventsEntity: ["remote_button_short_press"]}).on(boot()).hears).toBe(true);
     });
 
-    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W"])("a %s is checked too, though it has no LEDs to paint", (model) => {
+    it.each(["C4-FS1-Z", "C4-4SF120", "LOZ-5S1-W", "LOZ-5D1-W", "C4-V-ROSW120"])("a %s is checked too, though it has no LEDs to paint", (model) => {
         const r = c4Device({model, buttons: {1: {targets: ["light.hall"]}}}).on(boot());
         expect([r.hears, r.leds]).toEqual([true, []]);
         expect(c4Device({model, eventsEntity: false}).on(reload()).hears).toBe(false);

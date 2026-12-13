@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.3
+
+Three more Control4 devices can be set up: the forward phase dimmer, the dimmable outlet and the switched receptacle.
+control4-z2m supports each, but still marks that support untested: if one of them doesn't behave, say so in an issue on
+control4-z2m.
+
+- **The C4-FPD120 forward phase dimmer.** control4-z2m runs it as an APD120, so c4_device and Studio take it as one:
+  its paddle's top and bottom halves, each with its LED and its button behaviour, hold-to-dim on a half that doesn't
+  drive the load, **Keep its own load on**, and Night dim setting its own Default On Brightness.
+- **The LOZ-5D1-W dimmable outlet.** Taken like the LOZ-5S1-W switched outlet: Outlet 1 and Outlet 2, each driving its
+  own outlet (here a light that dims), and no LEDs c4_device drives. A hold ramps the button's Targets, as on the
+  switched outlet.
+- **The C4-V-ROSW120 switched receptacle.** Its one button, which switches its outlet, and no LEDs. It is drawn as
+  an in-wall receptacle, the whole face its button.
+
+Install Studio's copy of the c4_device blueprint (the banner offers it) to pick them in Home Assistant too.
+
 ## 0.8.2
 
 A remote's key can show a menu and run its action too.

@@ -17,7 +17,7 @@ import {type EntityState, nightFollows} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {type DeviceRefs, hearsButtons, type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
-import {KEEPS_OWN_LOAD, keypadButtons, type Profile, profileOf} from "../model/profiles";
+import {HALVES_HAVE_BEHAVIOUR, KEEPS_OWN_LOAD, keypadButtons, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 import {deviceSettings} from "./device-settings";
 import {healthOf} from "./health";
@@ -57,7 +57,7 @@ export interface EntityEntry {
 
 /** A DIM1-Z's "Paddle controls local load" switch, as Zigbee2MQTT names it in Home Assistant. */
 const LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
-/** An APD120's or SW120277's per-half "button behaviour" select (event_only, load_on, load_off, toggle, momentary). */
+/** An APD120's, FPD120's or SW120277's per-half "button behaviour" select (event_only, load_on, load_off, toggle, momentary). */
 const behaviourOf = (half: "top" | "bottom") => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
 
 /** The domains a wall device's own load is in: a dimmer's light, a switch's or outlet's switch, a fan. */
@@ -101,9 +101,9 @@ function ownLoadsByButton(profile: Profile, labels: string[], own: string[]): st
 
 /**
  * Whether each paddle half drives the device's own load, read the way the c4_device blueprint reads it (drives_load):
- * a DIM1-Z's halves follow its "Paddle controls local load" switch; an APD120's or SW120277's halves each drive the load
- * unless their button behaviour select reads event_only, and one the device doesn't have yet counts as its factory
- * load_on / load_off. Not driving it, the paddle only reports taps: the switch is a pseudo 3-way's far end or a keypad,
+ * a DIM1-Z's halves follow its "Paddle controls local load" switch; an APD120's, FPD120's or SW120277's halves each
+ * drive the load unless their button behaviour select reads event_only, and one the device doesn't have yet counts as
+ * its factory load_on / load_off. Not driving it, the paddle only reports taps: the switch is a pseudo 3-way's far end or a keypad,
  * and its load (often smart bulbs kept powered, or nothing) isn't what it switches. Null where Home Assistant can't say
  * (a DIM1-Z without the switch, or a setting unavailable) and for other models.
  */
@@ -117,7 +117,7 @@ export function paddleDrives(snap: HaSnapshot, deviceId: string, model: string, 
         return s === undefined || s === "unavailable" || s === "unknown" ? null : s;
     };
     const per = (fn: (i: number) => boolean | null) => Array.from({length: buttons}, (_, i) => fn(i));
-    if (model === "C4-APD120" || model === "C4-SW120277") {
+    if (HALVES_HAVE_BEHAVIOUR.has(model)) {
         const halves = (["top", "bottom"] as const).map((h) => stateOf(behaviourOf(h)));
         return per((i) => {
             if (i > 1) return null;

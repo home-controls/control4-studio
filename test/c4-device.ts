@@ -209,10 +209,10 @@ export const BACKLIGHT = "number.test_keypad_backlight_brightness";
 export const DEFAULT_ON = "number.test_keypad_default_on_brightness";
 export const MIN_BRIGHTNESS = "number.test_keypad_min_brightness";
 
-/** The device's own load, as Zigbee2MQTT names it: a dimmer's light; a switch's, fireplace switch's or outlet's switch; the fan controller's fan. */
+/** The device's own load, as Zigbee2MQTT names it: a dimmer's or dimmable outlet's light; a switch's, fireplace switch's, outlet's or receptacle's switch; the fan controller's fan. */
 export function ownLoadOf(model: string): string {
-    if (["C4-DIM1-Z", "C4-APD120"].includes(model)) return "light.test_keypad";
-    if (["C4-SW120277", "C4-FS1-Z", "LOZ-5S1-W"].includes(model)) return "switch.test_keypad";
+    if (["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "LOZ-5D1-W"].includes(model)) return "light.test_keypad";
+    if (["C4-SW120277", "C4-FS1-Z", "LOZ-5S1-W", "C4-V-ROSW120"].includes(model)) return "switch.test_keypad";
     if (model === "C4-4SF120") return "fan.test_keypad";
     throw new Error(`c4-device: a ${model} has no load of its own`);
 }

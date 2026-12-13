@@ -124,6 +124,20 @@ describe("a device's own loads", () => {
         expect(deviceDetail(snap, keypad.id, catalogue)?.ownLoads.every((x) => x.length === 0)).toBe(true);
         expect(control4OwnLoads(snap).has(ownLoads(snap, paddle.id)[0])).toBe(true);
     });
+
+    it("give a dimmable outlet's receptacles a light each, and the receptacle's one button its switch", () => {
+        const snap = demoSnapshot(fixtures);
+        const own = (model: string) => {
+            const d = listDevices(snap).find((x) => x.model === model);
+            if (!d) throw new Error(`the demo house has a ${model}`);
+            return deviceDetail(snap, d.id, catalogue)?.ownLoads;
+        };
+        const dimmable = own("LOZ-5D1-W");
+        expect(dimmable?.map((x) => x.length)).toEqual([1, 1]);
+        expect(dimmable?.flat().every((e) => e.startsWith("light."))).toBe(true);
+        expect(dimmable?.[0][0]).not.toBe(dimmable?.[1][0]);
+        expect(own("C4-V-ROSW120")).toEqual([[expect.stringMatching(/^switch\./)]]);
+    });
 });
 
 describe("what a paddle drives, from the switch's own setting", () => {
@@ -158,6 +172,11 @@ describe("what a paddle drives, from the switch's own setting", () => {
         expect(paddleDrives(snap, apd.id, "C4-APD120", 2)).toEqual([true, false]);
         const keypad = list.find((d) => d.model === "C4-KP3-Z");
         expect(keypad && paddleDrives(snap, keypad.id, "C4-KP3-Z", 3)).toEqual([null, null, null]);
+        // an FPD120, which control4-z2m runs as an APD120, the same
+        const fpd = list.find((d) => d.model === "C4-FPD120");
+        if (!fpd) throw new Error("the demo house has an FPD120");
+        snap.states[stateOf(fpd.id, /top_button_behaviour/)] = {state: "event_only"};
+        expect(paddleDrives(snap, fpd.id, "C4-FPD120", 2)).toEqual([false, true]);
     });
 
     it("leaves a local-off switch's own load out: its smart-bulb power stays on, and only its Targets show", () => {
