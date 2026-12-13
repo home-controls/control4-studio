@@ -394,7 +394,56 @@ function paddle(p: Props, style: "dim" | "gen3"): Parts {
     return {body, spots, engravings: []};
 }
 
-/** The plug-in outlet module, from the front: two receptacles; its two status LEDs and button on the top face. */
+/** One receptacle's face, centred on (cx, cy): its two blade slots and its ground hole. */
+function Receptacle({cx, cy}: {cx: number; cy: number}) {
+    return (
+        <g>
+            <rect x={cx - 26} y={cy - 38} width={52} height={70} rx={10} class="receptacle" />
+            <rect x={cx - 13} y={cy - 22} width={5} height={17} rx={1.5} class="slot" />
+            <rect x={cx + 8} y={cy - 22} width={5} height={20} rx={1.5} class="slot" />
+            <path d={`M${cx - 6} ${cy + 20} v-6 a6 6 0 0 1 12 0 v6 z`} class="slot" />
+        </g>
+    );
+}
+
+/**
+ * The in-wall receptacle (V-ROSW120), from the front: two receptacles in the Decora opening, one of them switched, and
+ * between them its one button. It has no LEDs control4-z2m drives. The whole face is its Button 1.
+ */
+function receptacle(p: Props): Parts {
+    const body: ComponentChildren[] = [];
+    const b = p.buttons[0];
+    if (!b) return {body, spots: [], engravings: []};
+    const x = OPEN.x + 4;
+    const y = OPEN.y + 4;
+    const w = OPEN.w - 8;
+    const h = OPEN.h - 8;
+    const cx = x + w / 2;
+    const mid = y + h / 2;
+    body.push(
+        <Hit
+            key={flashKey(p, b.number)}
+            b={b}
+            x={x}
+            y={y}
+            w={w}
+            h={h}
+            rx={4}
+            selected={p.selected === b.number}
+            onSelect={p.onSelect}
+            flash={p.flash?.button === b.number}
+            highlight={p.highlight === b.number}
+        >
+            <rect x={x} y={y} width={w} height={h} rx={4} style={{fill: "var(--c4-cap-fill)"}} class="cap" />
+            <Receptacle cx={cx} cy={y + 56} />
+            <Receptacle cx={cx} cy={y + h - 48} />
+            <rect x={cx - 16} y={mid - 7} width={32} height={14} rx={4} class="module-button" />
+        </Hit>,
+    );
+    return {body, spots: [], engravings: []};
+}
+
+/** The plug-in outlet modules (LOZ-5S1-W, LOZ-5D1-W), from the front: two receptacles; two status LEDs and a button on the top face. */
 function outlet(p: Props): Parts {
     const body: ComponentChildren[] = [];
     const spots: Spot[] = [];
@@ -418,10 +467,7 @@ function outlet(p: Props): Parts {
                 flash={p.flash?.button === b.number}
                 highlight={p.highlight === b.number}
             >
-                <rect x={cx - 26} y={cy - 38} width={52} height={70} rx={10} class="receptacle" />
-                <rect x={cx - 13} y={cy - 22} width={5} height={17} rx={1.5} class="slot" />
-                <rect x={cx + 8} y={cy - 22} width={5} height={20} rx={1.5} class="slot" />
-                <path d={`M${cx - 6} ${cy + 20} v-6 a6 6 0 0 1 12 0 v6 z`} class="slot" />
+                <Receptacle cx={cx} cy={cy} />
                 <text x={cx} y={cy + 56} class="paddle-label">
                     {b.label.toUpperCase()}
                 </text>
@@ -452,19 +498,21 @@ function Engravings({list}: {list: Engraving[]}) {
 export function Drawing(p: Props) {
     const kind = p.model;
     const parts =
-        kind === "LOZ-5S1-W"
+        kind === "LOZ-5S1-W" || kind === "LOZ-5D1-W"
             ? outlet(p)
-            : kind === "C4-DIM1-Z" || kind === "C4-FS1-Z"
-              ? paddle(p, "dim")
-              : kind === "C4-APD120" || kind === "C4-SW120277"
-                ? paddle(p, "gen3")
-                : kind === "C4-KC120277" && p.caps
-                  ? capKeys(p, p.caps)
-                  : kind === "C4-KP6-Z"
-                    ? gridKeys(p, 2)
-                    : kind === "C4-KP3-Z" || kind === "C4-KP2-Z"
-                      ? gridKeys(p, 1)
-                      : stackedKeys(p, kind === "C4-4SF120");
+            : kind === "C4-V-ROSW120"
+              ? receptacle(p)
+              : kind === "C4-DIM1-Z" || kind === "C4-FS1-Z"
+                ? paddle(p, "dim")
+                : kind === "C4-APD120" || kind === "C4-FPD120" || kind === "C4-SW120277"
+                  ? paddle(p, "gen3")
+                  : kind === "C4-KC120277" && p.caps
+                    ? capKeys(p, p.caps)
+                    : kind === "C4-KP6-Z"
+                      ? gridKeys(p, 2)
+                      : kind === "C4-KP3-Z" || kind === "C4-KP2-Z"
+                        ? gridKeys(p, 1)
+                        : stackedKeys(p, kind === "C4-4SF120");
     const glowText = p.night && p.backlight !== null && p.backlight > 0;
     const svg = useRef<SVGSVGElement>(null);
     // arrow keys move between the buttons; the selected one is the only one in the tab order
@@ -504,7 +552,7 @@ export function Drawing(p: Props) {
             aria-label={p.mini ? summary : "The device's buttons: arrow keys move between them"}
             onKeyDown={onKeyDown}
         >
-            {kind !== "LOZ-5S1-W" && (
+            {kind !== "LOZ-5S1-W" && kind !== "LOZ-5D1-W" && (
                 <g filter={p.mini ? undefined : "url(#c4s-drop)"}>
                     <rect x={16} y={14} width={W - 32} height={H - 28} rx={14} style={{fill: "var(--c4-plate-fill)"}} class="plate" />
                     <rect x={OPEN.x - 1.5} y={OPEN.y - 1.5} width={OPEN.w + 3} height={OPEN.h + 3} rx={6} class="opening" />
