@@ -27,6 +27,7 @@ const AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 
 const MODEL_NAMES: Record<string, string> = {
     "C4-DIM1-Z": "Control4 In-wall dimmer",
     "C4-APD120": "Control4 Adaptive phase dimmer",
+    "C4-FPD120": "Control4 Forward phase dimmer",
     "C4-SW120277": "Control4 Switch",
     "C4-FS1-Z": "Control4 Fireplace switch",
     "C4-KP2-Z": "Control4 2-button keypad",
@@ -35,6 +36,8 @@ const MODEL_NAMES: Record<string, string> = {
     "C4-KC120277": "Control4 Configurable keypad",
     "C4-4SF120": "Control4 Fan controller",
     "LOZ-5S1-W": "Control4 Switched outlet",
+    "LOZ-5D1-W": "Control4 Dimmable outlet",
+    "C4-V-ROSW120": "Control4 Switched receptacle",
     "C4-SR250B": "Control4 47-key remote with LCD",
     "C4-SR260": "Control4 50-key remote with LCD",
     [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)",
@@ -144,6 +147,7 @@ function demoSettings(model: string): DemoSetting[] {
         case "C4-DIM1-Z":
             return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
         case "C4-APD120":
+        case "C4-FPD120":
             return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
         case "C4-SW120277":
             return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
@@ -205,11 +209,16 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
                         [`switch.${slug}_1`, `${name} 1`],
                         [`switch.${slug}_2`, `${name} 2`],
                     ]
-                  : model === "C4-SW120277" || model === "C4-FS1-Z"
-                    ? [[`switch.${slug}`, name]]
-                    : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL
-                      ? []
-                      : [[`light.${slug}`, name]];
+                  : model === "LOZ-5D1-W"
+                    ? [
+                          [`light.${slug}_1`, `${name} 1`],
+                          [`light.${slug}_2`, `${name} 2`],
+                      ]
+                    : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120"
+                      ? [[`switch.${slug}`, name]]
+                      : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL
+                        ? []
+                        : [[`light.${slug}`, name]];
         for (const [entity_id, friendly] of own) {
             entities.push({entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null});
             const r = rand(entity_id);
@@ -393,6 +402,8 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
         entity_category: "diagnostic",
     });
     states["sensor.just_joined_reported_model"] = {state: "unknown", attributes: {friendly_name: "Just joined Reported model"}};
+    // the models added after it, last so every other device keeps its id, none set up: an FPD120, a 5D1-W, a V-ROSW120
+    for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],

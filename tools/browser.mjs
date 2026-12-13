@@ -27,6 +27,8 @@ export const DEMO_OFFLINE = demoId(0x2e);
 /** The demo's first keypad, whose keycaps are set, and another fitted the same way, which its set-up can be copied onto. */
 export const DEMO_KEYPAD_1 = demoId(0x01);
 export const DEMO_KEYPAD_LIKE_1 = demoId(0x2f);
+/** The demo's V-ROSW120 receptacle, not set up: one button, drawn as an in-wall receptacle. */
+export const DEMO_RECEPTACLE = demoId(0x36);
 
 export function findBrowser() {
     const candidates = [

@@ -37,6 +37,21 @@ describe("the Control4 devices Studio can't set up", () => {
         expect(listDevices(snap).find((d) => d.id === "9".repeat(32))?.modelName).toBe("2-button keypad");
     });
 
+    it.each([
+        ["C4-FPD120", "Forward phase dimmer"],
+        ["LOZ-5D1-W", "Dimmable outlet"],
+        ["C4-V-ROSW120", "Switched receptacle"],
+    ])("no longer include the %s, which c4_device takes", (model, name) => {
+        const snap = withDevice({id: "8".repeat(32), model_id: model, name: "New device"});
+        expect(theOne(snap, "8".repeat(32))).toBeUndefined();
+        expect(listDevices(snap).find((d) => d.id === "8".repeat(32))?.modelName).toBe(name);
+    });
+
+    it("still include the IO module, which isn't a button device", () => {
+        const snap = withDevice({id: "7".repeat(32), model_id: "C4-Z2IO-ZP", name: "Garage door"});
+        expect(theOne(snap, "7".repeat(32))?.why).toBe("control4-z2m supports the C4-Z2IO-ZP, but Studio's blueprints can't set it up yet.");
+    });
+
     it("include a model control4-z2m supports and the blueprints don't, and say so", () => {
         const snap = withDevice({id: "a".repeat(32), model_id: "C4-KD120", name: "Hall keypad dimmer"});
         expect(theOne(snap, "a".repeat(32))).toEqual({
@@ -92,8 +107,8 @@ describe("the Control4 devices Studio can't set up", () => {
     });
 
     it("take a Control4 model by its name when Home Assistant has no manufacturer for it", () => {
-        const u = theOne(withDevice({id: "f".repeat(32), model_id: "C4-FPD120", manufacturer: null, name: "Dimmer"}), "f".repeat(32));
-        expect(u?.model).toBe("C4-FPD120");
+        const u = theOne(withDevice({id: "f".repeat(32), model_id: "C4-KD120", manufacturer: null, name: "Keypad dimmer"}), "f".repeat(32));
+        expect(u?.model).toBe("C4-KD120");
     });
 
     it("say plainly when neither control4-z2m nor Studio knows a model", () => {

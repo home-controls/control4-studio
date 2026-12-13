@@ -83,11 +83,15 @@ const FIXTURE_MODEL = {
     "C4-FS1-Z": "C4-FS1-Z",
     "C4-KC120277": "C4-KC120277",
     "C4-APD120": "C4-APD120",
+    // control4-z2m runs an FPD120 as an APD120: its paddle reports as the APD120's does.
+    "C4-FPD120": "C4-APD120",
     // An SW120277's paddle reports exactly as an APD120's.
     "C4-SW120277": "C4-APD120",
-    // The fan and the outlet are c4.dmx devices like the KC120277: their buttons report exactly as its do.
+    // The fan, the outlets and the receptacle are c4.dmx devices like the KC120277: their buttons report exactly as its do.
     "C4-4SF120": "C4-KC120277",
     "LOZ-5S1-W": "C4-KC120277",
+    "LOZ-5D1-W": "C4-KC120277",
+    "C4-V-ROSW120": "C4-KC120277",
     "KPZ-3B1": "KPZ-3B1",
     // The KP2-Z is a KP-generation keypad like the KP3-Z: its two buttons report as the KP3-Z's do.
     "C4-KP2-Z": "KPZ-3B1",
@@ -121,12 +125,23 @@ const FAN_BUTTONS = {
 /** The outlet's buttons as its events name them (src/core/constants.ts OUTLET_BUTTONS). */
 const OUTLET_BUTTONS = {1: {name: "outlet_1", id: 0}, 2: {name: "outlet_2", id: 1}};
 
+/** The V-ROSW120's one button as its events name it (src/devices/rosw120.ts). */
+const RECEPTACLE_BUTTONS = {1: {name: "button_1", id: 0}};
+
 /**
  * Button `button` of a device of `model` as its events name it: its button name
  * and id. Throws for a button the model does not have.
  */
 function addressOf(model, button) {
-    const named = {"C4-APD120": PADDLE_HALVES, "C4-SW120277": PADDLE_HALVES, "C4-4SF120": FAN_BUTTONS, "LOZ-5S1-W": OUTLET_BUTTONS}[model];
+    const named = {
+        "C4-APD120": PADDLE_HALVES,
+        "C4-FPD120": PADDLE_HALVES,
+        "C4-SW120277": PADDLE_HALVES,
+        "C4-4SF120": FAN_BUTTONS,
+        "LOZ-5S1-W": OUTLET_BUTTONS,
+        "LOZ-5D1-W": OUTLET_BUTTONS,
+        "C4-V-ROSW120": RECEPTACLE_BUTTONS,
+    }[model];
     if (named) {
         if (!named[button]) throw new Error(`c4-scenarios: a ${model} has no Button ${button}`);
         return named[button];

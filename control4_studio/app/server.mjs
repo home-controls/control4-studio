@@ -9398,6 +9398,7 @@ var PADDLE = ["Top", "Bottom"];
 var PROFILES = {
   "C4-DIM1-Z": { model: "C4-DIM1-Z", name: "In-wall dimmer", kind: "paddle", buttons: PADDLE, leds: true },
   "C4-APD120": { model: "C4-APD120", name: "Adaptive phase dimmer", kind: "paddle", buttons: PADDLE, leds: true },
+  "C4-FPD120": { model: "C4-FPD120", name: "Forward phase dimmer", kind: "paddle", buttons: PADDLE, leds: true },
   "C4-SW120277": { model: "C4-SW120277", name: "Switch", kind: "paddle", buttons: PADDLE, leds: true },
   "C4-FS1-Z": { model: "C4-FS1-Z", name: "Fireplace switch", kind: "paddle", buttons: PADDLE, leds: false },
   "C4-KP2-Z": { model: "C4-KP2-Z", name: "2-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2"], leds: true },
@@ -9417,9 +9418,12 @@ var PROFILES = {
     buttons: ["Top", "High", "Medium high", "Medium low", "Low", "Off"],
     leds: false
   },
-  "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false }
+  "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false },
+  "LOZ-5D1-W": { model: "LOZ-5D1-W", name: "Dimmable outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false },
+  "C4-V-ROSW120": { model: "C4-V-ROSW120", name: "Switched receptacle", kind: "outlet", buttons: ["Button"], leds: false }
 };
-var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-SW120277"]);
+var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277"]);
+var HALVES_HAVE_BEHAVIOUR = /* @__PURE__ */ new Set(["C4-APD120", "C4-FPD120", "C4-SW120277"]);
 function profileOf(modelId) {
   return modelId ? PROFILES[modelId] : void 0;
 }
@@ -14046,6 +14050,7 @@ var AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2"
 var MODEL_NAMES = {
   "C4-DIM1-Z": "Control4 In-wall dimmer",
   "C4-APD120": "Control4 Adaptive phase dimmer",
+  "C4-FPD120": "Control4 Forward phase dimmer",
   "C4-SW120277": "Control4 Switch",
   "C4-FS1-Z": "Control4 Fireplace switch",
   "C4-KP2-Z": "Control4 2-button keypad",
@@ -14054,6 +14059,8 @@ var MODEL_NAMES = {
   "C4-KC120277": "Control4 Configurable keypad",
   "C4-4SF120": "Control4 Fan controller",
   "LOZ-5S1-W": "Control4 Switched outlet",
+  "LOZ-5D1-W": "Control4 Dimmable outlet",
+  "C4-V-ROSW120": "Control4 Switched receptacle",
   "C4-SR250B": "Control4 47-key remote with LCD",
   "C4-SR260": "Control4 50-key remote with LCD",
   [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)"
@@ -14132,6 +14139,7 @@ function demoSettings(model) {
     case "C4-DIM1-Z":
       return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
     case "C4-APD120":
+    case "C4-FPD120":
       return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
     case "C4-SW120277":
       return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
@@ -14184,7 +14192,10 @@ function demoSnapshot(fixtures, now = Date.now()) {
     const own = model === "C4-4SF120" ? [[`fan.${slug2}`, name]] : model === "LOZ-5S1-W" ? [
       [`switch.${slug2}_1`, `${name} 1`],
       [`switch.${slug2}_2`, `${name} 2`]
-    ] : model === "C4-SW120277" || model === "C4-FS1-Z" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
+    ] : model === "LOZ-5D1-W" ? [
+      [`light.${slug2}_1`, `${name} 1`],
+      [`light.${slug2}_2`, `${name} 2`]
+    ] : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
     for (const [entity_id, friendly] of own) {
       entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
       const r = rand(entity_id);
@@ -14342,6 +14353,7 @@ function demoSnapshot(fixtures, now = Date.now()) {
     entity_category: "diagnostic"
   });
   states["sensor.just_joined_reported_model"] = { state: "unknown", attributes: { friendly_name: "Just joined Reported model" } };
+  for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
   for (const [e, name, state, attributes] of [
     [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
     ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -15765,7 +15777,7 @@ function paddleDrives(snap, deviceId, model, buttons) {
     return s === void 0 || s === "unavailable" || s === "unknown" ? null : s;
   };
   const per = (fn) => Array.from({ length: buttons }, (_, i) => fn(i));
-  if (model === "C4-APD120" || model === "C4-SW120277") {
+  if (HALVES_HAVE_BEHAVIOUR.has(model)) {
     const halves = ["top", "bottom"].map((h) => stateOf2(behaviourOf(h)));
     return per((i) => {
       if (i > 1) return null;
@@ -18310,7 +18322,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.2"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.3"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -18352,7 +18364,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.8.2", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.8.3", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -18366,7 +18378,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.2"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.3"));
   }
   if (post?.name === "putBack") {
     const name = post.of[0];
@@ -18374,7 +18386,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.2"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.3"));
   }
   if (post?.name === "z2mUpdate") {
     if (!z2m) return send(req, res, 501, { error: NO_MQTT });
@@ -18434,7 +18446,7 @@ async function api(method, route, req, res) {
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.2"));
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.3"));
   }
   const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
   if (copies) {
@@ -18449,7 +18461,7 @@ async function api(method, route, req, res) {
       STUDIO_BLUEPRINTS.map(async (name) => {
         const { at, installed } = await blueprintAt(store, name);
         const known = await store.blueprintPath(house, name) !== void 0;
-        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.2"), known)];
+        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.3"), known)];
       })
     );
     const blueprints = Object.fromEntries(checks);
@@ -18457,7 +18469,7 @@ async function api(method, route, req, res) {
   }
   const snap = await store.snapshot();
   if (route === "export") {
-    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.2");
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.3");
     return sendFile(req, res, exportName(file), file);
   }
   if (route === "devices")
@@ -18549,5 +18561,5 @@ var server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.8.2"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.8.3"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });
