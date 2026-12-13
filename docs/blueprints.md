@@ -143,6 +143,13 @@ or APD120 whose paddle drives its load gets the same level as its own **Default 
 there. `c4_device` sets it as the entity or the level changes, on start, on reload and at the LED re-check, and puts
 it back if something else changes it.
 
+**Tap goes to full** (in Dimming, off unless you turn it on). A tap that turns lights on (Toggle, On, Room master)
+brings them to 100 %, not to their last brightness or the Day level. A Toggle tap on lights that are on but below
+100 % (its dimmest lit light more than 3 points short of it) brings them all up to 100 % instead of turning them off,
+and the next tap turns them off. A Room master tap still turns the room off while anything in it is on. While Night
+dim's **Dim while this is on** is on, the night level stands for 100 %. With a multi-tap action on the button, a
+Toggle tap that brings the lights up runs at once, as a tap toward ON does.
+
 **Keeping the LEDs right.** `c4_device` repaints the LEDs whenever what they watch changes. It also re-checks them
 every hour, or every 30 minutes (the **LED re-check** setting), in case Home Assistant missed a change. A re-check
 that finds nothing new sends nothing over Zigbee. If a status frame doesn't get through, the extension resends it on

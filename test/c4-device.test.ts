@@ -1406,3 +1406,90 @@ describe("the template engine standing in for Home Assistant's", () => {
         expect(renderTemplate(`{{ ${source} }}`, {v})).toBe("[0, 0, 0, 5, 5, 0, 2.5, 0, 2.5, 7]");
     });
 });
+
+// Tap goes to full: a tap brings lights to 100 %, and a Toggle short of it goes up before it goes off.
+describe("Tap goes to full", () => {
+    const A = "light.den_a";
+    const B = "light.den_b";
+    const SW = "switch.den_lamp";
+    const NIGHT = "input_boolean.night_mode";
+    const kp = (
+        states: Record<string, StateSpec>,
+        {mode = "toggle", full = true, inputs = {}, double}: {mode?: string; full?: boolean; inputs?: Record<string, unknown>; double?: unknown[]} = {},
+    ) =>
+        c4Device({
+            buttons: {1: {targets: [A, B], mode, ...(double ? {double} : {})}},
+            inputs: {...(full ? {tap_full: true} : {}), ...inputs},
+            states,
+        });
+    const tapOf = (k: ReturnType<typeof kp>) => {
+        const r = k.on(knownTap(1));
+        expect(r.does).toBe("tap");
+        return r.tap;
+    };
+    const up = (pct: number, entities = [A, B]) => [{action: "light.turn_on", entities, data: {brightness_pct: pct}}];
+    const off = [{action: "homeassistant.turn_off", entities: [A, B], data: {}}];
+
+    it("is off by default: a Toggle tap on dimmed lights turns them off, and from off they come on at their last brightness", () => {
+        expect(tapOf(kp({[A]: 128, [B]: "off"}, {full: false}))).toEqual(off);
+        expect(tapOf(kp({[A]: "off", [B]: "off"}, {full: false}))).toEqual([{action: "homeassistant.turn_on", entities: [A, B], data: {}}]);
+    });
+
+    it("from off, a Toggle tap brings every light on at 100 %", () => {
+        expect(tapOf(kp({[A]: "off", [B]: "off"}))).toEqual(up(100));
+    });
+
+    it("a Toggle tap on a light that is on but below 100 % brings them all up to it, not off", () => {
+        expect(tapOf(kp({[A]: 128, [B]: "off"}))).toEqual(up(100));
+        expect(tapOf(kp({[A]: 255, [B]: 40}))).toEqual(up(100));
+    });
+
+    it("at 100 % the tap turns them off; a light within 3 points of full counts as full", () => {
+        expect(tapOf(kp({[A]: 255, [B]: 255}))).toEqual(off);
+        expect(tapOf(kp({[A]: 252, [B]: "off"}))).toEqual(off);
+        expect(tapOf(kp({[A]: 251, [B]: "off"}))).toEqual(up(100));
+    });
+
+    it("an on/off light, with no brightness, counts as full", () => {
+        expect(tapOf(kp({[A]: {state: "on"}, [B]: "off"}))).toEqual(off);
+    });
+
+    it("turns a switch among the targets on with the lights", () => {
+        const k = c4Device({buttons: {1: {targets: [A, SW]}}, inputs: {tap_full: true}, states: {[A]: 100, [SW]: "off"}});
+        expect(k.on(knownTap(1)).tap).toEqual([...up(100, [A]), {action: "homeassistant.turn_on", entities: [SW], data: {}}]);
+    });
+
+    it("Room master comes on at 100 %, and still turns the room off while anything is on", () => {
+        expect(tapOf(kp({[A]: "off", [B]: "off"}, {mode: "room_master"}))).toEqual(up(100));
+        expect(tapOf(kp({[A]: 128, [B]: "off"}, {mode: "room_master"}))).toEqual(off);
+    });
+
+    it("On brings them to 100 % on every tap; Off and Room off are as before", () => {
+        expect(tapOf(kp({[A]: 128, [B]: "off"}, {mode: "on"}))).toEqual(up(100));
+        expect(tapOf(kp({[A]: 128, [B]: "off"}, {mode: "off"}))).toEqual(off);
+    });
+
+    it("takes the place of the Day level", () => {
+        expect(tapOf(kp({[A]: "off", [B]: "off"}, {inputs: {night_dim_day_level: 60}}))).toEqual(up(100));
+        expect(tapOf(kp({[A]: "off", [B]: "off"}, {full: false, inputs: {night_dim_day_level: 60}}))).toEqual(up(60));
+    });
+
+    it("while Night dim is on, the night level stands for full", () => {
+        const night = {night_dim_when: NIGHT, night_dim_level: 10};
+        expect(tapOf(kp({[A]: "off", [B]: "off", [NIGHT]: "on"}, {inputs: night}))).toEqual(up(10));
+        expect(tapOf(kp({[A]: 13, [B]: "off", [NIGHT]: "on"}, {inputs: night}))).toEqual(up(10));
+        expect(tapOf(kp({[A]: 26, [B]: "off", [NIGHT]: "on"}, {inputs: night}))).toEqual(off);
+    });
+
+    it("an early commit on a Toggle short of full is toward ON, so it runs at once; at full it waits, as before", () => {
+        const early = (states: Record<string, StateSpec>, full = true) => {
+            const r = kp(states, {full, double: anyAction}).on(knownTap(1));
+            expect(r.does).toBe("early commit");
+            return r.towardOn;
+        };
+        expect(early({[A]: 128, [B]: "off"})).toBe(true);
+        expect(early({[A]: 255, [B]: "off"})).toBe(false);
+        expect(early({[A]: 128, [B]: "off"}, false)).toBe(false);
+        expect(early({[A]: "off", [B]: "off"})).toBe(true);
+    });
+});

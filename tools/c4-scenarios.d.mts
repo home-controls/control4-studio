@@ -35,6 +35,8 @@ interface ButtonConfig {
     hold: unknown;
     tapStep: number;
     dimFloor: number;
+    /** The automation's Tap goes to full. */
+    tapFull: boolean;
     /** A Scene button's Scene (sceneOf its Tap action); absent for other modes. */
     scene?: Record<string, SceneTarget>;
 }
@@ -73,7 +75,7 @@ export function prepareCall(cfg: Pick<ButtonConfig, "mode" | "targets">): Servic
 /** The starts a scenario taps from: a label and the service calls that make it. */
 export function starts(cfg: Pick<ButtonConfig, "mode" | "targets">): {label: string; calls: ServiceCall[]}[];
 /** Whether a tap leaves the targets brighter (Direction toward ON). */
-export function towardOn(cfg: Pick<ButtonConfig, "mode" | "custom">, anyOn: boolean): boolean;
+export function towardOn(cfg: Pick<ButtonConfig, "mode" | "custom"> & Partial<Pick<ButtonConfig, "tapFull">>, anyOn: boolean, shortOfFull?: boolean): boolean;
 /** The entity ids an action list names. */
 export function namedEntities(actions: unknown): string[];
 /** The Scene in a Tap action that is one scene.apply: each entity's state and level; empty otherwise. */

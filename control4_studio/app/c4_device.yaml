@@ -1694,6 +1694,18 @@ blueprint:
               min: 1
               max: 50
               unit_of_measurement: "%"
+        tap_full:
+          name: Tap goes to full
+          description: >-
+            A tap that turns lights on (Toggle, On, Room master) brings them
+            to 100 %, not their last brightness or the Day level. A Toggle tap
+            on lights that are on but below 100 % brings them all up to it
+            instead of turning them off; the next tap turns them off. While
+            Night dim's Dim while this is on is on, its night level takes the
+            place of 100 %. Off = as before.
+          default: false
+          selector:
+            boolean: {}
 
     led_section:
       name: LED feedback
@@ -1986,6 +1998,14 @@ variables:
   dim_level: !input night_dim_level
   dim_level_from: !input night_dim_level_from
   dim_day: !input night_dim_day_level
+  tap_full: !input tap_full
+  # The level a tap brings lights on at, in %: the night level while Night dim
+  # is on; by day 100, which Tap goes to full uses (without it, the Day level).
+  full_pct: >-
+    {%- if dim_when not in ['', none] and is_state(dim_when, 'on') -%}
+    {{ (states(dim_level_from) | float(dim_level)
+        if dim_level_from not in ['', none] else dim_level) | int(10) }}
+    {%- else -%}100{%- endif -%}
   keep_on: !input keep_load_on
   buttons:
     - targets: !input b1_targets
@@ -2465,13 +2485,19 @@ action:
             then:
               - variables:
                   # Direction, from the targets' state now. A custom tap action's
-                  # effect can't be known: it counts as toward OFF.
+                  # effect can't be known: it counts as toward OFF. With Tap goes to
+                  # full, a Toggle short of full goes up: toward ON.
                   toward_on: >-
                     {{ btn.action | count == 0
                        and (btn.mode in ['on', 'brighten']
                             or (btn.mode in ['toggle', 'room_master']
                                 and expand(tgt) | rejectattr('state', 'in', ['off', 'unavailable', 'unknown'])
-                                    | list | count == 0)) }}
+                                    | list | count == 0)
+                            or (tap_full and btn.mode == 'toggle'
+                                and (expand(tgt_lights) | selectattr('state', 'eq', 'on')
+                                     | map(attribute='attributes.brightness') | reject('none')
+                                     | list | min | default(255)) | int(255)
+                                    < (full_pct | float * 2.55) | round(0) | int - 3)) }}
               - if: "{{ not toward_on }}"
                 then:
                   # The fast count; the device's own count when it comes first (a
@@ -2928,6 +2954,14 @@ action:
                             | map(attribute='attributes.brightness') | reject('none')
                             | list | max | default(0)) | int(0) }}
                       step: "{{ (tap_step | float * 2.55) | round(0) | int }}"
+                      # Tap goes to full: a Toggle whose dimmest lit light is short of
+                      # the full level (3 points' slack) brings the lights up, not off.
+                      short_of_full: >-
+                        {{ tap_full and btn.mode == 'toggle'
+                           and (expand(tgt_lights) | selectattr('state', 'eq', 'on')
+                                | map(attribute='attributes.brightness') | reject('none')
+                                | list | min | default(255)) | int(255)
+                               < (full_pct | float * 2.55) | round(0) | int - 3 }}
                   - choose:
                       - conditions: "{{ btn.mode == 'brighten' and lit | count > 0 }}"
                         sequence:
@@ -2950,14 +2984,14 @@ action:
                           want: >-
                             {%- if btn.mode in ['on', 'brighten'] -%}on
                             {%- elif btn.mode in ['off', 'dim', 'room_off'] -%}off
+                            {%- elif short_of_full -%}on
                             {%- else -%}{{ 'off' if any_on else 'on' }}{%- endif -%}
                           # Night dim: lights come on at the night level (by day at the
-                          # day level, if set); 0 = their last brightness. The rest just on.
+                          # day level, if set, or 100 with Tap goes to full); 0 = their
+                          # last brightness. The rest just on.
                           on_pct: >-
                             {%- if want != 'on' or tgt_lights | count == 0 -%}0
-                            {%- elif dim_when not in ['', none] and is_state(dim_when, 'on') -%}
-                            {{ (states(dim_level_from) | float(dim_level)
-                                if dim_level_from not in ['', none] else dim_level) | int(10) }}
+                            {%- elif tap_full or (dim_when not in ['', none] and is_state(dim_when, 'on')) -%}{{ full_pct }}
                             {%- else -%}{{ dim_day | int(0) }}{%- endif -%}
                       - if: "{{ on_pct | int(0) > 0 }}"
                         then:
