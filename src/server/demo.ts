@@ -38,6 +38,8 @@ const MODEL_NAMES: Record<string, string> = {
     "LOZ-5S1-W": "Control4 Switched outlet",
     "LOZ-5D1-W": "Control4 Dimmable outlet",
     "C4-V-ROSW120": "Control4 Switched receptacle",
+    // Studio has no profile for it: a device Test this device tests
+    "C4-KD120": "Keypad dimmer (untested)",
     "C4-SR250B": "Control4 47-key remote with LCD",
     "C4-SR260": "Control4 50-key remote with LCD",
     [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)",
@@ -58,6 +60,14 @@ const DEMO_SET_UPS: Record<number, Inputs> = {
 
 /** Keypad 1's keycaps: five, numbered by keycap. */
 const KEYPAD_1_KEYCAPS = {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"};
+/**
+ * The demo's device Studio can't set up yet but can test (Test this device): a KD120 keypad dimmer, numbered by slot as
+ * issue #104 has it set (its big button at position 1, three small ones at 4, 5 and 6). It answers the test's questions
+ * and presses its buttons when asked (demo-test-device.ts).
+ */
+export const DEMO_UNKNOWN_MODEL = "C4-KD120";
+const DEMO_UNKNOWN_NAME = "Keypad by the door";
+const DEMO_UNKNOWN_OPTIONS = {button_layout: "1, 4, 5, 6", button_numbering: "slots"};
 
 /**
  * Three more keypads fitted as Keypad 1 is, so its set-up can be copied onto them: by name, each one's automation's
@@ -216,7 +226,7 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
                       ]
                     : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120"
                       ? [[`switch.${slug}`, name]]
-                      : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL
+                      : (/^C4-(K|SR)/.test(model) && model !== DEMO_UNKNOWN_MODEL) || model === GENERIC_MODEL
                         ? []
                         : [[`light.${slug}`, name]];
         for (const [entity_id, friendly] of own) {
@@ -404,6 +414,8 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
     states["sensor.just_joined_reported_model"] = {state: "unknown", attributes: {friendly_name: "Just joined Reported model"}};
     // the models added after it, last so every other device keeps its id, none set up: an FPD120, a 5D1-W, a V-ROSW120
     for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
+    // and after those, a model Studio can't set up yet but can test: control4-z2m's untested KD120
+    addDevice(DEMO_UNKNOWN_MODEL, DEMO_UNKNOWN_NAME);
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -513,7 +525,9 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
         z2m: Object.fromEntries(
             devices.map((d) => {
                 const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-                return [ieee, {base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {}}];
+                const options =
+                    d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : d.model_id === DEMO_UNKNOWN_MODEL ? DEMO_UNKNOWN_OPTIONS : {};
+                return [ieee, {base: "zigbee2mqtt", options}];
             }),
         ),
     };

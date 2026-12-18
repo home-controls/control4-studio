@@ -7,6 +7,7 @@ import type {BlueprintCopies, BlueprintCopy, BlueprintStatus, StudioBlueprint} f
 import type {Catalogue, CatalogueInput, CatalogueSection} from "../../src/model/catalogue";
 import type {DeviceConfig} from "../../src/model/device-config";
 import type {DeviceSetting} from "../../src/model/device-settings";
+import type {Answer, Gesture, Heard, WhoItIs} from "../../src/model/device-test";
 import type {GettingStarted} from "../../src/model/getting-started";
 import type {AlertView, LedAlert} from "../../src/model/led-alert";
 import type {ServerReport} from "../../src/model/problem-report";
@@ -526,4 +527,19 @@ function loadGettingStartedSoon() {
 /** What the server puts in a problem report (src/server/report.ts): read each time Report a problem opens. */
 export function loadReport(): Promise<ServerReport> {
     return get<ServerReport>("report");
+}
+
+/** Test this device: who the device is, and the names its report must not show (src/server/device-test.ts). */
+export function loadDeviceTest(id: string): Promise<WhoItIs> {
+    return get<WhoItIs>(`devices/${id}/test`);
+}
+
+/** Asks a device under test one read-only question, and what it answered (none, when it didn't in time). */
+export function askDevice(id: string, question: string) {
+    return post<Answer>(`devices/${id}/test/ask`, {question});
+}
+
+/** Listens to a device under test while its button is pressed: what it sent. */
+export function listenToDevice(id: string, button: number, gesture: Gesture) {
+    return post<{heard: Heard[]; ms: number}>(`devices/${id}/test/listen`, {button, gesture});
 }

@@ -30,13 +30,16 @@ const PATHS = {
     setting: `devices/${ID}/setting`,
     remoteSave: `remotes/${ID}/save`,
     studioImport: "import",
+    testAsk: `devices/${ID}/test/ask`,
+    testListen: `devices/${ID}/test/listen`,
 };
 
 describe("the routes that change something", () => {
     it("are each found by their path, with what it names", () => {
         expect(Object.keys(PATHS)).toEqual(POST_ROUTE_NAMES);
         const of = (path: string) => postRoute(path, "POST", FROM_STUDIO);
-        for (const name of ["keycaps", "appearance", "save", "setting", "remoteSave"] as const) expect(of(PATHS[name])).toEqual({name, of: [ID]});
+        for (const name of ["keycaps", "appearance", "save", "setting", "remoteSave", "testAsk", "testListen"] as const)
+            expect(of(PATHS[name])).toEqual({name, of: [ID]});
         expect(of(PATHS.install)).toEqual({name: "install", of: ["c4_remote"]});
         expect(of("blueprint/install")).toEqual({name: "install", of: [undefined]});
         expect(of(PATHS.putBack)).toEqual({name: "putBack", of: ["c4_kp_led_notify"]});
@@ -55,6 +58,10 @@ describe("the routes that change something", () => {
         `devices/${ID.slice(1)}/save`,
         `devices/${ID}/alerts/a/b/remove`,
         `devices/${ID}/backups`,
+        // Test this device: who the device is is read; asking it and listening to it are the POSTs above
+        `devices/${ID}/test`,
+        `devices/${ID}/test/other`,
+        `devices/${ID}/test/ask/x`,
         `remotes/${ID}/setting`,
         "blueprint",
         "blueprints/c4_remote",
@@ -100,5 +107,7 @@ describe("the routes that change something", () => {
         }
         // each says where from: an LED alert's removal is one of them
         expect(postRoute(PATHS.alert, "POST", {})).toEqual({status: 403, error: "Change LED alerts from Control4 Studio's page."});
+        // a question to a device under test from a page elsewhere is refused before its question is read
+        expect(postRoute(PATHS.testAsk, "POST", {})).toEqual({status: 403, error: "Test a device from Control4 Studio's page."});
     });
 });

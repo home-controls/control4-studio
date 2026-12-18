@@ -9,4 +9,6 @@ export interface UnsupportedDevice {
     reportedModel: string | null;
     /** Why Studio can't set it up, and what to do, in plain words. */
     why: string;
+    /** Whether Test this device can test it: it is in Zigbee2MQTT, where Studio can ask it questions and hear its buttons. */
+    testable: boolean;
 }

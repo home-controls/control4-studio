@@ -100,6 +100,7 @@ export function listUnsupported(snap: HaSnapshot): UnsupportedDevice[] {
             model,
             reportedModel,
             why: z2m ? whyUnsupported(model, reportedModel) : whyElsewhere(integrationOf(d)),
+            testable: z2m,
         });
     }
     const key = (s: UnsupportedDevice) => `${s.area ?? "￿"}\u0000${s.name}`.toLowerCase();

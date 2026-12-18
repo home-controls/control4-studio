@@ -27,8 +27,15 @@ function withDevice(entry: Partial<DeviceEntry> & {id: string}, change?: (snap: 
 const theOne = (snap: HaSnapshot, id: string) => listUnsupported(snap).find((u) => u.id === id);
 
 describe("the Control4 devices Studio can't set up", () => {
-    it("are, in the demo house, just the device that has just joined: every other is a model the blueprints take", () => {
-        expect(listUnsupported(demoSnapshot(fixtures)).map((u) => [u.name, u.model, u.reportedModel])).toEqual([["Just joined", GENERIC_MODEL, null]]);
+    it("are, in the demo house, the device that has just joined and the KD120 Test this device tests: every other is a model the blueprints take", () => {
+        const listed = listUnsupported(demoSnapshot(fixtures)).map((u) => [u.name, u.model, u.reportedModel, u.testable]);
+        expect(listed).toEqual(
+            expect.arrayContaining([
+                ["Just joined", GENERIC_MODEL, null, true],
+                ["Keypad by the door", "C4-KD120", null, true],
+            ]),
+        );
+        expect(listed).toHaveLength(2);
     });
 
     it("no longer include the KP2-Z, which c4_device takes", () => {
@@ -61,6 +68,8 @@ describe("the Control4 devices Studio can't set up", () => {
             model: "C4-KD120",
             reportedModel: null,
             why: "control4-z2m supports the C4-KD120, but Studio's blueprints can't set it up yet.",
+            // in Zigbee2MQTT: Test this device can ask it questions and hear its buttons
+            testable: true,
         });
         expect(listDevices(snap).some((d) => d.id === "a".repeat(32))).toBe(false);
     });
@@ -155,6 +164,8 @@ describe("the Control4 devices Studio can't set up", () => {
                 model: "C4-APD120",
                 reportedModel: null,
                 why: whyElsewhere("ZHA"),
+                // not in Zigbee2MQTT: Studio can't ask it anything
+                testable: false,
             });
         });
 

@@ -24,6 +24,12 @@ const POST_ROUTES = {
     remoteSave: {path: /^remotes\/([0-9a-f]{32})\/save$/, elsewhere: "Save from Control4 Studio's page."},
     /** What Studio keeps, read from a file: what it would change, and with `apply` in the body the change (export-import.ts). */
     studioImport: {path: /^import$/, elsewhere: "Import from Control4 Studio's page."},
+    /**
+     * Test this device: one read-only question to a device Studio can't set up (device-test.ts refuses any other), and
+     * listening to its buttons. Neither changes the device, but both send to it or hear it through Home Assistant's MQTT.
+     */
+    testAsk: {path: /^devices\/([0-9a-f]{32})\/test\/ask$/, elsewhere: "Test a device from Control4 Studio's page."},
+    testListen: {path: /^devices\/([0-9a-f]{32})\/test\/listen$/, elsewhere: "Test a device from Control4 Studio's page."},
 } as const;
 
 export type PostRoute = keyof typeof POST_ROUTES;
