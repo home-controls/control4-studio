@@ -11,7 +11,7 @@
 import {asList, bodyOf, type Config, triggersOf} from "./automation-steps";
 import {type DeviceConfig, holdTargets, holdWorks} from "./device-config";
 import {holdShape, keepsOn, setsNumber, worksOn} from "./move-shapes";
-import {buttonWords, type DeviceRefs, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
+import {blueprintOf, buttonWords, type DeviceRefs, listWords, type OtherAutomation, type OtherUse} from "./other-automations";
 
 /** One button's part of a move: hold to dim on, in a style. */
 export interface ButtonMove {
@@ -169,7 +169,7 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
     // an automation that turns this device's own load back on when it goes off: Keep its own load on. It names only
     // the load, so it isn't among the device's uses: every written-out automation is looked at.
     for (const a of o.others) {
-        if (a.config.use_blueprint !== undefined || !a.enabled) continue;
+        if (blueprintOf(a) !== null || !a.enabled) continue;
         const watched = watchedOff(a.config);
         // it watches this device's load go off, and turns that load (not something else) back on
         const mine = watched.filter((e) => o.ownLoads.includes(e));

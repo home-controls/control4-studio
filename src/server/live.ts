@@ -188,9 +188,10 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     /**
      * Every other automation's config, through Home Assistant's automation/config: one WebSocket message each, which also
      * reaches automations written in YAML packages. The editor says from these where else a device's buttons or LEDs are
-     * handled. One that can't be read is left out.
+     * handled. One that can't be read is left out. `madeFrom` is the blueprint each blueprint's automation is made from,
+     * since automation/config gives one filled in, without its `use_blueprint`.
      */
-    async function readOthers(skip: ReadonlySet<string | null>): Promise<OtherAutomation[]> {
+    async function readOthers(skip: ReadonlySet<string | null>, madeFrom: ReadonlyMap<string, string>): Promise<OtherAutomation[]> {
         const entities = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
         const read = await Promise.all(
             entities.map(async (entity): Promise<OtherAutomation | undefined> => {
@@ -198,12 +199,14 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 if (!res?.config || typeof res.config !== "object") return undefined;
                 const config = res.config as Record<string, unknown>;
                 const s = snap.states[entity];
+                const blueprintPath = madeFrom.get(entity);
                 return {
                     id: config.id === undefined || config.id === null ? null : String(config.id),
                     entityId: entity,
                     alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
                     enabled: s?.state === "on",
                     config,
+                    ...(blueprintPath ? {blueprintPath} : {}),
                 };
             }),
         );
@@ -220,10 +223,16 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         blueprintPaths = paths.filter(isC4DevicePath);
         remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
         alertPaths = paths.filter(isLedAlertPath);
+        // the automations each blueprint makes: Studio's own blueprints' are read below; every other one's is told apart
+        // from an automation written out
         const entities = new Set<string>();
-        for (const path of paths.filter(studios)) {
+        const madeFrom = new Map<string, string>();
+        for (const path of paths) {
             const related = (await command({type: "search/related", item_type: "automation_blueprint", item_id: path})) as {automation?: string[]};
-            for (const e of related?.automation ?? []) entities.add(e);
+            for (const e of related?.automation ?? []) {
+                madeFrom.set(e, path);
+                if (studios(path)) entities.add(e);
+            }
         }
         const automations: C4Automation[] = [];
         const remotes: RemoteAutomation[] = [];
@@ -259,7 +268,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         referenced = new Set([...named([...automations, ...remotes]), ...alertReads]);
         const byId = (a: C4Automation, b: C4Automation) => a.id.localeCompare(b.id);
         // the LED alerts are Studio's own, as c4_device's are: not another automation that uses a device
-        const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
+        const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)), madeFrom);
         snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others};
     }
 

@@ -179,6 +179,20 @@ describe("which automations use a device", () => {
         expect(useOf(notify, KEYPAD)).toMatchObject({blueprint: "c4_kp_led_notify", hears: null, leds: "flashes"});
     });
 
+    it("takes a blueprint's automation as automation/config gives it, filled in, by the blueprint Home Assistant's search found", () => {
+        const filledIn = {
+            triggers: [{trigger: "event", event_type: "control4_event", id: "press"}],
+            conditions: [{condition: "template", value_template: `{{ trigger.event.data.device in ['${ID}'] }}`}],
+            actions: [{action: "timer.start", target: {entity_id: "timer.hall_activity"}}],
+        };
+        expect(useOf(automation(filledIn), KEYPAD)?.hears).not.toBeNull();
+        expect(useOf(automation(filledIn, {blueprintPath: "custom/room_activity.yaml"}), KEYPAD)).toMatchObject({
+            blueprint: "room_activity",
+            hears: null,
+            leds: null,
+        });
+    });
+
     it("lists a device's uses by name", () => {
         const b = automation({alias: "B", conditions: [{condition: "template", value_template: IEEE}]});
         const a = automation({alias: "A", conditions: [{condition: "template", value_template: ID}]});

@@ -604,6 +604,20 @@ describe("what isn't taken for something c4_device does", () => {
         expect(m?.left).toEqual([{automation: "Hall and stairs hold", what: "also works Stairs keypad: set this up on each of them here, then turn it off"}]);
     });
 
+    it("leaves alone a blueprint's automation that hears several devices' presses, filled in as automation/config gives it", () => {
+        // a room-activity blueprint: any press on these devices restarts a timer. automation/config gives it with the
+        // blueprint's trigger and condition filled in and no use_blueprint, so the config reads as one written out.
+        const activity = automation("Upstairs activity", {
+            triggers: [{trigger: "event", event_type: "control4_event", id: "press"}],
+            conditions: [{condition: "template", value_template: `{{ trigger.event.data.device in ['${REFS.id}', '${"b".repeat(32)}'] }}`}],
+            actions: [{action: "timer.start", target: {entity_id: "timer.upstairs_activity"}}],
+        });
+        const shared = {alsoHeard: (e: string) => (e === activity.entityId ? ["Stairs keypad"] : [])};
+        // without its blueprint it is asked to be set up on each device here and turned off, which nothing here can do
+        expect(plan([activity], shared)?.left.map((l) => l.what)).toEqual(["also works Stairs keypad: set this up on each of them here, then turn it off"]);
+        expect(plan([{...activity, blueprintPath: "custom/room_activity.yaml"}], shared)).toBeNull();
+    });
+
     it("lists an automation that sets the dimmer's night on-level, for Night dim", () => {
         const level = automation("Night levels", {
             triggers: [{trigger: "state", entity_id: "input_boolean.night_mode"}],

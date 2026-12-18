@@ -309,6 +309,7 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
     return {
         deps,
         configs,
+        related,
         fire,
         published,
         calls,
@@ -509,6 +510,18 @@ describe("the other automations", () => {
         expect(snap.others[0].config).toEqual(ha.configs.hall_hold);
         // the c4_device and remote automations are read through the config API, not again here
         expect([...ha.configReads].sort()).toEqual(["automation.hall_hold", "automation.other", "automation.unreadable"]);
+        store.close();
+    });
+
+    it("marks one made from another blueprint with the blueprint HA's search finds, as automation/config leaves it out", async () => {
+        const ha = fakeHa({others: true});
+        ha.related["other.yaml"] = ["automation.other"];
+        const store = liveStore(ep, ha.deps);
+        const snap = await store.snapshot();
+        expect(snap.others.map((a) => [a.entityId, a.blueprintPath])).toEqual([
+            ["automation.hall_hold", undefined],
+            ["automation.other", "other.yaml"],
+        ]);
         store.close();
     });
 
