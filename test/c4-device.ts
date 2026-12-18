@@ -33,6 +33,7 @@ import {holdRamp, type Ramp} from "./c4-device/hold";
 import {ledFeedback, type NumberWrite} from "./c4-device/led-feedback";
 import {type LoadCall, ownLoadSteps} from "./c4-device/own-load";
 import {type RoomNight, roomNightSteps} from "./c4-device/room-night";
+import {type TapCall, tapSteps} from "./c4-device/tap";
 import {declaredEventTypes, GESTURES, modelInfo, SHARED_TOPIC} from "./contract";
 
 export type {Does, LedCall, LedLook, Run} from "../src/model/c4-device-run";
@@ -41,6 +42,7 @@ export type {FanHold} from "./c4-device/fan-hold";
 export type {Ramp} from "./c4-device/hold";
 export type {LoadCall} from "./c4-device/own-load";
 export type {RoomNight} from "./c4-device/room-night";
+export type {TapCall} from "./c4-device/tap";
 
 export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
 export type TapCount = "single" | "double" | "triple" | "quadruple";
@@ -130,6 +132,10 @@ export type DeviceRun = Run & {
     ramp?: Ramp;
     /** A Room Night Mode tap: what it does. */
     roomNight?: RoomNight;
+    /** A tap run: the calls its TAP branch makes on the targets ([] when it makes none, as a Scene or a custom Tap action). */
+    tap?: TapCall[];
+    /** An early commit: its Direction, toward ON (the tap runs now) or not (it waits for the fast count). */
+    towardOn?: boolean;
     /** A fan hold run: what it does once it is known to be a hold. */
     fanHold?: FanHold;
     /** The calls it makes on the device's own load (Keep its own load on), when it makes any. */
@@ -155,6 +161,10 @@ export interface Reaction {
     ramp?: Ramp;
     /** A Room Night Mode tap: what it does. */
     roomNight?: RoomNight;
+    /** A tap: the calls its TAP branch makes on the targets. */
+    tap?: TapCall[];
+    /** An early commit: its Direction, toward ON or not. */
+    towardOn?: boolean;
     /** A hold on a fan: what it does once it is known to be one. */
     fanHold?: FanHold;
     /** The calls it makes on the device's own load (Keep its own load on); [] when none. */
@@ -189,6 +199,8 @@ interface Automation {
 type Step = Record<string, unknown>;
 
 const DEVICE_ID = "c4_device_under_test";
+/** The TAP branch's conditions: a tap on a button with targets and a mode that is not Scene. */
+const TAP_BRANCH = "{{ (is_tap or early) and tgt | count > 0 and btn.mode != 'scene' }}";
 const DEVICE_NAME = "Test keypad";
 const EVENTS_ENTITY = "event.test_keypad_control4_events";
 export const PADDLE_SWITCH = "switch.test_keypad_paddle_local_control";
@@ -322,6 +334,9 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
     const written = chooseOf(bp.automation as unknown as Automation);
     const hold = holdSteps(automation.action);
     const roomNight = branchSteps(automation.action, "{{ night_tap }}");
+    const tap = branchSteps(automation.action, TAP_BRANCH);
+    // The early commit's Direction: the variables its if's then starts with.
+    const direction = earlyDirection(automation.action);
     // The fan hold's steps once its hold is known: its if's then.
     const fanHold = ((branchSteps(automation.action, "{{ fan_hold }}").find((s) => "if" in s && "then" in s)?.then as Step[] | undefined) ?? []) as Step[];
 
@@ -341,10 +356,14 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         if (read.does === "room night") return {...read, leds: [], roomNight: roomNightSteps(env, roomNight, vars, ieee)};
         if (read.does === "fan hold") return {...read, leds: [], fanHold: fanHoldSteps(env, world, fanHold, vars)};
         if (!passes) return {...read, leds: []};
+        // A tap reaches the TAP branch unless its button has a Tap action, which the choose picks first.
+        const btn = variables.btn as {action?: unknown[]} | null;
+        const tapped = read.does === "tap" && !btn?.action?.length && conditionPasses(env, TAP_BRANCH, vars) ? {tap: tapSteps(env, tap, vars)} : {};
+        const early = read.does === "early commit" ? {towardOn: renderVariables(env, direction, vars, "action step", true).toward_on === true} : {};
         const led = ledFeedback(env, options, vars, `${SHARED_TOPIC}/${ieee}/set`, {onDelay, written});
         const own = ownLoadSteps(env, world, afterChoose, vars);
         const numbers = [...(led.numbers ?? []), ...own.numbers];
-        return {...read, ...led, ...(numbers.length ? {numbers} : {}), ...(own.loads.length ? {loads: own.loads} : {})};
+        return {...read, ...led, ...(numbers.length ? {numbers} : {}), ...(own.loads.length ? {loads: own.loads} : {}), ...tapped, ...early};
     };
 
     const triggerIdx = (pred: (t: Record<string, unknown>) => boolean) => {
@@ -511,6 +530,8 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             numbers: one?.numbers ?? [],
             ...(one?.ramp ? {ramp: one.ramp} : {}),
             ...(one?.roomNight ? {roomNight: one.roomNight} : {}),
+            ...(one?.tap ? {tap: one.tap} : {}),
+            ...(one && "towardOn" in one ? {towardOn: one.towardOn} : {}),
             ...(one?.fanHold ? {fanHold: one.fanHold} : {}),
             loads: one?.loads ?? [],
             runs: all,
@@ -531,6 +552,23 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
 }
 
 /** The steps of the hold branch (conditions hold_candidate) once its hold is known: its if's then. */
+/** The variables that start the early commit's then (its Direction, toward_on). */
+function earlyDirection(action: unknown): Record<string, unknown> {
+    let found: Record<string, unknown> | undefined;
+    const walk = (node: unknown): void => {
+        if (found || !node || typeof node !== "object") return;
+        const o = node as Step;
+        if (!Array.isArray(node) && o.if === "{{ early }}" && Array.isArray(o.then)) {
+            found = (o.then as Step[])[0]?.variables as Record<string, unknown> | undefined;
+            return;
+        }
+        for (const x of Array.isArray(node) ? node : Object.values(o)) walk(x);
+    };
+    walk(action);
+    if (!found || !("toward_on" in found)) throw new Error("c4-device: c4_device's early commit has no toward_on");
+    return found;
+}
+
 /** The sequence of the branch, anywhere in the actions, whose conditions are `conditions`. */
 function branchSteps(action: unknown, conditions: string): Step[] {
     let found: Step[] | undefined;

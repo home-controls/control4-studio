@@ -219,12 +219,14 @@ const responseOf = (cfg) => `response ${cfg.response}${cfg.multi ? " on a button
  * Whether a tap would leave the button's targets brighter (Direction toward
  * ON) while `anyOn` says whether any target is on. A copy of c4_device's
  * `toward_on` (tools/gen-c4-device.mjs): On and Brighten are toward ON,
- * Toggle and Room master while every target is off; a Scene and a custom tap
- * action are toward OFF.
+ * Toggle and Room master while every target is off, and with Tap goes to full a
+ * Toggle whose dimmest lit light is short of full (`shortOfFull`); a Scene and
+ * a custom tap action are toward OFF.
  */
-export function towardOn(cfg, anyOn) {
+export function towardOn(cfg, anyOn, shortOfFull = false) {
     if (cfg.custom) return false;
     if (cfg.mode === "on" || cfg.mode === "brighten") return true;
+    if (cfg.tapFull && cfg.mode === "toggle" && shortOfFull) return true;
     return (cfg.mode === "toggle" || cfg.mode === "room_master") && !anyOn;
 }
 
@@ -372,6 +374,7 @@ export function buttonConfig(input, button) {
         hold: input[`${b}_hold`] ?? true,
         tapStep: Number(input.tap_step ?? BLUEPRINT_DEFAULTS.tap_step),
         dimFloor: Number(input.dim_floor ?? BLUEPRINT_DEFAULTS.dim_floor),
+        tapFull: input.tap_full === true,
         ...(mode === "scene" ? {scene: sceneOf(inputList(input, `${b}_action`))} : {}),
     };
 }
@@ -716,11 +719,19 @@ function merge(results) {
 export function starts(cfg) {
     const calls = [prepareCall(cfg)].filter(Boolean);
     if (cfg.mode !== "toggle" && cfg.mode !== "room_master") return [{label: "", calls}];
+    // With Tap goes to full, a Toggle light short of full goes up, not off: one at full keeps the tap toward OFF.
+    const first = cfg.targets.slice(0, 1);
+    const full = cfg.tapFull && cfg.mode === "toggle" && first[0]?.startsWith("light.");
     return [
         {label: "from all off", calls},
         {
-            label: "from some on",
-            calls: [...calls, {domain: "homeassistant", service: "turn_on", service_data: {entity_id: cfg.targets.slice(0, 1)}}],
+            label: full ? "from some on at full" : "from some on",
+            calls: [
+                ...calls,
+                full
+                    ? {domain: "light", service: "turn_on", service_data: {entity_id: first, brightness: 255}}
+                    : {domain: "homeassistant", service: "turn_on", service_data: {entity_id: first}},
+            ],
         },
     ];
 }
