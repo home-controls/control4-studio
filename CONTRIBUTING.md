@@ -26,6 +26,10 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
 Pull requests from forks run CI on GitHub's own runners, and only after the maintainer approves the run. Claude
 doesn't review them: a fork's run has no secrets.
 
+An issue labelled `claude-ready` Claude fixes itself ([claude-fix.yml](.github/workflows/claude-fix.yml)): a branch
+`claude/fix-<n>`, a test that fails without the fix, and a pull request that goes through the same CI and review. When
+the review asks for changes Claude takes another round, three at most; then it waits for the maintainer.
+
 ## Building and testing
 
 Node 22 or later (one by-hand tool, `tools/c4-scenarios.mjs`, needs 22.18 or later).
