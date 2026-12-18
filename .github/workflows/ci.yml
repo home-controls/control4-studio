@@ -167,6 +167,11 @@ jobs:
           becomes() { for _ in $(seq 60); do [ "$(health)" = "$1" ] && return 0; sleep 1; done; return 1; }
           becomes healthy || { echo "::error::the add-on never became healthy: $(health)"; docker logs addon; exit 1; }
           echo "running: $(health)"
+          # answered without a word: it used to leave a 403 line in the add-on's log every 30 s
+          sleep 5
+          if docker logs addon 2>&1 | grep -q "answered"; then
+            echo "::error::the health check left lines in the add-on's log"; docker logs addon; exit 1
+          fi
           docker exec addon sh -c 'kill -STOP "$(pidof node)"'
           becomes unhealthy || { echo "::error::a server that stopped answering stayed $(health)"; exit 1; }
           echo "server stopped answering: $(health)"

@@ -101,6 +101,12 @@ declare const __VERSION__: string;
 
 /** Home Assistant's Ingress proxy, the only client the add-on answers (its documented address). */
 const INGRESS_PROXY = "172.30.32.2";
+/**
+ * The image's health check (control4_studio/Dockerfile), asked every 30 s from inside the container. Answered "ok"
+ * before the Ingress check and not logged: refused, it wrote a 403 line in the add-on's log every 30 s.
+ */
+const HEALTH_PATH = "/healthz";
+const LOOPBACK: ReadonlySet<string> = new Set(["127.0.0.1", "::1"]);
 const PORT = Number(process.env.PORT ?? 8099);
 /** Entity domains the pickers never offer. */
 const UNPICKABLE =
@@ -496,6 +502,7 @@ function serveStatic(req: http.IncomingMessage, urlPath: string, res: http.Serve
 
 const server = http.createServer((req, res) => {
     const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+    if (req.url === HEALTH_PATH && LOOPBACK.has(remote)) return sendBody(req, res, 200, "text/plain", "ok\n", "no-store");
     if (inAddon && remote !== INGRESS_PROXY) return refuse(req, res, 403, "Open Control4 Studio from Home Assistant's sidebar.");
     // whatever is thrown, by a route or by an address that can't be read, is answered and logged (answers.ts)
     try {
