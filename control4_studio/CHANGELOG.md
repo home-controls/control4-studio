@@ -17,6 +17,9 @@ Tell us when something goes wrong, and test a Control4 device Studio can't set u
   the model can be added.
 - **A quiet log.** The add-on's health check no longer leaves a 403 line in its log every 30 seconds, and it now
   notices a server that answers with an error, not only one that has stopped.
+- **Automations made from your own blueprints** are no longer taken for ones written out. One that hears several
+  Control4 devices' presses (a room-activity timer, say) showed on each of them as "Another automation sets up part of
+  this device", asking you to set it up on each and turn it off. It now shows as using the device, and nothing more.
 - **Behind the scenes:** the repository now has Claude review pull requests, triage and fix issues, audit the code and
   prepare releases; every release still waits for the maintainer's approval before it reaches Home Assistant.
 

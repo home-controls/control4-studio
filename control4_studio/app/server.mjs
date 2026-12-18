@@ -14530,8 +14530,8 @@ var GESTURE_TEXT = {
 function gestureText(commands, suffixes) {
   return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
 }
-function blueprintOf(config) {
-  const path5 = config.use_blueprint?.path;
+function blueprintOf(a) {
+  const path5 = a.blueprintPath ?? a.config.use_blueprint?.path;
   return typeof path5 === "string" ? /([^/]+)\.yaml$/.exec(path5)?.[1] ?? path5 : null;
 }
 var readings = /* @__PURE__ */ new WeakMap();
@@ -14588,7 +14588,7 @@ var LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
 function useOf(a, refs) {
   const { body, lower, entities: entities2 } = readingOf(a.config);
   if (!names(lower, entities2, refs)) return void 0;
-  const blueprint = blueprintOf(a.config);
+  const blueprint = blueprintOf(a);
   let hears = null;
   let leds = null;
   if (blueprint === null) {
@@ -14805,7 +14805,7 @@ function planDeviceMove(o) {
     if (u.hears) leave(`runs on ${u.hears.gestures.length ? listWords2(u.hears.gestures) : "any press"}: set that up on its button here, ${THEN}`);
   }
   for (const a of o.others) {
-    if (a.config.use_blueprint !== void 0 || !a.enabled) continue;
+    if (blueprintOf(a) !== null || !a.enabled) continue;
     const watched = watchedOff(a.config);
     const mine = watched.filter((e) => o.ownLoads.includes(e));
     const keeps = mine.length && o.keepsLoad ? keepsOn(a.config, mine, watched) : null;
@@ -17772,7 +17772,7 @@ function liveStore(ep, deps = defaultDeps) {
     await command({ type: "subscribe_events", event_type: eventType });
   };
   const rest = async (path5, init) => deps.fetch(`${ep.rest}${path5}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
-  async function readOthers(skip) {
+  async function readOthers(skip, madeFrom) {
     const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
     const read2 = await Promise.all(
       entities2.map(async (entity) => {
@@ -17780,12 +17780,14 @@ function liveStore(ep, deps = defaultDeps) {
         if (!res?.config || typeof res.config !== "object") return void 0;
         const config = res.config;
         const s = snap.states[entity];
+        const blueprintPath = madeFrom.get(entity);
         return {
           id: config.id === void 0 || config.id === null ? null : String(config.id),
           entityId: entity,
           alias: typeof config.alias === "string" ? config.alias : String(s?.attributes?.friendly_name ?? entity),
           enabled: s?.state === "on",
-          config
+          config,
+          ...blueprintPath ? { blueprintPath } : {}
         };
       })
     );
@@ -17799,9 +17801,13 @@ function liveStore(ep, deps = defaultDeps) {
     remotePaths = paths.filter((p) => remoteBlueprintOf(p) === "c4_remote");
     alertPaths = paths.filter(isLedAlertPath);
     const entities2 = /* @__PURE__ */ new Set();
-    for (const path5 of paths.filter(studios2)) {
+    const madeFrom = /* @__PURE__ */ new Map();
+    for (const path5 of paths) {
       const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path5 });
-      for (const e of related?.automation ?? []) entities2.add(e);
+      for (const e of related?.automation ?? []) {
+        madeFrom.set(e, path5);
+        if (studios2(path5)) entities2.add(e);
+      }
     }
     const automations = [];
     const remotes = [];
@@ -17836,7 +17842,7 @@ function liveStore(ep, deps = defaultDeps) {
     alertReads = new Set(named(alerts));
     referenced = /* @__PURE__ */ new Set([...named([...automations, ...remotes]), ...alertReads]);
     const byId = (a, b) => a.id.localeCompare(b.id);
-    const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)));
+    const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)), madeFrom);
     snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others };
   }
   const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);

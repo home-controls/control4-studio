@@ -18,6 +18,12 @@ export interface OtherAutomation {
     enabled: boolean;
     /** As stored, and never changed in place: what is read of it is kept (readingOf). */
     config: Config;
+    /**
+     * The path of the blueprint it is made from, as Home Assistant's search finds it. automation/config gives a
+     * blueprint's automation with the blueprint's triggers and actions filled in and no `use_blueprint`, so the config
+     * alone reads as one written out. Left out, the config's `use_blueprint` says.
+     */
+    blueprintPath?: string;
 }
 
 export const GESTURES = ["tap", "hold", "double", "triple", "quad"] as const;
@@ -77,9 +83,9 @@ function gestureText(commands: string, suffixes: string): RegExp {
     return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
 }
 
-/** The blueprint (file name, no `.yaml`) an automation uses, or null for one written out. */
-function blueprintOf(config: Config): string | null {
-    const path = (config.use_blueprint as {path?: unknown} | undefined)?.path;
+/** The blueprint (file name, no `.yaml`) an automation is made from, or null for one written out. */
+export function blueprintOf(a: OtherAutomation): string | null {
+    const path = a.blueprintPath ?? (a.config.use_blueprint as {path?: unknown} | undefined)?.path;
     return typeof path === "string" ? (/([^/]+)\.yaml$/.exec(path)?.[1] ?? path) : null;
 }
 
@@ -171,7 +177,7 @@ const LED_SETTING = /^(?:select|number)\..*(?:_led_|_led$|backlight)/;
 export function useOf(a: OtherAutomation, refs: DeviceRefs): OtherUse | undefined {
     const {body, lower, entities} = readingOf(a.config);
     if (!names(lower, entities, refs)) return undefined;
-    const blueprint = blueprintOf(a.config);
+    const blueprint = blueprintOf(a);
     let hears: OtherUse["hears"] = null;
     let leds: OtherUse["leds"] = null;
     if (blueprint === null) {
