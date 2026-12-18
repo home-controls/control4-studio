@@ -14006,543 +14006,6 @@ var control4_z2m_default = {
   }
 };
 
-// src/server/unsupported.ts
-var GENERIC_MODEL = "C4-Zigbee";
-var Z2M_MODELS = new Set(control4_z2m_default.models.map((m) => m.model));
-var REPORTED_MODEL = /_reported_model(_zigbee2mqtt)?$/;
-var isControl4 = (manufacturer, modelId) => manufacturer === "Control4" || !!modelId && /^(C4|LOZ)-/.test(modelId);
-function reportedModelOf(snap, deviceId) {
-  for (const e of snap.entities) {
-    if (e.device_id !== deviceId || e.disabled_by || !REPORTED_MODEL.test(e.unique_id)) continue;
-    const s = snap.states[e.entity_id]?.state;
-    if (s && s !== "unknown" && s !== "unavailable") return s;
-  }
-  return null;
-}
-function whyUnsupported(model, reportedModel) {
-  if (model === GENERIC_MODEL)
-    return reportedModel ? `It checked in as a ${reportedModel}, which this control4-z2m doesn't support yet. Update control4-z2m, or ask for the model to be added.` : "control4-z2m doesn't know its model yet. Press one of its buttons so it checks in, or set its model in Zigbee2MQTT (c4_model).";
-  if (Z2M_MODELS.has(model)) return `control4-z2m supports the ${model}, but Studio's blueprints can't set it up yet.`;
-  return `Neither control4-z2m nor Studio knows the ${model}.`;
-}
-function listUnsupported(snap) {
-  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
-  const out = [];
-  for (const d of snap.devices) {
-    if (!isControl4(d.manufacturer, d.model_id) || profileOf(d.model_id) || remoteProfileOf(d.model_id)) continue;
-    const model = d.model_id || d.model || GENERIC_MODEL;
-    const reportedModel = model === GENERIC_MODEL ? reportedModelOf(snap, d.id) : null;
-    out.push({
-      id: d.id,
-      name: d.name_by_user || d.name || model,
-      area: d.area_id && areas.get(d.area_id) || null,
-      model,
-      reportedModel,
-      why: whyUnsupported(model, reportedModel)
-    });
-  }
-  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
-  return out.sort((x, y) => key(x).localeCompare(key(y)));
-}
-
-// src/server/demo.ts
-var AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
-var MODEL_NAMES = {
-  "C4-DIM1-Z": "Control4 In-wall dimmer",
-  "C4-APD120": "Control4 Adaptive phase dimmer",
-  "C4-FPD120": "Control4 Forward phase dimmer",
-  "C4-SW120277": "Control4 Switch",
-  "C4-FS1-Z": "Control4 Fireplace switch",
-  "C4-KP2-Z": "Control4 2-button keypad",
-  "C4-KP3-Z": "Control4 3-button keypad",
-  "C4-KP6-Z": "Control4 6-button keypad",
-  "C4-KC120277": "Control4 Configurable keypad",
-  "C4-4SF120": "Control4 Fan controller",
-  "LOZ-5S1-W": "Control4 Switched outlet",
-  "LOZ-5D1-W": "Control4 Dimmable outlet",
-  "C4-V-ROSW120": "Control4 Switched receptacle",
-  "C4-SR250B": "Control4 47-key remote with LCD",
-  "C4-SR260": "Control4 50-key remote with LCD",
-  [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)"
-};
-var DEMO_SET_UPS = {
-  19: { led_follow: true, night_entity: "input_boolean.night_mode", night_dim_when: "input_boolean.night_mode", night_dim_level: 10 },
-  23: {
-    b1_mode: "scene",
-    b1_action: [{ action: "scene.apply", data: { entities: { "light.light_40": { state: "on", brightness_pct: 60 }, "light.reading_lamp": "on" } } }]
-  }
-};
-var KEYPAD_1_KEYCAPS = { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" };
-var LIKE_KEYPAD_1 = {
-  "Keypad 36": { b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off" },
-  "Keypad 37": { b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue" },
-  "Keypad 38": null
-};
-function rand(text2) {
-  let h = 2166136261;
-  for (const c of text2) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-  return (h >>> 0) % 1e4 / 1e4;
-}
-var titled = (e) => {
-  const [domain, object] = e.split(".");
-  return object.replace(/^([a-z]+)_(\d+)$/, (_, w, n) => `${w[0].toUpperCase()}${w.slice(1).replace(/_/g, " ")} ${n}`) || domain;
-};
-var COLOURS = ["off", "white", "warm_white", "red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "purple", "magenta", "pink"];
-var settingRange = (min, max, step, unit) => ({ min, max, step, mode: "auto", unit_of_measurement: unit });
-var PCT = settingRange(0, 100, 1, "%");
-var DIMMING = [
-  ["on_transition", "Turn-on fade", "0.5", settingRange(0, 60, 0.1, "s")],
-  ["off_transition", "Turn-off fade", "0.5", settingRange(0, 60, 0.1, "s")],
-  ["min_brightness", "Min brightness", "10", PCT],
-  ["max_brightness", "Max brightness", "100", PCT],
-  ["default_on_brightness", "Default on brightness", "100", PCT],
-  ["hold_ramp_up", "Hold ramp up", "5000", settingRange(0, 1e4, 100, "ms")],
-  ["hold_ramp_down", "Hold ramp down", "5000", settingRange(0, 1e4, 100, "ms")],
-  ["cold_start_level", "Cold start level", "0", PCT],
-  ["cold_start_time", "Cold start time", "0", settingRange(0, 1e4, 100, "ms")]
-];
-var paddleLeds = (modes) => ["Top", "Bottom"].flatMap((half) => {
-  const h = half.toLowerCase();
-  return [
-    [`led_${h}_on_color`, `${half} LED on colour`, "white", { options: COLOURS }],
-    [`led_${h}_off_color`, `${half} LED off colour`, "off", { options: COLOURS }],
-    ...modes ? [[`led_${h}_mode`, `${half} LED mode`, "follow_load", { options: ["programmed", "follow_load", "push_release"] }]] : []
-  ];
-});
-var ledLevels = (transition) => [
-  ["led_brightness", "LED brightness", "15", settingRange(1, 100, 1, "%")],
-  ...transition ? [["led_transition", "LED transition", "0", settingRange(0, 10, 0.5, "s")]] : []
-];
-var MULTICLICK = [417, 1e3, 1667].map((ms, i) => [
-  `multiclick_time_${i + 1}`,
-  `Multi-click time ${i + 1}`,
-  String(ms),
-  settingRange(50, 5e3, 10, "ms")
-]);
-var TX_POWER = ["tx_power", "TX power", "0", settingRange(-8, 2, 1, "dBm")];
-var BEHAVIOUR = [
-  ["top_button_behaviour", "Top button behaviour", "load_on", { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }],
-  ["bottom_button_behaviour", "Bottom button behaviour", "load_off", { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }]
-];
-var PADDLE_LOCAL_CONTROL = ["paddle_local_control", "Paddle controls local load", "on", {}];
-var keypadLeds = (n, kc) => Array.from({ length: n }, (_, i) => {
-  const k2 = kc ? `led_${i + 1}` : `button_${i + 1}`;
-  const label = kc ? `LED ${i + 1}` : `Button ${i + 1}`;
-  return [
-    [`${k2}_idle_color`, `${label} idle colour`, "off", { options: COLOURS }],
-    [`${k2}_pressed_color`, `${label} pressed colour`, "white", { options: COLOURS }],
-    ...kc ? [[`${k2}_mode`, `${label} mode`, "programmed", { options: ["programmed", "follow_load", "push_release"] }]] : []
-  ];
-}).flat();
-function demoSettings(model) {
-  switch (model) {
-    case "C4-DIM1-Z":
-      return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
-    case "C4-APD120":
-    case "C4-FPD120":
-      return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
-    case "C4-SW120277":
-      return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
-    case "C4-KC120277":
-      return [
-        ...ledLevels(true),
-        ...keypadLeds(7, true),
-        ["backlight_color", "Backlight colour", "blue", { options: COLOURS }],
-        ["backlight_brightness", "Backlight brightness", "100", PCT],
-        ...MULTICLICK,
-        TX_POWER
-      ];
-    case "C4-KP2-Z":
-      return [...ledLevels(true), ...keypadLeds(2, false)];
-    case "C4-KP3-Z":
-      return [...ledLevels(true), ...keypadLeds(3, false)];
-    case "C4-KP6-Z":
-      return [...ledLevels(true), ...keypadLeds(6, false)];
-    default:
-      return [];
-  }
-}
-function demoSnapshot(fixtures, now = Date.now()) {
-  const devices = [];
-  const entities2 = [];
-  const states = {};
-  const automations = [];
-  let n = 0;
-  const addDevice = (model, name, events2 = true) => {
-    n++;
-    const ieee = `0x000fff00${n.toString(16).padStart(8, "0")}`;
-    const id = `${n.toString(16).padStart(32, "0")}`;
-    const d = {
-      id,
-      name,
-      name_by_user: null,
-      model: MODEL_NAMES[model],
-      model_id: model,
-      manufacturer: "Control4",
-      area_id: `area_${n * 7 % AREAS.length}`,
-      identifiers: [["mqtt", `zigbee2mqtt_${ieee}`]]
-    };
-    devices.push(d);
-    if (events2) {
-      const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
-      entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null });
-      states[entity_id] = { state: "unknown", attributes: { friendly_name: `${name} Control4 events` } };
-    }
-    const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const own = model === "C4-4SF120" ? [[`fan.${slug2}`, name]] : model === "LOZ-5S1-W" ? [
-      [`switch.${slug2}_1`, `${name} 1`],
-      [`switch.${slug2}_2`, `${name} 2`]
-    ] : model === "LOZ-5D1-W" ? [
-      [`light.${slug2}_1`, `${name} 1`],
-      [`light.${slug2}_2`, `${name} 2`]
-    ] : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
-    for (const [entity_id, friendly] of own) {
-      entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
-      const r = rand(entity_id);
-      const on = r < 0.4;
-      states[entity_id] = {
-        state: on ? "on" : "off",
-        attributes: { friendly_name: friendly, ...on && entity_id.startsWith("light.") ? { brightness: Math.round(30 + r * 500) % 256 } : {} }
-      };
-    }
-    for (const [key, label, state, attributes] of demoSettings(model)) {
-      const domain = attributes.options ? "select" : key === "paddle_local_control" ? "switch" : "number";
-      const entity_id = `${domain}.${slug2}_${key}`;
-      entities2.push({
-        entity_id,
-        device_id: id,
-        unique_id: `${ieee}_${domain === "switch" ? "switch_" : ""}${key}_zigbee2mqtt`,
-        platform: "mqtt",
-        disabled_by: null,
-        entity_category: "config",
-        original_name: label
-      });
-      states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
-    }
-    const seen = n % 3 === 0 || /^C4-SR/.test(model);
-    const readings2 = [
-      ["last_seen", "Last seen", new Date(now - Math.round(rand(`${name} seen`) * 90) * 6e4).toISOString(), { device_class: "timestamp" }],
-      ["linkquality", "Linkquality", String(40 + Math.round(rand(`${name} lqi`) * 200)), { unit_of_measurement: "lqi", state_class: "measurement" }]
-    ];
-    for (const [key, label, state, attributes] of readings2) {
-      const entity_id = `sensor.${slug2}_${key}`;
-      entities2.push({
-        entity_id,
-        device_id: id,
-        unique_id: `${ieee}_${key}_zigbee2mqtt`,
-        platform: "mqtt",
-        disabled_by: seen ? null : "integration",
-        entity_category: "diagnostic",
-        original_name: label
-      });
-      if (seen) states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
-    }
-    return d;
-  };
-  fixtures.forEach((inputs, i) => {
-    const keys = Object.keys(inputs);
-    const model = keys.some((k2) => /^b[3-6]_/.test(k2)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
-    const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
-    const d = addDevice(model, name);
-    if (model === "C4-DIM1-Z" && keys.some((k2) => /^b[12]_targets$/.test(k2) && inputs[k2].length)) {
-      const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-      states[`switch.${slug2}_paddle_local_control`].state = "off";
-      states[`light.${slug2}`] = { state: "on", attributes: { friendly_name: name, brightness: 255 } };
-    }
-    automations.push({
-      id: `c4_device_demo_${i + 1}`,
-      entity_id: `automation.demo_${i + 1}`,
-      alias: name,
-      enabled: true,
-      path: "control4/c4_device.yaml",
-      inputs: { ...inputs, ...DEMO_SET_UPS[i + 1], c4_device: d.id }
-    });
-  });
-  for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
-    addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
-  addDevice("C4-DIM1-Z", "Old extension dimmer", false);
-  const remoteAutomations = [];
-  const addRemote = (model, name, area, screen, battery) => {
-    const d = addDevice(model, name);
-    d.area_id = `area_${area}`;
-    const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-    const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-    const texts = [
-      ["room_name", "LCD room", screen.room],
-      ["active_source", "LCD source", screen.source],
-      ...screen.color ? [["color", "Text colour", screen.color]] : []
-    ];
-    for (const [key, label, state] of texts) {
-      const entity_id = `text.${slug2}_${key}`;
-      entities2.push({ entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config" });
-      states[entity_id] = { state, attributes: { friendly_name: `${name} ${label}` } };
-    }
-    entities2.push({
-      entity_id: `sensor.${slug2}_battery`,
-      device_id: d.id,
-      unique_id: `${ieee}_battery_zigbee2mqtt`,
-      platform: "mqtt",
-      disabled_by: null,
-      entity_category: "diagnostic"
-    });
-    states[`sensor.${slug2}_battery`] = {
-      state: String(battery),
-      attributes: { device_class: "battery", unit_of_measurement: "%", state_class: "measurement", friendly_name: `${name} Battery` }
-    };
-    return d;
-  };
-  const remoteAutomation = (blueprint, id, alias, inputs) => remoteAutomations.push({ id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint });
-  const box = "media_player.living_room_tv_box";
-  const tv = "media_player.bedroom_tv";
-  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" }, 84);
-  remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
-    remote: sr260.id,
-    preset: "apple_tv",
-    remote_target: "remote.living_room_tv_box",
-    volume_target: box,
-    watch_action: [{ action: "media_player.turn_on", target: { entity_id: box } }],
-    room_off_action: [{ action: "media_player.turn_off", target: { entity_id: box } }],
-    screen_player: box,
-    dark_entity: "binary_sensor.dark_inside",
-    alert_entities: ["lock.front_door"],
-    menu_1_key: "list",
-    menu_1_title: "Lights",
-    menu_1_kind: "entities",
-    menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"]
-  });
-  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" }, 61);
-  remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
-    remote: sr250.id,
-    nav_remote: "remote.bedroom_tv",
-    transport_player: tv,
-    volume_player: tv
-  });
-  remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", { remote: sr250.id, watch_player: tv });
-  remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", { remote: sr250.id });
-  addRemote("C4-SR260", "Office remote", 9, { room: "Office", source: "" }, 12);
-  const unplugged = addDevice("C4-DIM1-Z", "Unplugged dimmer");
-  for (const e of entities2) {
-    if (e.device_id !== unplugged.id || e.unique_id.endsWith("_control4_event")) continue;
-    e.disabled_by = null;
-    states[e.entity_id] = {
-      state: "unavailable",
-      attributes: { friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}` }
-    };
-  }
-  Object.entries(LIKE_KEYPAD_1).forEach(([name, inputs], i) => {
-    const d = addDevice("C4-KC120277", name);
-    const number2 = fixtures.length + i + 1;
-    if (inputs)
-      automations.push({
-        id: `c4_device_demo_${number2}`,
-        entity_id: `automation.demo_${number2}`,
-        alias: name,
-        enabled: true,
-        path: "control4/c4_device.yaml",
-        inputs: { ...inputs, c4_device: d.id }
-      });
-  });
-  addDevice("C4-KP2-Z", `New ${MODEL_NAMES["C4-KP2-Z"].replace("Control4 ", "")}`);
-  const joined = addDevice(GENERIC_MODEL, "Just joined", false);
-  entities2.push({
-    entity_id: "sensor.just_joined_reported_model",
-    device_id: joined.id,
-    unique_id: `${joined.identifiers[0][1].replace("zigbee2mqtt_", "")}_reported_model_zigbee2mqtt`,
-    platform: "mqtt",
-    disabled_by: null,
-    entity_category: "diagnostic"
-  });
-  states["sensor.just_joined_reported_model"] = { state: "unknown", attributes: { friendly_name: "Just joined Reported model" } };
-  for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
-  for (const [e, name, state, attributes] of [
-    [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
-    ["remote.living_room_tv_box", "Living room TV box", "on", {}],
-    [tv, "Bedroom TV", "off", { supported_features: 4 | 8 | 128 | 256 }],
-    ["remote.bedroom_tv", "Bedroom TV", "off", {}],
-    ["binary_sensor.dark_inside", "Dark inside", "off", {}],
-    ["lock.front_door", "Front door", "locked", {}]
-  ])
-    states[e] = { state, attributes: { friendly_name: name, ...attributes } };
-  const idOf = (name) => devices.find((d) => d.name === name)?.id ?? "";
-  const ledAlert = (id, alias, input) => ({
-    id,
-    entity_id: `automation.${id}`,
-    alias,
-    enabled: true,
-    path: "control4/c4_kp_led_notify.yaml",
-    inputs: input
-  });
-  const ledAlerts = [
-    ledAlert("c4_led_alert_garage_door_open", "Garage door open", {
-      keypads: [idOf("Dimmer 20")],
-      watch_entities: ["binary_sensor.garage_door"],
-      buttons: "2",
-      effect: "pulse",
-      color: "red",
-      speed: 150,
-      brightness: 60,
-      priority: 30
-    }),
-    ledAlert("c4_led_alert_front_door_unlocked", "Front door unlocked", {
-      keypads: [idOf("Dimmer 12"), idOf("Keypad 1")],
-      watch_entities: ["lock.front_door"],
-      trigger_to: "unlocked",
-      buttons: "button_2",
-      effect: "solid",
-      color: "amber",
-      brightness: 60,
-      night_brightness: 15,
-      night_entity: "input_boolean.night_mode",
-      priority: 30
-    }),
-    ledAlert("c4_led_alert_washer_finished", "Washer finished", {
-      keypads: [idOf("Dimmer 2")],
-      watch_entities: ["binary_sensor.washer_finished"],
-      buttons: "2",
-      effect: "solid",
-      color: "orange",
-      speed: 400,
-      lead_in: 6,
-      brightness: 70,
-      night_brightness: 15,
-      night_entity: "input_boolean.night_mode",
-      priority: 20
-    })
-  ];
-  for (const [e, name, state] of [
-    ["binary_sensor.garage_door", "Garage door", "on"],
-    ["binary_sensor.washer_finished", "Washer finished", "on"],
-    ["input_boolean.night_mode", "Night mode", "off"]
-  ])
-    states[e] = { state, attributes: { friendly_name: name } };
-  for (const a of automations)
-    for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
-      const e = m[0];
-      if (states[e] || /\.(turn_on|turn_off|toggle|increase_speed|decrease_speed|cancel|start|apply|reload)$/.test(e)) continue;
-      const r = rand(e);
-      const on = r < 0.45;
-      states[e] = {
-        state: e.startsWith("select.") ? "Green" : e.startsWith("input_number.") ? String(Math.round(r * 100)) : on ? "on" : "off",
-        attributes: { friendly_name: titled(e), ...e.startsWith("light.") && on ? { brightness: Math.round(40 + r * 400) % 256 } : {} }
-      };
-    }
-  states["light.light_36"] = { state: "on", attributes: { friendly_name: titled("light.light_36"), brightness: 64 } };
-  states["light.reading_lamp"] = { state: "off", attributes: { friendly_name: "Reading lamp" } };
-  for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
-    states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
-  for (const [e, name] of [
-    ["script.goodnight", "Goodnight"],
-    ["script.movie_time", "Movie time"],
-    ["scene.dinner", "Dinner"],
-    ["scene.bright", "Bright"]
-  ])
-    states[e] = { state: "off", attributes: { friendly_name: name } };
-  const others = demoOthers();
-  for (const a of others) states[a.entityId] = { state: a.enabled ? "on" : "off", attributes: { friendly_name: a.alias, id: a.id } };
-  return {
-    devices,
-    areas: AREAS.map((name, i) => ({ area_id: `area_${i}`, name })),
-    entities: entities2,
-    states,
-    automations,
-    remoteAutomations,
-    ledAlerts,
-    automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => a.id ? [a.id] : []),
-    others,
-    // every device is on the first Zigbee2MQTT instance (z2m-demo.ts); the first keypad's keycaps are set (five, the
-    // last double height), and those of the keypads fitted like it; the others' are not
-    z2m: Object.fromEntries(
-      devices.map((d) => {
-        const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-        return [ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {} }];
-      })
-    )
-  };
-}
-var demoDevice = (n) => ({ id: n.toString(16).padStart(32, "0"), ieee: `0x000fff00${n.toString(16).padStart(8, "0")}` });
-function holdAutomation(id, alias, ieee, slots, actions) {
-  return {
-    id,
-    entityId: `automation.${id}`,
-    alias,
-    enabled: true,
-    config: {
-      id,
-      alias,
-      triggers: [{ trigger: "mqtt", topic: "control4/event" }],
-      conditions: [
-        {
-          condition: "template",
-          value_template: `{{ trigger.payload_json.get('ieee') == '${ieee}' and trigger.payload_json.get('command') in ['remote_button_long_press', 'remote_button_long_release'] }}`
-        }
-      ],
-      actions: [
-        { variables: { slots, evt: "{{ trigger.payload_json }}" } },
-        { condition: "template", value_template: "{{ evt.get('button') in slots }}" },
-        ...actions
-      ],
-      mode: "restart"
-    }
-  };
-}
-function demoOthers() {
-  const keypad1 = demoDevice(1);
-  const dimmer20 = demoDevice(20);
-  return [
-    holdAutomation(
-      "keypad_1_hold_to_dim",
-      "Keypad 1 hold to dim",
-      keypad1.ieee,
-      {
-        button_1: ["light.light_1"],
-        button_2: ["light.light_2", "light.light_3"],
-        button_4: ["light.light_6"],
-        button_5: ["light.light_1", "light.light_2"]
-      },
-      [{ action: "mqtt.publish", data: { topic: "zigbee2mqtt/group_1/set", payload: '{"brightness_move": 70}' } }]
-    ),
-    holdAutomation("dimmer_20_fan_hold", "Dimmer 20 hold for fan speed", dimmer20.ieee, { button_1: "up", button_2: "down" }, [
-      { action: "fan.increase_speed", target: { entity_id: "fan.fan_1" } }
-    ]),
-    {
-      // the APD120's LED colours by day and night, written out before its c4_device automation watched its light
-      id: "dimmer_14_led_look",
-      entityId: "automation.dimmer_14_led_look",
-      alias: "Dimmer 14 LED look",
-      enabled: true,
-      config: {
-        id: "dimmer_14_led_look",
-        alias: "Dimmer 14 LED look",
-        triggers: [{ trigger: "state", entity_id: "light.dimmer_14" }],
-        actions: [
-          {
-            action: "mqtt.publish",
-            data: {
-              topic: `control4/${demoDevice(14).ieee}/set`,
-              payload: `{"led_status": {"buttons": "button_1,button_2", "color": "{{ 'Cyan' if is_state('light.dimmer_14', 'on') else 'Magenta' }}"}}`
-            }
-          }
-        ]
-      }
-    },
-    {
-      id: "downstairs_activity",
-      entityId: "automation.downstairs_activity",
-      alias: "Downstairs activity",
-      enabled: true,
-      config: {
-        id: "downstairs_activity",
-        alias: "Downstairs activity",
-        use_blueprint: { path: "custom/activity_timer.yaml", input: { c4_devices: [keypad1.id, dimmer20.id], minutes: 30 } }
-      }
-    }
-  ];
-}
-var DEMO_LOOKS = {
-  [9 .toString(16).padStart(32, "0")]: { finish: "Black", engravings: { "1": "Hall", "2": "Stairs", "3": "Porch lights", "4": "Good night" } },
-  [1 .toString(16).padStart(32, "0")]: { finish: "Light Almond" }
-};
-
 // src/model/led-alert.ts
 var ALERT_BLUEPRINT = "c4_kp_led_notify";
 function isLedAlertPath(path5) {
@@ -16020,6 +15483,570 @@ function deviceDetail(snap, id, catalogue2, look = null) {
     appearance: look
   };
 }
+
+// src/server/unsupported.ts
+var GENERIC_MODEL = "C4-Zigbee";
+var Z2M_MODELS = new Set(control4_z2m_default.models.map((m) => m.model));
+var REPORTED_MODEL = /_reported_model(_zigbee2mqtt)?$/;
+var isControl4 = (manufacturer, modelId) => manufacturer === "Control4" || !!modelId && /^(C4|LOZ)-/.test(modelId);
+function reportedModelOf(snap, deviceId) {
+  for (const e of snap.entities) {
+    if (e.device_id !== deviceId || e.disabled_by || !REPORTED_MODEL.test(e.unique_id)) continue;
+    const s = snap.states[e.entity_id]?.state;
+    if (s && s !== "unknown" && s !== "unavailable") return s;
+  }
+  return null;
+}
+function asIeee(id) {
+  const hex2 = id.replace(/^0x/i, "").replace(/[:-]/g, "").toLowerCase();
+  return /^[0-9a-f]{16}$/.test(hex2) ? `0x${hex2}` : null;
+}
+function zigbeeIeeeOf(d) {
+  const z2m2 = ieeeOf(d);
+  if (z2m2) return z2m2;
+  for (const [kind, id] of [...d.connections ?? [], ...d.identifiers]) {
+    const ieee = kind === "zigbee" || kind === "zha" ? asIeee(id) : null;
+    if (ieee) return ieee;
+  }
+  return null;
+}
+var INTEGRATIONS = { zha: "ZHA", control4: "the Control4 integration", mqtt: "MQTT" };
+function integrationOf(d) {
+  const domain = d.identifiers[0]?.[0];
+  return domain ? INTEGRATIONS[domain] ?? `the ${domain} integration` : "another integration";
+}
+function whyElsewhere(integration) {
+  return `Home Assistant has it through ${integration}, not Zigbee2MQTT, and Studio sets up the devices control4-z2m runs. If it has moved to Zigbee2MQTT, this entry is left over: delete it in Home Assistant.`;
+}
+function whyUnsupported(model, reportedModel) {
+  if (model === GENERIC_MODEL)
+    return reportedModel ? `It checked in as a ${reportedModel}, which this control4-z2m doesn't support yet. Update control4-z2m, or ask for the model to be added.` : "control4-z2m doesn't know its model yet. Press one of its buttons so it checks in, or set its model in Zigbee2MQTT (c4_model).";
+  if (Z2M_MODELS.has(model)) return `control4-z2m supports the ${model}, but Studio's blueprints can't set it up yet.`;
+  return `Neither control4-z2m nor Studio knows the ${model}.`;
+}
+function listUnsupported(snap) {
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const inZ2m = new Set(snap.devices.map(ieeeOf).filter((i) => i !== null));
+  const out = [];
+  for (const d of snap.devices) {
+    if (!isControl4(d.manufacturer, d.model_id || d.model) || profileOf(d.model_id) || remoteProfileOf(d.model_id)) continue;
+    const z2m2 = ieeeOf(d) !== null;
+    if (!z2m2) {
+      const ieee = zigbeeIeeeOf(d);
+      if (ieee && inZ2m.has(ieee)) continue;
+    }
+    const model = d.model_id || d.model || GENERIC_MODEL;
+    const reportedModel = z2m2 && model === GENERIC_MODEL ? reportedModelOf(snap, d.id) : null;
+    out.push({
+      id: d.id,
+      name: d.name_by_user || d.name || model,
+      area: d.area_id && areas.get(d.area_id) || null,
+      model,
+      reportedModel,
+      why: z2m2 ? whyUnsupported(model, reportedModel) : whyElsewhere(integrationOf(d))
+    });
+  }
+  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
+  return out.sort((x, y) => key(x).localeCompare(key(y)));
+}
+
+// src/server/demo.ts
+var AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
+var MODEL_NAMES = {
+  "C4-DIM1-Z": "Control4 In-wall dimmer",
+  "C4-APD120": "Control4 Adaptive phase dimmer",
+  "C4-FPD120": "Control4 Forward phase dimmer",
+  "C4-SW120277": "Control4 Switch",
+  "C4-FS1-Z": "Control4 Fireplace switch",
+  "C4-KP2-Z": "Control4 2-button keypad",
+  "C4-KP3-Z": "Control4 3-button keypad",
+  "C4-KP6-Z": "Control4 6-button keypad",
+  "C4-KC120277": "Control4 Configurable keypad",
+  "C4-4SF120": "Control4 Fan controller",
+  "LOZ-5S1-W": "Control4 Switched outlet",
+  "LOZ-5D1-W": "Control4 Dimmable outlet",
+  "C4-V-ROSW120": "Control4 Switched receptacle",
+  "C4-SR250B": "Control4 47-key remote with LCD",
+  "C4-SR260": "Control4 50-key remote with LCD",
+  [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)"
+};
+var DEMO_SET_UPS = {
+  19: { led_follow: true, night_entity: "input_boolean.night_mode", night_dim_when: "input_boolean.night_mode", night_dim_level: 10 },
+  23: {
+    b1_mode: "scene",
+    b1_action: [{ action: "scene.apply", data: { entities: { "light.light_40": { state: "on", brightness_pct: 60 }, "light.reading_lamp": "on" } } }]
+  }
+};
+var KEYPAD_1_KEYCAPS = { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" };
+var LIKE_KEYPAD_1 = {
+  "Keypad 36": { b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off" },
+  "Keypad 37": { b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue" },
+  "Keypad 38": null
+};
+function rand(text2) {
+  let h = 2166136261;
+  for (const c of text2) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (h >>> 0) % 1e4 / 1e4;
+}
+var titled = (e) => {
+  const [domain, object] = e.split(".");
+  return object.replace(/^([a-z]+)_(\d+)$/, (_, w, n) => `${w[0].toUpperCase()}${w.slice(1).replace(/_/g, " ")} ${n}`) || domain;
+};
+var COLOURS = ["off", "white", "warm_white", "red", "orange", "amber", "yellow", "lime", "green", "teal", "cyan", "blue", "purple", "magenta", "pink"];
+var settingRange = (min, max, step, unit) => ({ min, max, step, mode: "auto", unit_of_measurement: unit });
+var PCT = settingRange(0, 100, 1, "%");
+var DIMMING = [
+  ["on_transition", "Turn-on fade", "0.5", settingRange(0, 60, 0.1, "s")],
+  ["off_transition", "Turn-off fade", "0.5", settingRange(0, 60, 0.1, "s")],
+  ["min_brightness", "Min brightness", "10", PCT],
+  ["max_brightness", "Max brightness", "100", PCT],
+  ["default_on_brightness", "Default on brightness", "100", PCT],
+  ["hold_ramp_up", "Hold ramp up", "5000", settingRange(0, 1e4, 100, "ms")],
+  ["hold_ramp_down", "Hold ramp down", "5000", settingRange(0, 1e4, 100, "ms")],
+  ["cold_start_level", "Cold start level", "0", PCT],
+  ["cold_start_time", "Cold start time", "0", settingRange(0, 1e4, 100, "ms")]
+];
+var paddleLeds = (modes) => ["Top", "Bottom"].flatMap((half) => {
+  const h = half.toLowerCase();
+  return [
+    [`led_${h}_on_color`, `${half} LED on colour`, "white", { options: COLOURS }],
+    [`led_${h}_off_color`, `${half} LED off colour`, "off", { options: COLOURS }],
+    ...modes ? [[`led_${h}_mode`, `${half} LED mode`, "follow_load", { options: ["programmed", "follow_load", "push_release"] }]] : []
+  ];
+});
+var ledLevels = (transition) => [
+  ["led_brightness", "LED brightness", "15", settingRange(1, 100, 1, "%")],
+  ...transition ? [["led_transition", "LED transition", "0", settingRange(0, 10, 0.5, "s")]] : []
+];
+var MULTICLICK = [417, 1e3, 1667].map((ms, i) => [
+  `multiclick_time_${i + 1}`,
+  `Multi-click time ${i + 1}`,
+  String(ms),
+  settingRange(50, 5e3, 10, "ms")
+]);
+var TX_POWER = ["tx_power", "TX power", "0", settingRange(-8, 2, 1, "dBm")];
+var BEHAVIOUR = [
+  ["top_button_behaviour", "Top button behaviour", "load_on", { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }],
+  ["bottom_button_behaviour", "Bottom button behaviour", "load_off", { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }]
+];
+var PADDLE_LOCAL_CONTROL = ["paddle_local_control", "Paddle controls local load", "on", {}];
+var keypadLeds = (n, kc) => Array.from({ length: n }, (_, i) => {
+  const k2 = kc ? `led_${i + 1}` : `button_${i + 1}`;
+  const label = kc ? `LED ${i + 1}` : `Button ${i + 1}`;
+  return [
+    [`${k2}_idle_color`, `${label} idle colour`, "off", { options: COLOURS }],
+    [`${k2}_pressed_color`, `${label} pressed colour`, "white", { options: COLOURS }],
+    ...kc ? [[`${k2}_mode`, `${label} mode`, "programmed", { options: ["programmed", "follow_load", "push_release"] }]] : []
+  ];
+}).flat();
+function demoSettings(model) {
+  switch (model) {
+    case "C4-DIM1-Z":
+      return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
+    case "C4-APD120":
+    case "C4-FPD120":
+      return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+    case "C4-SW120277":
+      return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
+    case "C4-KC120277":
+      return [
+        ...ledLevels(true),
+        ...keypadLeds(7, true),
+        ["backlight_color", "Backlight colour", "blue", { options: COLOURS }],
+        ["backlight_brightness", "Backlight brightness", "100", PCT],
+        ...MULTICLICK,
+        TX_POWER
+      ];
+    case "C4-KP2-Z":
+      return [...ledLevels(true), ...keypadLeds(2, false)];
+    case "C4-KP3-Z":
+      return [...ledLevels(true), ...keypadLeds(3, false)];
+    case "C4-KP6-Z":
+      return [...ledLevels(true), ...keypadLeds(6, false)];
+    default:
+      return [];
+  }
+}
+function demoSnapshot(fixtures, now = Date.now()) {
+  const devices = [];
+  const entities2 = [];
+  const states = {};
+  const automations = [];
+  let n = 0;
+  const addDevice = (model, name, events2 = true) => {
+    n++;
+    const ieee = `0x000fff00${n.toString(16).padStart(8, "0")}`;
+    const id = `${n.toString(16).padStart(32, "0")}`;
+    const d = {
+      id,
+      name,
+      name_by_user: null,
+      model: MODEL_NAMES[model],
+      model_id: model,
+      manufacturer: "Control4",
+      area_id: `area_${n * 7 % AREAS.length}`,
+      identifiers: [["mqtt", `zigbee2mqtt_${ieee}`]]
+    };
+    devices.push(d);
+    if (events2) {
+      const entity_id = `event.${name.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_control4_events`;
+      entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null });
+      states[entity_id] = { state: "unknown", attributes: { friendly_name: `${name} Control4 events` } };
+    }
+    const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const own = model === "C4-4SF120" ? [[`fan.${slug2}`, name]] : model === "LOZ-5S1-W" ? [
+      [`switch.${slug2}_1`, `${name} 1`],
+      [`switch.${slug2}_2`, `${name} 2`]
+    ] : model === "LOZ-5D1-W" ? [
+      [`light.${slug2}_1`, `${name} 1`],
+      [`light.${slug2}_2`, `${name} 2`]
+    ] : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
+    for (const [entity_id, friendly] of own) {
+      entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
+      const r = rand(entity_id);
+      const on = r < 0.4;
+      states[entity_id] = {
+        state: on ? "on" : "off",
+        attributes: { friendly_name: friendly, ...on && entity_id.startsWith("light.") ? { brightness: Math.round(30 + r * 500) % 256 } : {} }
+      };
+    }
+    for (const [key, label, state, attributes] of demoSettings(model)) {
+      const domain = attributes.options ? "select" : key === "paddle_local_control" ? "switch" : "number";
+      const entity_id = `${domain}.${slug2}_${key}`;
+      entities2.push({
+        entity_id,
+        device_id: id,
+        unique_id: `${ieee}_${domain === "switch" ? "switch_" : ""}${key}_zigbee2mqtt`,
+        platform: "mqtt",
+        disabled_by: null,
+        entity_category: "config",
+        original_name: label
+      });
+      states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
+    }
+    const seen = n % 3 === 0 || /^C4-SR/.test(model);
+    const readings2 = [
+      ["last_seen", "Last seen", new Date(now - Math.round(rand(`${name} seen`) * 90) * 6e4).toISOString(), { device_class: "timestamp" }],
+      ["linkquality", "Linkquality", String(40 + Math.round(rand(`${name} lqi`) * 200)), { unit_of_measurement: "lqi", state_class: "measurement" }]
+    ];
+    for (const [key, label, state, attributes] of readings2) {
+      const entity_id = `sensor.${slug2}_${key}`;
+      entities2.push({
+        entity_id,
+        device_id: id,
+        unique_id: `${ieee}_${key}_zigbee2mqtt`,
+        platform: "mqtt",
+        disabled_by: seen ? null : "integration",
+        entity_category: "diagnostic",
+        original_name: label
+      });
+      if (seen) states[entity_id] = { state, attributes: { ...attributes, friendly_name: `${name} ${label}` } };
+    }
+    return d;
+  };
+  fixtures.forEach((inputs, i) => {
+    const keys = Object.keys(inputs);
+    const model = keys.some((k2) => /^b[3-6]_/.test(k2)) ? "C4-KC120277" : i === 13 ? "C4-APD120" : "C4-DIM1-Z";
+    const name = model === "C4-KC120277" ? `Keypad ${i + 1}` : `Dimmer ${i + 1}`;
+    const d = addDevice(model, name);
+    if (model === "C4-DIM1-Z" && keys.some((k2) => /^b[12]_targets$/.test(k2) && inputs[k2].length)) {
+      const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      states[`switch.${slug2}_paddle_local_control`].state = "off";
+      states[`light.${slug2}`] = { state: "on", attributes: { friendly_name: name, brightness: 255 } };
+    }
+    automations.push({
+      id: `c4_device_demo_${i + 1}`,
+      entity_id: `automation.demo_${i + 1}`,
+      alias: name,
+      enabled: true,
+      path: "control4/c4_device.yaml",
+      inputs: { ...inputs, ...DEMO_SET_UPS[i + 1], c4_device: d.id }
+    });
+  });
+  for (const model of ["C4-KP6-Z", "C4-KP3-Z", "C4-4SF120", "LOZ-5S1-W", "C4-SW120277", "C4-FS1-Z"])
+    addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
+  addDevice("C4-DIM1-Z", "Old extension dimmer", false);
+  const remoteAutomations = [];
+  const addRemote = (model, name, area, screen, battery) => {
+    const d = addDevice(model, name);
+    d.area_id = `area_${area}`;
+    const slug2 = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
+    const texts = [
+      ["room_name", "LCD room", screen.room],
+      ["active_source", "LCD source", screen.source],
+      ...screen.color ? [["color", "Text colour", screen.color]] : []
+    ];
+    for (const [key, label, state] of texts) {
+      const entity_id = `text.${slug2}_${key}`;
+      entities2.push({ entity_id, device_id: d.id, unique_id: `${ieee}_${key}`, platform: "mqtt", disabled_by: null, entity_category: "config" });
+      states[entity_id] = { state, attributes: { friendly_name: `${name} ${label}` } };
+    }
+    entities2.push({
+      entity_id: `sensor.${slug2}_battery`,
+      device_id: d.id,
+      unique_id: `${ieee}_battery_zigbee2mqtt`,
+      platform: "mqtt",
+      disabled_by: null,
+      entity_category: "diagnostic"
+    });
+    states[`sensor.${slug2}_battery`] = {
+      state: String(battery),
+      attributes: { device_class: "battery", unit_of_measurement: "%", state_class: "measurement", friendly_name: `${name} Battery` }
+    };
+    return d;
+  };
+  const remoteAutomation = (blueprint, id, alias, inputs) => remoteAutomations.push({ id, entity_id: `automation.${id}`, alias, enabled: true, path: `control4/${blueprint}.yaml`, inputs, blueprint });
+  const box = "media_player.living_room_tv_box";
+  const tv = "media_player.bedroom_tv";
+  const sr260 = addRemote("C4-SR260", "Living room remote", 2, { room: "Living room", source: "YouTube", color: "#00ff00" }, 84);
+  remoteAutomation("c4_remote", "c4_remote_living_room_remote", "Living room remote", {
+    remote: sr260.id,
+    preset: "apple_tv",
+    remote_target: "remote.living_room_tv_box",
+    volume_target: box,
+    watch_action: [{ action: "media_player.turn_on", target: { entity_id: box } }],
+    room_off_action: [{ action: "media_player.turn_off", target: { entity_id: box } }],
+    screen_player: box,
+    dark_entity: "binary_sensor.dark_inside",
+    alert_entities: ["lock.front_door"],
+    menu_1_key: "list",
+    menu_1_title: "Lights",
+    menu_1_kind: "entities",
+    menu_1_entities: ["light.light_1", "light.light_2", "scene.dinner"]
+  });
+  const sr250 = addRemote("C4-SR250B", "Bedroom remote", 4, { room: "Bedroom 1", source: "" }, 61);
+  remoteAutomation("c4_sr250_media_player", "bedroom_remote_tv", "Bedroom remote: TV", {
+    remote: sr250.id,
+    nav_remote: "remote.bedroom_tv",
+    transport_player: tv,
+    volume_player: tv
+  });
+  remoteAutomation("c4_sr250_menu", "bedroom_remote_menus", "Bedroom remote: menus", { remote: sr250.id, watch_player: tv });
+  remoteAutomation("c4_sr250_room_display", "bedroom_remote_room", "Bedroom remote: room", { remote: sr250.id });
+  addRemote("C4-SR260", "Office remote", 9, { room: "Office", source: "" }, 12);
+  const unplugged = addDevice("C4-DIM1-Z", "Unplugged dimmer");
+  for (const e of entities2) {
+    if (e.device_id !== unplugged.id || e.unique_id.endsWith("_control4_event")) continue;
+    e.disabled_by = null;
+    states[e.entity_id] = {
+      state: "unavailable",
+      attributes: { friendly_name: states[e.entity_id]?.attributes?.friendly_name ?? `${unplugged.name} ${e.original_name}` }
+    };
+  }
+  Object.entries(LIKE_KEYPAD_1).forEach(([name, inputs], i) => {
+    const d = addDevice("C4-KC120277", name);
+    const number2 = fixtures.length + i + 1;
+    if (inputs)
+      automations.push({
+        id: `c4_device_demo_${number2}`,
+        entity_id: `automation.demo_${number2}`,
+        alias: name,
+        enabled: true,
+        path: "control4/c4_device.yaml",
+        inputs: { ...inputs, c4_device: d.id }
+      });
+  });
+  addDevice("C4-KP2-Z", `New ${MODEL_NAMES["C4-KP2-Z"].replace("Control4 ", "")}`);
+  const joined = addDevice(GENERIC_MODEL, "Just joined", false);
+  entities2.push({
+    entity_id: "sensor.just_joined_reported_model",
+    device_id: joined.id,
+    unique_id: `${joined.identifiers[0][1].replace("zigbee2mqtt_", "")}_reported_model_zigbee2mqtt`,
+    platform: "mqtt",
+    disabled_by: null,
+    entity_category: "diagnostic"
+  });
+  states["sensor.just_joined_reported_model"] = { state: "unknown", attributes: { friendly_name: "Just joined Reported model" } };
+  for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
+  for (const [e, name, state, attributes] of [
+    [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
+    ["remote.living_room_tv_box", "Living room TV box", "on", {}],
+    [tv, "Bedroom TV", "off", { supported_features: 4 | 8 | 128 | 256 }],
+    ["remote.bedroom_tv", "Bedroom TV", "off", {}],
+    ["binary_sensor.dark_inside", "Dark inside", "off", {}],
+    ["lock.front_door", "Front door", "locked", {}]
+  ])
+    states[e] = { state, attributes: { friendly_name: name, ...attributes } };
+  const idOf = (name) => devices.find((d) => d.name === name)?.id ?? "";
+  const ledAlert = (id, alias, input) => ({
+    id,
+    entity_id: `automation.${id}`,
+    alias,
+    enabled: true,
+    path: "control4/c4_kp_led_notify.yaml",
+    inputs: input
+  });
+  const ledAlerts = [
+    ledAlert("c4_led_alert_garage_door_open", "Garage door open", {
+      keypads: [idOf("Dimmer 20")],
+      watch_entities: ["binary_sensor.garage_door"],
+      buttons: "2",
+      effect: "pulse",
+      color: "red",
+      speed: 150,
+      brightness: 60,
+      priority: 30
+    }),
+    ledAlert("c4_led_alert_front_door_unlocked", "Front door unlocked", {
+      keypads: [idOf("Dimmer 12"), idOf("Keypad 1")],
+      watch_entities: ["lock.front_door"],
+      trigger_to: "unlocked",
+      buttons: "button_2",
+      effect: "solid",
+      color: "amber",
+      brightness: 60,
+      night_brightness: 15,
+      night_entity: "input_boolean.night_mode",
+      priority: 30
+    }),
+    ledAlert("c4_led_alert_washer_finished", "Washer finished", {
+      keypads: [idOf("Dimmer 2")],
+      watch_entities: ["binary_sensor.washer_finished"],
+      buttons: "2",
+      effect: "solid",
+      color: "orange",
+      speed: 400,
+      lead_in: 6,
+      brightness: 70,
+      night_brightness: 15,
+      night_entity: "input_boolean.night_mode",
+      priority: 20
+    })
+  ];
+  for (const [e, name, state] of [
+    ["binary_sensor.garage_door", "Garage door", "on"],
+    ["binary_sensor.washer_finished", "Washer finished", "on"],
+    ["input_boolean.night_mode", "Night mode", "off"]
+  ])
+    states[e] = { state, attributes: { friendly_name: name } };
+  for (const a of automations)
+    for (const m of JSON.stringify(a.inputs).matchAll(/\b(light|switch|fan|input_boolean|select|script|timer|input_number)\.[a-z0-9_]+\b/g)) {
+      const e = m[0];
+      if (states[e] || /\.(turn_on|turn_off|toggle|increase_speed|decrease_speed|cancel|start|apply|reload)$/.test(e)) continue;
+      const r = rand(e);
+      const on = r < 0.45;
+      states[e] = {
+        state: e.startsWith("select.") ? "Green" : e.startsWith("input_number.") ? String(Math.round(r * 100)) : on ? "on" : "off",
+        attributes: { friendly_name: titled(e), ...e.startsWith("light.") && on ? { brightness: Math.round(40 + r * 400) % 256 } : {} }
+      };
+    }
+  states["light.light_36"] = { state: "on", attributes: { friendly_name: titled("light.light_36"), brightness: 64 } };
+  states["light.reading_lamp"] = { state: "off", attributes: { friendly_name: "Reading lamp" } };
+  for (const a of [...automations, ...remoteAutomations, ...ledAlerts])
+    states[a.entity_id ?? ""] = { state: "on", attributes: { friendly_name: a.alias, id: a.id } };
+  for (const [e, name] of [
+    ["script.goodnight", "Goodnight"],
+    ["script.movie_time", "Movie time"],
+    ["scene.dinner", "Dinner"],
+    ["scene.bright", "Bright"]
+  ])
+    states[e] = { state: "off", attributes: { friendly_name: name } };
+  const others = demoOthers();
+  for (const a of others) states[a.entityId] = { state: a.enabled ? "on" : "off", attributes: { friendly_name: a.alias, id: a.id } };
+  return {
+    devices,
+    areas: AREAS.map((name, i) => ({ area_id: `area_${i}`, name })),
+    entities: entities2,
+    states,
+    automations,
+    remoteAutomations,
+    ledAlerts,
+    automationIds: [...automations, ...remoteAutomations, ...ledAlerts, ...others].flatMap((a) => a.id ? [a.id] : []),
+    others,
+    // every device is on the first Zigbee2MQTT instance (z2m-demo.ts); the first keypad's keycaps are set (five, the
+    // last double height), and those of the keypads fitted like it; the others' are not
+    z2m: Object.fromEntries(
+      devices.map((d) => {
+        const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
+        return [ieee, { base: "zigbee2mqtt", options: d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : {} }];
+      })
+    )
+  };
+}
+var demoDevice = (n) => ({ id: n.toString(16).padStart(32, "0"), ieee: `0x000fff00${n.toString(16).padStart(8, "0")}` });
+function holdAutomation(id, alias, ieee, slots, actions) {
+  return {
+    id,
+    entityId: `automation.${id}`,
+    alias,
+    enabled: true,
+    config: {
+      id,
+      alias,
+      triggers: [{ trigger: "mqtt", topic: "control4/event" }],
+      conditions: [
+        {
+          condition: "template",
+          value_template: `{{ trigger.payload_json.get('ieee') == '${ieee}' and trigger.payload_json.get('command') in ['remote_button_long_press', 'remote_button_long_release'] }}`
+        }
+      ],
+      actions: [
+        { variables: { slots, evt: "{{ trigger.payload_json }}" } },
+        { condition: "template", value_template: "{{ evt.get('button') in slots }}" },
+        ...actions
+      ],
+      mode: "restart"
+    }
+  };
+}
+function demoOthers() {
+  const keypad1 = demoDevice(1);
+  const dimmer20 = demoDevice(20);
+  return [
+    holdAutomation(
+      "keypad_1_hold_to_dim",
+      "Keypad 1 hold to dim",
+      keypad1.ieee,
+      {
+        button_1: ["light.light_1"],
+        button_2: ["light.light_2", "light.light_3"],
+        button_4: ["light.light_6"],
+        button_5: ["light.light_1", "light.light_2"]
+      },
+      [{ action: "mqtt.publish", data: { topic: "zigbee2mqtt/group_1/set", payload: '{"brightness_move": 70}' } }]
+    ),
+    holdAutomation("dimmer_20_fan_hold", "Dimmer 20 hold for fan speed", dimmer20.ieee, { button_1: "up", button_2: "down" }, [
+      { action: "fan.increase_speed", target: { entity_id: "fan.fan_1" } }
+    ]),
+    {
+      // the APD120's LED colours by day and night, written out before its c4_device automation watched its light
+      id: "dimmer_14_led_look",
+      entityId: "automation.dimmer_14_led_look",
+      alias: "Dimmer 14 LED look",
+      enabled: true,
+      config: {
+        id: "dimmer_14_led_look",
+        alias: "Dimmer 14 LED look",
+        triggers: [{ trigger: "state", entity_id: "light.dimmer_14" }],
+        actions: [
+          {
+            action: "mqtt.publish",
+            data: {
+              topic: `control4/${demoDevice(14).ieee}/set`,
+              payload: `{"led_status": {"buttons": "button_1,button_2", "color": "{{ 'Cyan' if is_state('light.dimmer_14', 'on') else 'Magenta' }}"}}`
+            }
+          }
+        ]
+      }
+    },
+    {
+      id: "downstairs_activity",
+      entityId: "automation.downstairs_activity",
+      alias: "Downstairs activity",
+      enabled: true,
+      config: {
+        id: "downstairs_activity",
+        alias: "Downstairs activity",
+        use_blueprint: { path: "custom/activity_timer.yaml", input: { c4_devices: [keypad1.id, dimmer20.id], minutes: 30 } }
+      }
+    }
+  ];
+}
+var DEMO_LOOKS = {
+  [9 .toString(16).padStart(32, "0")]: { finish: "Black", engravings: { "1": "Hall", "2": "Stairs", "3": "Porch lights", "4": "Good night" } },
+  [1 .toString(16).padStart(32, "0")]: { finish: "Light Almond" }
+};
 
 // src/model/screen-preview.ts
 var OFF = /* @__PURE__ */ new Set(["off", "standby", "unavailable", "unknown"]);
@@ -18322,7 +18349,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.3"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.4"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -18364,7 +18391,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.8.3", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.8.4", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -18378,7 +18405,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.3"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.4"));
   }
   if (post?.name === "putBack") {
     const name = post.of[0];
@@ -18386,7 +18413,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.3"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.4"));
   }
   if (post?.name === "z2mUpdate") {
     if (!z2m) return send(req, res, 501, { error: NO_MQTT });
@@ -18446,7 +18473,7 @@ async function api(method, route, req, res) {
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.3"));
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.4"));
   }
   const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
   if (copies) {
@@ -18461,7 +18488,7 @@ async function api(method, route, req, res) {
       STUDIO_BLUEPRINTS.map(async (name) => {
         const { at, installed } = await blueprintAt(store, name);
         const known = await store.blueprintPath(house, name) !== void 0;
-        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.3"), known)];
+        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.4"), known)];
       })
     );
     const blueprints = Object.fromEntries(checks);
@@ -18469,7 +18496,7 @@ async function api(method, route, req, res) {
   }
   const snap = await store.snapshot();
   if (route === "export") {
-    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.3");
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.4");
     return sendFile(req, res, exportName(file), file);
   }
   if (route === "devices")
@@ -18561,5 +18588,5 @@ var server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.8.3"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.8.4"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });
