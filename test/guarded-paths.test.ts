@@ -19,6 +19,7 @@ describe("the guarded paths", () => {
             ".github/CODEOWNERS",
             "CLAUDE.md",
             "tools/release_info.py",
+            "tools/release-plan.mjs",
             "tools/privacy-check.mjs",
             "tools/guarded-paths.mjs",
             "control4_studio/Dockerfile",
