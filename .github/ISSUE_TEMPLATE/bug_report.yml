@@ -46,3 +46,11 @@ body:
       label: Log lines
       description: Settings, Apps, Control4 Studio, Log, around the time it happened, cleaned of private data.
       render: text
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: >-
+        Studio's Report a problem (in its header, or on the error) fills this in: the versions, the page, and the last
+        warnings and errors, with names, IEEE and IP addresses taken out. Started here instead? Leave it empty.
+      render: text

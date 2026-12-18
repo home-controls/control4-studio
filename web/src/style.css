@@ -2309,3 +2309,21 @@ div.simple-fields > .seg {
         justify-content: flex-start;
     }
 }
+/* Report a problem: the report in a sheet, its lines whole and small enough to read */
+.dialog.report-sheet {
+    width: min(760px, 100%);
+}
+.report-text {
+    font-size: 12px;
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow-x: auto;
+}
+.report-rest .btn {
+    margin-left: auto;
+    flex: none;
+}
+.report-open[aria-disabled="true"] {
+    opacity: 0.45;
+    pointer-events: none;
+}

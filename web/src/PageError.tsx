@@ -1,12 +1,11 @@
-// What the page shows when a part of it throws while it draws: what happened in plain words, a Reload and a way back
-// to the device list, instead of a blank panel. watchErrors says so in a toast when something fails outside drawing (a
-// click, a request nobody waited for), where there is no panel to replace.
+// What the page shows when a part of it throws while it draws: what happened in plain words, a Reload, a way back
+// to the device list and Report a problem, instead of a blank panel. watchErrors says so in a toast when something
+// fails outside drawing (a click, a request nobody waited for), where there is no panel to replace. Each error is kept
+// for Report a problem too (report-problem.tsx).
 import {Component, type ComponentChildren} from "preact";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
-
-/** Where a problem with Studio is reported. */
-const ISSUES = "https://github.com/home-controls/control4-studio/issues";
+import {noteError, openReport} from "./report-problem";
 
 /** An error as one line: its name and what it said, or whatever was thrown. */
 export function errorText(e: unknown): string {
@@ -47,6 +46,7 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
 
     componentDidCatch(error: unknown) {
         console.error("Control4 Studio: a page failed to draw", error);
+        noteError(error);
     }
 
     render() {
@@ -87,11 +87,7 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
                     <p class="muted">
                         Reload reads everything again.
                         {kept && " If the page still can't be shown, reload it without your unsaved changes: they may be what it can't draw."} If it keeps
-                        happening, please{" "}
-                        <a href={ISSUES} target="_blank" rel="noreferrer">
-                            report it
-                        </a>{" "}
-                        with the line above and what you were doing.
+                        happening, please report it: Report a problem shows what it would send, with the line above, before anything goes.
                     </p>
                     <div class="row-btns">
                         <button type="button" class="btn primary" onClick={() => location.reload()}>
@@ -107,6 +103,9 @@ export class PageError extends Component<Props, {failed: boolean; error?: unknow
                                 Back to the device list
                             </a>
                         )}
+                        <button type="button" class="btn" onClick={() => openReport(`The page couldn't be shown: ${errorText(this.state.error)}`)}>
+                            <Icon name="alert" size={16} /> Report a problem
+                        </button>
                     </div>
                 </section>
             </div>
@@ -125,10 +124,15 @@ export function watchErrors(): void {
     let last = 0;
     const say = (e: unknown) => {
         const text = errorText(e);
-        if (HARMLESS.test(text) || Date.now() - last < 5000) return;
+        if (Date.now() - last < 5000) return;
         last = Date.now();
         toast(`Something went wrong: ${text}. Reload the page if it keeps happening.`, "error", 8000);
     };
-    window.addEventListener("error", (e) => say(e.error ?? e.message));
-    window.addEventListener("unhandledrejection", (e) => say(e.reason));
+    const seen = (e: unknown) => {
+        if (HARMLESS.test(errorText(e))) return;
+        noteError(e);
+        say(e);
+    };
+    window.addEventListener("error", (e) => seen(e.error ?? e.message));
+    window.addEventListener("unhandledrejection", (e) => seen(e.reason));
 }

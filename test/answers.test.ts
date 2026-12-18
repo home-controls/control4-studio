@@ -7,6 +7,7 @@ import type {AddressInfo} from "node:net";
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi} from "vitest";
 
 import {decoded, MAX_BODY, RequestError, readBody, refuse, send, sendThrown} from "../src/server/answers";
+import {serverLog} from "../src/server/server-log";
 
 /** A small API, answered the way main.ts answers its own. */
 async function api(route: string, req: http.IncomingMessage, res: http.ServerResponse) {
@@ -144,5 +145,21 @@ describe("a request that fails", () => {
         const res = await fetch(`${base}begun`);
         expect([res.status, await res.text()]).toEqual([200, ": live\n\n"]);
         expect(lines(errors)).toEqual(["Control4 Studio: GET /api/begun failed 502: the connection to Home Assistant dropped"]);
+    });
+});
+
+describe("what Report a problem keeps", () => {
+    it("is each failure's line, a warning under 500 and an error with the start of its stack from 500", async () => {
+        const before = serverLog.lines().length;
+        await post("stale", "{}");
+        await post("bug", "{}");
+        const kept = serverLog.lines().slice(before);
+        expect(kept.map((l) => [l.level, l.text.split("\n")[0]])).toEqual([
+            ["warn", "Control4 Studio: POST /api/stale answered 409: It changed in Home Assistant since you opened it."],
+            ["error", "Control4 Studio: POST /api/bug failed 502: Cannot read properties of undefined (reading 'length')"],
+        ]);
+        expect(kept[1].text.split("\n")[1]).toBe("TypeError: Cannot read properties of undefined (reading 'length')");
+        expect(kept[1].text.split("\n").length).toBeLessThanOrEqual(12);
+        expect(Date.parse(kept[0].at)).not.toBeNaN();
     });
 });
