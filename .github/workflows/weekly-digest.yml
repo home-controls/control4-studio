@@ -1,0 +1,71 @@
+# The weekly digest (docs/plans/autonomy.md, "What the maintainer does"): an issue "Week of <date>" listing the pull
+# requests merged in the last seven days, the releases and release candidates published, the issues opened and closed,
+# everything open labelled needs-maintainer or needs-info, and the deployments waiting for approval. It closes the
+# previous digest (found by its label, digest).
+#
+# No Claude: tools/weekly-digest.mjs asks GitHub's API and writes the list. The body passes the privacy check
+# (tools/privacy-check.mjs --text -, the PRIVATE_PATTERNS secret) before it is posted. Run twice in one week, it
+# updates that week's issue instead of opening another. Mondays, and by hand (Actions, Weekly digest, Run workflow).
+name: Weekly digest
+
+on:
+  schedule:
+    - cron: "7 7 * * 1" # Mondays, 07:07 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: weekly-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    name: Digest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the script and the privacy check
+      issues: write # the digest issue, its label, and closing the previous one
+      pull-requests: read # where each merged pull request went
+      actions: read # the runs waiting for a deployment's approval
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false # installs nothing
+      - name: Write the digest
+        id: digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title=$(node tools/weekly-digest.mjs --out "$RUNNER_TEMP/digest.md")
+          echo "title=$title" >> "$GITHUB_OUTPUT"
+          { echo "## $title"; echo; cat "$RUNNER_TEMP/digest.md"; } >> "$GITHUB_STEP_SUMMARY"
+      # a hit prints the line and the pattern's number, never the text, and posts nothing
+      - name: Privacy check (the digest's text)
+        env:
+          PRIVATE_PATTERNS: ${{ secrets.PRIVATE_PATTERNS }}
+          TITLE: ${{ steps.digest.outputs.title }}
+        run: '{ printf "%s\n" "$TITLE"; cat "$RUNNER_TEMP/digest.md"; } | node tools/privacy-check.mjs --text -'
+      - name: Post it, and close the previous digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ steps.digest.outputs.title }}
+        run: |
+          gh label create digest --color c5def5 --description "The weekly digest: what was done and what waits" 2>/dev/null || true
+          open=$(gh issue list --state open --label digest --limit 50 --json number,title)
+          same=$(jq -r --arg t "$TITLE" '.[] | select(.title == $t) | .number' <<< "$open" | head -1)
+          if [ -n "$same" ]; then
+            gh issue edit "$same" --body-file "$RUNNER_TEMP/digest.md"
+            url=$(gh issue view "$same" --json url --jq .url)
+            echo "Updated this week's digest: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            url=$(gh issue create --title "$TITLE" --body-file "$RUNNER_TEMP/digest.md" --label digest)
+            echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          for n in $(jq -r --arg t "$TITLE" '.[] | select(.title != $t) | .number' <<< "$open"); do
+            gh issue close "$n" --comment "The next digest: $url"
+          done
