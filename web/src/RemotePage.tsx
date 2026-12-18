@@ -105,7 +105,7 @@ const PLAYER_WORDS: Record<string, string> = {
 function effectText(e: KeyEffect, draft?: RemoteConfig, keys: RemoteKey[] = []): string {
     if (e.kind === "menu") {
         const m = draft?.menus[e.menu - 1];
-        return `Shows menu ${e.menu}${m ? `: ${menuTitle(m, keys)}` : ""}`;
+        return `${e.action ? "Runs its action, then shows" : "Shows"} menu ${e.menu}${m ? `: ${menuTitle(m, keys)}` : ""}`;
     }
     if (e.kind === "action") return "Runs its action";
     if (e.kind === "command") return `Sends “${e.command}” to ${nameOf(e.entity)}${e.from === "preset" ? " (the preset's)" : ""}`;
@@ -212,7 +212,11 @@ function KeyEditor({
             </div>
             {effect.kind === "menu" && (
                 <p class="note key-menu t-small">
-                    <span>This key shows menu {effect.menu}. What's below runs only while that menu has nothing to list.</span>
+                    <span>
+                        {effect.action
+                            ? `This key runs its action, below, then shows menu ${effect.menu}.`
+                            : `This key shows menu ${effect.menu}. What's below runs only while that menu has nothing to list.`}
+                    </span>
                     <button type="button" class="btn small" onClick={() => onMenu(effect.menu)}>
                         Edit menu {effect.menu}
                     </button>
@@ -419,6 +423,11 @@ function MenuCard({
                     ))}
                 </select>
             </Row>
+            {m.key !== "none" && (
+                <Row label="Also run the key's action" help={cat.inputs[`menu_${n}_action_first`]?.description}>
+                    <Toggle on={m.actionFirst} onChange={(v: boolean) => set({actionFirst: v})} label={`Menu ${n}: also run the key's action`} />
+                </Row>
+            )}
             <Row label="Title" help={cat.inputs[`menu_${n}_title`]?.description}>
                 <input
                     class="text-input"
@@ -561,7 +570,8 @@ function MenusEditor({
                         </div>
                     </div>
                     <p class="small muted key-does">
-                        A key with a menu shows it instead of its action or command. Up, Down, OK and Cancel move around it; Page Up and Down turn its pages.
+                        A key with a menu shows it instead of its command, and instead of its action unless the menu runs that first. Up, Down, OK and Cancel
+                        move around it; Page Up and Down turn its pages.
                     </p>
                 </div>
             )}

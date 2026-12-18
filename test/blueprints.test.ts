@@ -152,11 +152,15 @@ describe("blueprints", () => {
                 "C4-4SF120",
                 "C4-APD120",
                 "C4-DIM1-Z",
+                "C4-FPD120",
                 "C4-FS1-Z",
                 "C4-KC120277",
+                "C4-KP2-Z",
                 "C4-KP3-Z",
                 "C4-KP6-Z",
                 "C4-SW120277",
+                "C4-V-ROSW120",
+                "LOZ-5D1-W",
                 "LOZ-5S1-W",
             ]);
             // Each is the model Zigbee2MQTT gives the device (its definition's model), so it matches model_id.

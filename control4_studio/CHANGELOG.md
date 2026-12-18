@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.8.3
+
+Three more Control4 devices can be set up: the forward phase dimmer, the dimmable outlet and the switched receptacle.
+control4-z2m supports each, but still marks that support untested: if one of them doesn't behave, say so in an issue on
+control4-z2m.
+
+- **The C4-FPD120 forward phase dimmer.** control4-z2m runs it as an APD120, so c4_device and Studio take it as one:
+  its paddle's top and bottom halves, each with its LED and its button behaviour, hold-to-dim on a half that doesn't
+  drive the load, **Keep its own load on**, and Night dim setting its own Default On Brightness.
+- **The LOZ-5D1-W dimmable outlet.** Taken like the LOZ-5S1-W switched outlet: Outlet 1 and Outlet 2, each driving its
+  own outlet (here a light that dims), and no LEDs c4_device drives. A hold ramps the button's Targets, as on the
+  switched outlet.
+- **The C4-V-ROSW120 switched receptacle.** Its one button, which switches its outlet, and no LEDs. It is drawn as
+  an in-wall receptacle, the whole face its button.
+
+Install Studio's copy of the c4_device blueprint (the banner offers it) to pick them in Home Assistant too.
+
+## 0.8.2
+
+A remote's key can show a menu and run its action too.
+
+- **Also run the key's action.** Before, a key with a menu showed it instead of its action, so Watch could list the
+  TV's apps or turn on the TV, the receiver and the projector, not both. A menu now has **Also run the key's action**:
+  on, a press runs the key's action first, once, then shows the menu. It is off unless you turn it on, so a remote
+  set up before does what it did. Install Studio's copy of the c4_remote blueprint (the banner offers it) to use it
+  from Home Assistant's own form too.
+- **Moving from the older remote blueprints keeps both.** A key that ran an action and opened a menu (Watch with
+  `on_watch` and the Watch menu) used to lose its action in the move, listed under what doesn't move. It now keeps
+  it, with the menu's new switch on.
+
+## 0.8.1
+
+No Control4 device is left out of Studio without a word, and the 2-button keypad can be set up.
+
+- **Devices Studio can't set up are listed, with why.** Before, a Control4 device of a model Studio doesn't take was
+  left out of the device list with nothing to say it was there. That includes every device that has just joined
+  Zigbee2MQTT: until its check-in names its model, control4-z2m calls it **C4-Zigbee**. They now show under the list,
+  in **Can't be set up here yet**, each with what to do: press one of its buttons so it checks in, update control4-z2m
+  for a model it doesn't support yet (named, from the device's **Reported model**), or wait for Studio to take a model
+  control4-z2m already supports. They count among the devices that aren't set up. A device that has just joined moves
+  into the list by itself once it checks in.
+- **The C4-KP2-Z 2-button keypad.** c4_device and Studio take it like the KP3-Z: two buttons, top and bottom, each
+  with its LED. Install Studio's copy of the c4_device blueprint (the banner offers it) to pick one in Home Assistant.
+  control4-z2m's support for the KP2-Z is still marked untested: if the bottom button does nothing, say so in an issue
+  on control4-z2m.
+
 ## 0.8.0
 
 Control4 Studio says more about the house and about itself: what a button last did, a device that is offline, what

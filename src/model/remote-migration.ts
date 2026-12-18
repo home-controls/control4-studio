@@ -314,6 +314,7 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
                 exclude: "",
                 entities: [],
                 followRoom: false,
+                actionFirst: false,
                 areas: [],
                 from: d.alias,
                 timeout: durationSeconds(e.selection_timeout),
@@ -346,6 +347,7 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
                 exclude: text(e[`${key}_exclude`]),
                 entities: [],
                 followRoom: false,
+                actionFirst: false,
                 areas: [],
                 from: a.alias,
                 timeout,
@@ -361,6 +363,7 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
                 exclude: "",
                 entities: entities(e.list_entities),
                 followRoom: false,
+                actionFirst: false,
                 areas: [],
                 from: a.alias,
                 timeout,
@@ -383,6 +386,7 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
                     exclude: "",
                     entities: list,
                     followRoom: follow && key !== "yellow",
+                    actionFirst: false,
                     areas: [],
                     from: a.alias,
                     timeout,
@@ -399,6 +403,7 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
                 exclude: "",
                 entities: [],
                 followRoom: false,
+                actionFirst: false,
                 areas,
                 from: a.alias,
                 timeout,
@@ -424,13 +429,9 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
     for (const m of kept.slice(shape.menus))
         left.push({automation: m.from, what: `Its ${labelOf[m.key]} menu doesn't move: c4_remote has ${shape.menus} menus.`});
     const placed = kept.slice(0, shape.menus);
-    for (const m of placed) {
-        const w = want[m.key];
-        if (w?.kind === "action") {
-            left.push({automation: player?.alias ?? m.from, what: `${labelOf[m.key]}'s action doesn't move: ${labelOf[m.key]} shows "${m.from}"'s menu.`});
-            want[m.key] = {kind: "nothing"};
-        }
-    }
+    // A key that ran an action and showed a menu (Watch turned the TV on, and listed its apps) keeps both: the menu runs
+    // the key's action first.
+    for (const m of placed) if (want[m.key]?.kind === "action") m.actionFirst = true;
     const timeouts = [...new Set(placed.flatMap((m) => (m.timeout === undefined ? [] : [m.timeout])))];
 
     // The screen.

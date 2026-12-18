@@ -182,8 +182,8 @@ describe("c4-scenarios sequences", () => {
             expect(() => sequences(dev(model), 1), model).toThrow(/the contract fixture has no events for/);
     });
 
-    it("plays the fan and the outlet a KC120277's c4.dmx button events, a not-known tap and a hold included", () => {
-        for (const model of ["C4-4SF120", "LOZ-5S1-W"]) {
+    it("plays the fan, the outlets and the receptacle a KC120277's c4.dmx button events, a not-known tap and a hold included", () => {
+        for (const model of ["C4-4SF120", "LOZ-5S1-W", "LOZ-5D1-W", "C4-V-ROSW120"]) {
             const s = sequences(dev(model), 1);
             const kc = sequences(dev("C4-KC120277"), 1);
             for (const k of ["tap", "double", "triple", "unknownTap", "hold"] as const) expect(show(s[k]), `${model} ${k}`).toEqual(show(kc[k]));
@@ -199,6 +199,14 @@ describe("c4-scenarios sequences", () => {
             Object.entries(OUTLET_BUTTONS).map(([id, name]) => ({button: name, button_id: Number(id)})),
         );
         expect(() => at("LOZ-5S1-W", 3)).toThrow(/LOZ-5S1-W has no Button 3/);
+        expect([1, 2].map((n) => at("LOZ-5D1-W", n))).toMatchObject(
+            Object.entries(OUTLET_BUTTONS).map(([id, name]) => ({button: name, button_id: Number(id)})),
+        );
+    });
+
+    it("addresses the receptacle's one button as button_1, id 0, and it has no Button 2", () => {
+        expect(sequences(dev("C4-V-ROSW120"), 1).tap[0].payload).toMatchObject({button: "button_1", button_id: 0, action: "button_1_press"});
+        expect(() => sequences(dev("C4-V-ROSW120"), 2)).toThrow(/C4-V-ROSW120 has no Button 2/);
     });
 
     it("addresses every event to the device and button, numbering a KC120277's buttons 0, 2, 4", () => {
@@ -217,7 +225,7 @@ describe("c4-scenarios sequences", () => {
         expect(sequences(dev("C4-KP6-Z"), 3).tap[0].payload.button_id).toBe(2);
     });
 
-    it.each(["C4-APD120", "C4-SW120277"])("addresses a %s's Button 1 and 2 as its top and bottom paddle halves", (model) => {
+    it.each(["C4-APD120", "C4-FPD120", "C4-SW120277"])("addresses a %s's Button 1 and 2 as its top and bottom paddle halves", (model) => {
         for (const [button, name, id] of [
             [1, "top", 1],
             [2, "bottom", 5],
@@ -617,7 +625,9 @@ describe("c4-scenarios button config", () => {
             hold: true,
             tapStep: 20,
             dimFloor: 10,
+            tapFull: false,
         });
+        expect(buttonConfig({...INPUT, tap_full: true}, 1)).toMatchObject({tapFull: true});
         expect(buttonConfig({b1_action: [{action: "script.x"}]}, 1)).toMatchObject({custom: true, multi: false});
         expect(buttonConfig(INPUT, 2)).toMatchObject({targets: ["light.hanging"], mode: "brighten", multi: false});
         expect(buttonConfig({}, 1)).toMatchObject({targets: [], mode: "toggle", response: "auto", tapStep: 10, dimFloor: 10});
@@ -673,6 +683,14 @@ describe("c4-scenarios early commit", () => {
         expect(towardOn(button(mode as string), anyOn as boolean)).toBe(want);
     });
 
+    it("with Tap goes to full, takes a Toggle short of full as toward ON, and nothing else", () => {
+        expect(towardOn(button("toggle", {tapFull: true}), true, true)).toBe(true);
+        expect(towardOn(button("toggle", {tapFull: true}), true, false)).toBe(false);
+        expect(towardOn(button("toggle"), true, true)).toBe(false);
+        expect(towardOn(button("room_master", {tapFull: true}), true, true)).toBe(false);
+        expect(towardOn(button("toggle", {tapFull: true, custom: true}), true, true)).toBe(false);
+    });
+
     it("takes a custom tap action as toward OFF, whatever the mode", () => {
         expect(towardOn(button("on", {custom: true}), false)).toBe(false);
     });
@@ -695,6 +713,15 @@ describe("c4-scenarios early commit", () => {
             ]);
         }
         expect(starts(button("off"))).toEqual([{label: "", calls: [prepareCall(button("off"))]}]);
+    });
+
+    it("with Tap goes to full, taps a Toggle from its first light on at full, where the tap is still toward OFF", () => {
+        const off = {domain: "homeassistant", service: "turn_off", service_data: {entity_id: ["light.a", "light.b"]}};
+        expect(starts(button("toggle", {tapFull: true}))).toEqual([
+            {label: "from all off", calls: [off]},
+            {label: "from some on at full", calls: [off, {domain: "light", service: "turn_on", service_data: {entity_id: ["light.a"], brightness: 255}}]},
+        ]);
+        expect(starts(button("room_master", {tapFull: true}))[1].label).toBe("from some on");
     });
 
     it("finds the entities an action names, wherever it names them", () => {

@@ -3,12 +3,15 @@ blueprint:
   description: >
     ONE automation per Control4 wall device on Zigbee2MQTT (control4-z2m):
     what every button does, what its LED shows, and how the LEDs behave at
-    night. Works with the paddles of the C4-DIM1-Z and C4-APD120 dimmers,
-    the C4-SW120277 switch and the C4-FS1-Z fireplace switch (button 1 =
-    top, 2 = bottom), the C4-KC120277 scene controller, the C4-KP3-Z /
-    C4-KP6-Z keypads, the C4-4SF120 fan controller (buttons 1-6 from the
-    top: top, high, medium high, medium low, low, off) and the LOZ-5S1-W
-    outlet (button 1 = outlet 1, 2 = outlet 2).
+    night. Works with the paddles of the C4-DIM1-Z, C4-APD120 and C4-FPD120
+    dimmers, the C4-SW120277 switch and the C4-FS1-Z fireplace switch
+    (button 1 = top, 2 = bottom), the C4-KC120277 scene controller, the
+    C4-KP2-Z, C4-KP3-Z and C4-KP6-Z keypads, the C4-4SF120 fan controller
+    (buttons 1-6 from the top: top, high, medium high, medium low, low,
+    off), the LOZ-5S1-W and LOZ-5D1-W outlets (button 1 = outlet 1, 2 =
+    outlet 2) and the C4-V-ROSW120 receptacle (its one button is button
+    1). An FPD120 is taken as an APD120 throughout: what this says of an
+    APD120 holds for it.
 
 
     REQUIRED: the control4-z2m extension on every Zigbee2MQTT instance, with
@@ -193,10 +196,16 @@ blueprint:
                   model_id: C4-APD120
                 - integration: mqtt
                   manufacturer: Control4
+                  model_id: C4-FPD120
+                - integration: mqtt
+                  manufacturer: Control4
                   model_id: C4-SW120277
                 - integration: mqtt
                   manufacturer: Control4
                   model_id: C4-KC120277
+                - integration: mqtt
+                  manufacturer: Control4
+                  model_id: C4-KP2-Z
                 - integration: mqtt
                   manufacturer: Control4
                   model_id: C4-KP3-Z
@@ -209,6 +218,12 @@ blueprint:
                 - integration: mqtt
                   manufacturer: Control4
                   model_id: LOZ-5S1-W
+                - integration: mqtt
+                  manufacturer: Control4
+                  model_id: LOZ-5D1-W
+                - integration: mqtt
+                  manufacturer: Control4
+                  model_id: C4-V-ROSW120
         room_extra:
           name: Room extras
           description: >-
@@ -222,10 +237,10 @@ blueprint:
         keep_load_on:
           name: Keep its own load on
           description: >-
-            For a DIM1-Z, APD120 or SW120277 whose load only powers smart bulbs
-            (or a fan). While its setting says the paddle doesn't drive the load
-            ("Paddle controls local load" off on a DIM1-Z, both halves'
-            button behaviour event_only on an APD120 or SW120277), the load is
+            For a DIM1-Z, APD120, FPD120 or SW120277 whose load only powers smart
+            bulbs (or a fan). While its setting says the paddle doesn't drive the
+            load ("Paddle controls local load" off on a DIM1-Z, both halves'
+            button behaviour event_only on the others), the load is
             turned back on (a dimmer's at 100 %) once it has been off 5 s, and
             checked again 90 s after Home Assistant starts and when automations
             are reloaded. Other models: nothing.
@@ -1679,6 +1694,18 @@ blueprint:
               min: 1
               max: 50
               unit_of_measurement: "%"
+        tap_full:
+          name: Tap goes to full
+          description: >-
+            A tap that turns lights on (Toggle, On, Room master) brings them
+            to 100 %, not their last brightness or the Day level. A Toggle tap
+            on lights that are on but below 100 % brings them all up to it
+            instead of turning them off; the next tap turns them off. While
+            Night dim's Dim while this is on is on, its night level takes the
+            place of 100 %. Off = as before.
+          default: false
+          selector:
+            boolean: {}
 
     led_section:
       name: LED feedback
@@ -1950,10 +1977,10 @@ variables:
   # A DIM1-Z or FS1-Z sends no paddle-down before a hold: its hold event starts the hold run.
   hold_on_event: "{{ model in ['C4-DIM1-Z', 'C4-FS1-Z'] }}"
   # A paddle's halves are Button 1 (top) and Button 2 (bottom): a hold on the top brightens.
-  is_paddle: "{{ model in ['C4-DIM1-Z', 'C4-APD120', 'C4-SW120277', 'C4-FS1-Z'] }}"
+  is_paddle: "{{ model in ['C4-DIM1-Z', 'C4-APD120', 'C4-FPD120', 'C4-SW120277', 'C4-FS1-Z'] }}"
   # How many of its buttons have an LED the extension can find by the button's name
   # (on a paddle, Button 1 the top LED and Button 2 the bottom).
-  led_buttons: "{{ {'C4-DIM1-Z': 2, 'C4-APD120': 2, 'C4-SW120277': 2, 'C4-KP3-Z': 3, 'C4-KP6-Z': 6, 'C4-KC120277': 6}.get(model, 0) }}"
+  led_buttons: "{{ {'C4-DIM1-Z': 2, 'C4-APD120': 2, 'C4-FPD120': 2, 'C4-SW120277': 2, 'C4-KP2-Z': 2, 'C4-KP3-Z': 3, 'C4-KP6-Z': 6, 'C4-KC120277': 6}.get(model, 0) }}"
   # A model with none (FS1-Z, fan, outlet) takes no led_status: this automation never paints it.
   paints_leds: "{{ led_buttons | int > 0 }}"
   response: !input tap_response
@@ -1971,6 +1998,14 @@ variables:
   dim_level: !input night_dim_level
   dim_level_from: !input night_dim_level_from
   dim_day: !input night_dim_day_level
+  tap_full: !input tap_full
+  # The level a tap brings lights on at, in %: the night level while Night dim
+  # is on; by day 100, which Tap goes to full uses (without it, the Day level).
+  full_pct: >-
+    {%- if dim_when not in ['', none] and is_state(dim_when, 'on') -%}
+    {{ (states(dim_level_from) | float(dim_level)
+        if dim_level_from not in ['', none] else dim_level) | int(10) }}
+    {%- else -%}100{%- endif -%}
   keep_on: !input keep_load_on
   buttons:
     - targets: !input b1_targets
@@ -2169,7 +2204,7 @@ variables:
   # its button behaviour select reads event_only (one it does not have yet counts as its
   # factory load_on / load_off).
   drives_load: >-
-    {% if model in ['C4-APD120', 'C4-SW120277'] %}
+    {% if model in ['C4-APD120', 'C4-FPD120', 'C4-SW120277'] %}
       {% set half = {0: 'top', 1: 'bottom'}.get(bi | int(-1), '') %}
       {{ half != '' and device_entities(dev) | select('search', '^select\\..*_' ~ half ~ '_button_behaviour$')
          | select('is_state', 'event_only') | list | count == 0 }}
@@ -2406,10 +2441,10 @@ trigger:
     value_template: >-
       {% set m = device_attr(device_input, 'model_id') %}
       {% set es = device_entities(device_input) %}
-      {% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+      {% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120', 'C4-FPD120'] else 'switch' if m == 'C4-SW120277' else '' %}
       {% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
                      | select('is_state', 'event_only') | list | count == 2)
-           if m in ['C4-APD120', 'C4-SW120277'] else
+           if m in ['C4-APD120', 'C4-FPD120', 'C4-SW120277'] else
            (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
       {% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
            | select('is_state', 'off') | list if kind and free else [] %}
@@ -2426,7 +2461,7 @@ trigger:
       {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
       {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
       {% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
-                       | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+                       | select('is_state', 'event_only') | list | count < 2) if m in ['C4-APD120', 'C4-FPD120'] else
            (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
            if m == 'C4-DIM1-Z' else false %}
       {% set slider = states(dim_level_from_input) | float(0) if dim_level_from_input not in ['', none] else 0 %}
@@ -2450,13 +2485,19 @@ action:
             then:
               - variables:
                   # Direction, from the targets' state now. A custom tap action's
-                  # effect can't be known: it counts as toward OFF.
+                  # effect can't be known: it counts as toward OFF. With Tap goes to
+                  # full, a Toggle short of full goes up: toward ON.
                   toward_on: >-
                     {{ btn.action | count == 0
                        and (btn.mode in ['on', 'brighten']
                             or (btn.mode in ['toggle', 'room_master']
                                 and expand(tgt) | rejectattr('state', 'in', ['off', 'unavailable', 'unknown'])
-                                    | list | count == 0)) }}
+                                    | list | count == 0)
+                            or (tap_full and btn.mode == 'toggle'
+                                and (expand(tgt_lights) | selectattr('state', 'eq', 'on')
+                                     | map(attribute='attributes.brightness') | reject('none')
+                                     | list | min | default(255)) | int(255)
+                                    < (full_pct | float * 2.55) | round(0) | int - 3)) }}
               - if: "{{ not toward_on }}"
                 then:
                   # The fast count; the device's own count when it comes first (a
@@ -2913,6 +2954,14 @@ action:
                             | map(attribute='attributes.brightness') | reject('none')
                             | list | max | default(0)) | int(0) }}
                       step: "{{ (tap_step | float * 2.55) | round(0) | int }}"
+                      # Tap goes to full: a Toggle whose dimmest lit light is short of
+                      # the full level (3 points' slack) brings the lights up, not off.
+                      short_of_full: >-
+                        {{ tap_full and btn.mode == 'toggle'
+                           and (expand(tgt_lights) | selectattr('state', 'eq', 'on')
+                                | map(attribute='attributes.brightness') | reject('none')
+                                | list | min | default(255)) | int(255)
+                               < (full_pct | float * 2.55) | round(0) | int - 3 }}
                   - choose:
                       - conditions: "{{ btn.mode == 'brighten' and lit | count > 0 }}"
                         sequence:
@@ -2935,14 +2984,14 @@ action:
                           want: >-
                             {%- if btn.mode in ['on', 'brighten'] -%}on
                             {%- elif btn.mode in ['off', 'dim', 'room_off'] -%}off
+                            {%- elif short_of_full -%}on
                             {%- else -%}{{ 'off' if any_on else 'on' }}{%- endif -%}
                           # Night dim: lights come on at the night level (by day at the
-                          # day level, if set); 0 = their last brightness. The rest just on.
+                          # day level, if set, or 100 with Tap goes to full); 0 = their
+                          # last brightness. The rest just on.
                           on_pct: >-
                             {%- if want != 'on' or tgt_lights | count == 0 -%}0
-                            {%- elif dim_when not in ['', none] and is_state(dim_when, 'on') -%}
-                            {{ (states(dim_level_from) | float(dim_level)
-                                if dim_level_from not in ['', none] else dim_level) | int(10) }}
+                            {%- elif tap_full or (dim_when not in ['', none] and is_state(dim_when, 'on')) -%}{{ full_pct }}
                             {%- else -%}{{ dim_day | int(0) }}{%- endif -%}
                       - if: "{{ on_pct | int(0) > 0 }}"
                         then:
@@ -3200,10 +3249,10 @@ action:
           keep_off: >-
             {% set m = device_attr(dev, 'model_id') %}
             {% set es = device_entities(dev) %}
-            {% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+            {% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120', 'C4-FPD120'] else 'switch' if m == 'C4-SW120277' else '' %}
             {% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
                            | select('is_state', 'event_only') | list | count == 2)
-                 if m in ['C4-APD120', 'C4-SW120277'] else
+                 if m in ['C4-APD120', 'C4-FPD120', 'C4-SW120277'] else
                  (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
             {% set keep_off = es | select('match', kind ~ '\\.') | reject('search', '_paddle_local_control')
                  | select('is_state', 'off') | list if kind and free else [] %}
@@ -3237,7 +3286,7 @@ action:
               {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
               {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
               {% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
-                               | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+                               | select('is_state', 'event_only') | list | count < 2) if m in ['C4-APD120', 'C4-FPD120'] else
                    (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
                    if m == 'C4-DIM1-Z' else false %}
               {% set slider = states(dim_level_from) | float(0) if dim_level_from not in ['', none] else 0 %}
@@ -3254,7 +3303,7 @@ action:
                   {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
                   {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
                   {% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
-                                   | select('is_state', 'event_only') | list | count < 2) if m == 'C4-APD120' else
+                                   | select('is_state', 'event_only') | list | count < 2) if m in ['C4-APD120', 'C4-FPD120'] else
                        (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
                        if m == 'C4-DIM1-Z' else false %}
                   {% set slider = states(dim_level_from) | float(0) if dim_level_from not in ['', none] else 0 %}

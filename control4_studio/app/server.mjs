@@ -9398,8 +9398,10 @@ var PADDLE = ["Top", "Bottom"];
 var PROFILES = {
   "C4-DIM1-Z": { model: "C4-DIM1-Z", name: "In-wall dimmer", kind: "paddle", buttons: PADDLE, leds: true },
   "C4-APD120": { model: "C4-APD120", name: "Adaptive phase dimmer", kind: "paddle", buttons: PADDLE, leds: true },
+  "C4-FPD120": { model: "C4-FPD120", name: "Forward phase dimmer", kind: "paddle", buttons: PADDLE, leds: true },
   "C4-SW120277": { model: "C4-SW120277", name: "Switch", kind: "paddle", buttons: PADDLE, leds: true },
   "C4-FS1-Z": { model: "C4-FS1-Z", name: "Fireplace switch", kind: "paddle", buttons: PADDLE, leds: false },
+  "C4-KP2-Z": { model: "C4-KP2-Z", name: "2-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2"], leds: true },
   "C4-KP3-Z": { model: "C4-KP3-Z", name: "3-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
   "C4-KP6-Z": {
     model: "C4-KP6-Z",
@@ -9416,9 +9418,12 @@ var PROFILES = {
     buttons: ["Top", "High", "Medium high", "Medium low", "Low", "Off"],
     leds: false
   },
-  "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false }
+  "LOZ-5S1-W": { model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false },
+  "LOZ-5D1-W": { model: "LOZ-5D1-W", name: "Dimmable outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false },
+  "C4-V-ROSW120": { model: "C4-V-ROSW120", name: "Switched receptacle", kind: "outlet", buttons: ["Button"], leds: false }
 };
-var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-SW120277"]);
+var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277"]);
+var HALVES_HAVE_BEHAVIOUR = /* @__PURE__ */ new Set(["C4-APD120", "C4-FPD120", "C4-SW120277"]);
 function profileOf(modelId) {
   return modelId ? PROFILES[modelId] : void 0;
 }
@@ -9514,7 +9519,8 @@ var MENU_FIELDS = {
   exclude: "exclude",
   entities: "entities",
   follow_room: "followRoom",
-  areas: "areas"
+  areas: "areas",
+  action_first: "actionFirst"
 };
 function menuInput(input) {
   const m = /^menu_(\d+)_(.+)$/.exec(input);
@@ -9571,7 +9577,8 @@ function readRemoteConfig(inputs, rules) {
       exclude: String(f("exclude") ?? ""),
       entities: list3(f("entities")),
       followRoom: f("follow_room") === true,
-      areas: list3(f("areas"))
+      areas: list3(f("areas")),
+      actionFirst: f("action_first") === true
     };
   });
   const settings = {};
@@ -9812,6 +9819,7 @@ function planRemoteMove(r) {
         exclude: "",
         entities: [],
         followRoom: false,
+        actionFirst: false,
         areas: [],
         from: d.alias,
         timeout: durationSeconds(e.selection_timeout)
@@ -9844,6 +9852,7 @@ function planRemoteMove(r) {
         exclude: text(e[`${key}_exclude`]),
         entities: [],
         followRoom: false,
+        actionFirst: false,
         areas: [],
         from: a.alias,
         timeout
@@ -9859,6 +9868,7 @@ function planRemoteMove(r) {
         exclude: "",
         entities: entities(e.list_entities),
         followRoom: false,
+        actionFirst: false,
         areas: [],
         from: a.alias,
         timeout
@@ -9881,6 +9891,7 @@ function planRemoteMove(r) {
           exclude: "",
           entities: list3,
           followRoom: follow && key !== "yellow",
+          actionFirst: false,
           areas: [],
           from: a.alias,
           timeout
@@ -9897,6 +9908,7 @@ function planRemoteMove(r) {
         exclude: "",
         entities: [],
         followRoom: false,
+        actionFirst: false,
         areas,
         from: a.alias,
         timeout
@@ -9921,13 +9933,7 @@ function planRemoteMove(r) {
   for (const m of kept.slice(shape.menus))
     left.push({ automation: m.from, what: `Its ${labelOf[m.key]} menu doesn't move: c4_remote has ${shape.menus} menus.` });
   const placed2 = kept.slice(0, shape.menus);
-  for (const m of placed2) {
-    const w = want[m.key];
-    if (w?.kind === "action") {
-      left.push({ automation: player?.alias ?? m.from, what: `${labelOf[m.key]}'s action doesn't move: ${labelOf[m.key]} shows "${m.from}"'s menu.` });
-      want[m.key] = { kind: "nothing" };
-    }
-  }
+  for (const m of placed2) if (want[m.key]?.kind === "action") m.actionFirst = true;
   const timeouts = [...new Set(placed2.flatMap((m) => m.timeout === void 0 ? [] : [m.timeout]))];
   const screenFrom = /* @__PURE__ */ new Map();
   for (const b of ["c4_sr260_screen", "c4_sr250_now_playing", "c4_sr250_room_display", "c4_sr250_color_menus"])
@@ -10772,20 +10778,3292 @@ async function putBack(store2, backups2, at, time) {
   return installCopy(store2, backups2, at, copy.yaml);
 }
 
+// contract/control4-z2m.json
+var control4_z2m_default = {
+  about: "What Home Assistant automations can rely on from control4-z2m. Written by test/ha-contract.test.ts; do not edit.",
+  sharedTopic: "control4",
+  gestures: {
+    press: "initial_switch_press",
+    release: "remote_button_short_release",
+    single: "remote_button_short_press",
+    double: "remote_button_double_press",
+    triple: "remote_button_triple_press",
+    quadruple: "remote_button_quadruple_press",
+    hold: "remote_button_long_press",
+    hold_release: "remote_button_long_release",
+    fast_single: "remote_button_fast_short_press",
+    fast_double: "remote_button_fast_double_press",
+    fast_triple: "remote_button_fast_triple_press",
+    fast_quadruple: "remote_button_fast_quadruple_press",
+    tap_known: "remote_button_tap_known"
+  },
+  tapWindow: {
+    defaultMs: 550,
+    minMs: 250,
+    maxMs: 1500,
+    option: "tap_window"
+  },
+  buttons: {
+    paddle: {
+      "0": "top",
+      "1": "top",
+      "5": "bottom"
+    },
+    fan: {
+      "0": "top",
+      "1": "high",
+      "2": "medium_high",
+      "3": "medium_low",
+      "4": "low",
+      "5": "off"
+    },
+    outlet: {
+      "0": "outlet_1",
+      "1": "outlet_2"
+    }
+  },
+  models: [
+    {
+      model: "C4-APD120",
+      family: "apd120",
+      aliases: [
+        "C4-APD120",
+        "C4-APD120-B",
+        "C4-APD120-W"
+      ],
+      description: "Adaptive phase dimmer",
+      actions: {
+        top_press: "initial_switch_press",
+        top_release: "remote_button_short_release",
+        top_single: "remote_button_short_press",
+        top_double: "remote_button_double_press",
+        top_triple: "remote_button_triple_press",
+        top_quadruple: "remote_button_quadruple_press",
+        top_hold: "remote_button_long_press",
+        top_hold_release: "remote_button_long_release",
+        top_tap_known: "remote_button_tap_known",
+        top_fast_single: "remote_button_fast_short_press",
+        top_fast_double: "remote_button_fast_double_press",
+        top_fast_triple: "remote_button_fast_triple_press",
+        top_fast_quadruple: "remote_button_fast_quadruple_press",
+        bottom_press: "initial_switch_press",
+        bottom_release: "remote_button_short_release",
+        bottom_single: "remote_button_short_press",
+        bottom_double: "remote_button_double_press",
+        bottom_triple: "remote_button_triple_press",
+        bottom_quadruple: "remote_button_quadruple_press",
+        bottom_hold: "remote_button_long_press",
+        bottom_hold_release: "remote_button_long_release",
+        bottom_tap_known: "remote_button_tap_known",
+        bottom_fast_single: "remote_button_fast_short_press",
+        bottom_fast_double: "remote_button_fast_double_press",
+        bottom_fast_triple: "remote_button_fast_triple_press",
+        bottom_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-DIM1-Z",
+      family: "dim1z",
+      aliases: [
+        "C4-DIM1-Z",
+        "C4-DIM1-Z-B",
+        "C4-DIM1-Z-W",
+        "C4-DIM1-Z-AL",
+        "DIMZ-1B1"
+      ],
+      description: "In-wall dimmer",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-SW120277",
+      family: "sw120277",
+      aliases: [
+        "C4-SW120277",
+        "C4-SW120277-B",
+        "C4-SW120277-W"
+      ],
+      description: "On/off wall switch",
+      actions: {
+        top_press: "initial_switch_press",
+        top_release: "remote_button_short_release",
+        top_single: "remote_button_short_press",
+        top_double: "remote_button_double_press",
+        top_triple: "remote_button_triple_press",
+        top_quadruple: "remote_button_quadruple_press",
+        top_hold: "remote_button_long_press",
+        top_hold_release: "remote_button_long_release",
+        top_tap_known: "remote_button_tap_known",
+        top_fast_single: "remote_button_fast_short_press",
+        top_fast_double: "remote_button_fast_double_press",
+        top_fast_triple: "remote_button_fast_triple_press",
+        top_fast_quadruple: "remote_button_fast_quadruple_press",
+        bottom_press: "initial_switch_press",
+        bottom_release: "remote_button_short_release",
+        bottom_single: "remote_button_short_press",
+        bottom_double: "remote_button_double_press",
+        bottom_triple: "remote_button_triple_press",
+        bottom_quadruple: "remote_button_quadruple_press",
+        bottom_hold: "remote_button_long_press",
+        bottom_hold_release: "remote_button_long_release",
+        bottom_tap_known: "remote_button_tap_known",
+        bottom_fast_single: "remote_button_fast_short_press",
+        bottom_fast_double: "remote_button_fast_double_press",
+        bottom_fast_triple: "remote_button_fast_triple_press",
+        bottom_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-FS1-Z",
+      family: "fs1z",
+      aliases: [
+        "C4-FS1-Z"
+      ],
+      description: "Fireplace switch",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press"
+      }
+    },
+    {
+      model: "C4-4SF120",
+      family: "fan",
+      aliases: [
+        "C4-4SF120"
+      ],
+      description: "4-speed fan controller",
+      actions: {
+        top_press: "initial_switch_press",
+        top_release: "remote_button_short_release",
+        top_single: "remote_button_short_press",
+        top_double: "remote_button_double_press",
+        top_triple: "remote_button_triple_press",
+        top_quadruple: "remote_button_quadruple_press",
+        top_hold: "remote_button_long_press",
+        top_hold_release: "remote_button_long_release",
+        top_tap_known: "remote_button_tap_known",
+        top_fast_single: "remote_button_fast_short_press",
+        top_fast_double: "remote_button_fast_double_press",
+        top_fast_triple: "remote_button_fast_triple_press",
+        top_fast_quadruple: "remote_button_fast_quadruple_press",
+        high_press: "initial_switch_press",
+        high_release: "remote_button_short_release",
+        high_single: "remote_button_short_press",
+        high_double: "remote_button_double_press",
+        high_triple: "remote_button_triple_press",
+        high_quadruple: "remote_button_quadruple_press",
+        high_hold: "remote_button_long_press",
+        high_hold_release: "remote_button_long_release",
+        high_tap_known: "remote_button_tap_known",
+        high_fast_single: "remote_button_fast_short_press",
+        high_fast_double: "remote_button_fast_double_press",
+        high_fast_triple: "remote_button_fast_triple_press",
+        high_fast_quadruple: "remote_button_fast_quadruple_press",
+        medium_high_press: "initial_switch_press",
+        medium_high_release: "remote_button_short_release",
+        medium_high_single: "remote_button_short_press",
+        medium_high_double: "remote_button_double_press",
+        medium_high_triple: "remote_button_triple_press",
+        medium_high_quadruple: "remote_button_quadruple_press",
+        medium_high_hold: "remote_button_long_press",
+        medium_high_hold_release: "remote_button_long_release",
+        medium_high_tap_known: "remote_button_tap_known",
+        medium_high_fast_single: "remote_button_fast_short_press",
+        medium_high_fast_double: "remote_button_fast_double_press",
+        medium_high_fast_triple: "remote_button_fast_triple_press",
+        medium_high_fast_quadruple: "remote_button_fast_quadruple_press",
+        medium_low_press: "initial_switch_press",
+        medium_low_release: "remote_button_short_release",
+        medium_low_single: "remote_button_short_press",
+        medium_low_double: "remote_button_double_press",
+        medium_low_triple: "remote_button_triple_press",
+        medium_low_quadruple: "remote_button_quadruple_press",
+        medium_low_hold: "remote_button_long_press",
+        medium_low_hold_release: "remote_button_long_release",
+        medium_low_tap_known: "remote_button_tap_known",
+        medium_low_fast_single: "remote_button_fast_short_press",
+        medium_low_fast_double: "remote_button_fast_double_press",
+        medium_low_fast_triple: "remote_button_fast_triple_press",
+        medium_low_fast_quadruple: "remote_button_fast_quadruple_press",
+        low_press: "initial_switch_press",
+        low_release: "remote_button_short_release",
+        low_single: "remote_button_short_press",
+        low_double: "remote_button_double_press",
+        low_triple: "remote_button_triple_press",
+        low_quadruple: "remote_button_quadruple_press",
+        low_hold: "remote_button_long_press",
+        low_hold_release: "remote_button_long_release",
+        low_tap_known: "remote_button_tap_known",
+        low_fast_single: "remote_button_fast_short_press",
+        low_fast_double: "remote_button_fast_double_press",
+        low_fast_triple: "remote_button_fast_triple_press",
+        low_fast_quadruple: "remote_button_fast_quadruple_press",
+        off_press: "initial_switch_press",
+        off_release: "remote_button_short_release",
+        off_single: "remote_button_short_press",
+        off_double: "remote_button_double_press",
+        off_triple: "remote_button_triple_press",
+        off_quadruple: "remote_button_quadruple_press",
+        off_hold: "remote_button_long_press",
+        off_hold_release: "remote_button_long_release",
+        off_tap_known: "remote_button_tap_known",
+        off_fast_single: "remote_button_fast_short_press",
+        off_fast_double: "remote_button_fast_double_press",
+        off_fast_triple: "remote_button_fast_triple_press",
+        off_fast_quadruple: "remote_button_fast_quadruple_press"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press"
+      }
+    },
+    {
+      model: "LOZ-5S1-W",
+      family: "outlet",
+      aliases: [
+        "loz-5s1-w",
+        "LOZ-5S1-W"
+      ],
+      description: "Dual switched outlet",
+      actions: {
+        outlet_1_press: "initial_switch_press",
+        outlet_1_release: "remote_button_short_release",
+        outlet_1_single: "remote_button_short_press",
+        outlet_1_double: "remote_button_double_press",
+        outlet_1_triple: "remote_button_triple_press",
+        outlet_1_quadruple: "remote_button_quadruple_press",
+        outlet_1_hold: "remote_button_long_press",
+        outlet_1_hold_release: "remote_button_long_release",
+        outlet_1_tap_known: "remote_button_tap_known",
+        outlet_1_fast_single: "remote_button_fast_short_press",
+        outlet_1_fast_double: "remote_button_fast_double_press",
+        outlet_1_fast_triple: "remote_button_fast_triple_press",
+        outlet_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        outlet_2_press: "initial_switch_press",
+        outlet_2_release: "remote_button_short_release",
+        outlet_2_single: "remote_button_short_press",
+        outlet_2_double: "remote_button_double_press",
+        outlet_2_triple: "remote_button_triple_press",
+        outlet_2_quadruple: "remote_button_quadruple_press",
+        outlet_2_hold: "remote_button_long_press",
+        outlet_2_hold_release: "remote_button_long_release",
+        outlet_2_tap_known: "remote_button_tap_known",
+        outlet_2_fast_single: "remote_button_fast_short_press",
+        outlet_2_fast_double: "remote_button_fast_double_press",
+        outlet_2_fast_triple: "remote_button_fast_triple_press",
+        outlet_2_fast_quadruple: "remote_button_fast_quadruple_press"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press"
+      }
+    },
+    {
+      model: "LOZ-5D1-W",
+      family: "outlet_dimmer",
+      aliases: [
+        "loz-5d1-w",
+        "LOZ-5D1-W"
+      ],
+      description: "Dual dimmable outlet (untested)",
+      actions: {
+        outlet_1_press: "initial_switch_press",
+        outlet_1_release: "remote_button_short_release",
+        outlet_1_single: "remote_button_short_press",
+        outlet_1_double: "remote_button_double_press",
+        outlet_1_triple: "remote_button_triple_press",
+        outlet_1_quadruple: "remote_button_quadruple_press",
+        outlet_1_hold: "remote_button_long_press",
+        outlet_1_hold_release: "remote_button_long_release",
+        outlet_1_tap_known: "remote_button_tap_known",
+        outlet_1_fast_single: "remote_button_fast_short_press",
+        outlet_1_fast_double: "remote_button_fast_double_press",
+        outlet_1_fast_triple: "remote_button_fast_triple_press",
+        outlet_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        outlet_2_press: "initial_switch_press",
+        outlet_2_release: "remote_button_short_release",
+        outlet_2_single: "remote_button_short_press",
+        outlet_2_double: "remote_button_double_press",
+        outlet_2_triple: "remote_button_triple_press",
+        outlet_2_quadruple: "remote_button_quadruple_press",
+        outlet_2_hold: "remote_button_long_press",
+        outlet_2_hold_release: "remote_button_long_release",
+        outlet_2_tap_known: "remote_button_tap_known",
+        outlet_2_fast_single: "remote_button_fast_short_press",
+        outlet_2_fast_double: "remote_button_fast_double_press",
+        outlet_2_fast_triple: "remote_button_fast_triple_press",
+        outlet_2_fast_quadruple: "remote_button_fast_quadruple_press"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press"
+      }
+    },
+    {
+      model: "C4-V-ROSW120",
+      family: "rosw120",
+      aliases: [
+        "C4-V-ROSW120"
+      ],
+      description: "Receptacle outlet switch (untested)",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_release: "remote_button_short_release",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press"
+      }
+    },
+    {
+      model: "C4-KC120277",
+      family: "kc120277",
+      aliases: [
+        "C4-KC120277",
+        "C4-KC120277-B",
+        "C4-KC120277-W",
+        "KPZ-6B1-C"
+      ],
+      description: "Configurable keypad",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_release: "remote_button_short_release",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_release: "remote_button_short_release",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_3_press: "initial_switch_press",
+        button_3_release: "remote_button_short_release",
+        button_3_single: "remote_button_short_press",
+        button_3_double: "remote_button_double_press",
+        button_3_triple: "remote_button_triple_press",
+        button_3_quadruple: "remote_button_quadruple_press",
+        button_3_hold: "remote_button_long_press",
+        button_3_hold_release: "remote_button_long_release",
+        button_3_tap_known: "remote_button_tap_known",
+        button_3_fast_single: "remote_button_fast_short_press",
+        button_3_fast_double: "remote_button_fast_double_press",
+        button_3_fast_triple: "remote_button_fast_triple_press",
+        button_3_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_4_press: "initial_switch_press",
+        button_4_release: "remote_button_short_release",
+        button_4_single: "remote_button_short_press",
+        button_4_double: "remote_button_double_press",
+        button_4_triple: "remote_button_triple_press",
+        button_4_quadruple: "remote_button_quadruple_press",
+        button_4_hold: "remote_button_long_press",
+        button_4_hold_release: "remote_button_long_release",
+        button_4_tap_known: "remote_button_tap_known",
+        button_4_fast_single: "remote_button_fast_short_press",
+        button_4_fast_double: "remote_button_fast_double_press",
+        button_4_fast_triple: "remote_button_fast_triple_press",
+        button_4_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_5_press: "initial_switch_press",
+        button_5_release: "remote_button_short_release",
+        button_5_single: "remote_button_short_press",
+        button_5_double: "remote_button_double_press",
+        button_5_triple: "remote_button_triple_press",
+        button_5_quadruple: "remote_button_quadruple_press",
+        button_5_hold: "remote_button_long_press",
+        button_5_hold_release: "remote_button_long_release",
+        button_5_tap_known: "remote_button_tap_known",
+        button_5_fast_single: "remote_button_fast_short_press",
+        button_5_fast_double: "remote_button_fast_double_press",
+        button_5_fast_triple: "remote_button_fast_triple_press",
+        button_5_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_6_press: "initial_switch_press",
+        button_6_release: "remote_button_short_release",
+        button_6_single: "remote_button_short_press",
+        button_6_double: "remote_button_double_press",
+        button_6_triple: "remote_button_triple_press",
+        button_6_quadruple: "remote_button_quadruple_press",
+        button_6_hold: "remote_button_long_press",
+        button_6_hold_release: "remote_button_long_release",
+        button_6_tap_known: "remote_button_tap_known",
+        button_6_fast_single: "remote_button_fast_short_press",
+        button_6_fast_double: "remote_button_fast_double_press",
+        button_6_fast_triple: "remote_button_fast_triple_press",
+        button_6_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_7_press: "initial_switch_press",
+        button_7_release: "remote_button_short_release",
+        button_7_single: "remote_button_short_press",
+        button_7_double: "remote_button_double_press",
+        button_7_triple: "remote_button_triple_press",
+        button_7_quadruple: "remote_button_quadruple_press",
+        button_7_hold: "remote_button_long_press",
+        button_7_hold_release: "remote_button_long_release",
+        button_7_tap_known: "remote_button_tap_known",
+        button_7_fast_single: "remote_button_fast_short_press",
+        button_7_fast_double: "remote_button_fast_double_press",
+        button_7_fast_triple: "remote_button_fast_triple_press",
+        button_7_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-KD120",
+      family: "kd120",
+      aliases: [
+        "C4-KD120",
+        "C4-KD277",
+        "C4-KD240"
+      ],
+      description: "Keypad dimmer (untested)",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_release: "remote_button_short_release",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_release: "remote_button_short_release",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_3_press: "initial_switch_press",
+        button_3_release: "remote_button_short_release",
+        button_3_single: "remote_button_short_press",
+        button_3_double: "remote_button_double_press",
+        button_3_triple: "remote_button_triple_press",
+        button_3_quadruple: "remote_button_quadruple_press",
+        button_3_hold: "remote_button_long_press",
+        button_3_hold_release: "remote_button_long_release",
+        button_3_tap_known: "remote_button_tap_known",
+        button_3_fast_single: "remote_button_fast_short_press",
+        button_3_fast_double: "remote_button_fast_double_press",
+        button_3_fast_triple: "remote_button_fast_triple_press",
+        button_3_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_4_press: "initial_switch_press",
+        button_4_release: "remote_button_short_release",
+        button_4_single: "remote_button_short_press",
+        button_4_double: "remote_button_double_press",
+        button_4_triple: "remote_button_triple_press",
+        button_4_quadruple: "remote_button_quadruple_press",
+        button_4_hold: "remote_button_long_press",
+        button_4_hold_release: "remote_button_long_release",
+        button_4_tap_known: "remote_button_tap_known",
+        button_4_fast_single: "remote_button_fast_short_press",
+        button_4_fast_double: "remote_button_fast_double_press",
+        button_4_fast_triple: "remote_button_fast_triple_press",
+        button_4_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_5_press: "initial_switch_press",
+        button_5_release: "remote_button_short_release",
+        button_5_single: "remote_button_short_press",
+        button_5_double: "remote_button_double_press",
+        button_5_triple: "remote_button_triple_press",
+        button_5_quadruple: "remote_button_quadruple_press",
+        button_5_hold: "remote_button_long_press",
+        button_5_hold_release: "remote_button_long_release",
+        button_5_tap_known: "remote_button_tap_known",
+        button_5_fast_single: "remote_button_fast_short_press",
+        button_5_fast_double: "remote_button_fast_double_press",
+        button_5_fast_triple: "remote_button_fast_triple_press",
+        button_5_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_6_press: "initial_switch_press",
+        button_6_release: "remote_button_short_release",
+        button_6_single: "remote_button_short_press",
+        button_6_double: "remote_button_double_press",
+        button_6_triple: "remote_button_triple_press",
+        button_6_quadruple: "remote_button_quadruple_press",
+        button_6_hold: "remote_button_long_press",
+        button_6_hold_release: "remote_button_long_release",
+        button_6_tap_known: "remote_button_tap_known",
+        button_6_fast_single: "remote_button_fast_short_press",
+        button_6_fast_double: "remote_button_fast_double_press",
+        button_6_fast_triple: "remote_button_fast_triple_press",
+        button_6_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_7_press: "initial_switch_press",
+        button_7_release: "remote_button_short_release",
+        button_7_single: "remote_button_short_press",
+        button_7_double: "remote_button_double_press",
+        button_7_triple: "remote_button_triple_press",
+        button_7_quadruple: "remote_button_quadruple_press",
+        button_7_hold: "remote_button_long_press",
+        button_7_hold_release: "remote_button_long_release",
+        button_7_tap_known: "remote_button_tap_known",
+        button_7_fast_single: "remote_button_fast_short_press",
+        button_7_fast_double: "remote_button_fast_double_press",
+        button_7_fast_triple: "remote_button_fast_triple_press",
+        button_7_fast_quadruple: "remote_button_fast_quadruple_press",
+        aux_top_press: "initial_switch_press",
+        aux_top_release: "remote_button_short_release",
+        aux_top_single: "remote_button_short_press",
+        aux_top_double: "remote_button_double_press",
+        aux_top_triple: "remote_button_triple_press",
+        aux_top_quadruple: "remote_button_quadruple_press",
+        aux_top_hold: "remote_button_long_press",
+        aux_top_hold_release: "remote_button_long_release",
+        aux_top_tap_known: "remote_button_tap_known",
+        aux_top_fast_single: "remote_button_fast_short_press",
+        aux_top_fast_double: "remote_button_fast_double_press",
+        aux_top_fast_triple: "remote_button_fast_triple_press",
+        aux_top_fast_quadruple: "remote_button_fast_quadruple_press",
+        aux_bottom_press: "initial_switch_press",
+        aux_bottom_release: "remote_button_short_release",
+        aux_bottom_single: "remote_button_short_press",
+        aux_bottom_double: "remote_button_double_press",
+        aux_bottom_triple: "remote_button_triple_press",
+        aux_bottom_quadruple: "remote_button_quadruple_press",
+        aux_bottom_hold: "remote_button_long_press",
+        aux_bottom_hold_release: "remote_button_long_release",
+        aux_bottom_tap_known: "remote_button_tap_known",
+        aux_bottom_fast_single: "remote_button_fast_short_press",
+        aux_bottom_fast_double: "remote_button_fast_double_press",
+        aux_bottom_fast_triple: "remote_button_fast_triple_press",
+        aux_bottom_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-FPD120",
+      family: "apd120",
+      aliases: [
+        "C4-FPD120"
+      ],
+      description: "Forward phase dimmer (as the APD120; untested)",
+      actions: {
+        top_press: "initial_switch_press",
+        top_release: "remote_button_short_release",
+        top_single: "remote_button_short_press",
+        top_double: "remote_button_double_press",
+        top_triple: "remote_button_triple_press",
+        top_quadruple: "remote_button_quadruple_press",
+        top_hold: "remote_button_long_press",
+        top_hold_release: "remote_button_long_release",
+        top_tap_known: "remote_button_tap_known",
+        top_fast_single: "remote_button_fast_short_press",
+        top_fast_double: "remote_button_fast_double_press",
+        top_fast_triple: "remote_button_fast_triple_press",
+        top_fast_quadruple: "remote_button_fast_quadruple_press",
+        bottom_press: "initial_switch_press",
+        bottom_release: "remote_button_short_release",
+        bottom_single: "remote_button_short_press",
+        bottom_double: "remote_button_double_press",
+        bottom_triple: "remote_button_triple_press",
+        bottom_quadruple: "remote_button_quadruple_press",
+        bottom_hold: "remote_button_long_press",
+        bottom_hold_release: "remote_button_long_release",
+        bottom_tap_known: "remote_button_tap_known",
+        bottom_fast_single: "remote_button_fast_short_press",
+        bottom_fast_double: "remote_button_fast_double_press",
+        bottom_fast_triple: "remote_button_fast_triple_press",
+        bottom_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-KP2-Z",
+      family: "kp2",
+      aliases: [
+        "C4-KP2-Z"
+      ],
+      description: "2-button keypad (untested)",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_release: "remote_button_short_release",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_release: "remote_button_short_release",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-KP3-Z",
+      family: "kp3",
+      aliases: [
+        "KPZ-3B1",
+        "C4-KP3-Z",
+        "C4-KP3-Z-B",
+        "C4-KP3-Z-W",
+        "C4-KP3-Z-AL",
+        "C4-KP3-Z-BL",
+        "C4-KP3-Z-x"
+      ],
+      description: "3-button keypad",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_release: "remote_button_short_release",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_release: "remote_button_short_release",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_3_press: "initial_switch_press",
+        button_3_release: "remote_button_short_release",
+        button_3_single: "remote_button_short_press",
+        button_3_double: "remote_button_double_press",
+        button_3_triple: "remote_button_triple_press",
+        button_3_quadruple: "remote_button_quadruple_press",
+        button_3_hold: "remote_button_long_press",
+        button_3_hold_release: "remote_button_long_release",
+        button_3_tap_known: "remote_button_tap_known",
+        button_3_fast_single: "remote_button_fast_short_press",
+        button_3_fast_double: "remote_button_fast_double_press",
+        button_3_fast_triple: "remote_button_fast_triple_press",
+        button_3_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-KP6-Z",
+      family: "kp6",
+      aliases: [
+        "KPZ-6B1",
+        "C4-KP6-Z",
+        "C4-KP6-Z-B",
+        "C4-KP6-Z-W",
+        "C4-KP6-Z-AL",
+        "C4-KP6-Z-BL",
+        "C4-KP6-Z-x"
+      ],
+      description: "6-button keypad",
+      actions: {
+        button_1_press: "initial_switch_press",
+        button_1_release: "remote_button_short_release",
+        button_1_single: "remote_button_short_press",
+        button_1_double: "remote_button_double_press",
+        button_1_triple: "remote_button_triple_press",
+        button_1_quadruple: "remote_button_quadruple_press",
+        button_1_hold: "remote_button_long_press",
+        button_1_hold_release: "remote_button_long_release",
+        button_1_tap_known: "remote_button_tap_known",
+        button_1_fast_single: "remote_button_fast_short_press",
+        button_1_fast_double: "remote_button_fast_double_press",
+        button_1_fast_triple: "remote_button_fast_triple_press",
+        button_1_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_2_press: "initial_switch_press",
+        button_2_release: "remote_button_short_release",
+        button_2_single: "remote_button_short_press",
+        button_2_double: "remote_button_double_press",
+        button_2_triple: "remote_button_triple_press",
+        button_2_quadruple: "remote_button_quadruple_press",
+        button_2_hold: "remote_button_long_press",
+        button_2_hold_release: "remote_button_long_release",
+        button_2_tap_known: "remote_button_tap_known",
+        button_2_fast_single: "remote_button_fast_short_press",
+        button_2_fast_double: "remote_button_fast_double_press",
+        button_2_fast_triple: "remote_button_fast_triple_press",
+        button_2_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_3_press: "initial_switch_press",
+        button_3_release: "remote_button_short_release",
+        button_3_single: "remote_button_short_press",
+        button_3_double: "remote_button_double_press",
+        button_3_triple: "remote_button_triple_press",
+        button_3_quadruple: "remote_button_quadruple_press",
+        button_3_hold: "remote_button_long_press",
+        button_3_hold_release: "remote_button_long_release",
+        button_3_tap_known: "remote_button_tap_known",
+        button_3_fast_single: "remote_button_fast_short_press",
+        button_3_fast_double: "remote_button_fast_double_press",
+        button_3_fast_triple: "remote_button_fast_triple_press",
+        button_3_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_4_press: "initial_switch_press",
+        button_4_release: "remote_button_short_release",
+        button_4_single: "remote_button_short_press",
+        button_4_double: "remote_button_double_press",
+        button_4_triple: "remote_button_triple_press",
+        button_4_quadruple: "remote_button_quadruple_press",
+        button_4_hold: "remote_button_long_press",
+        button_4_hold_release: "remote_button_long_release",
+        button_4_tap_known: "remote_button_tap_known",
+        button_4_fast_single: "remote_button_fast_short_press",
+        button_4_fast_double: "remote_button_fast_double_press",
+        button_4_fast_triple: "remote_button_fast_triple_press",
+        button_4_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_5_press: "initial_switch_press",
+        button_5_release: "remote_button_short_release",
+        button_5_single: "remote_button_short_press",
+        button_5_double: "remote_button_double_press",
+        button_5_triple: "remote_button_triple_press",
+        button_5_quadruple: "remote_button_quadruple_press",
+        button_5_hold: "remote_button_long_press",
+        button_5_hold_release: "remote_button_long_release",
+        button_5_tap_known: "remote_button_tap_known",
+        button_5_fast_single: "remote_button_fast_short_press",
+        button_5_fast_double: "remote_button_fast_double_press",
+        button_5_fast_triple: "remote_button_fast_triple_press",
+        button_5_fast_quadruple: "remote_button_fast_quadruple_press",
+        button_6_press: "initial_switch_press",
+        button_6_release: "remote_button_short_release",
+        button_6_single: "remote_button_short_press",
+        button_6_double: "remote_button_double_press",
+        button_6_triple: "remote_button_triple_press",
+        button_6_quadruple: "remote_button_quadruple_press",
+        button_6_hold: "remote_button_long_press",
+        button_6_hold_release: "remote_button_long_release",
+        button_6_tap_known: "remote_button_tap_known",
+        button_6_fast_single: "remote_button_fast_short_press",
+        button_6_fast_double: "remote_button_fast_double_press",
+        button_6_fast_triple: "remote_button_fast_triple_press",
+        button_6_fast_quadruple: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      },
+      eventTypes: {
+        initial_switch_press: "initial_switch_press",
+        remote_button_short_release: "remote_button_short_release",
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_double_press: "remote_button_double_press",
+        remote_button_triple_press: "remote_button_triple_press",
+        remote_button_quadruple_press: "remote_button_quadruple_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_long_release: "remote_button_long_release",
+        remote_button_tap_known: "remote_button_tap_known",
+        remote_button_fast_short_press: "remote_button_fast_short_press",
+        remote_button_fast_double_press: "remote_button_fast_double_press",
+        remote_button_fast_triple_press: "remote_button_fast_triple_press",
+        remote_button_fast_quadruple_press: "remote_button_fast_quadruple_press",
+        led_notification_start: "led_notification_start",
+        led_notification_end: "led_notification_end"
+      }
+    },
+    {
+      model: "C4-Z2IO-ZP",
+      family: "z2io",
+      aliases: [
+        "C4-Z2IO-ZP"
+      ],
+      description: "IO / garage door module",
+      actions: {
+        contact_state_changed: "contact_state_changed",
+        relay_state_changed: "relay_state_changed"
+      },
+      eventTypes: {
+        contact_state_changed: "contact_state_changed",
+        relay_state_changed: "relay_state_changed"
+      }
+    },
+    {
+      model: "C4-SR250B",
+      family: "sr250",
+      aliases: [
+        "C4-SR250B",
+        "C4-SR250"
+      ],
+      description: "47-key remote with LCD",
+      actions: {
+        list_press: "remote_button_short_press",
+        list_hold: "remote_button_long_press",
+        list_release: "remote_button_short_release",
+        room_off_press: "remote_button_short_press",
+        room_off_hold: "remote_button_long_press",
+        room_off_release: "remote_button_short_release",
+        watch_press: "remote_button_short_press",
+        watch_hold: "remote_button_long_press",
+        watch_release: "remote_button_short_release",
+        listen_press: "remote_button_short_press",
+        listen_hold: "remote_button_long_press",
+        listen_release: "remote_button_short_release",
+        page_up_press: "remote_button_short_press",
+        page_up_hold: "remote_button_long_press",
+        page_up_release: "remote_button_short_release",
+        red_press: "remote_button_short_press",
+        red_hold: "remote_button_long_press",
+        red_release: "remote_button_short_release",
+        green_press: "remote_button_short_press",
+        green_hold: "remote_button_long_press",
+        green_release: "remote_button_short_release",
+        yellow_press: "remote_button_short_press",
+        yellow_hold: "remote_button_long_press",
+        yellow_release: "remote_button_short_release",
+        blue_press: "remote_button_short_press",
+        blue_hold: "remote_button_long_press",
+        blue_release: "remote_button_short_release",
+        control4_press: "remote_button_short_press",
+        control4_hold: "remote_button_long_press",
+        control4_release: "remote_button_short_release",
+        page_down_press: "remote_button_short_press",
+        page_down_hold: "remote_button_long_press",
+        page_down_release: "remote_button_short_release",
+        mute_press: "remote_button_short_press",
+        mute_hold: "remote_button_long_press",
+        mute_release: "remote_button_short_release",
+        volume_down_press: "remote_button_short_press",
+        volume_down_hold: "remote_button_long_press",
+        volume_down_release: "remote_button_short_release",
+        volume_up_press: "remote_button_short_press",
+        volume_up_hold: "remote_button_long_press",
+        volume_up_release: "remote_button_short_release",
+        channel_up_press: "remote_button_short_press",
+        channel_up_hold: "remote_button_long_press",
+        channel_up_release: "remote_button_short_release",
+        guide_press: "remote_button_short_press",
+        guide_hold: "remote_button_long_press",
+        guide_release: "remote_button_short_release",
+        up_press: "remote_button_short_press",
+        up_hold: "remote_button_long_press",
+        up_release: "remote_button_short_release",
+        down_press: "remote_button_short_press",
+        down_hold: "remote_button_long_press",
+        down_release: "remote_button_short_release",
+        left_press: "remote_button_short_press",
+        left_hold: "remote_button_long_press",
+        left_release: "remote_button_short_release",
+        right_press: "remote_button_short_press",
+        right_hold: "remote_button_long_press",
+        right_release: "remote_button_short_release",
+        prev_press: "remote_button_short_press",
+        prev_hold: "remote_button_long_press",
+        prev_release: "remote_button_short_release",
+        info_press: "remote_button_short_press",
+        info_hold: "remote_button_long_press",
+        info_release: "remote_button_short_release",
+        menu_press: "remote_button_short_press",
+        menu_hold: "remote_button_long_press",
+        menu_release: "remote_button_short_release",
+        cancel_press: "remote_button_short_press",
+        cancel_hold: "remote_button_long_press",
+        cancel_release: "remote_button_short_release",
+        dvr_press: "remote_button_short_press",
+        dvr_hold: "remote_button_long_press",
+        dvr_release: "remote_button_short_release",
+        skip_forward_press: "remote_button_short_press",
+        skip_forward_hold: "remote_button_long_press",
+        skip_forward_release: "remote_button_short_release",
+        rewind_press: "remote_button_short_press",
+        rewind_hold: "remote_button_long_press",
+        rewind_release: "remote_button_short_release",
+        pause_press: "remote_button_short_press",
+        pause_hold: "remote_button_long_press",
+        pause_release: "remote_button_short_release",
+        fast_forward_press: "remote_button_short_press",
+        fast_forward_hold: "remote_button_long_press",
+        fast_forward_release: "remote_button_short_release",
+        stop_press: "remote_button_short_press",
+        stop_hold: "remote_button_long_press",
+        stop_release: "remote_button_short_release",
+        play_press: "remote_button_short_press",
+        play_hold: "remote_button_long_press",
+        play_release: "remote_button_short_release",
+        digit_1_press: "remote_button_short_press",
+        digit_1_hold: "remote_button_long_press",
+        digit_1_release: "remote_button_short_release",
+        digit_2_press: "remote_button_short_press",
+        digit_2_hold: "remote_button_long_press",
+        digit_2_release: "remote_button_short_release",
+        digit_3_press: "remote_button_short_press",
+        digit_3_hold: "remote_button_long_press",
+        digit_3_release: "remote_button_short_release",
+        digit_4_press: "remote_button_short_press",
+        digit_4_hold: "remote_button_long_press",
+        digit_4_release: "remote_button_short_release",
+        digit_6_press: "remote_button_short_press",
+        digit_6_hold: "remote_button_long_press",
+        digit_6_release: "remote_button_short_release",
+        digit_7_press: "remote_button_short_press",
+        digit_7_hold: "remote_button_long_press",
+        digit_7_release: "remote_button_short_release",
+        digit_8_press: "remote_button_short_press",
+        digit_8_hold: "remote_button_long_press",
+        digit_8_release: "remote_button_short_release",
+        digit_9_press: "remote_button_short_press",
+        digit_9_hold: "remote_button_long_press",
+        digit_9_release: "remote_button_short_release",
+        star_press: "remote_button_short_press",
+        star_hold: "remote_button_long_press",
+        star_release: "remote_button_short_release",
+        hash_press: "remote_button_short_press",
+        hash_hold: "remote_button_long_press",
+        hash_release: "remote_button_short_release",
+        channel_down_press: "remote_button_short_press",
+        channel_down_hold: "remote_button_long_press",
+        channel_down_release: "remote_button_short_release",
+        select_press: "remote_button_short_press",
+        select_hold: "remote_button_long_press",
+        select_release: "remote_button_short_release",
+        skip_back_press: "remote_button_short_press",
+        skip_back_hold: "remote_button_long_press",
+        skip_back_release: "remote_button_short_release",
+        record_press: "remote_button_short_press",
+        record_hold: "remote_button_long_press",
+        record_release: "remote_button_short_release",
+        digit_5_press: "remote_button_short_press",
+        digit_5_hold: "remote_button_long_press",
+        digit_5_release: "remote_button_short_release",
+        digit_0_press: "remote_button_short_press",
+        digit_0_hold: "remote_button_long_press",
+        digit_0_release: "remote_button_short_release",
+        motion_wake: "motion_wake",
+        menu_select: "menu_select",
+        menu_cancel: "menu_cancel"
+      },
+      eventTypes: {
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_short_release: "remote_button_short_release",
+        motion_wake: "remote_motion_wake",
+        menu_select: "remote_menu_select",
+        menu_cancel: "remote_menu_cancel"
+      }
+    },
+    {
+      model: "C4-SR260",
+      family: "sr260",
+      aliases: [
+        "C4-SR260"
+      ],
+      description: "50-key remote with LCD",
+      actions: {
+        room_off_press: "remote_button_short_press",
+        room_off_hold: "remote_button_long_press",
+        room_off_release: "remote_button_short_release",
+        watch_press: "remote_button_short_press",
+        watch_hold: "remote_button_long_press",
+        watch_release: "remote_button_short_release",
+        control4_press: "remote_button_short_press",
+        control4_hold: "remote_button_long_press",
+        control4_release: "remote_button_short_release",
+        listen_press: "remote_button_short_press",
+        listen_hold: "remote_button_long_press",
+        listen_release: "remote_button_short_release",
+        list_press: "remote_button_short_press",
+        list_hold: "remote_button_long_press",
+        list_release: "remote_button_short_release",
+        i_press: "remote_button_short_press",
+        i_hold: "remote_button_long_press",
+        i_release: "remote_button_short_release",
+        ii_press: "remote_button_short_press",
+        ii_hold: "remote_button_long_press",
+        ii_release: "remote_button_short_release",
+        iii_press: "remote_button_short_press",
+        iii_hold: "remote_button_long_press",
+        iii_release: "remote_button_short_release",
+        guide_press: "remote_button_short_press",
+        guide_hold: "remote_button_long_press",
+        guide_release: "remote_button_short_release",
+        page_up_press: "remote_button_short_press",
+        page_up_hold: "remote_button_long_press",
+        page_up_release: "remote_button_short_release",
+        page_down_press: "remote_button_short_press",
+        page_down_hold: "remote_button_long_press",
+        page_down_release: "remote_button_short_release",
+        prev_press: "remote_button_short_press",
+        prev_hold: "remote_button_long_press",
+        prev_release: "remote_button_short_release",
+        volume_up_press: "remote_button_short_press",
+        volume_up_hold: "remote_button_long_press",
+        volume_up_release: "remote_button_short_release",
+        up_press: "remote_button_short_press",
+        up_hold: "remote_button_long_press",
+        up_release: "remote_button_short_release",
+        channel_up_press: "remote_button_short_press",
+        channel_up_hold: "remote_button_long_press",
+        channel_up_release: "remote_button_short_release",
+        left_press: "remote_button_short_press",
+        left_hold: "remote_button_long_press",
+        left_release: "remote_button_short_release",
+        select_press: "remote_button_short_press",
+        select_hold: "remote_button_long_press",
+        select_release: "remote_button_short_release",
+        right_press: "remote_button_short_press",
+        right_hold: "remote_button_long_press",
+        right_release: "remote_button_short_release",
+        volume_down_press: "remote_button_short_press",
+        volume_down_hold: "remote_button_long_press",
+        volume_down_release: "remote_button_short_release",
+        down_press: "remote_button_short_press",
+        down_hold: "remote_button_long_press",
+        down_release: "remote_button_short_release",
+        channel_down_press: "remote_button_short_press",
+        channel_down_hold: "remote_button_long_press",
+        channel_down_release: "remote_button_short_release",
+        volume_mute_press: "remote_button_short_press",
+        volume_mute_hold: "remote_button_long_press",
+        volume_mute_release: "remote_button_short_release",
+        info_press: "remote_button_short_press",
+        info_hold: "remote_button_long_press",
+        info_release: "remote_button_short_release",
+        menu_press: "remote_button_short_press",
+        menu_hold: "remote_button_long_press",
+        menu_release: "remote_button_short_release",
+        cancel_press: "remote_button_short_press",
+        cancel_hold: "remote_button_long_press",
+        cancel_release: "remote_button_short_release",
+        reverse_press: "remote_button_short_press",
+        reverse_hold: "remote_button_long_press",
+        reverse_release: "remote_button_short_release",
+        dvr_press: "remote_button_short_press",
+        dvr_hold: "remote_button_long_press",
+        dvr_release: "remote_button_short_release",
+        forward_press: "remote_button_short_press",
+        forward_hold: "remote_button_long_press",
+        forward_release: "remote_button_short_release",
+        skip_back_press: "remote_button_short_press",
+        skip_back_hold: "remote_button_long_press",
+        skip_back_release: "remote_button_short_release",
+        play_press: "remote_button_short_press",
+        play_hold: "remote_button_long_press",
+        play_release: "remote_button_short_release",
+        skip_forward_press: "remote_button_short_press",
+        skip_forward_hold: "remote_button_long_press",
+        skip_forward_release: "remote_button_short_release",
+        record_press: "remote_button_short_press",
+        record_hold: "remote_button_long_press",
+        record_release: "remote_button_short_release",
+        pause_press: "remote_button_short_press",
+        pause_hold: "remote_button_long_press",
+        pause_release: "remote_button_short_release",
+        stop_press: "remote_button_short_press",
+        stop_hold: "remote_button_long_press",
+        stop_release: "remote_button_short_release",
+        red_press: "remote_button_short_press",
+        red_hold: "remote_button_long_press",
+        red_release: "remote_button_short_release",
+        green_press: "remote_button_short_press",
+        green_hold: "remote_button_long_press",
+        green_release: "remote_button_short_release",
+        yellow_press: "remote_button_short_press",
+        yellow_hold: "remote_button_long_press",
+        yellow_release: "remote_button_short_release",
+        blue_press: "remote_button_short_press",
+        blue_hold: "remote_button_long_press",
+        blue_release: "remote_button_short_release",
+        digit_1_press: "remote_button_short_press",
+        digit_1_hold: "remote_button_long_press",
+        digit_1_release: "remote_button_short_release",
+        digit_2_press: "remote_button_short_press",
+        digit_2_hold: "remote_button_long_press",
+        digit_2_release: "remote_button_short_release",
+        digit_3_press: "remote_button_short_press",
+        digit_3_hold: "remote_button_long_press",
+        digit_3_release: "remote_button_short_release",
+        digit_4_press: "remote_button_short_press",
+        digit_4_hold: "remote_button_long_press",
+        digit_4_release: "remote_button_short_release",
+        digit_5_press: "remote_button_short_press",
+        digit_5_hold: "remote_button_long_press",
+        digit_5_release: "remote_button_short_release",
+        digit_6_press: "remote_button_short_press",
+        digit_6_hold: "remote_button_long_press",
+        digit_6_release: "remote_button_short_release",
+        digit_7_press: "remote_button_short_press",
+        digit_7_hold: "remote_button_long_press",
+        digit_7_release: "remote_button_short_release",
+        digit_8_press: "remote_button_short_press",
+        digit_8_hold: "remote_button_long_press",
+        digit_8_release: "remote_button_short_release",
+        digit_9_press: "remote_button_short_press",
+        digit_9_hold: "remote_button_long_press",
+        digit_9_release: "remote_button_short_release",
+        star_press: "remote_button_short_press",
+        star_hold: "remote_button_long_press",
+        star_release: "remote_button_short_release",
+        digit_0_press: "remote_button_short_press",
+        digit_0_hold: "remote_button_long_press",
+        digit_0_release: "remote_button_short_release",
+        hash_press: "remote_button_short_press",
+        hash_hold: "remote_button_long_press",
+        hash_release: "remote_button_short_release",
+        motion_wake: "motion_wake",
+        menu_select: "menu_select",
+        menu_cancel: "menu_cancel"
+      },
+      eventTypes: {
+        remote_button_short_press: "remote_button_short_press",
+        remote_button_long_press: "remote_button_long_press",
+        remote_button_short_release: "remote_button_short_release",
+        motion_wake: "remote_motion_wake",
+        menu_select: "remote_menu_select",
+        menu_cancel: "remote_menu_cancel"
+      }
+    }
+  ],
+  setKeys: {
+    common: [
+      "c4_send",
+      "c4_get",
+      "c4_raw",
+      "c4_identify",
+      "c4_model",
+      "send_raw",
+      "send_get"
+    ],
+    families: {
+      apd120: [
+        "state",
+        "brightness",
+        "transition",
+        "on_transition",
+        "off_transition",
+        "set_ramp_rate",
+        "set_on_ramp",
+        "set_off_ramp",
+        "set_on_off_ramps",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "min_brightness",
+        "max_brightness",
+        "default_on_brightness",
+        "hold_ramp_up",
+        "hold_ramp_down",
+        "cold_start_level",
+        "cold_start_time",
+        "top_button_behaviour",
+        "bottom_button_behaviour",
+        "led_top_on_color",
+        "led_top_off_color",
+        "led_top_mode",
+        "led_bottom_on_color",
+        "led_bottom_off_color",
+        "led_bottom_mode",
+        "led_brightness",
+        "led_transition",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "ambient_light",
+        "power",
+        "voltage",
+        "current",
+        "power_apparent",
+        "power_factor",
+        "energy",
+        "multiclick_time_1",
+        "multiclick_time_2",
+        "multiclick_time_3",
+        "tx_power",
+        "reboot"
+      ],
+      dim1z: [
+        "state",
+        "brightness",
+        "transition",
+        "on_transition",
+        "off_transition",
+        "set_ramp_rate",
+        "set_on_ramp",
+        "set_off_ramp",
+        "set_on_off_ramps",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "min_brightness",
+        "max_brightness",
+        "default_on_brightness",
+        "hold_ramp_up",
+        "hold_ramp_down",
+        "cold_start_level",
+        "cold_start_time",
+        "paddle_local_control",
+        "led_top_on_color",
+        "led_top_off_color",
+        "led_bottom_on_color",
+        "led_bottom_off_color",
+        "led_brightness",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "reboot"
+      ],
+      sw120277: [
+        "state",
+        "paddle_local_control",
+        "top_button_behaviour",
+        "bottom_button_behaviour",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "led_top_on_color",
+        "led_top_off_color",
+        "led_top_mode",
+        "led_bottom_on_color",
+        "led_bottom_off_color",
+        "led_bottom_mode",
+        "led_brightness",
+        "led_transition",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "ambient_light",
+        "power",
+        "voltage",
+        "current",
+        "power_apparent",
+        "power_factor",
+        "energy",
+        "multiclick_time_1",
+        "multiclick_time_2",
+        "multiclick_time_3",
+        "tx_power"
+      ],
+      fs1z: [
+        "state"
+      ],
+      fan: [
+        "state",
+        "speed",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on"
+      ],
+      outlet: [
+        "state"
+      ],
+      outlet_dimmer: [
+        "state",
+        "brightness",
+        "transition"
+      ],
+      rosw120: [
+        "state"
+      ],
+      kc120277: [
+        "led_brightness",
+        "led_transition",
+        "led_1_idle_color",
+        "led_1_pressed_color",
+        "led_1_mode",
+        "led_1_bound",
+        "led_2_idle_color",
+        "led_2_pressed_color",
+        "led_2_mode",
+        "led_2_bound",
+        "led_3_idle_color",
+        "led_3_pressed_color",
+        "led_3_mode",
+        "led_3_bound",
+        "led_4_idle_color",
+        "led_4_pressed_color",
+        "led_4_mode",
+        "led_4_bound",
+        "led_5_idle_color",
+        "led_5_pressed_color",
+        "led_5_mode",
+        "led_5_bound",
+        "led_6_idle_color",
+        "led_6_pressed_color",
+        "led_6_mode",
+        "led_6_bound",
+        "led_7_idle_color",
+        "led_7_pressed_color",
+        "led_7_mode",
+        "led_7_bound",
+        "led_8_idle_color",
+        "led_8_pressed_color",
+        "led_8_mode",
+        "led_8_bound",
+        "led_9_idle_color",
+        "led_9_pressed_color",
+        "led_9_mode",
+        "led_9_bound",
+        "led_10_idle_color",
+        "led_10_pressed_color",
+        "led_10_mode",
+        "led_10_bound",
+        "led_11_idle_color",
+        "led_11_pressed_color",
+        "led_11_mode",
+        "led_11_bound",
+        "led_12_idle_color",
+        "led_12_pressed_color",
+        "led_12_mode",
+        "led_12_bound",
+        "backlight_color",
+        "backlight_brightness",
+        "ambient_light",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "multiclick_time_1",
+        "multiclick_time_2",
+        "multiclick_time_3",
+        "tx_power",
+        "reboot"
+      ],
+      kd120: [
+        "state",
+        "brightness",
+        "transition",
+        "on_transition",
+        "off_transition",
+        "set_ramp_rate",
+        "set_on_ramp",
+        "set_off_ramp",
+        "set_on_off_ramps",
+        "min_brightness",
+        "max_brightness",
+        "default_on_brightness",
+        "hold_ramp_up",
+        "hold_ramp_down",
+        "cold_start_level",
+        "cold_start_time",
+        "led_brightness",
+        "led_transition",
+        "led_1_idle_color",
+        "led_1_pressed_color",
+        "led_1_mode",
+        "led_1_bound",
+        "led_2_idle_color",
+        "led_2_pressed_color",
+        "led_2_mode",
+        "led_2_bound",
+        "led_3_idle_color",
+        "led_3_pressed_color",
+        "led_3_mode",
+        "led_3_bound",
+        "led_4_idle_color",
+        "led_4_pressed_color",
+        "led_4_mode",
+        "led_4_bound",
+        "led_5_idle_color",
+        "led_5_pressed_color",
+        "led_5_mode",
+        "led_5_bound",
+        "led_6_idle_color",
+        "led_6_pressed_color",
+        "led_6_mode",
+        "led_6_bound",
+        "led_7_idle_color",
+        "led_7_pressed_color",
+        "led_7_mode",
+        "led_7_bound",
+        "led_8_idle_color",
+        "led_8_pressed_color",
+        "led_8_mode",
+        "led_8_bound",
+        "led_9_idle_color",
+        "led_9_pressed_color",
+        "led_9_mode",
+        "led_9_bound",
+        "led_10_idle_color",
+        "led_10_pressed_color",
+        "led_10_mode",
+        "led_10_bound",
+        "led_11_idle_color",
+        "led_11_pressed_color",
+        "led_11_mode",
+        "led_11_bound",
+        "led_12_idle_color",
+        "led_12_pressed_color",
+        "led_12_mode",
+        "led_12_bound",
+        "backlight_color",
+        "backlight_brightness",
+        "ambient_light",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "multiclick_time_1",
+        "multiclick_time_2",
+        "multiclick_time_3",
+        "tx_power",
+        "button_position_1_behaviour",
+        "button_position_2_behaviour",
+        "button_position_3_behaviour",
+        "button_position_4_behaviour",
+        "button_position_5_behaviour",
+        "button_position_6_behaviour",
+        "button_position_7_behaviour",
+        "power",
+        "voltage",
+        "current",
+        "power_apparent",
+        "power_factor",
+        "energy"
+      ],
+      kp2: [
+        "led_brightness",
+        "led_transition",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "button_1_idle_color",
+        "button_1_pressed_color",
+        "button_2_idle_color",
+        "button_2_pressed_color"
+      ],
+      kp3: [
+        "led_brightness",
+        "led_transition",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "button_1_idle_color",
+        "button_1_pressed_color",
+        "button_2_idle_color",
+        "button_2_pressed_color",
+        "button_3_idle_color",
+        "button_3_pressed_color"
+      ],
+      kp6: [
+        "led_brightness",
+        "led_transition",
+        "led_effect",
+        "led_status",
+        "led_stop",
+        "led_refresh",
+        "set_led_color",
+        "set_led_mode",
+        "set_led_all_same_color",
+        "set_all_led_modes",
+        "set_led_single_on",
+        "button_1_idle_color",
+        "button_1_pressed_color",
+        "button_2_idle_color",
+        "button_2_pressed_color",
+        "button_3_idle_color",
+        "button_3_pressed_color",
+        "button_4_idle_color",
+        "button_4_pressed_color",
+        "button_5_idle_color",
+        "button_5_pressed_color",
+        "button_6_idle_color",
+        "button_6_pressed_color"
+      ],
+      z2io: [
+        "relay_1",
+        "relay_2",
+        "relay_1_pulse",
+        "relay_2_pulse",
+        "pulse_duration",
+        "io_mode",
+        "poll",
+        "temperature",
+        "humidity",
+        "external_temperature"
+      ],
+      sr250: [
+        "room_name",
+        "active_source",
+        "set_room_info",
+        "show_list",
+        "close_list",
+        "display_message",
+        "display_icon",
+        "gi_icon",
+        "gi_max_items",
+        "gi_reply_ep",
+        "gi_template",
+        "gi_item_template"
+      ],
+      sr260: [
+        "room_name",
+        "active_source",
+        "set_room_info",
+        "show_list",
+        "close_list",
+        "display_message",
+        "display_icon",
+        "gi_icon",
+        "gi_max_items",
+        "gi_reply_ep",
+        "gi_template",
+        "gi_item_template",
+        "show_message",
+        "text_color"
+      ]
+    }
+  },
+  setFields: {
+    show_list: [
+      "title",
+      "items",
+      "selected_index",
+      "tag"
+    ]
+  },
+  problems: [
+    "no_radio",
+    "interview_hook",
+    "ping_hook",
+    "converter_missing",
+    "converter_api",
+    "no_frames",
+    "sends_failing",
+    "devices_unreachable"
+  ],
+  events: [
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_fast_single",
+      button: "button_1",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 0,
+      known_taps: false,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_single",
+      button: "button_1",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_fast_single",
+      button: "button_1",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_single",
+      button: "button_1",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_fast_double",
+      button: "button_1",
+      gesture: "fast_double",
+      command: "remote_button_fast_double_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_1_double",
+      button: "button_1",
+      gesture: "double",
+      command: "remote_button_double_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_2_press",
+      button: "button_2",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_2_hold",
+      button: "button_2",
+      gesture: "hold",
+      command: "remote_button_long_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2a",
+      device: "name_6e2a",
+      model: "KPZ-3B1",
+      action: "button_2_hold_release",
+      button: "button_2",
+      gesture: "hold_release",
+      command: "remote_button_long_release",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_fast_single",
+      button: "button_1",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_single",
+      button: "button_1",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_fast_double",
+      button: "button_1",
+      gesture: "fast_double",
+      command: "remote_button_fast_double_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2b",
+      device: "name_6e2b",
+      model: "C4-DIM1-Z",
+      action: "button_1_double",
+      button: "button_1",
+      gesture: "double",
+      command: "remote_button_double_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_fast_single",
+      button: "button_1",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 0,
+      known_taps: false,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_single",
+      button: "button_1",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_fast_single",
+      button: "button_1",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_single",
+      button: "button_1",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_release",
+      button: "button_1",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_fast_double",
+      button: "button_1",
+      gesture: "fast_double",
+      command: "remote_button_fast_double_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_1_double",
+      button: "button_1",
+      gesture: "double",
+      command: "remote_button_double_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_2_press",
+      button: "button_2",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_2_hold",
+      button: "button_2",
+      gesture: "hold",
+      command: "remote_button_long_press",
+      button_id: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000006e2c",
+      device: "name_6e2c",
+      model: "C4-KC120277",
+      action: "button_2_hold_release",
+      button: "button_2",
+      gesture: "hold_release",
+      command: "remote_button_long_release",
+      button_id: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_press",
+      button: "top",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_release",
+      button: "top",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_fast_single",
+      button: "top",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 1,
+      known_taps: false,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_single",
+      button: "top",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_press",
+      button: "top",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_release",
+      button: "top",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_tap_known",
+      button: "top",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 1,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_fast_single",
+      button: "top",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 1,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_single",
+      button: "top",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_press",
+      button: "top",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_release",
+      button: "top",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_tap_known",
+      button: "top",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 1,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_press",
+      button: "top",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_release",
+      button: "top",
+      gesture: "release",
+      command: "remote_button_short_release",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_tap_known",
+      button: "top",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 1,
+      tap_index: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_fast_double",
+      button: "top",
+      gesture: "fast_double",
+      command: "remote_button_fast_double_press",
+      button_id: 1,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "top_double",
+      button: "top",
+      gesture: "double",
+      command: "remote_button_double_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "bottom_press",
+      button: "bottom",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 5,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "bottom_hold",
+      button: "bottom",
+      gesture: "hold",
+      command: "remote_button_long_press",
+      button_id: 5,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff000000d120",
+      device: "name_d120",
+      model: "C4-APD120",
+      action: "bottom_hold_release",
+      button: "bottom",
+      gesture: "hold_release",
+      command: "remote_button_long_release",
+      button_id: 5,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_fast_single",
+      button: "button_1",
+      gesture: "fast_single",
+      command: "remote_button_fast_short_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_single",
+      button: "button_1",
+      gesture: "single",
+      command: "remote_button_short_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_press",
+      button: "button_1",
+      gesture: "press",
+      command: "initial_switch_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_tap_known",
+      button: "button_1",
+      gesture: "tap_known",
+      command: "remote_button_tap_known",
+      button_id: 0,
+      tap_index: 2,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_fast_double",
+      button: "button_1",
+      gesture: "fast_double",
+      command: "remote_button_fast_double_press",
+      button_id: 0,
+      known_taps: true,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_1_double",
+      button: "button_1",
+      gesture: "double",
+      command: "remote_button_double_press",
+      button_id: 0,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_2_hold",
+      button: "button_2",
+      gesture: "hold",
+      command: "remote_button_long_press",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    },
+    {
+      ieee: "0x000fff0000001001",
+      device: "name_1001",
+      model: "C4-FS1-Z",
+      action: "button_2_hold_release",
+      button: "button_2",
+      gesture: "hold_release",
+      command: "remote_button_long_release",
+      button_id: 1,
+      base: "zigbee2mqtt"
+    }
+  ],
+  remoteRuns: {
+    sr250_key_press_hold_release: [
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0001 sa c4.zr.bb 0d 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "volume_up_press",
+            button: "volume_up",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 13
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0002 sa c4.zr.bh 0d 0000 0000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "volume_up_hold",
+            button: "volume_up",
+            gesture: "hold",
+            command: "remote_button_long_press",
+            button_id: 13
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0003 sa c4.zr.be 0d 0000 0000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "volume_up_release",
+            button: "volume_up",
+            gesture: "release",
+            command: "remote_button_short_release",
+            button_id: 13
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0004 sa c4.zr.bb 0c 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "volume_up_press",
+            button: "volume_up",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 12
+          }
+        ]
+      }
+    ],
+    sr260_key_press_and_wake: [
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0001 sa c4.zr.bb 10 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "select_press",
+            button: "select",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 16
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0002 sa c4.zr.mot",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "motion_wake",
+            command: "motion_wake"
+          }
+        ]
+      }
+    ],
+    sr250_watch_menu: [
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0001 sa c4.zr.bb 02 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "watch_press",
+            button: "watch",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 2
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0002 sa c4.zr.bb 0d 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "volume_up_press",
+            button: "volume_up",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 13
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0003 sa c4.ln.is 0002 0002",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "menu_select",
+            command: "menu_select",
+            list_id: 2,
+            selected_index: 2,
+            item: null,
+            title: "",
+            tag: ""
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0004 sa c4.ln.cn 0002 0000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "menu_cancel",
+            command: "menu_cancel",
+            list_id: 2,
+            selected_index: 0,
+            title: "",
+            tag: ""
+          }
+        ]
+      }
+    ],
+    sr260_watch_menu: [
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0001 sa c4.zr.bb 01 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "watch_press",
+            button: "watch",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 1
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0002 sa c4.zr.bb 0d 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "up_press",
+            button: "up",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 13
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0003 sa c4.ln.is 0002 0002",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "menu_select",
+            command: "menu_select",
+            list_id: 2,
+            selected_index: 2,
+            item: null,
+            title: "",
+            tag: ""
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0004 sa c4.ln.cn 0002 0000",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "menu_cancel",
+            command: "menu_cancel",
+            list_id: 2,
+            selected_index: 0,
+            title: "",
+            tag: ""
+          }
+        ]
+      }
+    ],
+    sr260_pick_from_list: [
+      {
+        ieee: "0x000fff00000000e2",
+        showList: {
+          title: "Scenes",
+          items: [
+            "Movie",
+            "Dinner"
+          ]
+        },
+        published: []
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0001 sa c4.ln.is 0002 0001",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "menu_select",
+            command: "menu_select",
+            list_id: 2,
+            selected_index: 1,
+            item: "Dinner",
+            title: "Scenes",
+            tag: ""
+          }
+        ]
+      }
+    ],
+    sr260_tagged_menu_and_sub_menu: [
+      {
+        ieee: "0x000fff00000000e2",
+        showList: {
+          title: "Lights",
+          items: [
+            "Lamp",
+            "Ceiling"
+          ],
+          tag: "menu_2"
+        },
+        published: []
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0001 sa c4.ln.is 0002 0000",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "menu_select",
+            command: "menu_select",
+            list_id: 2,
+            selected_index: 0,
+            item: "Lamp",
+            title: "Lights",
+            tag: "menu_2"
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        showList: {
+          title: "Lamp",
+          items: [
+            "Off",
+            "50%",
+            "100%"
+          ],
+          tag: "levels:light.lamp"
+        },
+        published: []
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0002 sa c4.ln.is 0003 0001",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "menu_select",
+            command: "menu_select",
+            list_id: 3,
+            selected_index: 1,
+            item: "50%",
+            title: "Lamp",
+            tag: "levels:light.lamp"
+          }
+        ]
+      }
+    ],
+    sr250_tagged_menu_page_and_cancel: [
+      {
+        ieee: "0x000fff00000000e1",
+        showList: {
+          title: "Scenes",
+          items: [
+            "One",
+            "Two",
+            "Three",
+            "Four",
+            "Five",
+            "Six",
+            "Seven"
+          ],
+          tag: "menu_1"
+        },
+        published: []
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0001 sa c4.zr.bb 0a 0000 0000 00000000",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "page_down_press",
+            button: "page_down",
+            gesture: "press",
+            command: "remote_button_short_press",
+            button_id: 10
+          }
+        ]
+      },
+      {
+        ieee: "0x000fff00000000e1",
+        frame: "0t0002 sa c4.ln.cn 0003 0005",
+        published: [
+          {
+            ieee: "0x000fff00000000e1",
+            device: "dev0",
+            model: "C4-SR250B",
+            action: "menu_cancel",
+            command: "menu_cancel",
+            list_id: 3,
+            selected_index: 5,
+            title: "Scenes",
+            tag: "menu_1"
+          }
+        ]
+      }
+    ],
+    sr260_pick_from_replaced_list: [
+      {
+        ieee: "0x000fff00000000e2",
+        showList: {
+          title: "Scenes",
+          items: [
+            "Movie",
+            "Dinner"
+          ],
+          tag: "menu_1"
+        },
+        published: []
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        showList: {
+          title: "Watch",
+          items: [
+            "YouTube",
+            "Netflix"
+          ],
+          tag: "menu_2"
+        },
+        published: []
+      },
+      {
+        ieee: "0x000fff00000000e2",
+        frame: "0t0001 sa c4.ln.is 0002 0001",
+        published: [
+          {
+            ieee: "0x000fff00000000e2",
+            device: "dev1",
+            model: "C4-SR260",
+            action: "menu_select",
+            command: "menu_select",
+            list_id: 2,
+            selected_index: 1,
+            item: null,
+            title: "",
+            tag: ""
+          }
+        ]
+      }
+    ]
+  }
+};
+
+// src/server/unsupported.ts
+var GENERIC_MODEL = "C4-Zigbee";
+var Z2M_MODELS = new Set(control4_z2m_default.models.map((m) => m.model));
+var REPORTED_MODEL = /_reported_model(_zigbee2mqtt)?$/;
+var isControl4 = (manufacturer, modelId) => manufacturer === "Control4" || !!modelId && /^(C4|LOZ)-/.test(modelId);
+function reportedModelOf(snap, deviceId) {
+  for (const e of snap.entities) {
+    if (e.device_id !== deviceId || e.disabled_by || !REPORTED_MODEL.test(e.unique_id)) continue;
+    const s = snap.states[e.entity_id]?.state;
+    if (s && s !== "unknown" && s !== "unavailable") return s;
+  }
+  return null;
+}
+function whyUnsupported(model, reportedModel) {
+  if (model === GENERIC_MODEL)
+    return reportedModel ? `It checked in as a ${reportedModel}, which this control4-z2m doesn't support yet. Update control4-z2m, or ask for the model to be added.` : "control4-z2m doesn't know its model yet. Press one of its buttons so it checks in, or set its model in Zigbee2MQTT (c4_model).";
+  if (Z2M_MODELS.has(model)) return `control4-z2m supports the ${model}, but Studio's blueprints can't set it up yet.`;
+  return `Neither control4-z2m nor Studio knows the ${model}.`;
+}
+function listUnsupported(snap) {
+  const areas = new Map(snap.areas.map((a) => [a.area_id, a.name]));
+  const out = [];
+  for (const d of snap.devices) {
+    if (!isControl4(d.manufacturer, d.model_id) || profileOf(d.model_id) || remoteProfileOf(d.model_id)) continue;
+    const model = d.model_id || d.model || GENERIC_MODEL;
+    const reportedModel = model === GENERIC_MODEL ? reportedModelOf(snap, d.id) : null;
+    out.push({
+      id: d.id,
+      name: d.name_by_user || d.name || model,
+      area: d.area_id && areas.get(d.area_id) || null,
+      model,
+      reportedModel,
+      why: whyUnsupported(model, reportedModel)
+    });
+  }
+  const key = (s) => `${s.area ?? "\uFFFF"}\0${s.name}`.toLowerCase();
+  return out.sort((x, y) => key(x).localeCompare(key(y)));
+}
+
 // src/server/demo.ts
 var AREAS = ["Entry", "Kitchen", "Living room", "Hall", "Bedroom 1", "Bedroom 2", "Bath 1", "Bath 2", "Garage", "Office", "Stairs", "Basement"];
 var MODEL_NAMES = {
   "C4-DIM1-Z": "Control4 In-wall dimmer",
   "C4-APD120": "Control4 Adaptive phase dimmer",
+  "C4-FPD120": "Control4 Forward phase dimmer",
   "C4-SW120277": "Control4 Switch",
   "C4-FS1-Z": "Control4 Fireplace switch",
+  "C4-KP2-Z": "Control4 2-button keypad",
   "C4-KP3-Z": "Control4 3-button keypad",
   "C4-KP6-Z": "Control4 6-button keypad",
   "C4-KC120277": "Control4 Configurable keypad",
   "C4-4SF120": "Control4 Fan controller",
   "LOZ-5S1-W": "Control4 Switched outlet",
+  "LOZ-5D1-W": "Control4 Dimmable outlet",
+  "C4-V-ROSW120": "Control4 Switched receptacle",
   "C4-SR250B": "Control4 47-key remote with LCD",
-  "C4-SR260": "Control4 50-key remote with LCD"
+  "C4-SR260": "Control4 50-key remote with LCD",
+  [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)"
 };
 var DEMO_SET_UPS = {
   19: { led_follow: true, night_entity: "input_boolean.night_mode", night_dim_when: "input_boolean.night_mode", night_dim_level: 10 },
@@ -10861,6 +14139,7 @@ function demoSettings(model) {
     case "C4-DIM1-Z":
       return [...DIMMING, PADDLE_LOCAL_CONTROL, ...paddleLeds(false), ...ledLevels(false)];
     case "C4-APD120":
+    case "C4-FPD120":
       return [...DIMMING, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
     case "C4-SW120277":
       return [PADDLE_LOCAL_CONTROL, ...BEHAVIOUR, ...paddleLeds(true), ...ledLevels(true), ...MULTICLICK, TX_POWER];
@@ -10873,6 +14152,8 @@ function demoSettings(model) {
         ...MULTICLICK,
         TX_POWER
       ];
+    case "C4-KP2-Z":
+      return [...ledLevels(true), ...keypadLeds(2, false)];
     case "C4-KP3-Z":
       return [...ledLevels(true), ...keypadLeds(3, false)];
     case "C4-KP6-Z":
@@ -10911,7 +14192,10 @@ function demoSnapshot(fixtures, now = Date.now()) {
     const own = model === "C4-4SF120" ? [[`fan.${slug2}`, name]] : model === "LOZ-5S1-W" ? [
       [`switch.${slug2}_1`, `${name} 1`],
       [`switch.${slug2}_2`, `${name} 2`]
-    ] : model === "C4-SW120277" || model === "C4-FS1-Z" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) ? [] : [[`light.${slug2}`, name]];
+    ] : model === "LOZ-5D1-W" ? [
+      [`light.${slug2}_1`, `${name} 1`],
+      [`light.${slug2}_2`, `${name} 2`]
+    ] : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
     for (const [entity_id, friendly] of own) {
       entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
       const r = rand(entity_id);
@@ -11058,6 +14342,18 @@ function demoSnapshot(fixtures, now = Date.now()) {
         inputs: { ...inputs, c4_device: d.id }
       });
   });
+  addDevice("C4-KP2-Z", `New ${MODEL_NAMES["C4-KP2-Z"].replace("Control4 ", "")}`);
+  const joined = addDevice(GENERIC_MODEL, "Just joined", false);
+  entities2.push({
+    entity_id: "sensor.just_joined_reported_model",
+    device_id: joined.id,
+    unique_id: `${joined.identifiers[0][1].replace("zigbee2mqtt_", "")}_reported_model_zigbee2mqtt`,
+    platform: "mqtt",
+    disabled_by: null,
+    entity_category: "diagnostic"
+  });
+  states["sensor.just_joined_reported_model"] = { state: "unknown", attributes: { friendly_name: "Just joined Reported model" } };
+  for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
   for (const [e, name, state, attributes] of [
     [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
     ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -12481,7 +15777,7 @@ function paddleDrives(snap, deviceId, model, buttons) {
     return s === void 0 || s === "unavailable" || s === "unknown" ? null : s;
   };
   const per = (fn) => Array.from({ length: buttons }, (_, i) => fn(i));
-  if (model === "C4-APD120" || model === "C4-SW120277") {
+  if (HALVES_HAVE_BEHAVIOUR.has(model)) {
     const halves = ["top", "bottom"].map((h) => stateOf2(behaviourOf(h)));
     return per((i) => {
       if (i > 1) return null;
@@ -15026,7 +18322,7 @@ var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
   }
 });
 var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
-var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.0"}/blueprints/${blueprint}.yaml`;
+var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.8.3"}/blueprints/${blueprint}.yaml`;
 var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
 var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
@@ -15068,7 +18364,7 @@ function events(req, res) {
 }
 async function api(method, route, req, res) {
   if (method === "GET" && route === "meta")
-    return send(req, res, 200, { version: "0.8.0", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
+    return send(req, res, 200, { version: "0.8.3", mode: store?.mode ?? "none", readOnly: false, configured: !!store });
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
@@ -15082,7 +18378,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await installCopy(store, blueprintCopies, installing(name, at, installed), BUNDLED[name], sourceUrl(name));
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.0"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.3"));
   }
   if (post?.name === "putBack") {
     const name = post.of[0];
@@ -15090,7 +18386,7 @@ async function api(method, route, req, res) {
     const { at, installed } = await blueprintAt(store, name);
     const r = await putBack(store, blueprintCopies, installing(name, at, installed), body?.at);
     if (!r.ok) return send(req, res, r.status, { error: r.error });
-    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.0"));
+    return send(req, res, 200, compareBlueprints(at, await installedBlueprint(at), BUNDLED[name], "0.8.3"));
   }
   if (post?.name === "z2mUpdate") {
     if (!z2m) return send(req, res, 501, { error: NO_MQTT });
@@ -15150,7 +18446,7 @@ async function api(method, route, req, res) {
   if (bp) {
     const name = bp[1] ?? "c4_device";
     const { at, installed } = await blueprintAt(store, name);
-    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.0"));
+    return send(req, res, 200, compareBlueprints(at, installed, BUNDLED[name], "0.8.3"));
   }
   const copies = /^blueprints\/(c4_device|c4_remote|c4_kp_led_notify)\/backups$/.exec(route);
   if (copies) {
@@ -15165,7 +18461,7 @@ async function api(method, route, req, res) {
       STUDIO_BLUEPRINTS.map(async (name) => {
         const { at, installed } = await blueprintAt(store, name);
         const known = await store.blueprintPath(house, name) !== void 0;
-        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.0"), known)];
+        return [name, startBlueprint(compareBlueprints(at, installed, BUNDLED[name], "0.8.3"), known)];
       })
     );
     const blueprints = Object.fromEntries(checks);
@@ -15173,10 +18469,15 @@ async function api(method, route, req, res) {
   }
   const snap = await store.snapshot();
   if (route === "export") {
-    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.0");
+    const file = exportFile({ snap, looks, backups, alertCatalogue }, "0.8.3");
     return sendFile(req, res, exportName(file), file);
   }
-  if (route === "devices") return send(req, res, 200, { devices: listDevices(snap), previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue) });
+  if (route === "devices")
+    return send(req, res, 200, {
+      devices: listDevices(snap),
+      previews: devicePreviews(snap, catalogue, looks.all(), alertCatalogue),
+      unsupported: listUnsupported(snap)
+    });
   if (route === "entities") {
     const entities2 = Object.entries(snap.states).filter(([e]) => !UNPICKABLE.test(e)).map(([e, s]) => ({
       entity_id: e,
@@ -15260,5 +18561,5 @@ var server = http.createServer((req, res) => {
   }
 });
 server.listen(PORT, inAddon ? "0.0.0.0" : "127.0.0.1", () => {
-  console.log(`Control4 Studio ${"0.8.0"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
+  console.log(`Control4 Studio ${"0.8.3"}: ${store?.mode ?? "no Home Assistant"} on port ${PORT}`);
 });

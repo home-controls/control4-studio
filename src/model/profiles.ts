@@ -21,12 +21,17 @@ export interface Profile {
 
 const PADDLE = ["Top", "Bottom"];
 
-/** Every model c4_device's device picker offers, by model_id. */
+/**
+ * Every model c4_device's device picker offers, by model_id. The FPD120 is taken as the APD120 control4-z2m runs it as;
+ * the LOZ-5D1-W as the LOZ-5S1-W, its outlets lights; the V-ROSW120 as an outlet with one button and no LEDs.
+ */
 export const PROFILES: Readonly<Record<string, Profile>> = {
     "C4-DIM1-Z": {model: "C4-DIM1-Z", name: "In-wall dimmer", kind: "paddle", buttons: PADDLE, leds: true},
     "C4-APD120": {model: "C4-APD120", name: "Adaptive phase dimmer", kind: "paddle", buttons: PADDLE, leds: true},
+    "C4-FPD120": {model: "C4-FPD120", name: "Forward phase dimmer", kind: "paddle", buttons: PADDLE, leds: true},
     "C4-SW120277": {model: "C4-SW120277", name: "Switch", kind: "paddle", buttons: PADDLE, leds: true},
     "C4-FS1-Z": {model: "C4-FS1-Z", name: "Fireplace switch", kind: "paddle", buttons: PADDLE, leds: false},
+    "C4-KP2-Z": {model: "C4-KP2-Z", name: "2-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2"], leds: true},
     "C4-KP3-Z": {model: "C4-KP3-Z", name: "3-button keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true},
     "C4-KP6-Z": {
         model: "C4-KP6-Z",
@@ -44,18 +49,26 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
         leds: false,
     },
     "LOZ-5S1-W": {model: "LOZ-5S1-W", name: "Switched outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false},
+    "LOZ-5D1-W": {model: "LOZ-5D1-W", name: "Dimmable outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false},
+    "C4-V-ROSW120": {model: "C4-V-ROSW120", name: "Switched receptacle", kind: "outlet", buttons: ["Button"], leds: false},
 };
 
 /**
  * The models whose own load c4_device's "Keep its own load on" keeps on, for the smart bulbs (or fan) it powers: the
  * dimmers' light and the switch's relay, while the paddle doesn't drive them.
  */
-export const KEEPS_OWN_LOAD: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-SW120277"]);
+export const KEEPS_OWN_LOAD: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277"]);
 
 /**
  * The models whose own Default On Brightness c4_device's Night dim sets, while the paddle drives the load: the dimmers.
  */
-export const SETS_OWN_ON_LEVEL: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120"]);
+export const SETS_OWN_ON_LEVEL: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120"]);
+
+/**
+ * The models whose paddle halves each follow their own button behaviour select (event_only, load_on, load_off, toggle,
+ * momentary): the APD120, the FPD120 and the SW120277.
+ */
+export const HALVES_HAVE_BEHAVIOUR: ReadonlySet<string> = new Set(["C4-APD120", "C4-FPD120", "C4-SW120277"]);
 
 /** The profile of a model_id, or undefined for a model c4_device doesn't take. */
 export function profileOf(modelId: string | null | undefined): Profile | undefined {

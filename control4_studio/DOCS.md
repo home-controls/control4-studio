@@ -228,7 +228,8 @@ A remote's page draws it with its screen as c4_remote will show it. **Save** wri
   toggles, a scene or script runs, a dimmable light opens its levels, a fan its speeds, a thermostat warmer, cooler
   and its modes), or rooms (a pick switches the remote to that room, kept in an `input_text` helper, and an Entities
   menu can follow it). Up, Down, OK and Cancel move around a menu; a menu nobody uses closes after **Menu timeout**.
-  A key with a menu shows it instead of its command or action.
+  A key with a menu shows it instead of its command or action. Turn on **Also run the key's action** in a menu and
+  the key does both: its action first (Watch turns on the TV and the receiver), then the menu (the TV's apps).
 - **Screen:** click the screen for line 1 (the room: typed, from the room helper, else the remote's area), line 2
   (the player's app, and how long a menu pick shows there), and on an SR260 the text colour: one for playing, paused
   and idle, an alert colour while an alert entity is on, open or unlocked, and dimmed while a **Dark** entity is on.
@@ -237,7 +238,7 @@ A remote's page draws it with its screen as c4_remote will show it. **Save** wri
 - **Moving from the older remote blueprints:** a remote set up with them (`c4_sr260_media_player`, a menu dispatcher,
   `c4_sr260_screen`, the SR250 ones) shows **Move to c4_remote**. It brings their set-up in as unsaved changes: every
   key does what it did (the preset is the one that needs the fewest commands typed), a menu a key opened becomes that
-  key's menu, and the screen settings come over. A panel lists what doesn't move and what works differently. Check it,
+  key's menu (one that also ran the key's action keeps doing both), and the screen settings come over. A panel lists what doesn't move and what works differently. Check it,
   change what you like, and save: the c4_remote automation is made, then the older automations are turned off. None
   is deleted, so turning them back on undoes the move.
 

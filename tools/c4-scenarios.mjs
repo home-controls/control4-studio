@@ -83,12 +83,18 @@ const FIXTURE_MODEL = {
     "C4-FS1-Z": "C4-FS1-Z",
     "C4-KC120277": "C4-KC120277",
     "C4-APD120": "C4-APD120",
+    // control4-z2m runs an FPD120 as an APD120: its paddle reports as the APD120's does.
+    "C4-FPD120": "C4-APD120",
     // An SW120277's paddle reports exactly as an APD120's.
     "C4-SW120277": "C4-APD120",
-    // The fan and the outlet are c4.dmx devices like the KC120277: their buttons report exactly as its do.
+    // The fan, the outlets and the receptacle are c4.dmx devices like the KC120277: their buttons report exactly as its do.
     "C4-4SF120": "C4-KC120277",
     "LOZ-5S1-W": "C4-KC120277",
+    "LOZ-5D1-W": "C4-KC120277",
+    "C4-V-ROSW120": "C4-KC120277",
     "KPZ-3B1": "KPZ-3B1",
+    // The KP2-Z is a KP-generation keypad like the KP3-Z: its two buttons report as the KP3-Z's do.
+    "C4-KP2-Z": "KPZ-3B1",
     "C4-KP3-Z": "KPZ-3B1",
     "C4-KP6-Z": "KPZ-3B1",
 };
@@ -119,12 +125,23 @@ const FAN_BUTTONS = {
 /** The outlet's buttons as its events name them (src/core/constants.ts OUTLET_BUTTONS). */
 const OUTLET_BUTTONS = {1: {name: "outlet_1", id: 0}, 2: {name: "outlet_2", id: 1}};
 
+/** The V-ROSW120's one button as its events name it (src/devices/rosw120.ts). */
+const RECEPTACLE_BUTTONS = {1: {name: "button_1", id: 0}};
+
 /**
  * Button `button` of a device of `model` as its events name it: its button name
  * and id. Throws for a button the model does not have.
  */
 function addressOf(model, button) {
-    const named = {"C4-APD120": PADDLE_HALVES, "C4-SW120277": PADDLE_HALVES, "C4-4SF120": FAN_BUTTONS, "LOZ-5S1-W": OUTLET_BUTTONS}[model];
+    const named = {
+        "C4-APD120": PADDLE_HALVES,
+        "C4-FPD120": PADDLE_HALVES,
+        "C4-SW120277": PADDLE_HALVES,
+        "C4-4SF120": FAN_BUTTONS,
+        "LOZ-5S1-W": OUTLET_BUTTONS,
+        "LOZ-5D1-W": OUTLET_BUTTONS,
+        "C4-V-ROSW120": RECEPTACLE_BUTTONS,
+    }[model];
     if (named) {
         if (!named[button]) throw new Error(`c4-scenarios: a ${model} has no Button ${button}`);
         return named[button];
@@ -202,12 +219,14 @@ const responseOf = (cfg) => `response ${cfg.response}${cfg.multi ? " on a button
  * Whether a tap would leave the button's targets brighter (Direction toward
  * ON) while `anyOn` says whether any target is on. A copy of c4_device's
  * `toward_on` (tools/gen-c4-device.mjs): On and Brighten are toward ON,
- * Toggle and Room master while every target is off; a Scene and a custom tap
- * action are toward OFF.
+ * Toggle and Room master while every target is off, and with Tap goes to full a
+ * Toggle whose dimmest lit light is short of full (`shortOfFull`); a Scene and
+ * a custom tap action are toward OFF.
  */
-export function towardOn(cfg, anyOn) {
+export function towardOn(cfg, anyOn, shortOfFull = false) {
     if (cfg.custom) return false;
     if (cfg.mode === "on" || cfg.mode === "brighten") return true;
+    if (cfg.tapFull && cfg.mode === "toggle" && shortOfFull) return true;
     return (cfg.mode === "toggle" || cfg.mode === "room_master") && !anyOn;
 }
 
@@ -355,6 +374,7 @@ export function buttonConfig(input, button) {
         hold: input[`${b}_hold`] ?? true,
         tapStep: Number(input.tap_step ?? BLUEPRINT_DEFAULTS.tap_step),
         dimFloor: Number(input.dim_floor ?? BLUEPRINT_DEFAULTS.dim_floor),
+        tapFull: input.tap_full === true,
         ...(mode === "scene" ? {scene: sceneOf(inputList(input, `${b}_action`))} : {}),
     };
 }
@@ -699,11 +719,19 @@ function merge(results) {
 export function starts(cfg) {
     const calls = [prepareCall(cfg)].filter(Boolean);
     if (cfg.mode !== "toggle" && cfg.mode !== "room_master") return [{label: "", calls}];
+    // With Tap goes to full, a Toggle light short of full goes up, not off: one at full keeps the tap toward OFF.
+    const first = cfg.targets.slice(0, 1);
+    const full = cfg.tapFull && cfg.mode === "toggle" && first[0]?.startsWith("light.");
     return [
         {label: "from all off", calls},
         {
-            label: "from some on",
-            calls: [...calls, {domain: "homeassistant", service: "turn_on", service_data: {entity_id: cfg.targets.slice(0, 1)}}],
+            label: full ? "from some on at full" : "from some on",
+            calls: [
+                ...calls,
+                full
+                    ? {domain: "light", service: "turn_on", service_data: {entity_id: first, brightness: 255}}
+                    : {domain: "homeassistant", service: "turn_on", service_data: {entity_id: first}},
+            ],
         },
     ];
 }

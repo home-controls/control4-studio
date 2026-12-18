@@ -276,7 +276,9 @@ describe("what a key does, as c4_remote does it", () => {
                 menu_1_key: "list",
                 menu_1_item_2: "Movie",
                 menu_1_action_2: watch,
+                watch_action: watch,
                 menu_2_key: "watch",
+                menu_2_action_first: true,
                 menu_2_kind: "sources",
                 menu_2_player: TV,
                 menu_3_key: "guide",
@@ -324,11 +326,13 @@ describe("what a key does, as c4_remote does it", () => {
             const {effect, repeats} = keyBehaviour(config, rules, k.key, haStates);
             const button = k.button ?? k.key;
             if (effect.kind === "menu") {
-                // a key with a menu shows that menu (and sends nothing else), once per press
+                // a key with a menu shows that menu (and runs its action first only when the menu says so), once per press
                 const runs = remote.runs(remote.payload(`${button}_press`));
                 const lists = listsOf(runs).flatMap((l) => ("show" in l ? [l.show.tag] : []));
                 expect(lists, `${k.key} pressed: ${JSON.stringify(effect)}`).toEqual([`menu_${effect.menu}`]);
-                expect(runs.flatMap((r) => r.calls).filter((c) => c.action !== "mqtt.publish" && c.action !== "media_player.turn_on")).toEqual([]);
+                expect(runs.flatMap((r) => r.calls).filter((c) => c.action !== "mqtt.publish" && c.action !== "media_player.turn_on")).toEqual(
+                    effect.action ? inputs[`${k.key}_action`] : [],
+                );
                 expect(remote.hold(button), `${k.key} held`).toEqual([]);
                 continue;
             }
@@ -342,9 +346,9 @@ describe("what a key does, as c4_remote does it", () => {
         const config = readRemoteConfig({remote: REMOTE, ...SETUPS["menus: items, sources, entities, an empty one, two on one key"].inputs}, rules);
         const effect = (key: string) => keyBehaviour(config, rules, key).effect;
         expect([effect("list"), effect("watch"), effect("red")]).toEqual([
-            {kind: "menu", menu: 1},
-            {kind: "menu", menu: 2},
-            {kind: "menu", menu: 4},
+            {kind: "menu", menu: 1, action: false},
+            {kind: "menu", menu: 2, action: true},
+            {kind: "menu", menu: 4, action: false},
         ]);
         // a rooms menu with no rooms lists nothing: the key keeps its action
         expect(effect("guide")).toEqual({kind: "action"});

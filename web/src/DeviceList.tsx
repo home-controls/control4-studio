@@ -21,6 +21,8 @@ import {
     remoteCatalogue,
     remotePreviews,
     remotes,
+    type UnsupportedDevice,
+    unsupported,
 } from "./api";
 import {EarlierCopies} from "./blueprint-copies";
 import {Drawing} from "./Drawing";
@@ -140,6 +142,29 @@ function DeviceCard({d}: {d: DeviceSummary}) {
     );
 }
 
+/**
+ * A Control4 device Studio can't set up: a model its blueprints don't take, or one control4-z2m can't name yet (a device
+ * that has just joined, before its check-in). Not a link: there is no page to open, only why and what to do.
+ */
+function UnsupportedCard({u}: {u: UnsupportedDevice}) {
+    return (
+        <div class="card device-card unsupported-card">
+            <span class="device-pic">
+                <span class="pic-blank pic-model t-small">{u.reportedModel ?? u.model}</span>
+            </span>
+            <span class="device-meta">
+                <b class="device-name">{u.name}</b>
+                <small class="t-small">{u.reportedModel ? `${u.model} (checked in as ${u.reportedModel})` : u.model}</small>
+                <small class="t-small unsupported-why">{u.why}</small>
+                <span class="status t-small">
+                    <span class="dot warn" />
+                    Can't be set up yet
+                </span>
+            </span>
+        </div>
+    );
+}
+
 /** Whether a card passes the filter: a remote is never "on now" (it drives nothing of its own). */
 const matches = (f: Filter, i: Item, p: Preview | undefined) => {
     const s = i.kind === "device" ? i.d : i.r;
@@ -170,7 +195,14 @@ export function DeviceList() {
     const areas = [...new Set(shown.map(areaOf))].sort((a, b) => (a === "No area" ? 1 : b === "No area" ? -1 : a.localeCompare(b)));
     const summaries = all.map((i) => (i.kind === "device" ? i.d : i.r));
     const problems = summaries.filter((s) => s.problems.length).length;
-    const unset = summaries.filter((s) => !s.automation).length;
+    // the devices Studio can't set up count as devices that aren't set up, and show under the list with "All" or "Not set up"
+    const cantSetUp = unsupported.value;
+    const cantShown =
+        filter === "all" || filter === "unset"
+            ? cantSetUp.filter((u) => words.every((w) => `${u.name} ${u.area ?? ""} ${u.model} ${u.reportedModel ?? ""}`.toLowerCase().includes(w)))
+            : [];
+    const unset = summaries.filter((s) => !s.automation).length + cantSetUp.length;
+    const total = all.length + cantSetUp.length;
     const on = wall.filter((d) => pv[d.id]?.load?.on).length;
     const elsewhere = wall.filter((d) => pv[d.id]?.elsewhere).length;
     const why =
@@ -199,7 +231,7 @@ export function DeviceList() {
             </div>
             <GettingStarted onShow={setFilter} />
             <div class="stats">
-                <Stat label="Devices" value={all.length} />
+                <Stat label="Devices" value={total} />
                 <Stat label="On now" value={on} tone={on ? "ok" : undefined} />
                 <Stat label="Not set up" value={unset} />
                 <Stat label="Need attention" value={problems} tone={problems ? "bad" : undefined} />
@@ -210,7 +242,7 @@ export function DeviceList() {
                     value={filter}
                     onChange={setFilter}
                     options={[
-                        {v: "all", label: `All ${all.length}`},
+                        {v: "all", label: `All ${total}`},
                         {v: "on", label: `On now ${on}`},
                         {v: "unset", label: `Not set up ${unset}`},
                         {v: "problems", label: `Need attention ${problems}`},
@@ -219,11 +251,11 @@ export function DeviceList() {
                     ]}
                 />
             </div>
-            {shown.length === 0 && (
+            {shown.length + cantShown.length === 0 && (
                 <Empty>
                     {q
                         ? `No device matches “${q}”${why ? ` and ${why}` : ""}.`
-                        : all.length === 0
+                        : total === 0
                           ? "No Control4 device in Home Assistant yet."
                           : `Nothing ${why || "here"}.`}
                 </Empty>
@@ -240,6 +272,17 @@ export function DeviceList() {
                     </section>
                 ))}
             </div>
+            {cantShown.length > 0 && (
+                <section class="area cant-set-up">
+                    <h2 class="area-name t-label">Can't be set up here yet</h2>
+                    <p class="t-small muted">Control4 devices in Home Assistant that Studio can't set up, and why. Nothing here is changed.</p>
+                    <div class="device-grid-list">
+                        {cantShown.map((u) => (
+                            <UnsupportedCard key={u.id} u={u} />
+                        ))}
+                    </div>
+                </section>
+            )}
             <EarlierCopies />
             <ExportImport />
         </div>

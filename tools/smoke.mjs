@@ -3,8 +3,9 @@
 // device list, Getting started with what is left and folded by hand, Need attention with the offline device, a device's
 // page, Recent with what its buttons last did, a change to a button and Save, an earlier version loaded and saved back, a
 // button's set-up copied onto another button and saved, a device's set-up copied onto another of its model, a
-// device drawn with the LED alert it shows, a remote's page, Studio's blueprint installed and the earlier copy put back,
-// what Studio keeps exported to a file and imported from it, and the Zigbee2MQTT tab.
+// device drawn with the LED alert it shows, a receptacle's page with its one button, a remote's page, Studio's blueprint
+// installed and the earlier copy put back, what Studio keeps exported to a file and imported from it, and the Zigbee2MQTT
+// tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
@@ -14,7 +15,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import {DEMO_ALERT, DEMO_KEYPAD, DEMO_KEYPAD_1, DEMO_KEYPAD_LIKE_1, DEMO_LOW_REMOTE, DEMO_OFFLINE, DEMO_REMOTE, openDemo, until} from "./browser.mjs";
+import {
+    DEMO_ALERT,
+    DEMO_KEYPAD,
+    DEMO_KEYPAD_1,
+    DEMO_KEYPAD_LIKE_1,
+    DEMO_LOW_REMOTE,
+    DEMO_OFFLINE,
+    DEMO_RECEPTACLE,
+    DEMO_REMOTE,
+    openDemo,
+    until,
+} from "./browser.mjs";
 
 /** Says which step failed and why, and makes this run a failure. */
 function failed(step, why) {
@@ -335,6 +347,19 @@ const steps = [
         },
     ],
     [
+        "a receptacle's page: its one button, drawn",
+        async () => {
+            const card = `a[href="#/device/${DEMO_RECEPTACLE}"]`;
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the receptacle's small drawing in the list", q(`${card} svg.drawing`));
+            await click("The receptacle's card", q(card));
+            await see(
+                "its drawing, with its one button",
+                `document.querySelectorAll(${JSON.stringify(`${EDITING} .drawing-card svg.drawing [data-button]`)}).length === 1`,
+            );
+        },
+    ],
+    [
         "a remote's page",
         async () => {
             const {remote} = await api(`remotes/${DEMO_REMOTE}`);
@@ -343,6 +368,21 @@ const steps = [
             await click("The remote's card", q(`a[href="#/remote/${DEMO_REMOTE}"]`));
             await see("the remote's page", `${q(`${EDITING} h1`)}?.textContent === ${JSON.stringify(remote.name)}`);
             await see("the remote's drawing", q(`${EDITING} .drawing-card svg`));
+
+            // menu 1 (on List) can run List's action first: the switch marks the menu edited, and turned back it isn't
+            const runsAction = q(`#menu-1 button[role="switch"][aria-label="Menu 1: also run the key's action"]`);
+            await click("Menu 1", q("#menu-1 > summary"));
+            await see("menu 1 open, with its switch off", `${q("#menu-1")}?.open && ${runsAction}?.getAttribute("aria-checked") === "false"`);
+            await click("Also run the key's action", runsAction);
+            await see(
+                "the switch on, and menu 1 edited",
+                `${runsAction}?.getAttribute("aria-checked") === "true" && ${withText("#menu-1 > summary", "edited")}`,
+            );
+            await click("Also run the key's action, back off", runsAction);
+            await see(
+                "the switch off, and menu 1 as it was",
+                `${runsAction}?.getAttribute("aria-checked") === "false" && !${withText("#menu-1 > summary", "edited")}`,
+            );
         },
     ],
     [

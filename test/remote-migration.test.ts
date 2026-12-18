@@ -395,7 +395,6 @@ describe("moving a remote from the older remote blueprints", () => {
                 {automation: "dispatcher three", what: "No key shows its menu (c4_remote shows a menu from a key), so it isn't moved."},
                 {automation: "colours", what: "Its \"Never show\" entities don't move: a menu that follows the room lists all of that room's."},
                 {automation: "colours", what: "Its short names don't move: the menus show each entity's name, without its room."},
-                {automation: "sr260 keys", what: "Watch's action doesn't move: Watch shows \"sources\"'s menu."},
                 {automation: "app", what: 'The screen\'s player here ("media_player.a") doesn\'t move: "screen" has "media_player.b".'},
             ]);
         });
@@ -415,7 +414,9 @@ describe("moving a remote from the older remote blueprints", () => {
                 menu_3_key: "red",
                 i_action: messy[0].inputs.on_i,
             });
-            expect(m.inputs.watch_action).toBeUndefined();
+            // Watch ran an action and showed the sources: it still does both, the action first
+            expect(m.inputs).toMatchObject({watch_action: WATCHING, menu_2_action_first: true});
+            expect(m.inputs.menu_1_action_first).toBeUndefined();
         });
 
         it("keeps six menus, the first a key has", () => {

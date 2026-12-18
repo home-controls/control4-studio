@@ -104,6 +104,24 @@
 .device-card.has-problem .status {
     color: var(--bad);
 }
+/* a device Studio can't set up: not a link, so it doesn't lift; its model where the drawing would be, and why in full */
+.unsupported-card:hover {
+    transform: none;
+    border-color: var(--border);
+    box-shadow: none;
+}
+.unsupported-card .device-pic {
+    height: 56px;
+}
+.pic-model {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+}
+.unsupported-why {
+    white-space: normal;
+}
 .drawing.mini {
     pointer-events: none;
 }
