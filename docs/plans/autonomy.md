@@ -73,8 +73,10 @@ Triage and Fix jobs. So:
 - Pull requests and pushes made with the workflow's own `GITHUB_TOKEN` don't start other workflows, so CI would never
   run on Claude's pull requests and a pushed tag would never start Release. The agents act as the **Claude GitHub
   App**, whose pushes do start workflows.
-- The `release-tags-admins-create` ruleset lets only admins create `v*` tags. It gains the Claude GitHub App as a
-  bypass actor for creating tags; `release-tags-immutable` is unchanged, so no tag can be moved or deleted.
+- The `release-tags-admins-create` ruleset lets only admins create `v*` tags. It gains deploy keys as an exception,
+  and the release agent pushes its tags with one, kept in an environment only `main` can use. (Changed on
+  2026-12-18: GitHub refuses GitHub Actions as an exception in a repository's ruleset, and the Claude GitHub App
+  would let any Claude session tag.) `release-tags-immutable` is unchanged, so no tag can be moved or deleted.
 - The `release` environment splits in two, **`release-candidate`** and **`production`**, both with the maintainer as
   the required reviewer, so the approval request says which one it is.
 

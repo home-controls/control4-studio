@@ -17,9 +17,10 @@
 #
 # Who does what, and why with these tokens: every write is a plain step with GITHUB_TOKEN; Claude only writes the
 # changelog entry, with a read-only token, as JSON. A push or pull request made with GITHUB_TOKEN starts no workflow,
-# so this starts CI (on the release branch) and Release (on the tag) itself, with workflow_dispatch, which
-# GITHUB_TOKEN may start. Release takes a run by hand on a tag as that tag's release. Creating a v* tag needs the
-# release-tags-admins-create ruleset to let GitHub Actions bypass it (docs/RELEASING.md, "Set up once").
+# so this starts CI on the release branch itself, with workflow_dispatch, which GITHUB_TOKEN may start. The tag is
+# pushed with the release-tagging deploy key instead (the RELEASE_TAG_KEY secret, in the release-tagging environment,
+# which only main may use): release-tags-admins-create lets deploy keys create v* tags, and a push made with a deploy
+# key starts Release like any other (docs/RELEASING.md, "Set up once").
 #
 # Mondays it may start a new version; the other days it only moves one under way along (a candidate, the release).
 # By hand (Actions, Release agent, Run workflow) it is a dry run unless told otherwise, and anywhere but main always:
@@ -295,9 +296,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.action == 'tag' && needs.plan.outputs.contract == 'true'
     runs-on: ubuntu-24.04
+    # the RELEASE_TAG_KEY secret lives here; the environment lets only main use it
+    environment: release-tagging
     permissions:
-      contents: write # create the v* tag (the ruleset lets GitHub Actions bypass release-tags-admins-create)
-      actions: write # start Release on it (a tag made with GITHUB_TOKEN starts no workflow)
+      contents: read # the tag is pushed with the deploy key, not this token
     env:
       TAG: ${{ needs.plan.outputs.tag }}
       COMMIT: ${{ needs.plan.outputs.commit }}
@@ -331,11 +333,24 @@ jobs:
             exit 1
           fi
           echo "$TAG on $COMMIT: Release will wait for approval in $environment." >> "$GITHUB_STEP_SUMMARY"
-      - name: Tag, and start Release on the tag
+      # The push itself starts Release, as a tag pushed by hand does. GitHub's SSH host keys come from its API (over
+      # HTTPS), so the push can't go to anyone else; the key file is removed whatever happens.
+      - name: Tag (the push starts Release)
         if: env.DRY == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG_KEY: ${{ secrets.RELEASE_TAG_KEY }}
         run: |
-          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" >/dev/null
-          gh workflow run release.yml --ref "$TAG"
-          echo "Tagged $TAG and started Release on it: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/release.yml" >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$TAG_KEY" ]; then
+            echo "::error::no RELEASE_TAG_KEY secret in the release-tagging environment (docs/RELEASING.md, Set up once)"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/tag-key"
+          hosts="$RUNNER_TEMP/known_hosts"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$TAG_KEY" > "$key")
+          gh api meta --jq '.ssh_keys[] | "github.com " + .' > "$hosts"
+          git tag "$TAG" "$COMMIT"
+          GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$hosts" \
+            git push "git@github.com:$GITHUB_REPOSITORY.git" "refs/tags/$TAG"
+          echo "Tagged $TAG; Release starts on it: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/release.yml" >> "$GITHUB_STEP_SUMMARY"
