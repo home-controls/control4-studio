@@ -313,7 +313,7 @@ jobs:
       - name: Not approved, so no auto-merge of Claude's
         if: needs.review.outputs.verdict != 'approve'
         run: |
-          echo "::notice title=Claude's verdict::${VERDICT:-none (the review didn't finish)}"
+          echo "::notice title=Claude's verdict::${VERDICT:-none, the review did not finish}"
           by=$(gh pr view "$PR" -R "$REPO" --json autoMergeRequest --jq '.autoMergeRequest.enabledBy.login // ""')
           case "$by" in
             claude|claude\[bot\]|app/claude)
