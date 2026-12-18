@@ -10367,6 +10367,26 @@ function planImport(o) {
 
 // src/server/answers.ts
 import { gzipSync } from "node:zlib";
+
+// src/server/server-log.ts
+var KEPT_LINES = 200;
+function recentLog(max = KEPT_LINES, now = () => /* @__PURE__ */ new Date()) {
+  const kept = [];
+  return {
+    add(level, text2) {
+      kept.push({ at: now().toISOString(), level, text: text2 });
+      if (kept.length > max) kept.splice(0, kept.length - max);
+    },
+    lines: () => [...kept]
+  };
+}
+var serverLog = recentLog();
+function logWarning(text2) {
+  console.log(text2);
+  serverLog.add("warn", text2);
+}
+
+// src/server/answers.ts
 var MAX_BODY = 1e6;
 var RequestError = class extends Error {
   status;
@@ -10389,15 +10409,19 @@ function sendFile(req, res, name, body) {
 `, "no-store", { "Content-Disposition": `attachment; filename="${safe2}"` });
 }
 var sendJson = (req, res, status, body) => sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
+var STACK_LINES = 12;
 var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
 function logFailure(req, status, message, thrown) {
   const path5 = (req.url ?? "/").split("?")[0];
   const line = `Control4 Studio: ${req.method ?? "GET"} ${path5} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
-  if (status < 500) return console.log(line);
-  console.error(line);
-  if (thrown === void 0 || isOwnMessage(thrown)) return;
-  if (thrown instanceof Error && thrown.stack) console.error(thrown.stack);
-  if (thrown instanceof Error && thrown.cause !== void 0) console.error(`  caused by: ${String(thrown.cause)}`);
+  if (status < 500) return logWarning(line);
+  const more = [];
+  if (thrown instanceof Error && !isOwnMessage(thrown)) {
+    if (thrown.stack) more.push(thrown.stack);
+    if (thrown.cause !== void 0) more.push(`  caused by: ${String(thrown.cause)}`);
+  }
+  for (const l of [line, ...more]) console.error(l);
+  serverLog.add("error", [line, ...more].join("\n").split("\n").slice(0, STACK_LINES).join("\n"));
 }
 var errorOf = (body) => String(body?.error ?? "");
 function send(req, res, status, body) {
@@ -16369,8 +16393,8 @@ function actionCall(result) {
   return { action: `${params.domain}.${params.service}`, entities: [.../* @__PURE__ */ new Set([...entityIds(target.entity_id), ...entityIds(data.entity_id)])], data };
 }
 function readTrace(trace) {
-  const whole2 = isRecord8(trace) ? trace : {};
-  const steps2 = isRecord8(whole2.trace) ? whole2.trace : {};
+  const whole3 = isRecord8(trace) ? trace : {};
+  const steps2 = isRecord8(whole3.trace) ? whole3.trace : {};
   const triggerKey = Object.keys(steps2).find((k2) => /^trigger(\/\d+)?$/.test(k2));
   if (!triggerKey) throw new Error("c4_device trace: it has no trigger step, so no top-level variables");
   const first = (key) => steps2[key]?.[0];
@@ -16382,7 +16406,7 @@ function readTrace(trace) {
   const hears = set("hears");
   const stop = entries.find((e) => typeof e.result?.stop === "string")?.result?.stop;
   const stepError = entries.find((e) => typeof e.error === "string")?.error;
-  const error = typeof whole2.error === "string" ? whole2.error : stepError;
+  const error = typeof whole3.error === "string" ? whole3.error : stepError;
   return {
     ...readRun(variables, passes),
     leds: Array.isArray(calls) ? calls : [],
@@ -16390,7 +16414,7 @@ function readTrace(trace) {
     ...typeof hears === "boolean" ? { hears } : {},
     ...typeof stop === "string" ? { stop } : {},
     ...typeof error === "string" && error ? { error } : {},
-    running: whole2.state === "running"
+    running: whole3.state === "running"
   };
 }
 
@@ -17149,7 +17173,8 @@ var HEALTH_AFTER = 500;
 var defaultDeps = {
   connect: (url) => new WebSocket(url),
   fetch: (...a) => fetch(...a),
-  log: (line) => console.log(line)
+  log: (line) => console.log(line),
+  warn: logWarning
 };
 function liveStore(ep, deps = defaultDeps) {
   let snap = {
@@ -17164,6 +17189,8 @@ function liveStore(ep, deps = defaultDeps) {
     others: [],
     z2m: {}
   };
+  const warn = deps.warn ?? deps.log;
+  let haVersion;
   let blueprintPaths = [];
   let remotePaths = [];
   let alertPaths = [];
@@ -17359,7 +17386,7 @@ function liveStore(ep, deps = defaultDeps) {
   };
   async function onConnected() {
     for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => void 0);
-    await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
+    await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => warn(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
     await subscribe("state_changed", ({ data }) => {
       const entity = String(data.entity_id);
       const next = data.new_state ?? null;
@@ -17398,7 +17425,7 @@ function liveStore(ep, deps = defaultDeps) {
           for (const w of waiters) w();
           emit({ kind: "inventory" });
         },
-        (e) => deps.log(`Control4 Studio: reading the c4_device automations failed: ${e.message}`)
+        (e) => warn(`Control4 Studio: reading the c4_device automations failed: ${e.message}`)
       );
     });
     for (const [eventType, r] of Object.entries(registryReads))
@@ -17423,9 +17450,10 @@ function liveStore(ep, deps = defaultDeps) {
     ws = socket;
     socket.onmessage = (ev) => {
       const msg = JSON.parse(String(ev.data));
+      if (typeof msg.ha_version === "string") haVersion = msg.ha_version;
       if (msg.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: ep.token }));
       else if (msg.type === "auth_invalid") {
-        deps.log("Control4 Studio: Home Assistant refused the token");
+        warn("Control4 Studio: Home Assistant refused the token");
         socket.close();
       } else if (msg.type === "auth_ok") {
         onConnected().then(
@@ -17437,7 +17465,7 @@ function liveStore(ep, deps = defaultDeps) {
             readyGate.open();
           },
           (e) => {
-            deps.log(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
+            warn(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
             socket.close();
           }
         );
@@ -17459,7 +17487,7 @@ function liveStore(ep, deps = defaultDeps) {
       for (const w of mqttWatches) w.id = void 0;
       if (readyGate.isOpen) readyGate = gate();
       if (closed) return;
-      deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1e3} s`);
+      warn(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1e3} s`);
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 3e4);
     };
@@ -17480,6 +17508,7 @@ function liveStore(ep, deps = defaultDeps) {
   }
   return {
     mode: "live",
+    haVersion: () => haVersion,
     async snapshot() {
       await ready();
       return snap;
@@ -17655,6 +17684,126 @@ function movePlan(snap, remoteId, rules, defaults) {
       changes: move.changes,
       replaces: move.replaces.flatMap((id) => refs.get(id) ?? [])
     }
+  };
+}
+
+// src/model/report-clean.ts
+var NAME_KINDS = ["person", "area", "device", "entity"];
+var SHORTEST_NAME = 3;
+var OWN_WORDS = [
+  "Home Assistant",
+  "Control4 Studio",
+  "control4-z2m",
+  "Zigbee2MQTT",
+  "Control4",
+  "Zigbee",
+  "MQTT",
+  "Studio",
+  "c4_device",
+  "c4_remote",
+  "c4_kp_led_notify",
+  "/home/",
+  "/Users/"
+];
+var escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+var whole2 = (alternatives) => `(?<![\\p{L}\\p{N}_])(?:${alternatives})(?![\\p{L}\\p{N}_])`;
+var ownWord = (name) => OWN_WORDS.some((w) => w.toLowerCase() === name.toLowerCase());
+var isName = (name) => name.length >= SHORTEST_NAME && new RegExp("\\p{L}", "u").test(name) && !ownWord(name);
+function nameTable(known) {
+  const labels = /* @__PURE__ */ new Map();
+  for (const kind of NAME_KINDS) {
+    (known[kind] ?? []).forEach((names2, i) => {
+      for (const raw of names2) {
+        const name = raw?.trim().replace(/\s+/g, " ");
+        if (!name || !isName(name) || labels.has(name.toLowerCase())) continue;
+        labels.set(name.toLowerCase(), [name, `${kind} ${i + 1}`]);
+      }
+    });
+  }
+  return [...labels.values()].sort((a, b) => b[0].length - a[0].length || a[0].localeCompare(b[0]));
+}
+var TLDS = "com|net|org|io|dev|app|cloud|local|lan|internal|localdomain|arpa|casa|info|biz|co|uk|de|nl|fr|eu|ca|au|ch|se|dk|fi|es|pl|nz|xyz|online|site|tech";
+var HEX4 = "[0-9a-f]{1,4}";
+var V4 = "(?:\\d{1,3}\\.){3}\\d{1,3}";
+var RULES = [
+  // a home folder names its owner
+  [/(\/(?:home|Users)\/)[^/\s]+/g, "$1[user]"],
+  [/(\b[A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s]+/gi, "$1[user]"],
+  // secrets: an Authorization header's value, a JWT (Home Assistant's long-lived tokens are JWTs), a key's value
+  [/\b(Bearer)\s+[\w.~+/=-]+/gi, "$1 [token]"],
+  [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[token]"],
+  [/\b((?:access_|refresh_)?token|api_?key|password|passwd|secret|auth)(["']?\s*[:=]\s*["']?)[^\s"',;}&]+/gi, "$1$2[token]"],
+  // addresses: web addresses (not a file's, which says where code is), email addresses
+  [/\b(?!file:)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]]+/gi, "[url]"],
+  [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
+  // a Zigbee IEEE address keeps its last four hex digits, as Zigbee2MQTT writes it and as ZHA does (00:0f:…)
+  [/\b0x[0-9a-f]{12}([0-9a-f]{4})\b/gi, "0x\u2026$1"],
+  [/\b(?:[0-9a-f]{2}:){6}([0-9a-f]{2}:[0-9a-f]{2})\b/gi, "\u2026:$1"],
+  [/\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b/gi, "[mac]"],
+  // IPv6 (in full, or shortened with ::, maybe ending in an IPv4 address), then IPv4, each with a port if it has one
+  [
+    new RegExp(
+      `(?<![\\w:])(?:(?:${HEX4}:){7}${HEX4}|(?:${HEX4}:)+:(?:${HEX4}(?::${HEX4})*)?|::${HEX4}(?::${HEX4})*)(?::${V4})?(?:%\\w+)?(?![\\w:]|\\.\\d)`,
+      "gi"
+    ),
+    "[ip]"
+  ],
+  [new RegExp(`(?<![\\d.])${V4}(?::\\d{1,5})?(?!\\.?\\d)`, "g"), "[ip]"],
+  // host names: with a top-level domain, or a name and a port (core-mosquitto:1883, localhost:8123), but not a file's
+  // name in a path or a stack, with its line and column (/app/server.mjs:120:7)
+  [new RegExp(`\\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:${TLDS})\\b(?::\\d{1,5})?`, "gi"), "[host]"],
+  [/(?<![/\\])\b(?:localhost|[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+):\d{2,5}\b(?!:\d)/gi, "[host]"],
+  // ids and secrets as long runs: Home Assistant's 32-hex ids, longer hex, long runs of mixed-case letters and digits
+  [/\b[0-9a-f]{32}\b/gi, "[id]"],
+  [/\b[0-9a-f]{33,}\b/gi, "[token]"],
+  [/(?<![\w+/=-])(?=[\w+/=-]*[A-Z])(?=[\w+/=-]*[a-z])(?=[\w+/=-]*\d)[\w+/=-]{32,}/g, "[token]"]
+];
+var finders = /* @__PURE__ */ new WeakMap();
+function finderOf(table) {
+  if (!finders.has(table)) {
+    const all = [...table, ...OWN_WORDS.map((w) => [w, null])].sort((a, b) => b[0].length - a[0].length);
+    const find = new RegExp(whole2(all.map(([n]) => escaped(n).replace(/ /g, "\\s+")).join("|")), "giu");
+    finders.set(table, table.length ? { find, label: new Map(all.map(([n, l]) => [n.toLowerCase(), l])) } : null);
+  }
+  return finders.get(table);
+}
+function cleanText(text2, table = []) {
+  let out = text2;
+  for (const [rule, by] of RULES) out = out.replace(rule, by);
+  const f = finderOf(table);
+  if (!f) return out;
+  return out.replace(f.find, (m) => {
+    const label = f.label.get(m.toLowerCase().replace(/\s+/g, " "));
+    return label === null ? m : label ?? "[name]";
+  });
+}
+
+// src/server/report.ts
+function knownNames(snap) {
+  const friendly = (entity) => {
+    const name = snap.states[entity]?.attributes?.friendly_name;
+    return typeof name === "string" ? name : void 0;
+  };
+  const ids = [.../* @__PURE__ */ new Set([...snap.entities.map((e) => e.entity_id), ...Object.keys(snap.states)])].sort();
+  const registered = new Map(snap.entities.map((e) => [e.entity_id, e]));
+  const isPerson = (e) => e.startsWith("person.");
+  const namesOf = (e) => [e, friendly(e), registered.get(e)?.name];
+  return {
+    person: ids.filter(isPerson).map(namesOf),
+    area: snap.areas.map((a) => [a.name, a.area_id]),
+    device: snap.devices.map((d) => [d.name_by_user, d.name]),
+    entity: ids.filter((e) => !isPerson(e)).map(namesOf)
+  };
+}
+function serverReport(facts) {
+  const names2 = facts.snap ? nameTable(knownNames(facts.snap)) : [];
+  return {
+    studio: facts.studio,
+    mode: facts.mode,
+    homeAssistant: facts.homeAssistant ?? null,
+    zigbee2mqtt: (facts.zigbee2mqtt?.instances ?? []).map((i) => ({ zigbee2mqtt: i.z2mVersion ?? null, control4z2m: i.version ?? null })),
+    log: facts.log.map((l) => ({ ...l, text: cleanText(l.text, names2) })),
+    names: names2
   };
 }
 
@@ -18373,6 +18522,19 @@ var installing = (blueprint, at, replaced) => ({
   replaced,
   read: installedBlueprint
 });
+var REPORT_WAIT = 5e3;
+async function report() {
+  const inTime = (p) => Promise.race([p, new Promise((done) => setTimeout(() => done(void 0), REPORT_WAIT).unref())]).catch(() => void 0);
+  const [snap, overview] = await Promise.all([store && inTime(store.snapshot()), z2m && inTime(z2m.overview())]);
+  return serverReport({
+    studio: "0.8.4",
+    mode: store?.mode ?? "none",
+    homeAssistant: store?.haVersion?.(),
+    snap,
+    zigbee2mqtt: overview,
+    log: serverLog.lines()
+  });
+}
 function events(req, res) {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no" });
   res.write(": live\n\n");
@@ -18395,6 +18557,7 @@ async function api(method, route, req, res) {
   if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
   if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
   if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
+  if (method === "GET" && route === "report") return send(req, res, 200, await report());
   if (!store) return send(req, res, 503, { error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo." });
   if (method === "GET" && route === "events") return events(req, res);
   const post = postRoute(route, method, req.headers);

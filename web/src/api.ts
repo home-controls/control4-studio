@@ -9,6 +9,7 @@ import type {DeviceConfig} from "../../src/model/device-config";
 import type {DeviceSetting} from "../../src/model/device-settings";
 import type {GettingStarted} from "../../src/model/getting-started";
 import type {AlertView, LedAlert} from "../../src/model/led-alert";
+import type {ServerReport} from "../../src/model/problem-report";
 import type {RemoteConfig} from "../../src/model/remote-config";
 import type {RecentRuns} from "../../src/model/run-view";
 import type {ScreenLook} from "../../src/model/screen-preview";
@@ -520,4 +521,9 @@ let startRefresh: ReturnType<typeof setTimeout> | undefined;
 function loadGettingStartedSoon() {
     clearTimeout(startRefresh);
     startRefresh = setTimeout(() => loadGettingStarted(), 400);
+}
+
+/** What the server puts in a problem report (src/server/report.ts): read each time Report a problem opens. */
+export function loadReport(): Promise<ServerReport> {
+    return get<ServerReport>("report");
 }

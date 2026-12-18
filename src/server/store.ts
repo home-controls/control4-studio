@@ -27,6 +27,8 @@ export type {StudioBlueprint};
 /** Reads and writes automations. */
 export interface Store {
     mode: "live" | "demo";
+    /** Home Assistant's version, as it said when Studio connected; undefined before then, and in the demo house. */
+    haVersion?(): string | undefined;
     /** What Home Assistant has now. */
     snapshot(): Promise<HaSnapshot>;
     /** An automation's stored config, read now. */

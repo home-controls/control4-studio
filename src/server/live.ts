@@ -33,6 +33,7 @@ import {
     remoteBlueprintOf,
 } from "./inventory";
 import type {StoredConfig} from "./save";
+import {logWarning} from "./server-log";
 import type {Store} from "./store";
 
 /** What the live store tells open pages. */
@@ -67,6 +68,8 @@ export interface LiveDeps {
     connect(url: string): Socket;
     fetch: typeof fetch;
     log(line: string): void;
+    /** A warning: what went wrong (Report a problem keeps them, server-log.ts). Without one, warnings go to `log`. */
+    warn?(line: string): void;
 }
 
 /** A live store, and its events. */
@@ -92,6 +95,7 @@ const defaultDeps: LiveDeps = {
     connect: (url) => new WebSocket(url) as unknown as Socket,
     fetch: (...a) => fetch(...a),
     log: (line) => console.log(line),
+    warn: logWarning,
 };
 
 /** A live store over `ep`. It connects at once. */
@@ -108,6 +112,9 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         others: [],
         z2m: {},
     };
+    const warn = deps.warn ?? deps.log;
+    /** Home Assistant's version, as it says when Studio connects. */
+    let haVersion: string | undefined;
     /** Where Home Assistant has the c4_device blueprint, where it has c4_remote, and where c4_kp_led_notify. */
     let blueprintPaths: string[] = [];
     let remotePaths: string[] = [];
@@ -346,7 +353,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         // a reconnect drops every subscription: make the MQTT ones again (onclose cleared their ids)
         for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => undefined);
         // the Zigbee2MQTT options (KC120277 keycaps); without HA's MQTT integration there are none
-        await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e: Error) => deps.log(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
+        await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e: Error) => warn(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
         await subscribe("state_changed", ({data}) => {
             const entity = String(data.entity_id);
             const next = (data.new_state as ({entity_id: string} & EntityState) | null) ?? null;
@@ -387,7 +394,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                     for (const w of waiters) w();
                     emit({kind: "inventory"});
                 },
-                (e: Error) => deps.log(`Control4 Studio: reading the c4_device automations failed: ${e.message}`),
+                (e: Error) => warn(`Control4 Studio: reading the c4_device automations failed: ${e.message}`),
             );
         });
         for (const [eventType, r] of Object.entries(registryReads))
@@ -414,15 +421,17 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         socket.onmessage = (ev) => {
             const msg = JSON.parse(String(ev.data)) as {
                 type: string;
+                ha_version?: string;
                 id?: number;
                 success?: boolean;
                 result?: unknown;
                 error?: {message?: string};
                 event?: {event_type: string; data: Record<string, unknown>};
             };
+            if (typeof msg.ha_version === "string") haVersion = msg.ha_version;
             if (msg.type === "auth_required") socket.send(JSON.stringify({type: "auth", access_token: ep.token}));
             else if (msg.type === "auth_invalid") {
-                deps.log("Control4 Studio: Home Assistant refused the token");
+                warn("Control4 Studio: Home Assistant refused the token");
                 socket.close();
             } else if (msg.type === "auth_ok") {
                 onConnected().then(
@@ -434,7 +443,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                         readyGate.open();
                     },
                     (e: Error) => {
-                        deps.log(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
+                        warn(`Control4 Studio: reading Home Assistant failed: ${e.message}`);
                         socket.close();
                     },
                 );
@@ -455,7 +464,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             for (const w of mqttWatches) w.id = undefined;
             if (readyGate.isOpen) readyGate = gate();
             if (closed) return;
-            deps.log(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1000} s`);
+            warn(`Control4 Studio: connection to Home Assistant lost; trying again in ${backoff / 1000} s`);
             setTimeout(connect, backoff);
             backoff = Math.min(backoff * 2, 30_000);
         };
@@ -481,6 +490,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     }
     return {
         mode: "live",
+        haVersion: () => haVersion,
         async snapshot() {
             await ready();
             return snap;

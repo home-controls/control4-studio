@@ -1,79 +1,157 @@
 # Cutting a release
 
 A release is a tag on `main`; GitHub Actions checks and publishes it after the maintainer approves it. Nothing is
-built or uploaded by hand. Every release goes out as a **release candidate** first, and the candidate runs on a Home
-Assistant for at least one evening before its release:
+built or uploaded by hand. Every release goes out as a **release candidate** first, and the candidate is out for at
+least a day before its release:
 
 ```
-PR "Release x.y.z" (the changes + the version + the changelog) → merge
-tag vx.y.z-rc1 → approve → pre-release → run it on a Home Assistant for an evening, a day into night
-   (a fix? one PR with it, merge, tag vx.y.z-rc2 on the new main, and run that for an evening)
-tag vx.y.z on the same commit as the last RC → approve → release
+PR "Release x.y.z" (the version + the changelog + the build) → merge
+tag vx.y.z-rc1 → approve (release-candidate) → pre-release → out for a day, on a Home Assistant that follows #prerelease
+   (a bug in it? the fix merges, then a new "Release x.y.z" PR, merge, tag vx.y.z-rc2 on it, another day)
+tag vx.y.z on the same commit as the last RC → approve (production) → release
 ```
 
-Three things stand between a tag and a release. Only the first is in the workflow:
+## Who does what
 
-- **A release candidate on the same commit.** The Release workflow refuses a release tag `vx.y.z` unless a tag
-  `vx.y.z-rcN` is on the same commit. It checks where the tags are, not how long the candidate ran.
-- **The evening.** A rule for the maintainer. Nothing times it: a release tagged a minute after its candidate passes
-  the workflow's check.
-- **The approval.** A setting of the repository, which no file here can make: see
-  [Set up once](#set-up-once-the-approval). Where the setting is missing, a tag publishes at once.
+**The release agent prepares and tags; the maintainer approves each deployment.** The agent is
+`.github/workflows/claude-release.yml`, and `tools/release-plan.mjs` decides its one next step on each run:
 
-The version files always say the version being prepared, a plain `x.y.z`: `control4_studio/config.yaml` (what Home
-Assistant shows and compares) and `package.json` (what the page shows). The tag decides what is published.
+| The agent, on its own | The maintainer |
+|---|---|
+| Opens `Release x.y.z` when `main` has changes Home Assistant installs (anything under `control4_studio/`, `blueprints/` or `packages/`) since the last release, and lets it merge once CI passes | Approves the candidate's deployment in `release-candidate`, and tries it |
+| Tags the merged release commit `vx.y.z-rcN` and starts Release | Files a `bug` issue that names the candidate (says "rc" or the version) if something is wrong with it |
+| A day after the candidate's deployment, with no open `bug` issue filed since that names it, tags `vx.y.z` on the same commit and starts Release | Approves the release's deployment in `production` |
+| Stops and opens an issue when the contract isn't pinned to a control4-z2m release | Merges what pins it (contract-follow opens that pull request) |
 
-## Set up once: the approval
+In more detail, the agent:
 
-The workflow's last job, Publish, runs in the `release` environment. The wait for approval is that environment's
-protection rule. It is a setting of the repository, changed by someone with admin rights, and the workflow can't tell
-whether it is there.
+- **Runs** every day at 15:37 UTC. Only Monday's run starts a new version; the other days move one already under way
+  along (a candidate, the release). By hand (Actions, Release agent, Run workflow) it starts a new version too, and it
+  is a dry run unless **dry_run** is unticked: it writes in the run's summary what it would do, including the release
+  commit and the changelog entry, and does nothing. A run from any branch but `main` is always a dry run.
+- **Picks the version**: the last release's minor + 1 if a pull request merged since it is labelled `enhancement`,
+  else its patch + 1. A version already under way keeps its number. A pull request titled `Release x.y.z…` that the
+  maintainer merged with the version already raised counts as that version's release commit: the agent tags it as the
+  next candidate.
+- **Writes the release pull request** in plain steps, from `main`: the version in `control4_studio/config.yaml`,
+  `package.json` and `package-lock.json`; the changelog entry, which Claude writes from the merged pull requests in the
+  changelog's own voice (with a read-only token, as text); `npm run build`. The commit may change only those files and
+  `control4_studio/app/`, and passes the privacy check. `node tools/guarded-paths.mjs` allows a release pull request's
+  version lines, so auto-merge goes on; anything else guarded labels it `needs-maintainer` and leaves auto-merge off.
+  The pull request is opened with the workflow's own token, so the agent starts CI on it itself. If `main` moves on
+  before it merges, the next run rebuilds it on the new `main`.
+- **Tags** only what Release will take: the tag matches the version files and the changelog, the commit is on `main`,
+  a release has its candidate on the same commit, the contract names a control4-z2m release, and the environment it
+  deploys to has a required reviewer. It creates the tag with the workflow's token and starts Release on it (Release,
+  run on a tag, publishes that tag; a tag made with the workflow's token starts no workflow by itself).
+- **Makes the next candidate** when a `bug` issue filed since the candidate's deployment, naming it, was closed as
+  done and `main` has changed since: a new `Release x.y.z` pull request (the changelog entry rewritten with the fix),
+  then `vx.y.z-rc(N+1)` on it. Anything else merged after a candidate waits for the next version: the release is the
+  commit that was tried.
 
-In the repository's Settings, Environments, `release`:
+Every deployment waits for the maintainer: the agent never approves one, and a tag can't be moved or deleted.
 
-1. **Required reviewers:** tick it and add the maintainer. Leave **Prevent self-review** unticked: the maintainer
-   pushes the tag and approves its run.
-2. **Deployment branches and tags:** choose **Selected branches and tags** and add one rule, with the ref type **Tag**
-   and the name pattern `v*`. Add no branch: only a `v*` tag may publish. A dry run never reaches Publish, so it needs
-   no rule.
-3. Save the protection rules.
+**By hand still works.** The steps below are what the agent does, and the maintainer can do any of them instead: open
+the release pull request, push a tag. The agent picks up from wherever things are.
 
-Check it, before the first tag of a release:
+## Set up once
+
+These are settings of the repository, changed by someone with admin rights. No file here can make them, and the
+agent never changes them.
+
+### The approvals: two environments
+
+Release's Publish job runs in `release-candidate` for a `vx.y.z-rcN` tag and `production` for a `vx.y.z` tag. The
+wait for approval is each environment's protection rule: the maintainer as the required reviewer, and only `v*` tags
+may deploy. Release's first job refuses a tag whose environment has no required reviewer, because GitHub would
+create a missing environment without one and publish at once.
 
 ```sh
-gh api repos/home-controls/control4-studio/environments/release \
-  --jq '{reviewers: [.protection_rules[].reviewers[]?.reviewer.login], tags_only: .deployment_branch_policy}'
-gh api repos/home-controls/control4-studio/environments/release/deployment-branch-policies \
-  --jq '[.branch_policies[] | {name, type}]'
+me=$(gh api user --jq .id)   # run as the maintainer: the reviewer is you
+for env in release-candidate production; do
+  printf '{"reviewers":[{"type":"User","id":%s}],"prevent_self_review":false,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' "$me" |
+    gh api -X PUT "repos/home-controls/control4-studio/environments/$env" --input -
+  gh api -X POST "repos/home-controls/control4-studio/environments/$env/deployment-branch-policies" \
+    -f name='v*' -f type=tag
+done
 ```
 
-Set up, the first prints the maintainer as the one reviewer and `"custom_branch_policies":true`, and the second
+**Prevent self-review** stays off: the maintainer may push a tag by hand and approve its run. The old `release`
+environment is no longer used; delete it once both new ones work
+(`gh api -X DELETE repos/home-controls/control4-studio/environments/release`).
+
+Check them, before the agent's first tag:
+
+```sh
+for env in release-candidate production; do
+  gh api "repos/home-controls/control4-studio/environments/$env" \
+    --jq '{name, reviewers: [.protection_rules[].reviewers[]?.reviewer.login], tags_only: .deployment_branch_policy}'
+  gh api "repos/home-controls/control4-studio/environments/$env/deployment-branch-policies" \
+    --jq '[.branch_policies[] | {name, type}]'
+done
+```
+
+Set up, each prints the maintainer as the one reviewer and `"custom_branch_policies":true`, then
 `[{"name":"v*","type":"tag"}]`.
 
-**If it is missing,** the first prints `{"reviewers":[],"tags_only":null}` and the second answers 404. Then nothing
-waits: a pushed tag is published as soon as its checks pass, a few minutes later, release candidate or release. Set it
-up before tagging.
+### The agent's tags: the ruleset
+
+The ruleset `release-tags-admins-create` lets only admins create `v*` tags. The agent creates them with the
+workflow's own token, so GitHub Actions (the app, id 15368) joins admins as a bypass actor. This is the whole ruleset
+as it should be: a `PUT` replaces it, so every field is here.
+
+```sh
+gh api -X PUT repos/home-controls/control4-studio/rulesets/28321069 --input - <<'EOF'
+{
+  "name": "release-tags-admins-create",
+  "target": "tag",
+  "enforcement": "active",
+  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+  "rules": [{"type": "creation"}],
+  "bypass_actors": [
+    {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"},
+    {"actor_id": 15368, "actor_type": "Integration", "bypass_mode": "always"}
+  ]
+}
+EOF
+gh api repos/home-controls/control4-studio/rulesets/28321069 --jq '.bypass_actors'
+```
+
+`release-tags-immutable` stays as it is: no tag, the agent's included, can be moved or deleted.
+
+Why GitHub Actions and not the Claude GitHub App: the tags come from plain steps in `claude-release.yml`, not
+from a Claude session. The agents' Claude sessions act with the Claude app's token, and they read text from the
+public: with the app as the bypass, a session talked into it could make a release tag. With GitHub Actions as the
+bypass, only a workflow run with `contents: write` can: on `main` workflows are guarded paths, and a branch's
+workflow runs only once someone with write access pushes it. Either way nothing is published without the
+maintainer's approval, and a stray tag costs a version number, not a release.
+
+### The agent's secret
+
+The changelog entry needs Claude: the `CLAUDE_CODE_OAUTH_TOKEN` secret (#122). Without it the agent still tags
+candidates and releases, but opens no release pull request.
 
 ## 1. The release pull request
 
-On a branch from `main`, with the changes themselves:
+The agent opens it. By hand, on a branch from `main`, with the changes themselves:
 
 1. Check that `contract/control4-z2m.source.json` names a control4-z2m **release tag**. The contract-follow workflow
-   opens a pull request that pins it to a release as soon as control4-z2m releases the same contract (merge it); if control4-z2m's release changed it,
-   contract-follow has opened a pull request that syncs it: merge that first. The release workflow
-   refuses to publish without a release tag, because the blueprints are only promised to work with a released
-   control4-z2m.
+   opens a pull request that pins it to a release as soon as control4-z2m releases the same contract (merge it); if
+   control4-z2m's release changed it, contract-follow has opened a pull request that syncs it: merge that first. The
+   release workflow refuses to publish without a release tag, because the blueprints are only promised to work with a
+   released control4-z2m.
 2. Set the version in `control4_studio/config.yaml` and `package.json` (`npm version x.y.z --no-git-tag-version` sets
    `package.json` and `package-lock.json`).
 3. Add `## x.y.z` to the top of `control4_studio/CHANGELOG.md`: Home Assistant shows it on the add-on's page.
    `python3 tools/release_info.py` checks the versions agree and the entry is there (CI's `repo` job runs it too;
    without Python installed, `uv run --python 3.12 tools/release_info.py`).
 4. `npm run build` and commit `control4_studio/app/` (CI's `node` job fails if it is stale).
-5. Open the PR, titled `Release x.y.z`.
+5. Open the PR, titled `Release x.y.z` (or `Release x.y.z: what it brings`): the agent knows a release commit by that
+   title.
 
 ## 2. Merge, then tag a release candidate
 
-After the PR is merged, tag the merge commit as a release candidate:
+The agent tags the merged release commit on its next run. By hand:
 
 ```sh
 git switch main && git pull
@@ -81,21 +159,23 @@ git tag vx.y.z-rc1 && git push origin vx.y.z-rc1
 ```
 
 The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
-runners, builds and pushes the add-on's images (see [Images](#images)), and waits for approval in the `release`
-environment before it makes the GitHub release (a pre-release for an RC): approve it on the run's page (Review
-deployments). Run by hand (Actions, Release, Run workflow), it is a dry run that publishes nothing, and it asks for no
-release candidate.
+runners, builds and pushes the add-on's images (see [Images](#images)), and waits for approval in the
+`release-candidate` environment before it makes the GitHub release (a pre-release): approve it on the run's page
+(Review deployments). Run by hand on a branch (Actions, Release, Run workflow), it is a dry run that publishes nothing,
+and it asks for no release candidate. Run by hand on a tag, it is that tag's release, as the agent starts it.
 
 It then moves the branches Home Assistant installs from, because its add-on store follows a branch, never a GitHub
 release: `prerelease` gets every RC and release (with the add-on's version set to the RC's own, `x.y.z-rcN`, by
 `tools/ha-channels.mjs`, so each RC shows as an update), and `stable` gets each release. A test Home Assistant with
 `https://github.com/home-controls/control4-studio#prerelease` added as a repository is offered the RC as an update.
 
-## 3. Run the candidate for an evening
+## 3. Try the candidate
 
-Update a Home Assistant that follows `#prerelease` to the candidate, and leave it running for at least one evening:
-from daylight, through the switch into night, until the house is in bed. Much of what Studio sets up shows only in
-use: a press, a hold, the night look coming on.
+The agent waits a day after the candidate's deployment; what happens in that day is up to the maintainer. Update a
+Home Assistant that follows `#prerelease` to the candidate, and leave it running for at least one evening: from
+daylight, through the switch into night, until the house is in bed. Much of what Studio sets up shows only in use: a
+press, a hold, the night look coming on. Found something? File a `bug` issue that says which candidate: the agent
+holds the release until it is fixed or closed.
 
 Try at least this on it:
 
@@ -127,15 +207,18 @@ Assistant (#83 has the whole list):
 
 Take a line off this second list once a release has shown it.
 
-This is a rule for the maintainer, not something the workflow times. The workflow can't see a Home Assistant: all it
-checks is that the release's commit has a release candidate tag.
+The workflows can't see a Home Assistant: the agent times the day, and Release checks only that the release's commit
+has a release candidate tag. The last word is the maintainer's: the release's deployment waits for approval in
+`production`, so a candidate that hasn't had its evening yet waits there.
 
-Something wrong? Fix it in one pull request, merge it, and tag the new `main` as the next candidate (`vx.y.z-rc2`).
-That candidate gets its own evening: the release is the commit that was tried.
+Something wrong? Fix it in one pull request and merge it; the agent then opens a new release pull request and tags
+its merge commit as the next candidate (`vx.y.z-rc2`), which gets its own day. That candidate is the release: the
+release is the commit that was tried.
 
 ## 4. Tag the release
 
-When the candidate has had its evening, tag the commit it is on:
+The agent tags the release a day after the candidate's deployment, with no open `bug` issue filed since that names it.
+By hand, when the candidate has had its evening:
 
 ```sh
 git tag vx.y.z "vx.y.z-rcN^{commit}" && git push origin vx.y.z
@@ -145,7 +228,7 @@ The workflow's first job looks for a `vx.y.z-rcN` tag on the commit of `vx.y.z` 
 With none there, or only on another commit, the job fails and nothing is published. Then tag the release's commit as
 the next candidate, give it its evening, and re-run the failed run (Actions, the run, Re-run all jobs).
 
-The release then waits for approval like the candidate did.
+The release then waits for approval in `production`.
 
 ## Images
 
