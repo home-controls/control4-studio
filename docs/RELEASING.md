@@ -203,13 +203,16 @@ put a `#` in front of the `image:` line in the copy's `config.yaml`, as Home Ass
 ## The watchdog
 
 The image has a Docker `HEALTHCHECK` (`control4_studio/Dockerfile`): every 30 seconds Docker asks the server for
-`api/meta`, from inside the container. Three misses in a row, about two minutes, make the container unhealthy, and
-Home Assistant restarts an unhealthy add-on whose **Watchdog** switch is on. CI's `image` job stops the server inside
-the image and checks that the container turns unhealthy.
+`healthz`, from inside the container. Three misses or errors in a row, about two minutes, make the container
+unhealthy, and Home Assistant restarts an unhealthy add-on whose **Watchdog** switch is on. CI's `image` job checks
+that the health check leaves nothing in the log, then stops the server inside the image and checks that the container
+turns unhealthy.
 
 It is a `HEALTHCHECK` and not `watchdog:` in `config.yaml`, because Home Assistant's add-on linter (CI's `addon` job)
 refuses `watchdog:` as obsolete, and Home Assistant's own add-ons use a `HEALTHCHECK`. Inside Home Assistant the server
-answers only Ingress, so the check gets a 403 there: any answer shows the server is running.
+answers only Ingress, except `healthz` asked from inside the container: it answers that with `ok` and writes nothing in
+the log. (Until 0.8.4 the check asked `api/meta`, got a 403, took any answer for a running server, and left a 403 line
+in the add-on's log every 30 seconds.)
 
 ## Base images
 
