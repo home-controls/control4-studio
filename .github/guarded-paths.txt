@@ -1,0 +1,23 @@
+# Paths Claude never merges on its own (docs/plans/autonomy.md): a pull request that changes one waits for the
+# maintainer. One pattern per line: a path, or a folder ending in /** (everything under it), or * inside a name.
+# tools/guarded-paths.mjs reads this file; changing it is itself guarded.
+#
+# control4_studio/config.yaml is guarded except a change to its version line alone (the release pull request).
+
+.github/**
+CLAUDE.md
+SECURITY.md
+LICENSE
+NOTICE
+tools/release_info.py
+tools/release-plan.mjs
+tools/ha-channels.mjs
+tools/privacy-check.mjs
+tools/guarded-paths.mjs
+tools/base_digest.sh
+control4_studio/config.yaml
+control4_studio/Dockerfile
+control4_studio/build.yaml
+control4_studio/base-images.yaml
+package.json
+package-lock.json

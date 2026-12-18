@@ -144,7 +144,8 @@ function DeviceCard({d}: {d: DeviceSummary}) {
 
 /**
  * A Control4 device Studio can't set up: a model its blueprints don't take, or one control4-z2m can't name yet (a device
- * that has just joined, before its check-in). Not a link: there is no page to open, only why and what to do.
+ * that has just joined, before its check-in). Not a link: there is no page to open, only why and what to do, and for one
+ * in Zigbee2MQTT, Test this device (DeviceTest.tsx), whose report helps get it added.
  */
 function UnsupportedCard({u}: {u: UnsupportedDevice}) {
     return (
@@ -160,6 +161,11 @@ function UnsupportedCard({u}: {u: UnsupportedDevice}) {
                     <span class="dot warn" />
                     Can't be set up yet
                 </span>
+                {u.testable && (
+                    <a class="btn small test-device" href={`#/test/${u.id}`} title="Test it and report how it behaves, so it can be added">
+                        Test this device
+                    </a>
+                )}
             </span>
         </div>
     );

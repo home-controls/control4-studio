@@ -1,5 +1,6 @@
 // The page: the Home Controls shell (Control4 Studio's logo and name, the Devices and Zigbee2MQTT tabs, status on the
-// right), then the device list, one device, one remote, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
+// right, and Report a problem), then the device list, one device, one remote, Test this device for a device Studio can't
+// set up yet, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
 // A page that throws while it draws shows what went wrong in its place (PageError), under the same top bar.
 import {useEffect, useState} from "preact/hooks";
 import {
@@ -22,6 +23,7 @@ import {
 import {useEarlierCopies} from "./blueprint-copies";
 import {DeviceList} from "./DeviceList";
 import {DevicePage, draftKey as deviceDraftKey} from "./DevicePage";
+import {DeviceTest} from "./DeviceTest";
 import {DrawingDefs} from "./Drawing";
 import {startSpeaksForBlueprint} from "./GettingStarted";
 import {confirmIt} from "./kit/dialog";
@@ -32,6 +34,7 @@ import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
 import {toast} from "./kit/toast";
 import {PageError} from "./PageError";
 import {RemotePage, draftKey as remoteDraftKey} from "./RemotePage";
+import {openReport} from "./report-problem";
 import {Zigbee2mqttPage} from "./Zigbee2mqttPage";
 
 /** The tabs; Zigbee2MQTT counts the instances on an older control4-z2m release than the newest. */
@@ -55,7 +58,7 @@ export function App({embedded}: {embedded: boolean}) {
     const [page, id] = route.value;
     const m = meta.value;
     // on the device list an open Getting started says what the blueprint's banner would (GettingStarted.tsx)
-    const onList = page !== "zigbee2mqtt" && !((page === "device" || page === "remote") && id);
+    const onList = page !== "zigbee2mqtt" && !((page === "device" || page === "remote" || page === "test") && id);
     return (
         <Shell
             app="control4"
@@ -86,6 +89,15 @@ export function App({embedded}: {embedded: boolean}) {
                     >
                         <Icon name="refresh" size={18} />
                     </button>
+                    <button
+                        type="button"
+                        class="icon-btn"
+                        aria-label="Report a problem"
+                        title="Report a problem: see what it would say, then open it on GitHub"
+                        onClick={() => openReport()}
+                    >
+                        <Icon name="alert" size={18} />
+                    </button>
                 </>
             }
             banner={
@@ -107,12 +119,20 @@ export function App({embedded}: {embedded: boolean}) {
                 <>
                     {!devices.value && !loadError.value && <Splash app="control4">Reading Home Assistant…</Splash>}
                     {devices.value && (
-                        <div class="route" key={page === "device" || page === "remote" ? `${page}-${id}` : "devices"}>
+                        <div class="route" key={page === "device" || page === "remote" || page === "test" ? `${page}-${id}` : "devices"}>
                             <PageError
-                                back={(page === "device" || page === "remote") && !!id}
+                                back={(page === "device" || page === "remote" || page === "test") && !!id}
                                 draft={page === "device" && id ? deviceDraftKey(id) : page === "remote" && id ? remoteDraftKey(id) : undefined}
                             >
-                                {page === "device" && id ? <DevicePage id={id} /> : page === "remote" && id ? <RemotePage id={id} /> : <DeviceList />}
+                                {page === "device" && id ? (
+                                    <DevicePage id={id} />
+                                ) : page === "remote" && id ? (
+                                    <RemotePage id={id} />
+                                ) : page === "test" && id ? (
+                                    <DeviceTest id={id} />
+                                ) : (
+                                    <DeviceList />
+                                )}
                             </PageError>
                         </div>
                     )}

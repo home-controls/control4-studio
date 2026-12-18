@@ -27,6 +27,8 @@ export type {StudioBlueprint};
 /** Reads and writes automations. */
 export interface Store {
     mode: "live" | "demo";
+    /** Home Assistant's version, as it said when Studio connected; undefined before then, and in the demo house. */
+    haVersion?(): string | undefined;
     /** What Home Assistant has now. */
     snapshot(): Promise<HaSnapshot>;
     /** An automation's stored config, read now. */
@@ -83,7 +85,13 @@ export function demoStore(
     bundledRemoteBlueprint = "",
     bundledAlertBlueprint = "",
     still?: number,
-): Store & {installedBlueprint: InstalledBlueprint; noteOpened(id: string): void; control4Updated(base: string): void} {
+): Store & {
+    installedBlueprint: InstalledBlueprint;
+    noteOpened(id: string): void;
+    control4Updated(base: string): void;
+    /** A press on a device's Control4 events entity, as Home Assistant tells it: the demo's untested device's (demo-test-device.ts). */
+    pressed(device: string, button: number, event: string): void;
+} {
     const snap = make();
     const listeners = new Set<(e: LiveEvent) => void>();
     const installed: Record<StudioBlueprint, string | undefined> = {
@@ -131,6 +139,9 @@ export function demoStore(
         },
         noteOpened(id) {
             opened = id;
+        },
+        pressed(device, button, event) {
+            for (const fn of listeners) fn({kind: "press", device, button, event});
         },
         // what a newer control4-z2m does for a house: the Control4 devices on that instance without their events entity get it
         control4Updated(base) {

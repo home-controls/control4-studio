@@ -28,6 +28,12 @@
  *     save (export-import.ts). POST api/import ({text, replace, apply}) reads one back: what it would change, and with
  *     `apply` the change. Its body may be as large as an export gets (IMPORT_MAX_BYTES), not the usual 1 MB.
  * GET api/alert-catalogue: c4_kp_led_notify's inputs, for the LED alerts on a device's page (api/devices/<id> lists them).
+ * GET api/report: for Report a problem, Studio's version, Home Assistant's, each Zigbee2MQTT's and its control4-z2m
+ *     release, and the server's last 200 warnings and errors (server-log.ts), cleaned of the names Home Assistant knows,
+ *     with those names for the page to clean its own part (report.ts). It answers without Home Assistant too.
+ * GET api/devices/<id>/test: Test this device, for a Control4 device Studio can't set up that is in Zigbee2MQTT: who it
+ *     is (Zigbee2MQTT's definition and exposes, the versions, its button positions), and the names its report must not
+ *     show (device-test.ts).
  * POST, each one past the guard in routes.ts (POST only, with the X-C4S header: a form on another site cannot send
  *     one). Any other request to the API that isn't a GET is refused there, so a new POST route is an entry in its table.
  * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/<name>/install, api/z2m/update.
@@ -36,6 +42,9 @@
  * POST api/devices/<id>/appearance: a device's finish and keycap engravings, kept by Studio (never in Home Assistant).
  * POST api/devices/<id>/setting: one of a device's own settings ({entity, value}), set in Home Assistant at once; it
  *     answers the state the device reported, and whether that is the value set.
+ * POST api/devices/<id>/test/ask ({question}): one read-only question (c4_get) to a device under Test this device, and its
+ *     answer; any question not on its fixed list is refused before anything is sent. POST api/devices/<id>/test/listen
+ *     ({button, gesture, ms}): what the device sends while its button is pressed (device-test.ts).
  */
 
 import fs from "node:fs";
@@ -48,6 +57,7 @@ import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
 import {gettingStarted} from "../model/getting-started";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
+import type {ServerReport} from "../model/problem-report";
 import {readRemoteRules} from "../model/remote-config";
 import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
 import {IMPORT_MAX_BYTES} from "../model/studio-export";
@@ -66,6 +76,8 @@ import {
 } from "./blueprint-backups";
 import {compareBlueprints} from "./blueprint-check";
 import {DEMO_LOOKS, demoSnapshot} from "./demo";
+import {demoTestDevices, demoUntested} from "./demo-test-device";
+import {deviceTests} from "./device-test";
 import {exportFile, exportName, importFile} from "./export-import";
 import {startBlueprint, startFacts} from "./getting-started";
 import {endpointFromEnv} from "./ha";
@@ -74,9 +86,11 @@ import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
 import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
+import {serverReport} from "./report";
 import {postRoute} from "./routes";
 import {recentRuns} from "./runs";
 import {configHash} from "./save";
+import {serverLog} from "./server-log";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {listUnsupported} from "./unsupported";
 import {demoZ2m} from "./z2m-demo";
@@ -139,12 +153,14 @@ if (Number.isNaN(demoAt)) throw new Error(`C4S_DEMO_AT is not a time: ${process.
 const demoHouse =
     !live && demo ? demoStore(() => demoSnapshot(fixtures as Inputs[], demoAt), bundledBlueprint, bundledRemote, bundledAlert, demoAt) : undefined;
 const store: Store | undefined = live ?? demoHouse;
+/** The demo house's Zigbee2MQTT instances and control4-z2m releases (made up). */
+const demoZigbee = demoHouse ? demoZ2m() : undefined;
 /** The Zigbee2MQTT page: control4-z2m on each instance, and updates (the demo house has made-up instances). */
 function makeUpdater(): Updater | undefined {
     if (live?.mqtt) return updater(live.mqtt, githubReleases());
-    if (!demoHouse) return undefined;
+    if (!demoHouse || !demoZigbee) return undefined;
     const house = demoHouse;
-    const d = demoZ2m();
+    const d = demoZigbee;
     const u = updater(d.mqtt, d.releases);
     // as in a house: once control4-z2m is put on an instance, its devices that had no Control4 events entity get one
     u.subscribe(() => {
@@ -155,6 +171,19 @@ function makeUpdater(): Updater | undefined {
     return u;
 }
 const z2m = makeUpdater();
+/**
+ * Test this device: Home Assistant's MQTT, or in the demo house its broker with the house's untested devices in front of
+ * it, whose KD120 answers and presses its buttons when Studio listens (demo-test-device.ts).
+ */
+function makeTests() {
+    if (live) return deviceTests({mqtt: live.mqtt, events: (fn) => live.subscribe(fn)});
+    if (!demoHouse || !demoZigbee) return deviceTests({mqtt: undefined});
+    const house = demoHouse;
+    const untested = demoUntested(demoSnapshot(fixtures as Inputs[], demoAt));
+    const mqtt = demoTestDevices(demoZigbee.mqtt, untested, (device, button, event) => house.pressed(device, button, event));
+    return deviceTests({mqtt, events: (fn) => house.subscribe?.(fn) ?? (() => {}), cue: (ieee, button, gesture) => mqtt.cue(ieee, button, gesture)});
+}
+const tests = makeTests();
 // the instances are heard of a moment after Studio starts listening: start now, so the first page finds them
 z2m?.overview().catch(() => {});
 /** What the Zigbee2MQTT page is told when Home Assistant gives Studio no MQTT. */
@@ -211,6 +240,24 @@ const installing = (blueprint: StudioBlueprint, at: string, replaced: string | u
     read: installedBlueprint,
 });
 
+/** How long api/report waits for Home Assistant or Zigbee2MQTT before it answers without them. */
+const REPORT_WAIT = 5_000;
+
+/** api/report (report.ts). What can't be read in time is left out, so a report can be made when Home Assistant is the problem. */
+async function report(): Promise<ServerReport> {
+    const inTime = <T>(p: Promise<T>) =>
+        Promise.race([p, new Promise<undefined>((done) => setTimeout(() => done(undefined), REPORT_WAIT).unref())]).catch(() => undefined);
+    const [snap, overview] = await Promise.all([store && inTime(store.snapshot()), z2m && inTime(z2m.overview())]);
+    return serverReport({
+        studio: __VERSION__,
+        mode: store?.mode ?? "none",
+        homeAssistant: store?.haVersion?.(),
+        snap,
+        zigbee2mqtt: overview,
+        log: serverLog.lines(),
+    });
+}
+
 /** Server-sent events: what the live store says, until the page goes away; a comment every 25 s keeps proxies open. */
 function events(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no"});
@@ -231,6 +278,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
     if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
     if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
+    if (method === "GET" && route === "report") return send(req, res, 200, await report());
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
 
@@ -323,6 +371,15 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
         const r = importFile({snap: await store.snapshot(), looks, backups, alertCatalogue}, body);
         return r.ok ? send(req, res, 200, r) : send(req, res, r.status, {error: r.error});
     }
+    if (post?.name === "testAsk") {
+        const r = await tests.ask(await store.snapshot(), of, await readBody(req));
+        return r.ok ? send(req, res, 200, r.value) : send(req, res, r.status, {error: r.error});
+    }
+
+    if (post?.name === "testListen") {
+        const r = await tests.listen(await store.snapshot(), of, await readBody(req));
+        return r.ok ? send(req, res, 200, r.value) : send(req, res, r.status, {error: r.error});
+    }
     // every POST route has its answer above: a new one in routes.ts doesn't compile until it has one here
     post satisfies undefined;
 
@@ -376,6 +433,12 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
         return send(req, res, 200, {entities});
+    }
+    const testing = /^devices\/([0-9a-f]{32})\/test$/.exec(route);
+    if (testing) {
+        const overview = z2m ? await z2m.overview().catch(() => undefined) : undefined;
+        const r = await tests.who(snap, testing[1], {studio: __VERSION__, homeAssistant: store.haVersion?.(), overview});
+        return r.ok ? send(req, res, 200, r.value) : send(req, res, r.status, {error: r.error});
     }
     const ran = /^devices\/([0-9a-f]{32})\/runs$/.exec(route);
     if (ran) {

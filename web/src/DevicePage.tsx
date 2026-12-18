@@ -47,6 +47,7 @@ import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 import {LedAlerts} from "./LedAlerts";
 import {LastPress, type Recent, RecentList, useRecent} from "./recent-runs";
+import {openReport} from "./report-problem";
 
 /** What a button's Targets may be: the domains c4_device's Targets selector takes. */
 const TARGET_DOMAINS = ["light", "switch", "fan", "input_boolean", "media_player", "humidifier", "siren", "remote"];
@@ -1037,6 +1038,11 @@ export function DevicePage({id}: {id: string}) {
                     {(changedThere || saveError?.includes("Reload")) && (
                         <button type="button" class="btn" onClick={() => load(true)}>
                             Reload
+                        </button>
+                    )}
+                    {saveError && !saveError.includes("Reload") && (
+                        <button type="button" class="btn" onClick={() => openReport(`Saving failed: ${saveError}`)}>
+                            Report a problem
                         </button>
                     )}
                     {unsaved && (

@@ -4,8 +4,9 @@
 // page, Recent with what its buttons last did, a change to a button and Save, an earlier version loaded and saved back, a
 // button's set-up copied onto another button and saved, a device's set-up copied onto another of its model, a
 // device drawn with the LED alert it shows, a receptacle's page with its one button, a remote's page, Studio's blueprint
-// installed and the earlier copy put back, what Studio keeps exported to a file and imported from it, and the Zigbee2MQTT
-// tab.
+// installed and the earlier copy put back, what Studio keeps exported to a file and imported from it, Report a problem
+// from a device's page, Test this device on the KD120 Studio can't set up (its report and its download), and the
+// Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
 // reports along the way: a console error, an uncaught exception, a request that fails or is answered 400 or above.
@@ -24,6 +25,7 @@ import {
     DEMO_OFFLINE,
     DEMO_RECEPTACLE,
     DEMO_REMOTE,
+    DEMO_UNTESTED,
     openDemo,
     until,
 } from "./browser.mjs";
@@ -485,6 +487,118 @@ const steps = [
             await see("the import to finish", withText(`${EXPORT_IMPORT} .import-done`, "Imported 1 change"));
             if ((await finish()) !== "Black") throw new Error("Imported, but the server doesn't have the finish back.");
             await see("the keypad drawn in Black again", drawnIn("black"));
+        },
+    ],
+    [
+        "Report a problem: the report, with no name of the house's in it, and its GitHub link",
+        async () => {
+            const {devices} = await api("devices");
+            const keypad = devices.find((d) => d.id === DEMO_KEYPAD);
+            const names = [...new Set(devices.flatMap((d) => [d.name, d.area]).filter(Boolean))];
+            const {version} = await api("meta");
+            await click("The keypad's card", q(`a[href="#/device/${DEMO_KEYPAD}"]`));
+            await see("the keypad's page", q(EDITING));
+            // an error the page didn't catch, naming the device and an address: the report keeps it, cleaned
+            await evaluate(`window.dispatchEvent(new ErrorEvent("error", {message: ${JSON.stringify(`Smoke: ${keypad.name} failed at 192.0.2.20`)}}))`);
+            await click("Report a problem, in the header", q(`header button[aria-label="Report a problem"]`));
+            const SHEET = ".dialog.report-sheet";
+            const text = `${q(`${SHEET} textarea.report-text`)}?.value`;
+            await see(
+                "the report, with Studio's version",
+                `${q(`${SHEET}:not([aria-busy="true"])`)} && ${text}?.includes("Control4 Studio ${version} (demo)")`,
+            );
+            const report = await evaluate(text);
+            const said = (what) => {
+                if (!report.includes(what)) throw new Error(`The report doesn't say "${what}":\n${report}`);
+            };
+            said(`Page: a device's page, ${keypad.model}`);
+            said("Smoke: device ");
+            said("failed at [ip]");
+            const named = names.filter((n) => report.toLowerCase().includes(n.toLowerCase()));
+            if (named.length) throw new Error(`The report names the house's ${named.join(", ")}:\n${report}`);
+            const link = await evaluate(`${q(`${SHEET} a.report-open`)}?.href`);
+            const url = new URL(link);
+            const form = Object.fromEntries(url.searchParams);
+            if (!link.startsWith("https://github.com/home-controls/control4-studio/issues/new?") || form.template !== "bug_report.yml" || link.length > 8000)
+                throw new Error(`Open on GitHub doesn't open the bug report form, or its link is too long (${link.length}): ${link.slice(0, 200)}`);
+            if (form.version !== version || form.device !== keypad.model || form.diagnostics !== report)
+                throw new Error(`The link's fields aren't the report's: ${JSON.stringify(form).slice(0, 400)}`);
+            await click("Cancel", withText(`${SHEET} .dialog-btns .btn`, "Cancel"));
+            await see("the report to close", `!${q(SHEET)}`);
+        },
+    ],
+    [
+        "Test this device: the KD120 answers, its button 1 is pressed and the rest skipped, and the report, its link and its download",
+        async () => {
+            const {devices, unsupported} = await api("devices");
+            const names = [...new Set([...devices, ...unsupported].flatMap((d) => [d.name, d.area]).filter(Boolean))];
+            await send("Page.navigate", {url: `${base}#/devices`});
+            const card = `a.test-device[href="#/test/${DEMO_UNTESTED}"]`;
+            await see("Test this device on the KD120's card, under Can't be set up here yet", `${q(`.cant-set-up ${card}`)}`);
+            await click("Test this device", q(card));
+            // 1. who it is, with its firmware asked
+            await see("who it is, with its firmware", `${withText(".test-who dd", "Keypad dimmer (untested)")} && ${withText(".test-who dd", "05 02 1c")}`);
+            await click("Next: ask it", withText(".test-who .btn", "Next: ask it"));
+            // 2. the questions, each answered
+            await click("Ask the questions", withText(".test-ask .btn.primary", "Ask the 19 questions"));
+            await see("every question answered", `${withText(".test-ask .btn.primary", "Next: press each button")} && !${q(".test-answer.unanswered")}`);
+            await click("Next: press each button", withText(".test-ask .btn.primary", "Next: press each button"));
+            // 3. button 1: a tap, a double-tap and a hold, each heard; then buttons 4, 5 and 6 skipped
+            for (const [gesture, ends, saw] of [
+                ["tap", "button_1_single", ".press-light"],
+                ["double", "button_1_double", ".press-nothing"],
+                ["hold", "button_1_hold_release", ".press-light"],
+            ]) {
+                const press = `.press-step[data-button="1"][data-gesture="${gesture}"]`;
+                await see(`button 1's ${gesture}`, q(press));
+                await click("Start", q(`${press} .press-start`));
+                await see(`what button 1's ${gesture} sent`, withText(`${press} .press-heard`, ends));
+                await click("what the light did", q(`${press} ${saw}`));
+            }
+            for (const button of [4, 5, 6]) {
+                await see(`button ${button}'s tap`, q(`.press-step[data-button="${button}"][data-gesture="tap"]`));
+                await click(`Skip button ${button}`, q(".press-skip"));
+            }
+            // 4. the report: its fields, with no name of the house's in them, and the link fills the form with them
+            await see("the report", q(".test-report textarea.test-presses-text"));
+            const field = (c) => evaluate(`${q(`.test-report .${c}`)}?.value`);
+            const report = {
+                model: await field("test-model"),
+                firmware: await field("test-firmware"),
+                versions: await field("test-versions"),
+                answers: await field("test-answers-text"),
+                presses: await field("test-presses-text"),
+            };
+            const said = (what, where) => {
+                if (!report[where].includes(what)) throw new Error(`The report's ${where} doesn't say "${what}":\n${report[where]}`);
+            };
+            said("C4-KD120", "model");
+            said("05 02 1c", "firmware");
+            said("Control4 Studio ", "versions");
+            said("c4.dmx.led 05 01: status 000", "answers");
+            said("Button 1, Tap: button_1_press", "presses");
+            said("Button 1, Hold: button_1_press", "presses");
+            said("the light did nothing", "presses");
+            said("Button 6: skipped", "presses");
+            const all = Object.values(report).join("\n");
+            const named = names.filter((n) => all.toLowerCase().includes(n.toLowerCase()));
+            if (named.length) throw new Error(`The report names the house's ${named.join(", ")}:\n${all}`);
+            const link = await evaluate(`${q(".test-report a.test-open")}?.href`);
+            const form = Object.fromEntries(new URL(link).searchParams);
+            if (!link.startsWith("https://github.com/home-controls/control4-studio/issues/new?") || form.template !== "device_test.yml" || link.length > 8000)
+                throw new Error(`Open on GitHub doesn't open the Device test form, or its link is too long (${link.length}): ${link.slice(0, 200)}`);
+            for (const [k, v] of Object.entries(report)) if (form[k] !== v) throw new Error(`The link's ${k} isn't the report's: ${form[k]?.slice(0, 200)}`);
+            // the download: the same, as a file
+            await send("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: downloads});
+            await click("Download", q(".test-report a.test-download"));
+            const saved = await until("the test to be saved as a file", () =>
+                fs.readdirSync(downloads).find((f) => /^control4-device-test-C4-KD120-.*\.json$/.test(f)),
+            );
+            const file = JSON.parse(fs.readFileSync(path.join(downloads, saved), "utf8"));
+            if (file.format !== "control4-studio-device-test" || file.report?.presses !== report.presses || file.presses?.length !== 3)
+                throw new Error(`The file saved isn't the test, with its report: ${JSON.stringify(file).slice(0, 400)}`);
+            await send("Page.navigate", {url: `${base}#/devices`});
+            await see("the device list again", q(card));
         },
     ],
     [

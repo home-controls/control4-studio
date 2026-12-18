@@ -17,9 +17,18 @@ Thanks for helping. Bug reports, ideas and pull requests are all welcome.
    headless Chrome, against the demo house), `Add-on: lint, base images`, `Image (amd64)` and `Image (aarch64)`
    (the image builds and starts), and `Repository: version, lint, workflows, privacy` (the version files, Ruff,
    zizmor, the privacy check). [docs/CODE_STYLE.md](docs/CODE_STYLE.md) has the rules and how to run each check.
-4. The maintainer reviews it and merges it.
+4. Claude reviews it ([claude-review.yml](.github/workflows/claude-review.yml)): comments on the lines that need
+   them, and a review that approves or asks for changes. A pull request into `main` from Claude or the maintainer
+   that Claude approves merges on its own once CI passes (auto-merge, squash), unless it changes a
+   [guarded path](.github/guarded-paths.txt): then it is labelled `needs-maintainer` and waits. Everything else, and
+   every pull request from a fork, the maintainer reviews and merges.
 
-Pull requests from forks run CI on GitHub's own runners, and only after the maintainer approves the run.
+Pull requests from forks run CI on GitHub's own runners, and only after the maintainer approves the run. Claude
+doesn't review them: a fork's run has no secrets.
+
+An issue labelled `claude-ready` Claude fixes itself ([claude-fix.yml](.github/workflows/claude-fix.yml)): a branch
+`claude/fix-<n>`, a test that fails without the fix, and a pull request that goes through the same CI and review. When
+the review asks for changes Claude takes another round, three at most; then it waits for the maintainer.
 
 ## Building and testing
 

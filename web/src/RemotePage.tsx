@@ -51,6 +51,7 @@ import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
 import {Chip, Empty, Seg, Toggle} from "./kit/ui";
 import {RemoteDrawing} from "./RemoteDrawing";
+import {openReport} from "./report-problem";
 
 /** Where the browser keeps a remote's unsaved changes (App.tsx removes them when a page that failed is reloaded without them). */
 export const draftKey = (id: string) => `c4s.remote-draft.${id}`;
@@ -1086,6 +1087,11 @@ export function RemotePage({id}: {id: string}) {
                     {(changedThere || saveError?.includes("Reload")) && (
                         <button type="button" class="btn" onClick={() => load(true)}>
                             Reload
+                        </button>
+                    )}
+                    {saveError && !saveError.includes("Reload") && (
+                        <button type="button" class="btn" onClick={() => openReport(`Saving failed: ${saveError}`)}>
+                            Report a problem
                         </button>
                     )}
                     {dirty && (
