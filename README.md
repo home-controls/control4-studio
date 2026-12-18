@@ -191,7 +191,8 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 | C4-SR250B | SR250 remote (not yet tried on a real one) |
 
 Any other Control4 device in Home Assistant is listed under **Can't be set up here yet**, with why. A device that has
-just joined is there too until its check-in names its model.
+just joined is there too until its check-in names its model. So is a Control4 device Home Assistant has through
+another integration (ZHA, the Control4 integration), unless it is the same device as one in Zigbee2MQTT.
 
 control4-z2m still marks its support for the models above that say "not yet tried on a real one" as untested. If one
 of them doesn't behave (a button does nothing, or the load doesn't follow), open an issue on

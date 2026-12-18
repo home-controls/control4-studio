@@ -10,7 +10,7 @@ import {demoSnapshot} from "../src/server/demo";
 import type {DeviceEntry, HaSnapshot} from "../src/server/inventory";
 import {listDevices} from "../src/server/inventory";
 import {listRemotes} from "../src/server/remotes";
-import {GENERIC_MODEL, listUnsupported, whyUnsupported} from "../src/server/unsupported";
+import {GENERIC_MODEL, listUnsupported, whyElsewhere, whyUnsupported} from "../src/server/unsupported";
 
 const ROOT = path.resolve(__dirname, "..");
 const fixtures: Inputs[] = JSON.parse(fs.readFileSync(path.join(ROOT, "test", "fixtures", "c4-device-automations.json"), "utf8"));
@@ -109,6 +109,61 @@ describe("the Control4 devices Studio can't set up", () => {
     it("take a Control4 model by its name when Home Assistant has no manufacturer for it", () => {
         const u = theOne(withDevice({id: "f".repeat(32), model_id: "C4-KD120", manufacturer: null, name: "Keypad dimmer"}), "f".repeat(32));
         expect(u?.model).toBe("C4-KD120");
+    });
+
+    describe("a Control4 device Home Assistant has through another integration (issue #119)", () => {
+        /** The demo house's first device's IEEE, as 00:0f:ff:… (ZHA's way of writing it). */
+        const colons = (snap: HaSnapshot) => snap.devices[0].identifiers[0][1].slice("zigbee2mqtt_0x".length).match(/../g)?.join(":") as string;
+        /** An entry ZHA keeps for a device, as Home Assistant lists it: no model_id, its model the device's own. */
+        const zha =
+            (id: string, ieee: string, extra: Partial<DeviceEntry> = {}) =>
+            (s: HaSnapshot) =>
+                s.devices.push({
+                    ...s.devices[0],
+                    id,
+                    identifiers: [["zha", ieee]],
+                    connections: [["zigbee", ieee]],
+                    model_id: null,
+                    model: "C4-APD120",
+                    manufacturer: "Control4",
+                    name_by_user: "Under Stairs",
+                    area_id: null,
+                    ...extra,
+                });
+
+        it("is left out when it is the same Zigbee device as one in Zigbee2MQTT, so no device shows twice", () => {
+            const snap = demoSnapshot(fixtures);
+            zha("1".repeat(32), colons(snap))(snap);
+            expect(theOne(snap, "1".repeat(32))).toBeUndefined();
+            expect(listDevices(snap).some((d) => d.id === snap.devices[0].id)).toBe(true);
+        });
+
+        it("is matched by its zigbee connection alone, however the IEEE is written", () => {
+            const snap = demoSnapshot(fixtures);
+            const ieee = colons(snap).toUpperCase();
+            zha("2".repeat(32), ieee, {identifiers: [["zha", "something else"]], connections: [["zigbee", ieee]]})(snap);
+            expect(theOne(snap, "2".repeat(32))).toBeUndefined();
+        });
+
+        it("is listed when no device in Zigbee2MQTT is it, and says which integration it is in", () => {
+            const snap = demoSnapshot(fixtures);
+            zha("3".repeat(32), "00:0f:ff:00:00:12:34:56")(snap);
+            expect(theOne(snap, "3".repeat(32))).toEqual({
+                id: "3".repeat(32),
+                name: "Under Stairs",
+                area: null,
+                model: "C4-APD120",
+                reportedModel: null,
+                why: whyElsewhere("ZHA"),
+            });
+        });
+
+        it("is listed when it has no IEEE at all (the Control4 integration), and says so", () => {
+            const snap = withDevice({id: "4".repeat(32), identifiers: [["control4", "123"]], model_id: null, model: "C4-APD120", name: "Under Stairs"});
+            expect(theOne(snap, "4".repeat(32))?.why).toBe(
+                "Home Assistant has it through the Control4 integration, not Zigbee2MQTT, and Studio sets up the devices control4-z2m runs. If it has moved to Zigbee2MQTT, this entry is left over: delete it in Home Assistant.",
+            );
+        });
     });
 
     it("say plainly when neither control4-z2m nor Studio knows a model", () => {

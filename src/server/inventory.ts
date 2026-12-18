@@ -32,6 +32,8 @@ export interface DeviceEntry {
     manufacturer: string | null;
     area_id: string | null;
     identifiers: [string, string][];
+    /** Its network connections: ZHA, for one, gives a Zigbee device's IEEE as ["zigbee", "00:0f:ff:…"]. */
+    connections?: [string, string][];
 }
 
 /** An area registry entry. */

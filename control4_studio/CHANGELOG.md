@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.4
+
+A device that moved to Zigbee2MQTT no longer shows twice, and a keypad tap can mean 100 %.
+
+- **No device twice in the list.** A Control4 device that Home Assistant also kept from another integration, such as
+  ZHA before it moved to Zigbee2MQTT, showed both where it belongs and under **Can't be set up here yet**, as a model
+  Studio "can't set up yet" though it can. The entry left behind is now known by its Zigbee address and left out.
+  A Control4 device Home Assistant has only through another integration is still listed there, now saying which one
+  and that Studio sets up the devices control4-z2m runs.
+- **Tap goes to full** (c4_device, in Dimming, off unless you turn it on). A tap that turns lights on brings them to
+  100 %, not their last brightness or the Day level; a Toggle tap on lights that are on but dimmed brings them up to
+  100 % instead of turning them off, and the next tap turns them off. While Night dim is on, the night level stands
+  for 100 %. Install Studio's copy of the c4_device blueprint (the banner offers it) to use it.
+
 ## 0.8.3
 
 Three more Control4 devices can be set up: the forward phase dimmer, the dimmable outlet and the switched receptacle.
