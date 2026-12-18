@@ -1,0 +1,50 @@
+name: Device test
+description: A Control4 device Studio can't set up yet, and how it behaved in Studio's Test this device
+labels: ["new-device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Studio's **Test this device** (on the device's card under "Can't be set up here yet") fills
+        this in: what the device is, its answers to Studio's read-only questions, and what each button press sent. Studio
+        has taken names, IEEE and IP addresses out; check it before you submit, and remove anything you'd rather not share.
+
+        A photo of the device straight on, and one of its label if you can get at it, helps Studio draw it: drop them in
+        the notes.
+  - type: input
+    id: model
+    attributes:
+      label: The device's model
+      description: As Home Assistant shows it, and the model its check-in named if that differs.
+      placeholder: "C4-KD120"
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Its firmware
+      description: Its answer to c4.sy.fwv, or Zigbee2MQTT's software build.
+  - type: input
+    id: versions
+    attributes:
+      label: Control4 Studio, Home Assistant, Zigbee2MQTT and control4-z2m versions
+      placeholder: "Control4 Studio 0.9.0, Home Assistant 2026.12.1, Zigbee2MQTT 2.14.3, control4-z2m 0.6.0"
+    validations:
+      required: true
+  - type: textarea
+    id: answers
+    attributes:
+      label: What it answered
+      description: Zigbee2MQTT's definition and what it exposes, then each read-only question (c4_get) and the device's answer.
+      render: text
+  - type: textarea
+    id: presses
+    attributes:
+      label: What each press sent
+      description: For each button, a tap, a double-tap and a hold of 3 seconds; what arrived and whether the light did anything.
+      render: text
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else you noticed
+      description: What the LEDs did, how the light dimmed while a button was held, photos of the device and its label.

@@ -6,7 +6,8 @@
  *
  * The link opens the bug report form (.github/ISSUE_TEMPLATE/bug_report.yml) with its fields filled by their ids.
  * GitHub takes a link of about 8 KB: a report that is longer goes in the link up to a line that fits, with a last line
- * asking for the rest to be pasted, and the rest is handed back for the page's Copy the rest.
+ * asking for the rest to be pasted, and the rest is handed back for the page's Copy the rest. formLink does the same for
+ * any of the repository's issue forms: Test this device fills the Device test form with it (device-test.ts).
  */
 
 import {cleanText, type NameTable} from "./report-clean";
@@ -95,8 +96,22 @@ export interface IssueFields {
     diagnostics: string;
 }
 
-const linkOf = (f: IssueFields) => {
-    const q = new URLSearchParams({template: "bug_report.yml"});
+/**
+ * One of this repository's issue forms, as a link fills it: the form's file in .github/ISSUE_TEMPLATE, the two fields a
+ * link too long is cut in (the one cut first, then the one cut when even without the first the link is too long), and
+ * the last line of a field cut to fit.
+ */
+export interface IssueForm<F extends Record<keyof F, string>> {
+    template: string;
+    cut: readonly [first: keyof F & string, then: keyof F & string];
+    pasteTheRest: string;
+}
+
+/** The bug report form (.github/ISSUE_TEMPLATE/bug_report.yml), which Report a problem fills. */
+export const BUG_REPORT: IssueForm<IssueFields> = {template: "bug_report.yml", cut: ["diagnostics", "what"], pasteTheRest: PASTE_THE_REST};
+
+const linkOf = (template: string, f: Record<string, string>) => {
+    const q = new URLSearchParams({template});
     for (const [k, v] of Object.entries(f)) if (v) q.set(k, v);
     return `${NEW_ISSUE}?${q}`;
 };
@@ -114,30 +129,41 @@ function longestStart(text: string, fits: (start: string) => boolean): number {
 }
 
 /**
- * The link that opens the bug report form with `fields` filled in, no longer than `max`, and what didn't fit in it
- * (empty when everything did). The diagnostics are cut at the end of a line where one fits, and end with
- * PASTE_THE_REST; when even `what` is too long for the link, it is cut too, and the rest starts with what's left of it.
+ * The link that opens `form` with `fields` filled in, no longer than `max`, and what didn't fit in it (empty when
+ * everything did). The form's first field to cut is cut at the end of a line where one fits, and ends with the form's
+ * paste-the-rest line; when even without it the link is too long, the second is cut too, the first is left as only that
+ * line, and the rest starts with what's left of the second, then the whole of the first.
  */
-export function issueLink(fields: IssueFields, max = LINK_MAX): {url: string; rest: string} {
-    const whole = linkOf(fields);
+export function formLink<F extends Record<keyof F, string>>(form: IssueForm<F>, fields: F, max = LINK_MAX): {url: string; rest: string} {
+    const [first, then] = form.cut;
+    const whole = linkOf(form.template, fields);
     if (whole.length <= max) return {url: whole, rest: ""};
     const cut = (text: string, n: number) => {
         // at a line's end when one is in the second half of what fits
         const end = text.lastIndexOf("\n", n);
         return end > n / 2 ? end : n;
     };
-    const withDiagnostics = (d: string) => linkOf({...fields, diagnostics: `${d}${d ? "\n" : ""}${PASTE_THE_REST}`});
-    const n = longestStart(fields.diagnostics, (d) => withDiagnostics(d).length <= max);
-    if (withDiagnostics("").length <= max) {
-        const at = cut(fields.diagnostics, n);
-        return {url: withDiagnostics(fields.diagnostics.slice(0, at)), rest: fields.diagnostics.slice(at).replace(/^\n/, "")};
+    const withFirst = (d: string) => linkOf(form.template, {...fields, [first]: `${d}${d ? "\n" : ""}${form.pasteTheRest}`});
+    const n = longestStart(fields[first], (d) => withFirst(d).length <= max);
+    if (withFirst("").length <= max) {
+        const at = cut(fields[first], n);
+        return {url: withFirst(fields[first].slice(0, at)), rest: fields[first].slice(at).replace(/^\n/, "")};
     }
-    // what happened is too long on its own: it is cut, and all the diagnostics go in the rest
-    const withWhat = (w: string) => linkOf({...fields, what: w, diagnostics: PASTE_THE_REST});
+    // the second is too long on its own: it is cut, and all of the first goes in the rest
+    const withThen = (w: string) => linkOf(form.template, {...fields, [then]: w, [first]: form.pasteTheRest});
     const at = cut(
-        fields.what,
-        longestStart(fields.what, (w) => withWhat(w).length <= max),
+        fields[then],
+        longestStart(fields[then], (w) => withThen(w).length <= max),
     );
-    const restOfWhat = fields.what.slice(at).replace(/^\n/, "");
-    return {url: withWhat(fields.what.slice(0, at)), rest: [restOfWhat, fields.diagnostics].filter(Boolean).join("\n\n")};
+    const restOfThen = fields[then].slice(at).replace(/^\n/, "");
+    return {url: withThen(fields[then].slice(0, at)), rest: [restOfThen, fields[first]].filter(Boolean).join("\n\n")};
+}
+
+/**
+ * The link that opens the bug report form with `fields` filled in, no longer than `max`, and what didn't fit in it
+ * (empty when everything did). The diagnostics are cut at the end of a line where one fits, and end with
+ * PASTE_THE_REST; when even `what` is too long for the link, it is cut too, and the rest starts with what's left of it.
+ */
+export function issueLink(fields: IssueFields, max = LINK_MAX): {url: string; rest: string} {
+    return formLink(BUG_REPORT, fields, max);
 }
