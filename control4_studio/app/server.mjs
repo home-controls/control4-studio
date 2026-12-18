@@ -18286,6 +18286,8 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
 
 // src/server/main.ts
 var INGRESS_PROXY = "172.30.32.2";
+var HEALTH_PATH = "/healthz";
+var LOOPBACK = /* @__PURE__ */ new Set(["127.0.0.1", "::1"]);
 var PORT = Number(process.env.PORT ?? 8099);
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
 var here = path4.dirname(fileURLToPath(import.meta.url));
@@ -18573,6 +18575,7 @@ function serveStatic(req, urlPath, res) {
 }
 var server = http.createServer((req, res) => {
   const remote = (req.socket.remoteAddress ?? "").replace(/^::ffff:/, "");
+  if (req.url === HEALTH_PATH && LOOPBACK.has(remote)) return sendBody(req, res, 200, "text/plain", "ok\n", "no-store");
   if (inAddon && remote !== INGRESS_PROXY) return refuse(req, res, 403, "Open Control4 Studio from Home Assistant's sidebar.");
   try {
     const url = new URL(req.url ?? "/", "http://localhost");
