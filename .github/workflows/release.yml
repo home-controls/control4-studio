@@ -12,13 +12,17 @@
 #      prerelease branch states, so Home Assistant finds it. latest follows releases only.
 #   4. waits for the maintainer's approval, checks that Home Assistant can pull both images (without signing in), and
 #      makes the GitHub release from the changelog. The wait is a repository setting, not this file: environment
-#      "release" with a required reviewer (docs/RELEASING.md, "Set up once", says how to set it and check it). Without
-#      the reviewer nothing waits, and a tag publishes as soon as CI passes.
+#      "release-candidate" for a vX.Y.Z-rcN tag and "production" for a vX.Y.Z tag, each with the maintainer as its
+#      required reviewer (docs/RELEASING.md, "Set up once", says how to set them and check them). The first job
+#      refuses a tag whose environment has no required reviewer, which would publish without waiting.
 #   5. moves the branches Home Assistant's add-on store follows (it installs from a branch, never a GitHub release):
 #      stable to a release's commit; prerelease to every release's and release candidate's commit, with the add-on's
 #      version set to the candidate's own (tools/ha-channels.mjs). Added in Home Assistant as
 #      https://github.com/home-controls/control4-studio#stable or #prerelease.
-# Run by hand (Actions, Release, Run workflow) it is a dry run: it checks and builds everything and publishes nothing.
+# Run by hand (Actions, Release, Run workflow) on a branch it is a dry run: it checks and builds everything and
+# publishes nothing. Run on a v* tag (Use workflow from: the tag) it is that tag's release, as if the tag had just been
+# pushed: the release agent (claude-release.yml) starts it that way, because a tag it makes with GITHUB_TOKEN starts no
+# workflow by itself.
 name: Release
 
 on:
@@ -42,10 +46,12 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read # the publish environment's protection rules
     outputs:
       version: ${{ steps.v.outputs.version }}
       image: ${{ steps.v.outputs.image }}
       publish: ${{ steps.v.outputs.publish }}
+      environment: ${{ steps.v.outputs.environment }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,6 +74,21 @@ jobs:
             version=$(python3 tools/release_info.py)
             publish=false
           fi
+          # A release candidate deploys to release-candidate, a release to production: each waits for its required
+          # reviewer. GitHub makes an environment a workflow names if it doesn't exist, with no reviewer, so a tag is
+          # refused here unless its environment has one.
+          case "$version" in
+            *-rc*) environment=release-candidate ;;
+            *) environment=production ;;
+          esac
+          if [ "$publish" = true ]; then
+            reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment" --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' 2>/dev/null) || reviewers=0
+            case "$reviewers" in "" | *[!0-9]*) reviewers=0 ;; esac
+            if [ "$reviewers" -eq 0 ]; then
+              echo "::error::the $environment environment has no required reviewer (or doesn't exist), so $GITHUB_REF_NAME would publish without the maintainer's approval: set it up (docs/RELEASING.md, Set up once), then re-run"
+              exit 1
+            fi
+          fi
           image=$(sed -n 's/^image: *//p' "$ADDON/config.yaml")
           case "$image" in
             "" | ghcr.io/*/{arch}-*) ;;
@@ -77,6 +98,7 @@ jobs:
             echo "version=$version"
             echo "image=$image"
             echo "publish=$publish"
+            echo "environment=$environment"
           } >> "$GITHUB_OUTPUT"
           echo "$TITLE $version ($([ "$publish" = true ] && echo release || echo dry run)$([ -z "$image" ] && echo ', no images: config.yaml names none'))" >> "$GITHUB_STEP_SUMMARY"
 
@@ -169,9 +191,10 @@ jobs:
     # the image job is skipped while config.yaml names no image
     if: always() && needs.info.outputs.publish == 'true' && needs.ci.result == 'success' && (needs.image.result == 'success' || needs.image.result == 'skipped')
     runs-on: ubuntu-24.04
-    # The approval is this environment's setting (Settings, Environments, release): the maintainer as its required
-    # reviewer, and only v* tags may deploy to it. Where it has no reviewer, this job runs without waiting.
-    environment: release
+    # The approval is this environment's setting (Settings, Environments, release-candidate and production): the
+    # maintainer as its required reviewer, and only v* tags may deploy to it. The first job refuses a tag whose
+    # environment has no reviewer: this job would run without waiting.
+    environment: ${{ needs.info.outputs.environment }}
     permissions:
       contents: write # make the release, and push the stable and prerelease branches
     env:
