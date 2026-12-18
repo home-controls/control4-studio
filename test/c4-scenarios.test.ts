@@ -625,7 +625,9 @@ describe("c4-scenarios button config", () => {
             hold: true,
             tapStep: 20,
             dimFloor: 10,
+            tapFull: false,
         });
+        expect(buttonConfig({...INPUT, tap_full: true}, 1)).toMatchObject({tapFull: true});
         expect(buttonConfig({b1_action: [{action: "script.x"}]}, 1)).toMatchObject({custom: true, multi: false});
         expect(buttonConfig(INPUT, 2)).toMatchObject({targets: ["light.hanging"], mode: "brighten", multi: false});
         expect(buttonConfig({}, 1)).toMatchObject({targets: [], mode: "toggle", response: "auto", tapStep: 10, dimFloor: 10});
@@ -681,6 +683,14 @@ describe("c4-scenarios early commit", () => {
         expect(towardOn(button(mode as string), anyOn as boolean)).toBe(want);
     });
 
+    it("with Tap goes to full, takes a Toggle short of full as toward ON, and nothing else", () => {
+        expect(towardOn(button("toggle", {tapFull: true}), true, true)).toBe(true);
+        expect(towardOn(button("toggle", {tapFull: true}), true, false)).toBe(false);
+        expect(towardOn(button("toggle"), true, true)).toBe(false);
+        expect(towardOn(button("room_master", {tapFull: true}), true, true)).toBe(false);
+        expect(towardOn(button("toggle", {tapFull: true, custom: true}), true, true)).toBe(false);
+    });
+
     it("takes a custom tap action as toward OFF, whatever the mode", () => {
         expect(towardOn(button("on", {custom: true}), false)).toBe(false);
     });
@@ -703,6 +713,15 @@ describe("c4-scenarios early commit", () => {
             ]);
         }
         expect(starts(button("off"))).toEqual([{label: "", calls: [prepareCall(button("off"))]}]);
+    });
+
+    it("with Tap goes to full, taps a Toggle from its first light on at full, where the tap is still toward OFF", () => {
+        const off = {domain: "homeassistant", service: "turn_off", service_data: {entity_id: ["light.a", "light.b"]}};
+        expect(starts(button("toggle", {tapFull: true}))).toEqual([
+            {label: "from all off", calls: [off]},
+            {label: "from some on at full", calls: [off, {domain: "light", service: "turn_on", service_data: {entity_id: ["light.a"], brightness: 255}}]},
+        ]);
+        expect(starts(button("room_master", {tapFull: true}))[1].label).toBe("from some on");
     });
 
     it("finds the entities an action names, wherever it names them", () => {
