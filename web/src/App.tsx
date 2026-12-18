@@ -1,5 +1,5 @@
 // The page: the Home Controls shell (Control4 Studio's logo and name, the Devices and Zigbee2MQTT tabs, status on the
-// right), then the device list, one device, one remote, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
+// right, and Report a problem), then the device list, one device, one remote, or the Zigbee2MQTT instances. At start it reads the list, the entities for the pickers, and listens to the live events.
 // A page that throws while it draws shows what went wrong in its place (PageError), under the same top bar.
 import {useEffect, useState} from "preact/hooks";
 import {
@@ -32,6 +32,7 @@ import {type NavItem, Pill, Shell, Splash} from "./kit/shell";
 import {toast} from "./kit/toast";
 import {PageError} from "./PageError";
 import {RemotePage, draftKey as remoteDraftKey} from "./RemotePage";
+import {openReport} from "./report-problem";
 import {Zigbee2mqttPage} from "./Zigbee2mqttPage";
 
 /** The tabs; Zigbee2MQTT counts the instances on an older control4-z2m release than the newest. */
@@ -85,6 +86,15 @@ export function App({embedded}: {embedded: boolean}) {
                         }}
                     >
                         <Icon name="refresh" size={18} />
+                    </button>
+                    <button
+                        type="button"
+                        class="icon-btn"
+                        aria-label="Report a problem"
+                        title="Report a problem: see what it would say, then open it on GitHub"
+                        onClick={() => openReport()}
+                    >
+                        <Icon name="alert" size={18} />
                     </button>
                 </>
             }

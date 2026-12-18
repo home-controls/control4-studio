@@ -28,6 +28,9 @@
  *     save (export-import.ts). POST api/import ({text, replace, apply}) reads one back: what it would change, and with
  *     `apply` the change. Its body may be as large as an export gets (IMPORT_MAX_BYTES), not the usual 1 MB.
  * GET api/alert-catalogue: c4_kp_led_notify's inputs, for the LED alerts on a device's page (api/devices/<id> lists them).
+ * GET api/report: for Report a problem, Studio's version, Home Assistant's, each Zigbee2MQTT's and its control4-z2m
+ *     release, and the server's last 200 warnings and errors (server-log.ts), cleaned of the names Home Assistant knows,
+ *     with those names for the page to clean its own part (report.ts). It answers without Home Assistant too.
  * POST, each one past the guard in routes.ts (POST only, with the X-C4S header: a form on another site cannot send
  *     one). Any other request to the API that isn't a GET is refused there, so a new POST route is an entry in its table.
  * POST api/devices/<id>/save, api/remotes/<id>/save, api/blueprint/install, api/blueprints/<name>/install, api/z2m/update.
@@ -48,6 +51,7 @@ import {readCatalogue} from "../model/catalogue";
 import type {Inputs} from "../model/device-config";
 import {gettingStarted} from "../model/getting-started";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
+import type {ServerReport} from "../model/problem-report";
 import {readRemoteRules} from "../model/remote-config";
 import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
 import {IMPORT_MAX_BYTES} from "../model/studio-export";
@@ -74,9 +78,11 @@ import {alertsOf, removeAlert, saveAlert} from "./led-alerts";
 import {type LiveStore, liveStore} from "./live";
 import {movePlan, olderAutomationsOf, olderDefaults} from "./remote-move";
 import {listRemotes, remoteDetail, remotePreviews} from "./remotes";
+import {serverReport} from "./report";
 import {postRoute} from "./routes";
 import {recentRuns} from "./runs";
 import {configHash} from "./save";
+import {serverLog} from "./server-log";
 import {demoStore, type InstalledBlueprint, type Store, type StudioBlueprint, saveDevice, saveRemote, setDeviceSetting} from "./store";
 import {listUnsupported} from "./unsupported";
 import {demoZ2m} from "./z2m-demo";
@@ -205,6 +211,24 @@ const installing = (blueprint: StudioBlueprint, at: string, replaced: string | u
     read: installedBlueprint,
 });
 
+/** How long api/report waits for Home Assistant or Zigbee2MQTT before it answers without them. */
+const REPORT_WAIT = 5_000;
+
+/** api/report (report.ts). What can't be read in time is left out, so a report can be made when Home Assistant is the problem. */
+async function report(): Promise<ServerReport> {
+    const inTime = <T>(p: Promise<T>) =>
+        Promise.race([p, new Promise<undefined>((done) => setTimeout(() => done(undefined), REPORT_WAIT).unref())]).catch(() => undefined);
+    const [snap, overview] = await Promise.all([store && inTime(store.snapshot()), z2m && inTime(z2m.overview())]);
+    return serverReport({
+        studio: __VERSION__,
+        mode: store?.mode ?? "none",
+        homeAssistant: store?.haVersion?.(),
+        snap,
+        zigbee2mqtt: overview,
+        log: serverLog.lines(),
+    });
+}
+
 /** Server-sent events: what the live store says, until the page goes away; a comment every 25 s keeps proxies open. */
 function events(req: http.IncomingMessage, res: http.ServerResponse) {
     res.writeHead(200, {"Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive", "X-Accel-Buffering": "no"});
@@ -225,6 +249,7 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (method === "GET" && route === "catalogue") return send(req, res, 200, catalogueJson);
     if (method === "GET" && route === "remote-catalogue") return send(req, res, 200, remoteCatalogueJson);
     if (method === "GET" && route === "alert-catalogue") return send(req, res, 200, alertCatalogueJson);
+    if (method === "GET" && route === "report") return send(req, res, 200, await report());
     if (!store) return send(req, res, 503, {error: "No Home Assistant: run inside the add-on, set HA_URL and HA_TOKEN, or start with --demo."});
     if (method === "GET" && route === "events") return events(req, res);
 
