@@ -94,37 +94,45 @@ done
 Set up, each prints the maintainer as the one reviewer and `"custom_branch_policies":true`, then
 `[{"name":"v*","type":"tag"}]`.
 
-### The agent's tags: the ruleset
+### The agent's tags: a deploy key
 
-The ruleset `release-tags-admins-create` lets only admins create `v*` tags. The agent creates them with the
-workflow's own token, so GitHub Actions (the app, id 15368) joins admins as a bypass actor. This is the whole ruleset
-as it should be: a `PUT` replaces it, so every field is here.
+The ruleset `release-tags-admins-create` lets only admins create `v*` tags. GitHub doesn't let GitHub Actions be an
+exception in a repository's ruleset, so the agent pushes its tags with a **deploy key** instead: a key with write
+access to this repository alone, whose private half is the `RELEASE_TAG_KEY` secret of the `release-tagging`
+environment. That environment lets only `main` use it, so only the tag step of `claude-release.yml` as merged on
+`main` can read it. A push made with a deploy key starts Release, as a tag pushed by hand does.
+
+Run as the maintainer, in a folder of your own (the key goes nowhere but GitHub):
 
 ```sh
-gh api -X PUT repos/home-controls/control4-studio/rulesets/28321069 --input - <<'EOF'
-{
-  "name": "release-tags-admins-create",
-  "target": "tag",
-  "enforcement": "active",
-  "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
-  "rules": [{"type": "creation"}],
-  "bypass_actors": [
-    {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"},
-    {"actor_id": 15368, "actor_type": "Integration", "bypass_mode": "always"}
-  ]
-}
-EOF
-gh api repos/home-controls/control4-studio/rulesets/28321069 --jq '.bypass_actors'
+ssh-keygen -t ed25519 -N "" -C "control4-studio release tags" -f release-tag-key
+gh repo deploy-key add release-tag-key.pub -R home-controls/control4-studio --allow-write --title "Release agent: v* tags"
+gh secret set RELEASE_TAG_KEY -R home-controls/control4-studio --env release-tagging < release-tag-key
+rm release-tag-key release-tag-key.pub
 ```
 
-`release-tags-immutable` stays as it is: no tag, the agent's included, can be moved or deleted.
+The environment and the ruleset's exception for deploy keys (made once, by an admin):
 
-Why GitHub Actions and not the Claude GitHub App: the tags come from plain steps in `claude-release.yml`, not
-from a Claude session. The agents' Claude sessions act with the Claude app's token, and they read text from the
-public: with the app as the bypass, a session talked into it could make a release tag. With GitHub Actions as the
-bypass, only a workflow run with `contents: write` can: on `main` workflows are guarded paths, and a branch's
-workflow runs only once someone with write access pushes it. Either way nothing is published without the
-maintainer's approval, and a stray tag costs a version number, not a release.
+```sh
+echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+  gh api -X PUT repos/home-controls/control4-studio/environments/release-tagging --input -
+gh api -X POST repos/home-controls/control4-studio/environments/release-tagging/deployment-branch-policies \
+  -f name=main -f type=branch
+echo '{"name":"release-tags-admins-create","target":"tag","enforcement":"active",
+  "conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":[]}},
+  "rules":[{"type":"creation"}],
+  "bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"always"},
+                   {"actor_type":"DeployKey","bypass_mode":"always"}]}' |
+  gh api -X PUT repos/home-controls/control4-studio/rulesets/28321069 --input -
+```
+
+`release-tags-immutable` stays as it is: no tag, the agent's included, can be moved or deleted. The `main` ruleset
+has no exception, so the key can't push to `main` either.
+
+Why not the Claude GitHub App: the agents' Claude sessions act with its token and read text from the public, and the
+fix agent runs code it wrote; with the app as the exception, a session talked into it could make a release tag. The
+deploy key is read only by a plain step, on `main`. Either way nothing is published without the maintainer's
+approval, and a stray tag costs a version number, not a release.
 
 ### The agent's secret
 
