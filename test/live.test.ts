@@ -117,7 +117,7 @@ function fakeHa(o: {remote?: boolean; others?: boolean; alert?: boolean} = {}) {
             queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify({type: "result", id: msg.id, success: true, result})}));
         switch (msg.type) {
             case "auth":
-                return queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify({type: "auth_ok"})}));
+                return queueMicrotask(() => socket?.onmessage?.({data: JSON.stringify({type: "auth_ok", ha_version: "2026.12.1"})}));
             case "subscribe_events":
                 subs.set(String(msg.event_type), Number(msg.id));
                 return reply(null);
@@ -479,6 +479,20 @@ describe("the live store", () => {
         await vi.advanceTimersByTimeAsync(1_100);
         expect(ha.socket).not.toBe(first);
         expect((await store.snapshot()).automations).toHaveLength(1);
+        store.close();
+    });
+
+    it("says Home Assistant's version once connected, and warns when the connection drops (Report a problem keeps warnings)", async () => {
+        vi.useFakeTimers();
+        const ha = fakeHa();
+        const warned: string[] = [];
+        const store = liveStore(ep, {...ha.deps, warn: (line) => warned.push(line)});
+        expect(store.haVersion?.()).toBeUndefined();
+        await vi.waitFor(() => store.snapshot());
+        expect(store.haVersion?.()).toBe("2026.12.1");
+        ha.socket?.close();
+        await vi.advanceTimersByTimeAsync(1_100);
+        expect(warned).toEqual(["Control4 Studio: connection to Home Assistant lost; trying again in 1 s"]);
         store.close();
     });
 });

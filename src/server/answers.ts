@@ -5,11 +5,14 @@
  * Every answer of 400 or more is one line in the log: the method, the path (never its query), the status and what the
  * request was told. Nothing of a request's body or headers is logged. An error a route throws is logged as it is
  * answered: 502, as Home Assistant failing has always been, with the stack when it is not one of Studio's own messages.
- * A body over the limit answers 413; one that isn't JSON, or an address that can't be read, answers 400.
+ * A body over the limit answers 413; one that isn't JSON, or an address that can't be read, answers 400. Each line is
+ * kept for Report a problem too (server-log.ts): under 500 as a warning, else as an error.
  */
 
 import type http from "node:http";
 import {gzipSync} from "node:zlib";
+
+import {logWarning, serverLog} from "./server-log";
 
 /** The largest request body the server reads: a device's set-up is a few kilobytes. */
 export const MAX_BODY = 1_000_000;
@@ -57,6 +60,9 @@ export function sendFile(req: http.IncomingMessage, res: http.ServerResponse, na
 const sendJson = (req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown) =>
     sendBody(req, res, status, "application/json", typeof body === "string" ? body : JSON.stringify(body), "no-store");
 
+/** How many lines of an error, with its stack, Report a problem keeps (server-log.ts). */
+const STACK_LINES = 12;
+
 /** Whether a thrown error is one of Studio's own messages (a plain Error: Home Assistant refused, not connected), so its stack says nothing more. */
 const isOwnMessage = (e: unknown) => e instanceof Error && e.constructor === Error;
 
@@ -68,11 +74,15 @@ const isOwnMessage = (e: unknown) => e instanceof Error && e.constructor === Err
 export function logFailure(req: http.IncomingMessage, status: number, message: string, thrown?: unknown) {
     const path = (req.url ?? "/").split("?")[0];
     const line = `Control4 Studio: ${req.method ?? "GET"} ${path} ${thrown === undefined ? "answered" : "failed"} ${status}: ${message}`;
-    if (status < 500) return console.log(line);
-    console.error(line);
-    if (thrown === undefined || isOwnMessage(thrown)) return;
-    if (thrown instanceof Error && thrown.stack) console.error(thrown.stack);
-    if (thrown instanceof Error && thrown.cause !== undefined) console.error(`  caused by: ${String(thrown.cause)}`);
+    if (status < 500) return logWarning(line);
+    const more: string[] = [];
+    if (thrown instanceof Error && !isOwnMessage(thrown)) {
+        if (thrown.stack) more.push(thrown.stack);
+        if (thrown.cause !== undefined) more.push(`  caused by: ${String(thrown.cause)}`);
+    }
+    for (const l of [line, ...more]) console.error(l);
+    // Report a problem keeps it with the start of its stack
+    serverLog.add("error", [line, ...more].join("\n").split("\n").slice(0, STACK_LINES).join("\n"));
 }
 
 /** The text of an answer that failed: its `error`, as every such answer has. */
