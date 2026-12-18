@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0
+
+Tell us when something goes wrong, and test a Control4 device Studio can't set up yet, from Studio itself.
+
+- **Report a problem.** The new button in the header, and the one on an error or a failed save, gathers what a bug
+  report needs: Studio's, Home Assistant's, Zigbee2MQTT's and control4-z2m's versions, the page and device you were
+  on, and Studio's recent warnings and errors. It takes out private data first (names of devices, areas and people
+  become `device 1`, `area 2`; Zigbee addresses keep their last four digits; IP addresses, web addresses and tokens go),
+  shows you every word, and lets you change it. Nothing is sent until you press **Open on GitHub**, which opens a bug
+  report filled in with it.
+- **Test this device.** A Control4 device under **Can't be set up here yet** that runs on Zigbee2MQTT now has
+  **Test this device**: Studio asks it read-only questions (its firmware, its buttons and LEDs), then asks you to tap,
+  double-tap and hold each button and records what the device sends. The result is a device report, cleaned the same
+  way, that you can open on GitHub or download. It never changes a setting on the device. With a report, support for
+  the model can be added.
+- **Behind the scenes:** the repository now has Claude review pull requests, triage and fix issues, audit the code and
+  prepare releases; every release still waits for the maintainer's approval before it reaches Home Assistant.
+
 ## 0.8.4
 
 A device that moved to Zigbee2MQTT no longer shows twice, and a keypad tap can mean 100 %.
