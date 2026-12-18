@@ -347,6 +347,47 @@ jobs:
             [ -n "$by" ] || echo "::warning::Claude approved, and auto-merge was allowed, but it isn't on."
           fi
 
+  # A request for changes on Claude's own fix sends it back to claude-fix.yml (a review made by the app, or a comment
+  # made with GITHUB_TOKEN, can't start it on its own). The pull request is round 1; after round 3 it waits.
+  next-round:
+    name: "Review: another fix round"
+    needs: [gate, review]
+    if: >-
+      always() && needs.review.result == 'success' && needs.review.outputs.verdict == 'request_changes' &&
+      github.event.pull_request.user.login == 'claude[bot]' && startsWith(github.event.pull_request.head.ref, 'claude/fix-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # starting claude-fix.yml
+      pull-requests: write # the round's comment, or needs-maintainer
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      MARKER: "<!-- claude-fix-round -->"
+    steps:
+      - name: Start the next round, or hand it to the maintainer
+        run: |
+          labels=",$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name] | join(",")'),"
+          if [[ "$labels" == *,needs-maintainer,* || "$labels" == *,wontfix,* ]]; then
+            echo "::notice::#$PR waits for the maintainer."
+            exit 0
+          fi
+          started=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith(env.MARKER))) | .id' | wc -l)
+          round=$((started + 2))
+          body="$RUNNER_TEMP/round.md"
+          if [ "$round" -gt 3 ]; then
+            gh api -X POST "repos/$REPO/issues/$PR/labels" -f "labels[]=needs-maintainer" > /dev/null
+            printf '%s\n' "Claude's review still asks for changes after three rounds of fixes; its latest review says what is left. This waits for the maintainer." > "$body"
+          else
+            printf '%s\n%s\n' "$MARKER" "Claude's review asks for changes: fix round $round of 3 starts." > "$body"
+          fi
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$body" > /dev/null
+          if [ "$round" -le 3 ]; then
+            gh workflow run claude-fix.yml -R "$REPO" -f pr="$PR"
+          fi
+
   mention:
     name: "@claude"
     if: >-
