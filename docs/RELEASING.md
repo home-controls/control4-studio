@@ -1,24 +1,26 @@
 # Cutting a release
 
-A release is a tag on `main`; GitHub Actions checks and publishes it after the maintainer approves it. Nothing is
-built or uploaded by hand. Every release goes out as a **release candidate** first, and the candidate is out for at
-least a day before its release:
+A release is a tag on `main`; GitHub Actions checks and publishes it once it is approved: a release candidate by
+Claude, a release by the maintainer. Nothing is built or uploaded by hand. Every release goes out as a **release
+candidate** first, and the candidate is out for at least a day before its release:
 
 ```
 PR "Release x.y.z" (the version + the changelog + the build) → merge
-tag vx.y.z-rc1 → approve (release-candidate) → pre-release → out for a day, on a Home Assistant that follows #prerelease
+tag vx.y.z-rc1 → Claude's candidate review approves → pre-release → out for a day, on a Home Assistant that follows #prerelease
    (a bug in it? the fix merges, then a new "Release x.y.z" PR, merge, tag vx.y.z-rc2 on it, another day)
-tag vx.y.z on the same commit as the last RC → approve (production) → release
+tag vx.y.z on the same commit as the last RC → the maintainer approves (production) → release
 ```
 
 ## Who does what
 
-**The release agent prepares and tags; the maintainer approves each deployment.** The agent is
+**The release agent prepares and tags; Claude approves each candidate, and the maintainer each release.** A candidate
+needs no one to be around, so a fix can reach #prerelease mid-week; what reaches #stable is still the maintainer's
+call. The agent is
 `.github/workflows/claude-release.yml`, and `tools/release-plan.mjs` decides its one next step on each run:
 
 | The agent, on its own | The maintainer |
 |---|---|
-| Opens `Release x.y.z` when `main` has changes Home Assistant installs (anything under `control4_studio/`, `blueprints/` or `packages/`) since the last release, and lets it merge once CI passes | Approves the candidate's deployment in `release-candidate`, and tries it |
+| Opens `Release x.y.z` when `main` has changes Home Assistant installs (anything under `control4_studio/`, `blueprints/` or `packages/`) since the last release, and lets it merge once CI passes | Tries the candidate (Claude's candidate review approved it), and re-runs that review if it held one they want out |
 | Tags the merged release commit `vx.y.z-rcN` and starts Release | Files a `bug` issue that names the candidate (says "rc" or the version) if something is wrong with it |
 | A day after the candidate's deployment, with no open `bug` issue filed since that names it, tags `vx.y.z` on the same commit and starts Release | Approves the release's deployment in `production` |
 | Stops and opens an issue when the contract isn't pinned to a control4-z2m release | Merges what pins it (contract-follow opens that pull request) |
@@ -49,7 +51,12 @@ In more detail, the agent:
   then `vx.y.z-rc(N+1)` on it. Anything else merged after a candidate waits for the next version: the release is the
   commit that was tried.
 
-Every deployment waits for the maintainer: the agent never approves one, and a tag can't be moved or deleted.
+A candidate is approved by Release's own **Claude approves the release candidate** job, apart from the agent: it reads
+all the candidate brings since the last release, earlier candidates included (each pull request approved by a
+review, nothing that would break a house, the changelog, no open `bug` issue it leaves unfixed) and approves it or
+holds it, saying why in the run's summary. Held, nothing is published: fix what it found and tag the next candidate,
+whose review reads the held changes again, or re-run the job. A release waits for the maintainer in `production`: the
+agent never approves one, and a tag can't be moved or deleted.
 
 **By hand still works.** The steps below are what the agent does, and the maintainer can do any of them instead: open
 the release pull request, push a tag. The agent picks up from wherever things are.
@@ -61,16 +68,19 @@ agent never changes them.
 
 ### The approvals: two environments
 
-Release's Publish job runs in `release-candidate` for a `vx.y.z-rcN` tag and `production` for a `vx.y.z` tag. The
-wait for approval is each environment's protection rule: the maintainer as the required reviewer, and only `v*` tags
-may deploy. Release's first job refuses a tag whose environment has no required reviewer, because GitHub would
-create a missing environment without one and publish at once.
+Release's Publish job runs in `release-candidate` for a `vx.y.z-rcN` tag and `production` for a `vx.y.z` tag. Both
+let only `v*` tags deploy. `production` also has the maintainer as its required reviewer: that is the wait for a
+release. `release-candidate` has no reviewer: a candidate's approval is Release's candidate review job, in the
+workflow. Release's first job refuses a release whose environment has no required reviewer, and a candidate whose
+environment isn't kept to tags, because GitHub would create a missing environment without either and publish at once.
 
 ```sh
 me=$(gh api user --jq .id)   # run as the maintainer: the reviewer is you
+printf '{"reviewers":[{"type":"User","id":%s}],"prevent_self_review":false,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' "$me" |
+  gh api -X PUT "repos/home-controls/control4-studio/environments/production" --input -
+printf '{"reviewers":[],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+  gh api -X PUT "repos/home-controls/control4-studio/environments/release-candidate" --input -
 for env in release-candidate production; do
-  printf '{"reviewers":[{"type":"User","id":%s}],"prevent_self_review":false,"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' "$me" |
-    gh api -X PUT "repos/home-controls/control4-studio/environments/$env" --input -
   gh api -X POST "repos/home-controls/control4-studio/environments/$env/deployment-branch-policies" \
     -f name='v*' -f type=tag
 done
@@ -91,8 +101,8 @@ for env in release-candidate production; do
 done
 ```
 
-Set up, each prints the maintainer as the one reviewer and `"custom_branch_policies":true`, then
-`[{"name":"v*","type":"tag"}]`.
+Set up, `release-candidate` prints no reviewer and `production` the maintainer as its one reviewer, each with
+`"custom_branch_policies":true`, then `[{"name":"v*","type":"tag"}]`.
 
 ### The agent's tags: a deploy key
 
@@ -167,10 +177,10 @@ git tag vx.y.z-rc1 && git push origin vx.y.z-rc1
 ```
 
 The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
-runners, builds and pushes the add-on's images (see [Images](#images)), and waits for approval in the
-`release-candidate` environment before it makes the GitHub release (a pre-release): approve it on the run's page
-(Review deployments). Run by hand on a branch (Actions, Release, Run workflow), it is a dry run that publishes nothing,
-and it asks for no release candidate. Run by hand on a tag, it is that tag's release, as the agent starts it.
+runners, builds and pushes the add-on's images (see [Images](#images)), and has Claude review the candidate before it
+makes the GitHub release (a pre-release): its verdict is in the run's summary. Run by hand on a branch (Actions,
+Release, Run workflow), it is a dry run that publishes nothing, and it asks for no release candidate. Run by hand on a
+tag, it is that tag's release, as the agent starts it.
 
 It then moves the branches Home Assistant installs from, because its add-on store follows a branch, never a GitHub
 release: `prerelease` gets every RC and release (with the add-on's version set to the RC's own, `x.y.z-rcN`, by

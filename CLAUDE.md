@@ -44,8 +44,9 @@ maintainer (`@curtis8523`) can direct the agents, through a label or an `@claude
   separate review pass.
 - **Audit** the code and file issues for what you find.
 - **Release:** open and merge the release pull request and push `vX.Y.Z-rcN` and `vX.Y.Z` tags as
-  [docs/RELEASING.md](docs/RELEASING.md) says. Every deployment waits for the maintainer's approval; never approve
-  one, and never use an admin bypass.
+  [docs/RELEASING.md](docs/RELEASING.md) says. A release candidate is approved by Claude's candidate review in the
+  Release workflow; a release waits for the maintainer's approval in `production`: never approve one, and never use
+  an admin bypass.
 
 ## What waits for the maintainer
 

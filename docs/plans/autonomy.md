@@ -28,6 +28,9 @@ the maintainer on 2026-12-18. Tracking issue: #121.
    that touches a guarded path (below): those wait for the maintainer. Claude also opens and merges the release pull
    request and pushes the `vX.Y.Z-rcN` and `vX.Y.Z` tags. **The maintainer's approval of each deployment is the gate:**
    nothing reaches a Home Assistant until the maintainer approves it in the release environment.
+   (Changed later on 2026-12-18, at the maintainer's word: Claude approves release candidates, in Release's own
+   candidate review job, so a fix can reach #prerelease mid-week; the maintainer approves each release in
+   `production`. `release-candidate` keeps only its rule that `v*` tags alone deploy.)
 3. **Report a problem opens a prefilled GitHub issue.** Studio gathers what the report needs, removes private data,
    shows the person every word of it, and opens GitHub's new-issue page with it filled in. There is no server of
    ours in between; the person needs a GitHub account.

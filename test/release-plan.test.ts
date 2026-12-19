@@ -118,7 +118,7 @@ describe("a version under way", () => {
 
     it("waits while the candidate's deployment waits for approval, or hasn't started", () => {
         expect(decide(state({...rc1, candidate: {deployment: {state: "waiting", at: hoursAgo(30)}, bugs: []}})).reason).toBe(
-            "v0.9.0-rc1 waits for the maintainer to approve its deployment (release-candidate)",
+            "v0.9.0-rc1 waits for its deployment (release-candidate) to finish",
         );
         expect(decide(state({...rc1, candidate: {bugs: []}})).reason).toContain("hasn't reached its deployment");
         expect(decide(state({...rc1, candidate: {deployment: {state: "failure", at: hoursAgo(30)}, bugs: []}})).reason).toContain("ended failure");
