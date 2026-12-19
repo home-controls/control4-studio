@@ -1,6 +1,7 @@
-# The release agent (docs/RELEASING.md, docs/plans/autonomy.md "The agents"): Claude prepares and tags releases; the
-# maintainer approves each deployment. tools/release-plan.mjs decides the one next step from main, the tags, the open
-# pull requests, the last candidate's deployment and the bug issues filed since:
+# The release agent (docs/RELEASING.md, docs/plans/autonomy.md "The agents"): Claude prepares and tags releases;
+# Release's candidate review approves each candidate, and the maintainer each release. tools/release-plan.mjs decides
+# the one next step from main, the tags, the open pull requests, the last candidate's deployment and the bug issues
+# filed since:
 #
 #   pr    a branch release-x.y.z from main: the version in control4_studio/config.yaml, package.json and
 #         package-lock.json, the changelog entry Claude writes from the pull requests merged since the last release,
@@ -8,8 +9,9 @@
 #         pull request's version lines; anything else guarded labels it needs-maintainer and leaves auto-merge off) and
 #         CI started on it.
 #   tag   vX.Y.Z-rcN on the newest release commit on main, or vX.Y.Z on the last candidate's commit once it has been
-#         deployed 24 hours and no open bug issue names it; then the Release workflow on that tag. Release waits for
-#         the maintainer's approval in release-candidate or production.
+#         deployed 24 hours and no open bug issue names it; then the Release workflow on that tag. Release publishes
+#         a candidate once Claude's candidate review approves it, and a release once the maintainer approves it in
+#         production.
 #   none  the step summary says why.
 #
 # The contract must name a control4-z2m release (node tools/contract-status.mjs release) before either: otherwise
@@ -261,7 +263,7 @@ jobs:
 
           What it releases:$refs
 
-          Once this is merged, the release agent tags its commit \`v$VERSION-rcN\` and starts Release, which waits for the maintainer's approval in \`release-candidate\`. A day after that deployment, with no open bug issue naming the candidate, it tags \`v$VERSION\`, which waits for approval in \`production\`.
+          Once this is merged, the release agent tags its commit \`v$VERSION-rcN\` and starts Release, which publishes it once Claude's candidate review approves it. A day after that deployment, with no open bug issue naming the candidate, it tags \`v$VERSION\`, which waits for approval in \`production\`.
           EOF
           node tools/privacy-check.mjs --text "$RUNNER_TEMP/body.md"
       - name: Push it, and open or update the pull request
@@ -325,14 +327,25 @@ jobs:
           git tag "$TAG" # here only, for the check; never pushed
           node tools/release-candidate.mjs "$TAG"
           git tag -d "$TAG" >/dev/null
+          # the same rule as Release's first job: a release's production has the maintainer as its reviewer; a
+          # candidate's release-candidate is kept to v* tags, and Claude's candidate review approves it
           case "$TAG" in *-rc*) environment=release-candidate ;; *) environment=production ;; esac
-          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment" --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' 2>/dev/null) || reviewers=0
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/$environment" --jq '{reviewers: ([.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length), tags: (.deployment_branch_policy.custom_branch_policies == true)}' 2>/dev/null) || rules='{}'
+          reviewers=$(jq -r '.reviewers // 0' <<< "$rules")
           case "$reviewers" in "" | *[!0-9]*) reviewers=0 ;; esac
-          if [ "$reviewers" -eq 0 ]; then
-            echo "::error::the $environment environment has no required reviewer (or doesn't exist), so Release would publish $TAG without the maintainer's approval: set it up (docs/RELEASING.md, Set up once)"
+          if [ "$environment" = production ] && [ "$reviewers" -eq 0 ]; then
+            echo "::error::the production environment has no required reviewer (or doesn't exist), so Release would publish $TAG without the maintainer's approval: set it up (docs/RELEASING.md, Set up once)"
             exit 1
           fi
-          echo "$TAG on $COMMIT: Release will wait for approval in $environment." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$environment" = release-candidate ] && [ "$(jq -r '.tags // false' <<< "$rules")" != true ]; then
+            echo "::error::the release-candidate environment doesn't exist or isn't kept to v* tags, so Release would refuse $TAG: set it up (docs/RELEASING.md, Set up once)"
+            exit 1
+          fi
+          if [ "$environment" = production ]; then
+            echo "$TAG on $COMMIT: Release will wait for the maintainer's approval in production." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "$TAG on $COMMIT: Release will publish it once Claude's candidate review approves it." >> "$GITHUB_STEP_SUMMARY"
+          fi
       # The push itself starts Release, as a tag pushed by hand does. GitHub's SSH host keys come from its API (over
       # HTTPS), so the push can't go to anyone else; the key file is removed whatever happens.
       - name: Tag (the push starts Release)

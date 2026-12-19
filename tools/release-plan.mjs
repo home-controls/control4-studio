@@ -12,7 +12,7 @@
 //   tag   vX.Y.Z-rcN on the newest "Release x.y.z" commit on main that has no candidate yet; or vX.Y.Z on the last
 //         candidate's commit once its deployment was approved and succeeded 24 hours ago or more and no open bug
 //         issue filed since names it (its title or text says rc, or the version).
-//   none  a release pull request is open and current; a candidate waits for approval, its 24 hours, or a bug; or
+//   none  a release pull request is open and current; a candidate waits for its deployment, its 24 hours, or a bug; or
 //         nothing to release.
 //
 //   node tools/release-plan.mjs [--cut]                     key=value lines for $GITHUB_OUTPUT (--cut: may start a
@@ -135,7 +135,7 @@ export function decide(s) {
         if (deployment.state !== "success") {
             return none(
                 ["waiting", "queued", "pending", "in_progress"].includes(deployment.state)
-                    ? `${latest.tag} waits for the maintainer to approve its deployment (release-candidate)`
+                    ? `${latest.tag} waits for its deployment (release-candidate) to finish`
                     : `${latest.tag}'s deployment ended ${deployment.state}: re-run its Release run`,
             );
         }
