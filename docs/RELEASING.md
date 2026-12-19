@@ -52,10 +52,11 @@ In more detail, the agent:
   commit that was tried.
 
 A candidate is approved by Release's own **Claude approves the release candidate** job, apart from the agent: it reads
-what the candidate brings since the last tag (each pull request approved by a review, nothing that would break a
-house, the changelog, no open `bug` issue it leaves unfixed) and approves it or holds it, saying why in the run's
-summary. Held, nothing is published: fix what it found and tag the next candidate, or re-run the job. A release waits
-for the maintainer in `production`: the agent never approves one, and a tag can't be moved or deleted.
+all the candidate brings since the last release, earlier candidates included (each pull request approved by a
+review, nothing that would break a house, the changelog, no open `bug` issue it leaves unfixed) and approves it or
+holds it, saying why in the run's summary. Held, nothing is published: fix what it found and tag the next candidate,
+whose review reads the held changes again, or re-run the job. A release waits for the maintainer in `production`: the
+agent never approves one, and a tag can't be moved or deleted.
 
 **By hand still works.** The steps below are what the agent does, and the maintainer can do any of them instead: open
 the release pull request, push a tag. The agent picks up from wherever things are.
