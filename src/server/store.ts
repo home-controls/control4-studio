@@ -446,8 +446,7 @@ export async function saveRemote(store: Store, rules: RemoteRules, remoteId: str
 
 /** What setting one of a device's own settings answers: its state after, and whether the device reported the new value. */
 export type SettingResult =
-    | {ok: true; entity: string; state: string | null; confirmed: boolean}
-    | {ok: false; status: 400 | 404 | 409 | 501 | 502; error: string};
+    {ok: true; entity: string; state: string | null; confirmed: boolean} | {ok: false; status: 400 | 404 | 409 | 501 | 502; error: string};
 
 /** How long a setting waits for the device to report its new value. */
 const SETTLE_MS = 5_000;
