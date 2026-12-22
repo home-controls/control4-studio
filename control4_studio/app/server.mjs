@@ -9626,6 +9626,149 @@ function entityOf(value) {
   return typeof value === "string" ? value : "";
 }
 
+// src/model/automation-steps.ts
+var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
+var isObject = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+function bodyOf(config) {
+  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
+  return JSON.stringify(body);
+}
+var OTHERWISE = "otherwise";
+function callOf(step) {
+  const text2 = JSON.stringify(step);
+  if (typeof step.enabled === "string") return { service: "template", entities: [], wider: true, data: {}, text: text2 };
+  const service = step.action ?? step.service ?? step.service_template;
+  if (typeof service === "string") {
+    const target = isObject(step.target) ? step.target : {};
+    const sent = [step.data, step.data_template].filter((d) => d !== void 0);
+    const data = Object.assign({}, ...sent.map((d) => isObject(d) ? d : { template: d }));
+    const wide = ["area_id", "device_id", "floor_id", "label_id"];
+    return {
+      service,
+      entities: [target.entity_id, data.entity_id, step.entity_id].filter((e) => e !== void 0),
+      // a whole target in a template names who knows what
+      wider: wide.some((k2) => k2 in target || k2 in data) || step.target !== void 0 && !isObject(step.target),
+      data,
+      text: text2
+    };
+  }
+  if (step.stop !== void 0) return { service: "stop", entities: [], wider: false, data: {}, text: text2 };
+  if (typeof step.event === "string") return { service: "event", entities: [], wider: false, data: {}, text: text2 };
+  if (typeof step.scene === "string") return { service: "scene", entities: [step.scene], wider: false, data: {}, text: text2 };
+  if (typeof step.device_id === "string" && typeof step.type === "string" && step.condition === void 0 && step.trigger === void 0)
+    return { service: "device", entities: [step.entity_id], wider: true, data: {}, text: text2 };
+  return void 0;
+}
+var NESTED = ["choose", "sequence", "then", "else", "default", "parallel", "repeat"];
+function stepsOf(x) {
+  return asList(x).flatMap((step) => isObject(step) && step.enabled !== false ? [step, ...NESTED.flatMap((k2) => stepsOf(step[k2]))] : []);
+}
+var actionsOf = (config) => config.actions ?? config.action;
+var isCondition = (step) => typeof step === "string" || isObject(step) && ["condition", "and", "or", "not"].some((k2) => k2 in step);
+var conditions = (x) => asList(x).filter((c) => !isObject(c) || c.enabled !== false);
+function callsIn(x, when) {
+  let under = when;
+  return asList(x).flatMap((step) => {
+    if (isCondition(step)) {
+      under = [...under, ...conditions(step)];
+      return [];
+    }
+    if (!isObject(step) || step.enabled === false) return [];
+    const call = callOf(step);
+    if (call) return [{ ...call, when: under }];
+    const repeat = isObject(step.repeat) ? step.repeat : {};
+    const otherwise = [...under, OTHERWISE];
+    return [
+      ...asList(step.choose).flatMap((o) => isObject(o) ? callsIn(o.sequence, [...under, ...conditions(o.conditions)]) : []),
+      ...callsIn(step.default, otherwise),
+      ...callsIn(step.then, [...under, ...conditions(step.if)]),
+      ...callsIn(step.else, otherwise),
+      ...callsIn(step.sequence, under),
+      ...asList(step.parallel).flatMap((s) => callsIn(s, under)),
+      ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while)])
+    ];
+  });
+}
+function callsOf(config) {
+  return callsIn(actionsOf(config), conditions(config.conditions ?? config.condition));
+}
+function triggersOf(config) {
+  return asList(config.triggers ?? config.trigger).filter((t) => isObject(t) && t.enabled !== false);
+}
+function clockSeconds(x) {
+  const m = /^(\d+):(\d+)(?::(\d+(?:\.\d+)?))?$/.exec(x.trim());
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : void 0;
+}
+function secondsOf(x) {
+  if (typeof x === "number") return x;
+  if (typeof x === "string") return clockSeconds(x);
+  if (!isObject(x)) return void 0;
+  const each = { days: 86400, hours: 3600, minutes: 60, seconds: 1, milliseconds: 1e-3 };
+  const parts = Object.entries(x).map(([k2, v]) => k2 in each && /^\d+(\.\d+)?$/.test(String(v)) ? Number(v) * each[k2] : Number.NaN);
+  const sum = parts.reduce((a, b) => a + b, 0);
+  return Number.isNaN(sum) ? void 0 : sum;
+}
+function longestWait(config) {
+  const waits2 = [...triggersOf(config).map((t) => t.for), ...stepsOf(actionsOf(config)).map((s) => s.delay)].filter((w) => w !== void 0);
+  const each = waits2.map(secondsOf);
+  return each.includes(void 0) ? void 0 : Math.max(0, ...each);
+}
+function withoutCalls(x) {
+  if (Array.isArray(x)) return x.map(withoutCalls);
+  if (!isObject(x)) return x;
+  return callOf(x) ? {} : Object.fromEntries(Object.entries(x).map(([k2, v]) => [k2, NESTED.includes(k2) ? withoutCalls(v) : v]));
+}
+var SENT_ON = /[\w./-]+\/0x[0-9a-f]{16}\/(?:set|get)\b/gi;
+function heardText(config) {
+  const { action: _action, actions: _actions, ...rest } = config;
+  return bodyOf({ ...rest, actions: withoutCalls(actionsOf(config)) }).replace(SENT_ON, "");
+}
+var NOT_ENTITIES = /^(?:trigger|repeat|this|wait|loop|value_json)\./;
+var KINDS = /* @__PURE__ */ new Set(["action", "service", "trigger", "platform"]);
+var DOMAINS = /^(?:alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|counter|cover|date|datetime|device_tracker|event|fan|group|humidifier|image|input_\w+|lawn_mower|light|lock|media_player|notify|number|person|plant|proximity|remote|scene|schedule|script|select|sensor|siren|sun|switch|tag|text|time|timer|todo|update|vacuum|valve|water_heater|weather|zone)$/;
+function entitiesNamed(config) {
+  const text2 = JSON.stringify(JSON.parse(bodyOf(config)), (k2, v) => KINDS.has(k2) && typeof v === "string" ? void 0 : v);
+  const chains = [...text2.matchAll(/(?<![\w.\])])[a-z_]+(?:\.[a-z0-9_]+)+/g)].map((m) => m[0].replace(/^states\.(?=[a-z_]+\.)/, ""));
+  const variables = [config.variables, ...stepsOf(actionsOf(config)).map((s) => s.variables)].flatMap((v) => isObject(v) ? Object.keys(v) : []);
+  const isVariable = (c) => variables.some((v) => c.startsWith(`${v}.`) && !DOMAINS.test(v));
+  return [...new Set(chains.filter((c) => !NOT_ENTITIES.test(c) && !isVariable(c)).map((c) => c.split(".").slice(0, 2).join(".")))];
+}
+function valuesOf(config, variable) {
+  const sets = [config.variables, ...stepsOf(actionsOf(config)).map((s) => s.variables)];
+  return sets.flatMap((v) => isObject(v) && variable in v ? [v[variable]] : []);
+}
+function variableTexts(config) {
+  const steps2 = stepsOf(actionsOf(config));
+  const texts = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(texts) : isObject(x) ? Object.values(x).flatMap(texts) : [];
+  return texts([config.variables, ...steps2.map((s) => s.variables), ...steps2.map((s) => isObject(s.repeat) ? s.repeat.for_each : void 0)]);
+}
+var ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
+var CHOOSES = /^(?:\s*\|\s*(?:select|reject|unique|sort|list)\s*(?:\([^()]*\))?)*$/;
+function entitiesOf(x, config, watched, depth = 0) {
+  const all = (values) => {
+    const each = values.map((v) => entitiesOf(v, config, watched, depth + 1));
+    return each.length && each.every((e) => e !== void 0) ? each.flat() : void 0;
+  };
+  if (depth > 4) return void 0;
+  if (Array.isArray(x)) return all(x);
+  if (typeof x !== "string") return void 0;
+  const template = /^\s*\{\{-?\s*([^{}]*?)\s*-?\}\}\s*$/.exec(x);
+  if (!template) {
+    const ids = x.split(",").map((e) => e.trim());
+    return ids.every((e) => ENTITY.test(e)) ? ids : void 0;
+  }
+  const [, source, filters] = /^(\[[^[\]]*\]|[\w.]+)(.*)$/s.exec(template[1]) ?? [];
+  if (source === void 0 || !CHOOSES.test(filters)) return void 0;
+  if (/^trigger\.(?:entity_id|(?:to|from)_state\.entity_id)$/.test(source)) return [...watched];
+  if (source === "repeat.item")
+    return all(stepsOf(actionsOf(config)).flatMap((s) => isObject(s.repeat) && "for_each" in s.repeat ? [s.repeat.for_each] : []));
+  if (source.startsWith("[")) {
+    const items = source.slice(1, -1).split(",").map((e) => /^\s*(['"])([^'"]*)\1\s*$/.exec(e)?.[2]);
+    return items.every((e) => e !== void 0 && ENTITY.test(e)) ? items : void 0;
+  }
+  return /^\w+$/.test(source) ? all(valuesOf(config, source)) : void 0;
+}
+
 // src/model/remote-migration.ts
 var OLDER_REMOTE_BLUEPRINTS = [
   "c4_sr250_color_menus",
@@ -9645,7 +9788,7 @@ var entities = (x) => [x].flat().filter((e) => typeof e === "string" && e !== ""
 var one = (x) => entities(x)[0] ?? "";
 function durationSeconds(x) {
   if (typeof x === "number") return x;
-  if (typeof x === "string" && /^\d+(:\d+){0,2}$/.test(x.trim())) return x.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+  if (typeof x === "string") return /^\d+$/.test(x.trim()) ? Number(x) : clockSeconds(x);
   if (isRecord2(x)) return Number(x.days ?? 0) * 86400 + Number(x.hours ?? 0) * 3600 + Number(x.minutes ?? 0) * 60 + Number(x.seconds ?? 0);
   return void 0;
 }
@@ -9964,8 +10107,10 @@ function planRemoteMove(r) {
   if (timeouts.length) {
     const sel = rules.catalogue.inputs.get("menu_timeout")?.selector;
     const longest = Math.max(...timeouts);
-    config.settings.menu_timeout = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
-    if (timeouts.length > 1) changes2.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
+    const kept2 = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
+    config.settings.menu_timeout = kept2;
+    if (kept2 !== longest) changes2.push(`Every menu closes after ${kept2} s, the ${kept2 < longest ? "most" : "least"} c4_remote takes, not ${longest} s.`);
+    else if (timeouts.length > 1) changes2.push(`Every menu closes after ${kept2} s, the longest of the menus' timeouts.`);
   }
   placed2.forEach((m, i) => {
     const items = config.menus[i].items.map((it, j) => {
@@ -10085,7 +10230,7 @@ function cleanAppearance(x) {
   if (!x || typeof x !== "object") return null;
   const o = x;
   const out = {};
-  if (typeof o.finish === "string" && o.finish in FINISHES && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
+  if (typeof o.finish === "string" && Object.hasOwn(FINISHES, o.finish) && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
   if (o.engravings && typeof o.engravings === "object") {
     const engravings = {};
     for (const [k2, v] of Object.entries(o.engravings)) {
@@ -10636,11 +10781,16 @@ function fileAppearances(file) {
       }
       held = all;
     } catch (e) {
-      if (fs2.existsSync(file)) {
-        fs2.copyFileSync(file, `${file}.unreadable`);
-        logWarning(`Control4 Studio: the devices' finishes and engravings couldn't be read (${e.message}): kept as ${file}.unreadable`);
-      }
       held = {};
+      if (fs2.existsSync(file)) {
+        let kept = `kept as ${file}.unreadable`;
+        try {
+          fs2.copyFileSync(file, `${file}.unreadable`);
+        } catch (why) {
+          kept = `and not kept: ${why.message}`;
+        }
+        logWarning(`Control4 Studio: the devices' finishes and engravings couldn't be read (${e.message}), ${kept}`);
+      }
     }
     return held;
   };
@@ -14236,6 +14386,8 @@ var MODEL_FIELD = {
   night_off: "nightOff"
 };
 var isRecord5 = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
+var LIST_FIELDS = /* @__PURE__ */ new Set(["targets", "led", "watch"]);
+var entityList = (x) => Array.isArray(x) ? x.filter((e) => typeof e === "string") : typeof x === "string" && x ? [x] : [];
 var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function buttonField(key) {
   const m = /^b(\d+)_(.+)$/.exec(key);
@@ -14255,19 +14407,22 @@ function readConfig(inputs, catalogue2) {
     const b = {};
     for (const f of BUTTON_FIELDS) {
       const v = value(`b${n}_${f}`);
-      b[MODEL_FIELD[f]] = ACTION_FIELDS.has(f) ? readAction(v) : v;
+      b[MODEL_FIELD[f]] = ACTION_FIELDS.has(f) ? readAction(v) : LIST_FIELDS.has(f) ? entityList(v) : v;
     }
     buttons.push(b);
   }
   const settings = {};
   for (const input of catalogue2.inputs.values())
     if (buttonField(input.key) === void 0 && !DEVICE_INPUTS.includes(input.key)) settings[input.key] = value(input.key);
-  return { device: value("c4_device") ?? null, roomExtra: value("room_extra") ?? [], buttons, settings };
+  return { device: value("c4_device") ?? null, roomExtra: entityList(value("room_extra")), buttons, settings };
 }
 function writeConfig(config, base, catalogue2) {
   const out = structuredClone(base);
   const put = (input, next) => {
-    if (!same3(next, effective3(base, input))) out[input.key] = structuredClone(next);
+    const field = buttonField(input.key);
+    const isList = input.key === "room_extra" || !!field && LIST_FIELDS.has(field);
+    const now = effective3(base, input);
+    if (!same3(next, isList ? entityList(now) : now)) out[input.key] = structuredClone(next);
   };
   for (const input of catalogue2.inputs.values()) {
     const field = buttonField(input.key);
@@ -14382,148 +14537,6 @@ function healthProblems(h) {
   return [...h.offline ? [OFFLINE] : [], ...batteryLow(h) ? [`Battery low: ${h.battery} %.`] : []];
 }
 var healthMark = (h) => `${h.offline ? "offline" : "there"} ${h.battery ?? "-"}`;
-
-// src/model/automation-steps.ts
-var asList = (x) => Array.isArray(x) ? x : x === void 0 || x === null ? [] : [x];
-var isObject = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-function bodyOf(config) {
-  const { id: _id, alias: _alias, description: _description, mode: _mode, max: _max, max_exceeded: _maxExceeded, ...body } = config;
-  return JSON.stringify(body);
-}
-var OTHERWISE = "otherwise";
-function callOf(step) {
-  const text2 = JSON.stringify(step);
-  if (typeof step.enabled === "string") return { service: "template", entities: [], wider: true, data: {}, text: text2 };
-  const service = step.action ?? step.service ?? step.service_template;
-  if (typeof service === "string") {
-    const target = isObject(step.target) ? step.target : {};
-    const sent = [step.data, step.data_template].filter((d) => d !== void 0);
-    const data = Object.assign({}, ...sent.map((d) => isObject(d) ? d : { template: d }));
-    const wide = ["area_id", "device_id", "floor_id", "label_id"];
-    return {
-      service,
-      entities: [target.entity_id, data.entity_id, step.entity_id].filter((e) => e !== void 0),
-      // a whole target in a template names who knows what
-      wider: wide.some((k2) => k2 in target || k2 in data) || step.target !== void 0 && !isObject(step.target),
-      data,
-      text: text2
-    };
-  }
-  if (step.stop !== void 0) return { service: "stop", entities: [], wider: false, data: {}, text: text2 };
-  if (typeof step.event === "string") return { service: "event", entities: [], wider: false, data: {}, text: text2 };
-  if (typeof step.scene === "string") return { service: "scene", entities: [step.scene], wider: false, data: {}, text: text2 };
-  if (typeof step.device_id === "string" && typeof step.type === "string" && step.condition === void 0 && step.trigger === void 0)
-    return { service: "device", entities: [step.entity_id], wider: true, data: {}, text: text2 };
-  return void 0;
-}
-var NESTED = ["choose", "sequence", "then", "else", "default", "parallel", "repeat"];
-function stepsOf(x) {
-  return asList(x).flatMap((step) => isObject(step) && step.enabled !== false ? [step, ...NESTED.flatMap((k2) => stepsOf(step[k2]))] : []);
-}
-var actionsOf = (config) => config.actions ?? config.action;
-var isCondition = (step) => typeof step === "string" || isObject(step) && ["condition", "and", "or", "not"].some((k2) => k2 in step);
-var conditions = (x) => asList(x).filter((c) => !isObject(c) || c.enabled !== false);
-function callsIn(x, when) {
-  let under = when;
-  return asList(x).flatMap((step) => {
-    if (isCondition(step)) {
-      under = [...under, ...conditions(step)];
-      return [];
-    }
-    if (!isObject(step) || step.enabled === false) return [];
-    const call = callOf(step);
-    if (call) return [{ ...call, when: under }];
-    const repeat = isObject(step.repeat) ? step.repeat : {};
-    const otherwise = [...under, OTHERWISE];
-    return [
-      ...asList(step.choose).flatMap((o) => isObject(o) ? callsIn(o.sequence, [...under, ...conditions(o.conditions)]) : []),
-      ...callsIn(step.default, otherwise),
-      ...callsIn(step.then, [...under, ...conditions(step.if)]),
-      ...callsIn(step.else, otherwise),
-      ...callsIn(step.sequence, under),
-      ...asList(step.parallel).flatMap((s) => callsIn(s, under)),
-      ...callsIn(repeat.sequence, [...under, ...conditions(repeat.while)])
-    ];
-  });
-}
-function callsOf(config) {
-  return callsIn(actionsOf(config), conditions(config.conditions ?? config.condition));
-}
-function triggersOf(config) {
-  return asList(config.triggers ?? config.trigger).filter((t) => isObject(t) && t.enabled !== false);
-}
-function secondsOf(x) {
-  if (typeof x === "number") return x;
-  if (typeof x === "string") {
-    const m = /^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(x);
-    return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : void 0;
-  }
-  if (!isObject(x)) return void 0;
-  const each = { days: 86400, hours: 3600, minutes: 60, seconds: 1, milliseconds: 1e-3 };
-  const parts = Object.entries(x).map(([k2, v]) => k2 in each && /^\d+(\.\d+)?$/.test(String(v)) ? Number(v) * each[k2] : Number.NaN);
-  const sum = parts.reduce((a, b) => a + b, 0);
-  return Number.isNaN(sum) ? void 0 : sum;
-}
-function longestWait(config) {
-  const waits2 = [...triggersOf(config).map((t) => t.for), ...stepsOf(actionsOf(config)).map((s) => s.delay)].filter((w) => w !== void 0);
-  const each = waits2.map(secondsOf);
-  return each.includes(void 0) ? void 0 : Math.max(0, ...each);
-}
-function withoutCalls(x) {
-  if (Array.isArray(x)) return x.map(withoutCalls);
-  if (!isObject(x)) return x;
-  return callOf(x) ? {} : Object.fromEntries(Object.entries(x).map(([k2, v]) => [k2, NESTED.includes(k2) ? withoutCalls(v) : v]));
-}
-var SENT_ON = /[\w./-]+\/0x[0-9a-f]{16}\/(?:set|get)\b/gi;
-function heardText(config) {
-  const { action: _action, actions: _actions, ...rest } = config;
-  return bodyOf({ ...rest, actions: withoutCalls(actionsOf(config)) }).replace(SENT_ON, "");
-}
-var NOT_ENTITIES = /^(?:trigger|repeat|this|wait|loop|value_json)\./;
-var KINDS = /* @__PURE__ */ new Set(["action", "service", "trigger", "platform"]);
-var DOMAINS = /^(?:alarm_control_panel|automation|binary_sensor|button|calendar|camera|climate|counter|cover|date|datetime|device_tracker|event|fan|group|humidifier|image|input_\w+|lawn_mower|light|lock|media_player|notify|number|person|plant|proximity|remote|scene|schedule|script|select|sensor|siren|sun|switch|tag|text|time|timer|todo|update|vacuum|valve|water_heater|weather|zone)$/;
-function entitiesNamed(config) {
-  const text2 = JSON.stringify(JSON.parse(bodyOf(config)), (k2, v) => KINDS.has(k2) && typeof v === "string" ? void 0 : v);
-  const chains = [...text2.matchAll(/(?<![\w.\])])[a-z_]+(?:\.[a-z0-9_]+)+/g)].map((m) => m[0].replace(/^states\.(?=[a-z_]+\.)/, ""));
-  const variables = [config.variables, ...stepsOf(actionsOf(config)).map((s) => s.variables)].flatMap((v) => isObject(v) ? Object.keys(v) : []);
-  const isVariable = (c) => variables.some((v) => c.startsWith(`${v}.`) && !DOMAINS.test(v));
-  return [...new Set(chains.filter((c) => !NOT_ENTITIES.test(c) && !isVariable(c)).map((c) => c.split(".").slice(0, 2).join(".")))];
-}
-function valuesOf(config, variable) {
-  const sets = [config.variables, ...stepsOf(actionsOf(config)).map((s) => s.variables)];
-  return sets.flatMap((v) => isObject(v) && variable in v ? [v[variable]] : []);
-}
-function variableTexts(config) {
-  const steps2 = stepsOf(actionsOf(config));
-  const texts = (x) => typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(texts) : isObject(x) ? Object.values(x).flatMap(texts) : [];
-  return texts([config.variables, ...steps2.map((s) => s.variables), ...steps2.map((s) => isObject(s.repeat) ? s.repeat.for_each : void 0)]);
-}
-var ENTITY = /^[a-z_]+\.[a-z0-9_]+$/;
-var CHOOSES = /^(?:\s*\|\s*(?:select|reject|unique|sort|list)\s*(?:\([^()]*\))?)*$/;
-function entitiesOf(x, config, watched, depth = 0) {
-  const all = (values) => {
-    const each = values.map((v) => entitiesOf(v, config, watched, depth + 1));
-    return each.length && each.every((e) => e !== void 0) ? each.flat() : void 0;
-  };
-  if (depth > 4) return void 0;
-  if (Array.isArray(x)) return all(x);
-  if (typeof x !== "string") return void 0;
-  const template = /^\s*\{\{-?\s*([^{}]*?)\s*-?\}\}\s*$/.exec(x);
-  if (!template) {
-    const ids = x.split(",").map((e) => e.trim());
-    return ids.every((e) => ENTITY.test(e)) ? ids : void 0;
-  }
-  const [, source, filters] = /^(\[[^[\]]*\]|[\w.]+)(.*)$/s.exec(template[1]) ?? [];
-  if (source === void 0 || !CHOOSES.test(filters)) return void 0;
-  if (/^trigger\.(?:entity_id|(?:to|from)_state\.entity_id)$/.test(source)) return [...watched];
-  if (source === "repeat.item")
-    return all(stepsOf(actionsOf(config)).flatMap((s) => isObject(s.repeat) && "for_each" in s.repeat ? [s.repeat.for_each] : []));
-  if (source.startsWith("[")) {
-    const items = source.slice(1, -1).split(",").map((e) => /^\s*(['"])([^'"]*)\1\s*$/.exec(e)?.[2]);
-    return items.every((e) => e !== void 0 && ENTITY.test(e)) ? items : void 0;
-  }
-  return /^\w+$/.test(source) ? all(valuesOf(config, source)) : void 0;
-}
 
 // src/model/other-automations.ts
 var GESTURES = ["tap", "hold", "double", "triple", "quad"];
@@ -14968,6 +14981,7 @@ function ledLook(b, config, states, night) {
 // src/model/live-state.ts
 var ON_STATES2 = /* @__PURE__ */ new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 var GONE2 = /* @__PURE__ */ new Set(["unavailable", "unknown"]);
+var isOn3 = (entity, state) => entity.startsWith("media_player.") ? state !== "off" : ON_STATES2.has(state);
 function loadsOf(b, config, own = []) {
   if (b.mode === "room_off" || b.mode === "room_master") return [.../* @__PURE__ */ new Set([...config.buttons.flatMap((x) => x.targets), ...config.roomExtra])];
   if (b.mode === "scene" && b.tap.kind === "scene") return [.../* @__PURE__ */ new Set([...b.tap.lights.map((l) => l.entity), ...own])];
@@ -14980,7 +14994,7 @@ function percent(s) {
 function partOf(entity, states, nameOf) {
   const s = states[entity];
   const gone = s === void 0 || GONE2.has(s.state);
-  const on = !gone && ON_STATES2.has(s.state);
+  const on = !gone && isOn3(entity, s.state);
   const level = on ? percent(s) : void 0;
   const text2 = gone ? "Unavailable" : on ? level !== void 0 ? `On \xB7 ${level}%` : "On" : "Off";
   return { name: nameOf(entity), on, text: text2, gone, ...level !== void 0 ? { level } : {} };
@@ -16129,14 +16143,18 @@ function nameTable(known) {
 var TLDS = "com|net|org|io|dev|app|cloud|local|lan|internal|localdomain|arpa|casa|info|biz|co|uk|de|nl|fr|eu|ca|au|ch|se|dk|fi|es|pl|nz|xyz|online|site|tech";
 var HEX4 = "[0-9a-f]{1,4}";
 var V4 = "(?:\\d{1,3}\\.){3}\\d{1,3}";
+var SECRET_KEY = "(?<![a-z0-9])((?:[a-z0-9]+[_-]){0,3}(?:token|api[_-]?key|password|passwd|secret|auth))";
 var RULES = [
   // a home folder names its owner
   [/(\/(?:home|Users)\/)[^/\s]+/g, "$1[user]"],
   [/(\b[A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s]+/gi, "$1[user]"],
   // secrets: an Authorization header's value, a JWT (Home Assistant's long-lived tokens are JWTs), a key's value
   [/\b(Bearer)\s+[\w.~+/=-]+/gi, "$1 [token]"],
+  [/\b(Authorization\\?["']?\s*[:=]\s*\\?["']?(?:Basic|Digest))\s+[^"'\r\n]+/gi, "$1 [token]"],
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[token]"],
-  [/\b((?:access_|refresh_)?token|api_?key|password|passwd|secret|auth)(["']?\s*[:=]\s*["']?)[^\s"',;}&]+/gi, "$1$2[token]"],
+  // (a quoted value whole, with its spaces)
+  [new RegExp(`${SECRET_KEY}(\\\\?["']?\\s*[:=]\\s*)(["'])(?:(?!\\3)[^\\r\\n])+\\3`, "gi"), "$1$2$3[token]$3"],
+  [new RegExp(`${SECRET_KEY}(\\\\?["']?\\s*[:=]\\s*\\\\?["']?)[^\\s"',;}&]+`, "gi"), "$1$2[token]"],
   // addresses: web addresses (not a file's, which says where code is), email addresses
   [/\b(?!file:)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]]+/gi, "[url]"],
   [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
@@ -16147,12 +16165,14 @@ var RULES = [
   // IPv6 (in full, or shortened with ::, maybe ending in an IPv4 address), then IPv4, each with a port if it has one
   [
     new RegExp(
-      `(?<![\\w:])(?:(?:${HEX4}:){7}${HEX4}|(?:${HEX4}:)+:(?:${HEX4}(?::${HEX4})*)?|::${HEX4}(?::${HEX4})*)(?::${V4})?(?:%\\w+)?(?![\\w:]|\\.\\d)`,
+      `(?<![\\w:])(?:(?:${HEX4}:){7}${HEX4}|(?:${HEX4}:)+:(?:${HEX4}(?::${HEX4})*)?|::${HEX4}(?::${HEX4})*)(?::${V4})?(?:%\\w+)?(?::\\d{1,5})?(?!\\w|:[0-9a-f:]|\\.\\d)`,
       "gi"
     ),
     "[ip]"
   ],
   [new RegExp(`(?<![\\d.])${V4}(?::\\d{1,5})?(?!\\.?\\d)`, "g"), "[ip]"],
+  // the host a failed look-up names, whatever it is called
+  [/\b(ENOTFOUND|EAI_AGAIN)\s+[^\s[\]]+/g, "$1 [host]"],
   // host names: with a top-level domain, or a name and a port (core-mosquitto:1883, localhost:8123), but not a file's
   // name in a path or a stack, with its line and column (/app/server.mjs:120:7)
   [new RegExp(`\\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:${TLDS})\\b(?::\\d{1,5})?`, "gi"), "[host]"],
@@ -16162,6 +16182,7 @@ var RULES = [
   [/\b[0-9a-f]{33,}\b/gi, "[token]"],
   [/(?<![\w+/=-])(?=[\w+/=-]*[A-Z])(?=[\w+/=-]*[a-z])(?=[\w+/=-]*\d)[\w+/=-]{32,}/g, "[token]"]
 ];
+var INSIDE_IDS = [/(?<![0-9a-z])0x[0-9a-f]{12}([0-9a-f]{4})(?![0-9a-f])/gi, "0x\u2026$1"];
 var finders = /* @__PURE__ */ new WeakMap();
 function finderOf(table) {
   if (!finders.has(table)) {
@@ -16175,11 +16196,12 @@ function cleanText(text2, table = []) {
   let out = text2;
   for (const [rule, by] of RULES) out = out.replace(rule, by);
   const f = finderOf(table);
-  if (!f) return out;
-  return out.replace(f.find, (m) => {
-    const label = f.label.get(m.toLowerCase().replace(/\s+/g, " "));
-    return label === null ? m : label ?? "[name]";
-  });
+  if (f)
+    out = out.replace(f.find, (m) => {
+      const label = f.label.get(m.toLowerCase().replace(/\s+/g, " "));
+      return label === null ? m : label ?? "[name]";
+    });
+  return out.replace(...INSIDE_IDS);
 }
 
 // src/model/device-test.ts
@@ -17864,9 +17886,9 @@ function liveStore(ep, deps = defaultDeps) {
     referenced = /* @__PURE__ */ new Set([...named([...automations, ...remotes]), ...alertReads]);
     const byId = (a, b) => a.id.localeCompare(b.id);
     const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)), madeFrom);
-    const isOn3 = (entity) => !!entity && snap.states[entity]?.state === "on";
-    for (const a of [...automations, ...remotes, ...alerts]) a.enabled = isOn3(a.entity_id);
-    for (const a of others) a.enabled = isOn3(a.entityId);
+    const isOn4 = (entity) => !!entity && snap.states[entity]?.state === "on";
+    for (const a of [...automations, ...remotes, ...alerts]) a.enabled = isOn4(a.entity_id);
+    for (const a of others) a.enabled = isOn4(a.entityId);
     snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others };
     emit({ kind: "inventory" });
   }
