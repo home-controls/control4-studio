@@ -51,8 +51,6 @@ function SettingRow({id, s, onSet}: {id: string; s: DeviceSetting; onSet: () => 
     /** The value being set, shown until the device answers. */
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
-    /** Goes up when a set fails, so the control drops what was typed and shows the device's value again. */
-    const [nonce, setNonce] = useState(0);
     const state = pending ?? live ?? s.state;
     const set = async (value: unknown) => {
         if (typeof value !== "boolean" && typeof value !== "number" && typeof value !== "string") return;
@@ -62,7 +60,6 @@ function SettingRow({id, s, onSet}: {id: string; s: DeviceSetting; onSet: () => 
         setPending(null);
         if (!r.ok) {
             setError(r.error);
-            setNonce((n) => n + 1);
             toast(r.error, "error");
             return;
         }
@@ -88,9 +85,9 @@ function SettingRow({id, s, onSet}: {id: string; s: DeviceSetting; onSet: () => 
                         <span class="muted t-small">{s.setBy}</span>
                     </>
                 ) : (
-                    <span class="setting-control" key={`${state}:${nonce}`}>
+                    <span class="setting-control">
                         {s.kind === "select" && <Swatch state={state} />}
-                        <SettingControl input={asInput(s, state)} value={controlValue(s, state)} onChange={set} />
+                        <SettingControl input={asInput(s, state)} value={controlValue(s, state)} onChange={set} whenDone />
                     </span>
                 )}
                 {error && <span class="field-error t-small">{error}</span>}

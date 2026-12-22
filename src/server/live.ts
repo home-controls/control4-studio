@@ -7,9 +7,12 @@
  *
  * - `state_changed` updates a state; the add-on passes light and switch changes on to open pages (subscribe), and
  *   says the list changed when a Control4 device goes offline or comes back, or a remote's battery reports another level.
- * - `automation_reloaded` (after any automation is saved or reloaded) reads those automations again.
+ * - `automation_reloaded` (after any automation is saved or reloaded) reads those automations again. One read runs at a
+ *   time, and whatever asks meanwhile shares the next: a reload, or Home Assistant starting, changes many at once.
  * - A registry's `*_registry_updated` reads that registry again.
- * - A dropped connection reconnects, with a growing pause, and reads everything again.
+ * - A dropped connection reconnects, with a growing pause, and reads everything again. One that goes quiet without
+ *   closing is found by a ping every 30 s, and counts as dropped.
+ * - A message that can't be read is a warning: one odd state or MQTT payload never ends the add-on.
  */
 
 import {settingService} from "../model/device-settings";
@@ -84,6 +87,10 @@ export interface LiveStore extends Store {
 const PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 /** How long a read waits for Home Assistant before it gives up. */
 const READY_TIMEOUT = 20_000;
+/** How long one request to Home Assistant's REST API may take; a save waits for Home Assistant to reload the automation. */
+const REST_TIMEOUT = 30_000;
+/** How often Home Assistant is pinged. Nothing heard from it between two pings, and the connection is given up. */
+const PING_EVERY = 30_000;
 /** How many of an automation's runs are read at most: Home Assistant keeps 5 unless the automation asks for more. */
 const MAX_RUNS = 25;
 /** State changes are passed on to pages in batches, at most this often. */
@@ -180,10 +187,17 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     const subscribe = async (eventType: string, fn: (event: {event_type: string; data: Record<string, unknown>}) => void) => {
         const id = nextId;
         subscriptions.set(id, fn);
-        await command({type: "subscribe_events", event_type: eventType});
+        await command({type: "subscribe_events", event_type: eventType}).catch((e: unknown) => {
+            subscriptions.delete(id);
+            throw e;
+        });
     };
     const rest = async (path: string, init?: RequestInit): Promise<Response> =>
-        deps.fetch(`${ep.rest}${path}`, {...init, headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers}});
+        deps.fetch(`${ep.rest}${path}`, {
+            signal: AbortSignal.timeout(REST_TIMEOUT),
+            ...init,
+            headers: {Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers},
+        });
 
     /**
      * Every other automation's config, through Home Assistant's automation/config: one WebSocket message each, which also
@@ -216,7 +230,10 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     /** Whether Studio reads the automations of a blueprint at `path`: c4_device's, a remote blueprint's, c4_kp_led_notify's. */
     const studios = (path: string) => isC4DevicePath(path) || !!remoteBlueprintOf(path) || isLedAlertPath(path);
 
-    /** The automations of the c4_device, remote and LED alert blueprints, and their configs, read again; then every other one. */
+    /**
+     * The automations of the c4_device, remote and LED alert blueprints, and their configs, read again; then every other
+     * one; and pages told the list changed. Only through `rereadAutomations`, so two never run at once.
+     */
     async function readAutomations(): Promise<void> {
         const list = (await command({type: "blueprint/list", domain: "automation"})) as Record<string, unknown>;
         const paths = Object.keys(list ?? {});
@@ -243,8 +260,12 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 const id = snap.states[entity]?.attributes?.id;
                 if (typeof id !== "string") return;
                 const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
-                if (!res.ok) return;
-                const config = (await res.json()) as StoredConfig;
+                // 404 is an automation the config API doesn't have (one written in YAML). Any other failure says nothing
+                // about it: the config held before stands, or its device would look as if it had no automation, and a save
+                // would make it a second one
+                if (!res.ok && res.status !== 404) warn(`Control4 Studio: reading automation ${id} failed: HTTP ${res.status}`);
+                const config = res.ok ? ((await res.json()) as StoredConfig) : res.status === 404 ? undefined : held.get(id);
+                if (!config) return;
                 const path = config.use_blueprint?.path;
                 const blueprint = path ? remoteBlueprintOf(path) : undefined;
                 if (!path || !studios(path)) return;
@@ -269,8 +290,14 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         const byId = (a: C4Automation, b: C4Automation) => a.id.localeCompare(b.id);
         // the LED alerts are Studio's own, as c4_device's are: not another automation that uses a device
         const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)), madeFrom);
+        // one turned on or off while they were being read is as its state says now
+        const isOn = (entity: string | null) => !!entity && snap.states[entity]?.state === "on";
+        for (const a of [...automations, ...remotes, ...alerts]) a.enabled = isOn(a.entity_id);
+        for (const a of others) a.enabled = isOn(a.entityId);
         snap = {...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others};
+        emit({kind: "inventory"});
     }
+    const rereadAutomations = oneAtATime(readAutomations);
 
     const automationIdsOf = (states: Record<string, EntityState>) =>
         Object.entries(states).flatMap(([e, s]) => (e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []));
@@ -285,9 +312,9 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         const byId: Record<string, EntityState> = {};
         for (const s of states) byId[s.entity_id] = {state: s.state, attributes: s.attributes};
         snap = {...snap, devices, areas, entities, states: byId, automationIds: automationIdsOf(byId)};
-        // pages read everything again after a reconnect (bridge/info says the list changed): health is as they will read it
+        // pages read everything again after a reconnect (readAutomations says the list changed): health is as they will read it
         healthTold = healthMarks(snap);
-        await readAutomations();
+        await rereadAutomations();
     }
 
     const registryReads: Record<string, {type: string; key: "devices" | "areas" | "entities"; timer?: ReturnType<typeof setTimeout>}> = {
@@ -299,7 +326,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     /** A Control4 events entity fired (its state is the event's time): a button press, for pages to show. */
     function onEvent(entity: string, s: EntityState): void {
         const reg = snap.entities.find((e) => e.entity_id === entity);
-        if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
+        if (!reg?.device_id || !String(reg.unique_id).endsWith("_control4_event")) return;
         const event = String(s.attributes?.event_type ?? "");
         // a remote's key, by its own name; only the press, not each tick of a held key or the let-go
         if (remoteProfileOf(snap.devices.find((d) => d.id === reg.device_id)?.model_id)) {
@@ -313,7 +340,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
 
     /** Zigbee2MQTT's retained `<base>/bridge/info`: every device's options, under that instance's base topic. */
     function onBridgeInfo(topic: string, payload: string): void {
-        let info: {config?: {devices?: Record<string, Record<string, unknown>>}};
+        let info: {config?: {devices?: Record<string, Record<string, unknown> | null>}} | null;
         try {
             info = JSON.parse(payload);
         } catch {
@@ -321,7 +348,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         }
         const base = topic.slice(0, -"/bridge/info".length);
         const z2m = {...snap.z2m};
-        for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m[ieee.toLowerCase()] = {base, options};
+        for (const [ieee, options] of Object.entries(info?.config?.devices ?? {})) z2m[ieee.toLowerCase()] = {base, options: options ?? {}};
         snap = {...snap, z2m};
         emit({kind: "inventory"});
     }
@@ -333,7 +360,10 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             const m = ev as unknown as {topic?: string; payload?: string};
             if (typeof m.topic === "string") fn(m.topic, String(m.payload ?? ""));
         });
-        await command({type: "mqtt/subscribe", topic});
+        await command({type: "mqtt/subscribe", topic}).catch((e: unknown) => {
+            subscriptions.delete(id);
+            throw e;
+        });
         return id;
     };
 
@@ -343,8 +373,14 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         async subscribe(topic: string, fn: (topic: string, payload: string) => void): Promise<() => void> {
             const w: {topic: string; fn: (topic: string, payload: string) => void; id?: number} = {topic, fn};
             mqttWatches.add(w);
-            await ready();
-            if (mqttWatches.has(w) && w.id === undefined) w.id = await mqttSubscribe(topic, fn);
+            try {
+                await ready();
+                if (w.id === undefined) w.id = await mqttSubscribe(topic, fn);
+            } catch (e) {
+                // whoever asked is told it failed, and has nothing to let go: it isn't made again after a reconnect
+                mqttWatches.delete(w);
+                throw e;
+            }
             return () => {
                 mqttWatches.delete(w);
                 if (w.id === undefined) return;
@@ -361,8 +397,11 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
     async function onConnected(): Promise<void> {
         // a reconnect drops every subscription: make the MQTT ones again (onclose cleared their ids)
         for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => undefined);
-        // the Zigbee2MQTT options (KC120277 keycaps); without HA's MQTT integration there are none
-        await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e: Error) => warn(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
+        // the Zigbee2MQTT options (KC120277 keycaps), from base topics of one or two levels, as the Zigbee2MQTT page reads
+        // them; without HA's MQTT integration there are none
+        await Promise.all(["+/bridge/info", "+/+/bridge/info"].map((topic) => mqttSubscribe(topic, onBridgeInfo))).catch((e: Error) =>
+            warn(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`),
+        );
         await subscribe("state_changed", ({data}) => {
             const entity = String(data.entity_id);
             const next = (data.new_state as ({entity_id: string} & EntityState) | null) ?? null;
@@ -377,10 +416,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             if (!before !== !next) {
                 // an automation appeared or went: its id is taken or freed; a new one may be a c4_device one
                 snap.automationIds = automationIdsOf(snap.states);
-                readAutomations().then(
-                    () => emit({kind: "inventory"}),
-                    () => {},
-                );
+                rereadAutomations().catch(() => {});
                 return;
             }
             // every automation's state changes each time it runs (last_triggered); only one Studio shows turned on or off matters
@@ -396,12 +432,12 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             }
         });
         await subscribe("automation_reloaded", () => {
-            readAutomations().then(
+            // the writes waiting now are answered by the read this asks for: one under way may have read what was there before
+            const waiters = reloadWaiters;
+            reloadWaiters = [];
+            rereadAutomations().then(
                 () => {
-                    const waiters = reloadWaiters;
-                    reloadWaiters = [];
                     for (const w of waiters) w();
-                    emit({kind: "inventory"});
                 },
                 (e: Error) => warn(`Control4 Studio: reading the c4_device automations failed: ${e.message}`),
             );
@@ -427,8 +463,22 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
         if (closed) return;
         const socket = deps.connect(ep.ws);
         ws = socket;
-        socket.onmessage = (ev) => {
-            const msg = JSON.parse(String(ev.data)) as {
+        /** Whether anything came since the last ping, and whether Home Assistant takes commands yet (after auth_ok). */
+        let heard = true;
+        let authed = false;
+        const pings = setInterval(() => {
+            if (!heard) {
+                warn("Control4 Studio: Home Assistant stopped answering");
+                // a dead connection may never say it closed: it is over now
+                dropped();
+                socket.close();
+                return;
+            }
+            heard = false;
+            if (authed) command({type: "ping"}).catch(() => {});
+        }, PING_EVERY);
+        const onMessage = (data: unknown) => {
+            const msg = JSON.parse(String(data)) as {
                 type: string;
                 ha_version?: string;
                 id?: number;
@@ -443,6 +493,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 warn("Control4 Studio: Home Assistant refused the token");
                 socket.close();
             } else if (msg.type === "auth_ok") {
+                authed = true;
                 onConnected().then(
                     () => {
                         backoff = 1_000;
@@ -461,10 +512,23 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
                 pending.delete(msg.id);
                 if (msg.success) p?.resolve(msg.result);
                 else p?.reject(new Error(msg.error?.message ?? "Home Assistant refused a command"));
+            } else if (msg.type === "pong" && msg.id !== undefined) {
+                pending.get(msg.id)?.resolve(undefined);
+                pending.delete(msg.id);
             } else if (msg.type === "event" && msg.id !== undefined && msg.event) subscriptions.get(msg.id)?.(msg.event);
         };
+        socket.onmessage = (ev) => {
+            heard = true;
+            // thrown on, it would end the add-on's process
+            try {
+                onMessage(ev.data);
+            } catch (e) {
+                warn(`Control4 Studio: a message from Home Assistant couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+            }
+        };
         socket.onerror = () => {};
-        socket.onclose = () => {
+        const dropped = () => {
+            clearInterval(pings);
             if (ws !== socket) return;
             ws = undefined;
             for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
@@ -477,6 +541,7 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             setTimeout(connect, backoff);
             backoff = Math.min(backoff * 2, 30_000);
         };
+        socket.onclose = dropped;
     }
     connect();
 
@@ -615,6 +680,33 @@ export function liveStore(ep: HaEndpoint, deps: LiveDeps = defaultDeps): LiveSto
             closed = true;
             ws?.close();
         },
+    };
+}
+
+/**
+ * `read`, run one at a time. Asked while one runs, it runs once more when that ends, however many asked: each is answered
+ * by a read that began after they asked.
+ */
+function oneAtATime(read: () => Promise<void>): () => Promise<void> {
+    let running: Promise<void> | undefined;
+    let next: Promise<void> | undefined;
+    const start = () => {
+        const run = read().finally(() => {
+            running = undefined;
+        });
+        running = run;
+        return run;
+    };
+    return () => {
+        if (next) return next;
+        if (!running) return start();
+        next = running
+            .catch(() => {})
+            .then(() => {
+                next = undefined;
+                return start();
+            });
+        return next;
     };
 }
 

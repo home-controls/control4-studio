@@ -16,6 +16,9 @@ export const REPO = "home-controls/control4-z2m";
 const ASSETS = {extension: "control4-extension.mjs", converter: "control4-converter.mjs", sums: "SHA256SUMS"} as const;
 /** How long the release list is kept before GitHub is asked again. */
 const LIST_TTL = 10 * 60_000;
+/** How long GitHub may take: to list the releases (pages wait for it), and to give one file. */
+const LIST_TIMEOUT = 10_000;
+const FILE_TIMEOUT = 60_000;
 
 interface GitHubRelease {
     tag_name: string;
@@ -44,14 +47,14 @@ export function githubReleases(get: typeof fetch = fetch): Releases {
     const usable = (r: GitHubRelease) => !r.draft && Object.values(ASSETS).every((name) => r.assets.some((a) => a.name === name));
     async function all(): Promise<GitHubRelease[]> {
         if (cache && Date.now() - cache.at < LIST_TTL) return cache.releases;
-        const res = await get(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {headers});
+        const res = await get(`https://api.github.com/repos/${REPO}/releases?per_page=30`, {headers, signal: AbortSignal.timeout(LIST_TIMEOUT)});
         if (!res.ok) throw new Error(`GitHub didn't list control4-z2m's releases (HTTP ${res.status})`);
         const releases = ((await res.json()) as GitHubRelease[]).filter(usable);
         cache = {at: Date.now(), releases};
         return releases;
     }
     async function bytes(url: string): Promise<Buffer> {
-        const res = await get(url, {headers: {"User-Agent": "control4-studio"}});
+        const res = await get(url, {headers: {"User-Agent": "control4-studio"}, signal: AbortSignal.timeout(FILE_TIMEOUT)});
         if (!res.ok) throw new Error(`downloading ${url.split("/").pop()}: HTTP ${res.status}`);
         return Buffer.from(await res.arrayBuffer());
     }

@@ -122,13 +122,16 @@ export function triggersOf(config: Config): Record<string, unknown>[] {
     return asList(config.triggers ?? config.trigger).filter((t): t is Record<string, unknown> => isObject(t) && t.enabled !== false);
 }
 
+/** "HH:MM:SS" or "HH:MM" in seconds: Home Assistant reads two parts as hours and minutes. Undefined for anything else. */
+export function clockSeconds(x: string): number | undefined {
+    const m = /^(\d+):(\d+)(?::(\d+(?:\.\d+)?))?$/.exec(x.trim());
+    return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : undefined;
+}
+
 /** A time as Home Assistant takes it (seconds, "HH:MM:SS", or its parts) in seconds; undefined for one that can't be read. */
 function secondsOf(x: unknown): number | undefined {
     if (typeof x === "number") return x;
-    if (typeof x === "string") {
-        const m = /^(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)$/.exec(x);
-        return m ? Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined;
-    }
+    if (typeof x === "string") return clockSeconds(x);
     if (!isObject(x)) return undefined;
     const each: Record<string, number> = {days: 86400, hours: 3600, minutes: 60, seconds: 1, milliseconds: 0.001};
     const parts = Object.entries(x).map(([k, v]) => (k in each && /^\d+(\.\d+)?$/.test(String(v)) ? Number(v) * each[k] : Number.NaN));

@@ -630,9 +630,17 @@ export function DevicePage({id}: {id: string}) {
     const recent = useRecent(id, loaded?.baseHash ?? "");
     const draftRef = useRef<{draft: DeviceConfig | null; loaded: Loaded | null}>({draft: null, loaded: null});
     draftRef.current = {draft, loaded};
+    /** Whether a save is under way, and whether the page was read again meanwhile. */
+    const savingRef = useRef(false);
+    const missed = useRef(false);
 
     /** Shows `r`; keeps the draft if it has edits, else starts from `r` (or the edits kept in this browser for it). */
     const adopt = (r: Loaded) => {
+        // a save's own change comes back before its answer does: the page is read again once it is answered
+        if (savingRef.current) {
+            missed.current = true;
+            return;
+        }
         const cur = draftRef.current;
         const editing = !!cur.draft && !!cur.loaded && !same(cur.draft, cur.loaded.device.config);
         if (editing && cur.loaded && cur.loaded.baseHash !== r.baseHash) {
@@ -658,14 +666,16 @@ export function DevicePage({id}: {id: string}) {
         setRestored(!!kept);
         setDraft(structuredClone(kept?.config ?? r.device.config));
     };
-    const load = (fresh = false) =>
+    /** Reads the page again. `fresh`: what is edited gives way to it, but for what was edited after `sent` was saved. */
+    const load = (fresh = false, sent?: DeviceConfig) =>
         loadDevice(id).then(
             (r) => {
                 if (fresh) {
                     setChangedThere(false);
                     setMoving(null);
                     setLoaded(r);
-                    setDraft(structuredClone(r.device.config));
+                    const now = draftRef.current.draft;
+                    if (!sent || !now || same(now, sent)) setDraft(structuredClone(r.device.config));
                     setRestored(false);
                 } else adopt(r);
                 setSaveError(null);
@@ -704,7 +714,7 @@ export function DevicePage({id}: {id: string}) {
         } catch {
             /* no storage */
         }
-    }, [dirty, draft, moving, turnOff]);
+    }, [dirty, draft, moving, turnOff, loaded?.baseHash]);
     useEffect(() => {
         const warn = (e: BeforeUnloadEvent) => {
             if (dirty) e.preventDefault();
@@ -717,11 +727,16 @@ export function DevicePage({id}: {id: string}) {
     const save = async () => {
         if (!loaded || !draft || saving) return;
         setSaving(true);
+        savingRef.current = true;
+        missed.current = false;
         setSaveError(null);
+        const sent = draft;
         const r = await saveDevice(id, draft, loaded.baseHash, off);
+        savingRef.current = false;
         setSaving(false);
         if (!r.ok) {
             setSaveError(r.error);
+            if (missed.current) loadDevice(id).then(adopt, () => {});
             return;
         }
         if (moving) {
@@ -741,7 +756,7 @@ export function DevicePage({id}: {id: string}) {
             /* fine */
         }
         toast(r.created ? "Saved: the automation is made and running" : "Saved", "ok");
-        await load(true);
+        await load(true, sent);
         loadAll();
     };
     // Ctrl / Cmd + S saves
@@ -770,6 +785,7 @@ export function DevicePage({id}: {id: string}) {
         if (await confirmIt({title: "Discard your changes?", body: "The device goes back to what Home Assistant has.", confirm: "Discard", danger: true})) {
             setDraft(structuredClone(d.config));
             setMoving(null);
+            setSaveError(null);
         }
     };
     const startMove = () => {
