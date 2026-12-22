@@ -102,7 +102,7 @@ export const DEFAULT_FINISH = "White";
 
 /** The finish called `name`, or the default one. */
 export function finishOf(name: string | null | undefined): Finish {
-    return FINISHES[name ?? ""] ?? FINISHES[DEFAULT_FINISH];
+    return FINISHES[name && Object.hasOwn(FINISHES, name) ? name : DEFAULT_FINISH];
 }
 
 /** The longest engraving Studio keeps: a keycap holds two short lines. */
@@ -120,7 +120,7 @@ export function cleanAppearance(x: unknown): Appearance | null {
     if (!x || typeof x !== "object") return null;
     const o = x as Record<string, unknown>;
     const out: Appearance = {};
-    if (typeof o.finish === "string" && o.finish in FINISHES && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
+    if (typeof o.finish === "string" && Object.hasOwn(FINISHES, o.finish) && o.finish !== DEFAULT_FINISH) out.finish = o.finish;
     if (o.engravings && typeof o.engravings === "object") {
         const engravings: Record<string, string> = {};
         for (const [k, v] of Object.entries(o.engravings as Record<string, unknown>)) {

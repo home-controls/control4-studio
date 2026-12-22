@@ -5,8 +5,9 @@
  *
  * Only the step shapes the fan hold has are modelled: variables, a condition,
  * if (then / else), a for_each repeat of fan.turn_on, wait_for_trigger (no
- * release comes: the hold goes on), and the stepping repeat, of which only the
- * first pass is run (its until is not). A fan turned on reports the speed it was
+ * release is heard), and the stepping repeat, of which only the first pass is
+ * run, and its until, whether it goes on. A condition that isn't met ends the
+ * block of steps it is in and no more, as Home Assistant has it. A fan turned on reports the speed it was
  * told at once. Any other step is refused by name, so an edit this does not
  * model fails instead of passing unseen.
  */
@@ -33,6 +34,8 @@ export interface FanHold {
     steps: number;
     /** Seconds between steps. */
     tick: number;
+    /** It is over after its first step, with no release heard and more to step: the button was let go meanwhile. */
+    overAtOnce?: true;
 }
 
 const COMMON = ["alias", "enabled"];
@@ -42,10 +45,9 @@ function unmodelled(what: string): never {
     throw new Error(`c4-device: the fan hold has a step this harness does not model (${what})`);
 }
 
-/** The fan hold's steps (the `then` once the hold is known) run from `vars` in `world`, the one `env` reads. */
-export function fanHoldSteps(env: Environment, world: HaWorld, steps: unknown, vars: Record<string, unknown>): FanHold {
+/** The fan hold's steps (the `then` once the hold is known) run from `vars` in `world`, the one `env` reads; `meanwhile`: what happens while a call is answered. */
+export function fanHoldSteps(env: Environment, world: HaWorld, steps: unknown, vars: Record<string, unknown>, meanwhile: () => void): FanHold {
     const out: FanHold = {holds: true, dir: 0, fans: [], startsAt: {}, first: null, steps: 0, tick: 0};
-    let stopped = false;
     const templates = (c: unknown) => {
         const list = [c].flat();
         for (const x of list) if (!isTemplate(x)) unmodelled(`condition ${JSON.stringify(x)}`);
@@ -54,7 +56,6 @@ export function fanHoldSteps(env: Environment, world: HaWorld, steps: unknown, v
     const walk = (list: unknown, scope: Record<string, unknown>, pass?: number): Record<string, unknown> => {
         let now = scope;
         for (const step of [list ?? []].flat()) {
-            if (stopped) break;
             if (!isMapping(step)) unmodelled(`step ${JSON.stringify(step)}`);
             const keys = Object.keys(step).filter((k) => !COMMON.includes(k));
             const has = (...allowed: string[]) => keys.every((k) => allowed.includes(k));
@@ -68,7 +69,7 @@ export function fanHoldSteps(env: Environment, world: HaWorld, steps: unknown, v
             } else if ("condition" in step && keys.length === 1) {
                 if (!templates(step.condition).every((c) => conditionPasses(env, c, now))) {
                     if (pass === undefined && out.first === null && Object.keys(out.startsAt).length === 0) out.holds = false;
-                    stopped = true;
+                    break;
                 }
             } else if ("if" in step && "then" in step && has("if", "then", "else")) {
                 now = walk(templates(step.if).every((c) => conditionPasses(env, c, now)) ? step.then : step.else, now, pass);
@@ -87,7 +88,8 @@ export function fanHoldSteps(env: Environment, world: HaWorld, steps: unknown, v
                 } else if (isMapping(r) && Object.keys(r).sort().join() === "sequence,until") {
                     // The stepping loop: its first pass only.
                     now = walk(r.sequence, {...now, repeat: {first: true, index: 1}}, 1);
-                    templates(r.until);
+                    const over = templates(r.until).some((c) => conditionPasses(env, c, now));
+                    if (over && out.first && out.steps > 1) out.overAtOnce = true;
                 } else unmodelled(`repeat ${JSON.stringify(r)}`);
             } else if (step.action === "fan.turn_on" && has("action", "target", "data")) {
                 const target = renderValue(env, step.target, now, "action step", "target") as {entity_id: string};
@@ -105,11 +107,13 @@ export function fanHoldSteps(env: Environment, world: HaWorld, steps: unknown, v
                     ...world.states,
                     [target.entity_id]: {state: "on", attributes: {...(was?.attributes ?? {}), percentage: data.percentage}},
                 };
+                meanwhile();
             } else if (typeof step.action === "string" && /^fan\./.test(step.action) && has("action", "target")) {
                 const action = renderText(env, step.action, now, "action step", "action");
                 if (action !== "fan.increase_speed" && action !== "fan.decrease_speed") unmodelled(`action ${action}`);
                 const fans = [(renderValue(env, step.target, now, "action step", "target") as {entity_id: unknown}).entity_id].flat() as string[];
                 if (pass === 1) out.first = {action, fans};
+                meanwhile();
             } else unmodelled(keys.length ? keys.join(", ") : "an empty step");
         }
         return now;

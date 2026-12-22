@@ -419,6 +419,16 @@ describe("moving a remote from the older remote blueprints", () => {
             expect(m.inputs.menu_1_action_first).toBeUndefined();
         });
 
+        it("says so when c4_remote can't take a menu's timeout", () => {
+            const moved = (selection_timeout: unknown) => {
+                const m = move([older("colours", "c4_sr250_color_menus", {red_entities: ["light.a"], selection_timeout})], "C4-SR250B");
+                return [m.inputs.menu_timeout, m.changes.filter((c) => c.includes("menu closes"))];
+            };
+            expect(moved({minutes: 15})).toEqual([600, ["Every menu closes after 600 s, the most c4_remote takes, not 900 s."]]);
+            expect(moved({seconds: 5})).toEqual([10, ["Every menu closes after 10 s, the least c4_remote takes, not 5 s."]]);
+            expect(moved({seconds: 45})).toEqual([45, []]);
+        });
+
         it("keeps six menus, the first a key has", () => {
             const m = move(
                 [

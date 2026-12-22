@@ -3,6 +3,7 @@
 import {useState} from "preact/hooks";
 import type {CatalogueInput} from "../../src/model/catalogue";
 import {devices, loadAll, loadDevice, saveDevice} from "./api";
+import {hasDraft} from "./copy-set-up";
 import {confirmIt} from "./kit/dialog";
 import {Icon} from "./kit/icons";
 import {toast} from "./kit/toast";
@@ -22,7 +23,8 @@ export interface EveryDeviceResult {
 
 /**
  * Sets the device-wide input `key` to `value` on every device's c4_device automation but `except`'s, one after the other.
- * A device with no automation is left alone (saving would make one), and so is one whose automation already has it.
+ * A device with no automation is left alone (saving would make one), and so is one whose automation already has it, or
+ * with unsaved changes of its own kept in this browser.
  */
 export async function saveOnEveryDevice(key: string, value: unknown, except: string): Promise<EveryDeviceResult> {
     const out: EveryDeviceResult = {saved: [], already: 0, failed: []};
@@ -32,6 +34,11 @@ export async function saveOnEveryDevice(key: string, value: unknown, except: str
             const r = await loadDevice(d.id);
             if (same(r.device.config.settings[key], value)) {
                 out.already++;
+                continue;
+            }
+            // saved, its automation would no longer be the one those changes were made from, and they'd be lost
+            if (hasDraft(r)) {
+                out.failed.push({name: d.name, error: "it has unsaved changes in this browser: save or discard them first"});
                 continue;
             }
             const config = structuredClone(r.device.config);

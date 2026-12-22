@@ -1,7 +1,8 @@
 // The smoke test: `npm run smoke` (it builds first), and CI's `smoke` job. It starts its own demo house, opens the page
 // in a headless Chrome or Edge through the DevTools protocol (tools/browser.mjs) and uses it as a person would: the
 // device list, Getting started with what is left and folded by hand, Need attention with the offline device, a device's
-// page, Recent with what its buttons last did, a change to a button and Save, an earlier version loaded and saved back, a
+// page, Recent with what its buttons last did, a change to a button and Save, a number, a time and YAML typed key by key,
+// a change made during a save, an earlier version loaded and saved back, a
 // button's set-up copied onto another button and saved, a device's set-up copied onto another of its model, a
 // device drawn with the LED alert it shows, a receptacle's page with its one button, a remote's page, Studio's blueprint
 // installed and the earlier copy put back, what Studio keeps exported to a file and imported from it, Report a problem
@@ -115,6 +116,29 @@ async function click(what, expression) {
         if (e.disabled) return "is disabled";
         e.scrollIntoView({block: "center"});
         e.click();
+    })()`);
+    if (missing) throw new Error(`${what} ${missing}.`);
+}
+
+/** Presses the keys of `text` one by one, in whatever has the keyboard, as a person types. */
+async function type(text) {
+    for (const c of text) {
+        const key = c === "\n" ? {key: "Enter", text: "\r", windowsVirtualKeyCode: 13} : {key: c, text: c};
+        await send("Input.dispatchKeyEvent", {type: "keyDown", ...key});
+        await send("Input.dispatchKeyEvent", {type: "keyUp", key: key.key});
+        // the page draws again between two keys
+        await evaluate("new Promise((r) => setTimeout(r, 30))");
+    }
+}
+
+/** Puts the keyboard in the field `expression` finds, with what is in it selected: the next key replaces it. */
+async function into(what, expression) {
+    const missing = await evaluate(`(() => {
+        const e = ${expression};
+        if (!e) return "isn't on the page";
+        for (let d = e.closest("details"); d; d = d.parentElement.closest("details")) d.open = true;
+        e.focus();
+        e.select?.();
     })()`);
     if (missing) throw new Error(`${what} ${missing}.`);
 }
@@ -243,6 +267,85 @@ const steps = [
         },
     ],
     [
+        "type a number, a time and an action as YAML, and take them back",
+        async () => {
+            const has = (e, value) => `${e}?.value === ${JSON.stringify(value)}`;
+            const discard = async () => {
+                await click("Discard", withText(".save-bar .btn", "Discard"));
+                await click("Discard, in its question", q(ANSWER_YES));
+                await see("nothing unsaved", `!${q(".save-bar")}`);
+            };
+            // a number: its digits stay as they are typed; out of range or emptied, it goes back to what it was
+            const number = q('.settings:not(.device-settings) input[type="number"][max="100"]');
+            const before = await evaluate(`${number}.value`);
+            await into("A number setting", number);
+            await type("35");
+            await see("the number as typed, and Save", `${has(number, "35")} && ${unsaved}`);
+            await type("0");
+            await evaluate(`${number}.blur()`);
+            await see("the number it had, for one out of range", `${has(number, before)} && !${q(".save-bar")}`);
+            // a time: its parts, one after the other
+            const time = q('.settings input[type="time"]');
+            await into("A time setting", time);
+            await type("1145");
+            // (23:45 where the browser's clock has AM and PM, and the time was a PM one)
+            await see("the time as typed", `/^(11|23):45/.test(${time}?.value) && ${unsaved}`);
+            const typed = await evaluate(`${time}.value`);
+            await evaluate(`(() => { const e = ${time}; e.value = ""; e.dispatchEvent(new Event("input", {bubbles: true})); e.blur(); })()`);
+            await see("the time it had, for one emptied", has(time, typed));
+            await discard();
+            // an action as YAML: the text stays as it is typed, also while it reads as one of the simple forms
+            const action = `[...document.querySelectorAll(".button-editor .action-editor")].at(-1)`;
+            const box = `${action}?.querySelector("textarea.yaml-input")`;
+            await evaluate(`(() => {
+                const s = ${action}.querySelector("select");
+                s.value = "yaml";
+                s.dispatchEvent(new Event("change", {bubbles: true}));
+            })()`);
+            await see("the YAML box", box);
+            const yaml = "- event: one\n- delay: 5";
+            await into("The YAML box", box);
+            await type(yaml);
+            await see("the YAML as typed, and Save", `${has(box, yaml)} && ${unsaved}`);
+            await discard();
+        },
+    ],
+    [
+        "a change made while a save is under way is kept",
+        async () => {
+            const night = q('.settings:not(.device-settings) input[type="number"][max="100"]');
+            const before = await evaluate(`${night}.value`);
+            // the server's answer to the save waits until it is let go
+            await evaluate(`(() => {
+                const real = window.fetch;
+                const gate = new Promise((go) => { window.letGo = go; });
+                window.fetch = async (url, o) => {
+                    const answer = await real(url, o);
+                    if (String(url).endsWith("/save")) { window.fetch = real; await gate; }
+                    return answer;
+                };
+            })()`);
+            await click("Hold to dim", q(HOLD));
+            await see("Save", unsaved);
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save under way", withText(".save-bar .btn", "Saving"));
+            await into("A number setting", night);
+            await type("35");
+            await see("no word of a change in Home Assistant, which is the save's own", `!${withText(".save-text", "Changed in Home Assistant")}`);
+            await evaluate("window.letGo()");
+            await see("the later change kept, and only it unsaved", `${night}?.value === "35" && ${withText(".save-text", "1 unsaved change")} && ${unsaved}`);
+            if ((await storedHold()) !== heldBefore) throw new Error("Saved, but the server doesn't have what was saved.");
+            await into("The number setting", night);
+            await type(before);
+            await see("nothing unsaved", `!${q(".save-bar")}`);
+            // as the step before left it, for the next one
+            await click("Hold to dim", q(HOLD));
+            await see("Save", unsaved);
+            await click("Save", q(".save-bar .btn.primary"));
+            await see("the save to finish", `!${q(".save-bar")} && ${holdIs(!heldBefore)}`);
+        },
+    ],
+    [
         "load an earlier version",
         async () => {
             const earlier = withText("details.setting-group", "Earlier versions");
@@ -346,6 +449,24 @@ const steps = [
                 "the page saying which alert shows",
                 withText(`${EDITING} .drawing-card .alert-now`, "Garage door open is showing: pulsing red on Bottom."),
             );
+        },
+    ],
+    [
+        "a number typed into a device's own setting is set once, whole",
+        async () => {
+            const number = q('.device-settings input[type="number"][max="100"]');
+            const [name, before] = await evaluate(`[${number}?.getAttribute("aria-label"), ${number}?.value]`);
+            const now = async () => (await api(`devices/${DEMO_ALERT}`)).device.settings.find((s) => s.name === name)?.state;
+            await into("The setting", number);
+            await type("42");
+            await see("the number as typed, with the keyboard still in it", `${number}?.value === "42" && document.activeElement === ${number}`);
+            if (Number(await now()) !== Number(before)) throw new Error(`${name} was set to ${await now()} before the number was typed.`);
+            await type("\n");
+            await see("the device's answer", withText(".toasts", `${name}: 42`));
+            if (Number(await now()) !== 42) throw new Error(`${name} is ${await now()}, not 42.`);
+            await into("The setting", number);
+            await type(`${before}\n`);
+            await until("the setting as it was", async () => Number(await now()) === Number(before));
         },
     ],
     [

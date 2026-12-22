@@ -250,9 +250,37 @@ describe("a hold on a fan", () => {
         expect(dim("off", {paddleLocal: true}).on(hold(1)).does).toBe("nothing");
     });
 
+    // A wait hears no release that comes while the fan answers a call; Home Assistant's events entity has it.
+    it("let go while the fan was turning on, takes no step; let go during a step, takes no other", () => {
+        const released = {duringHold: {command: "remote_button_long_release"}};
+        expect(dim("off", released).on(hold(1)).fanHold).toMatchObject({startsAt: {[FAN]: 17}, first: null});
+        expect(dim(33, released).on(hold(1)).fanHold).toMatchObject({first: up(), overAtOnce: true});
+        expect(dim(33).on(hold(1)).fanHold?.overAtOnce).toBeUndefined();
+    });
+
     it("leaves a button with lights among its Targets to ramp the lights, as before", () => {
         const r = c4Device({buttons: {1: {targets: ["light.hall", FAN]}}, states: {[FAN]: fan(50)}}).on(press(1));
         expect([r.does, r.fanHold, r.ramp?.steps]).toEqual(["hold", undefined, {"light.hall": 0}]);
+    });
+});
+
+// A wait hears no release that comes while the lights answer a step: the hold ran on to full, or to the minimum.
+describe("a hold let go while the lights were answering", () => {
+    const over = (model: string, duringHold?: DeviceSetup["duringHold"], happening = press(1)) =>
+        c4Device({model, buttons: {1: {targets: ["light.hall"]}}, states: {"light.hall": 60}, ...(duringHold ? {duringHold} : {})}).on(happening).ramp
+            ?.overAtOnce ?? false;
+
+    it("stops at the step it was at", () => {
+        expect(over("C4-KC120277", {command: "remote_button_long_release"})).toBe(true);
+        expect(over("C4-DIM1-Z", {command: "remote_button_long_release"}, hold(1))).toBe(true);
+        // pressed again already: let go in between
+        expect(over("C4-KC120277", {command: "initial_switch_press"})).toBe(true);
+    });
+
+    it("goes on while the button is held, whatever another button does", () => {
+        expect(over("C4-KC120277")).toBe(false);
+        expect(over("C4-DIM1-Z", undefined, hold(1))).toBe(false);
+        expect(over("C4-KC120277", {command: "remote_button_long_release", button: "button_5"})).toBe(false);
     });
 });
 
@@ -296,6 +324,18 @@ describe("a Smooth hold", () => {
         const kp = c4Device({buttons: {1: {targets: ["light.desk"]}}, devices, states: {...world, "light.desk": dimmable(200)}});
         expect(kp.on(press(1)).ramp).toEqual({ramps: true, dir: -1, moves: {}, stops: {}, steps: {"light.desk": 200}});
         expect(held(["light.kitchen"], {hold_style: "stepped"})?.steps).toEqual({"light.kitchen": 0});
+    });
+
+    it("let go while its moves were being sent, stops them at once", () => {
+        const ramp = (command?: string) =>
+            c4Device({
+                buttons: {1: {targets: ["light.desk"], hold_style: "smooth"}},
+                devices,
+                states: world,
+                ...(command ? {duringHold: {command}} : {}),
+            }).on(press(1)).ramp;
+        expect(ramp("remote_button_long_release")).toMatchObject({moves: {[MOVE]: {brightness_move_onoff: 64}}, stops: {[MOVE]: STOP}, overAtOnce: true});
+        expect(ramp()?.overAtOnce).toBeUndefined();
     });
 
     it("sends a bulb its move on the Zigbee2MQTT base topic, and stops it on release", () => {

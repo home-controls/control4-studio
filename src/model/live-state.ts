@@ -35,6 +35,8 @@ export interface LoadPart {
 
 const ON_STATES = new Set(["on", "open", "playing", "home", "heat", "cool", "heat_cool", "auto"]);
 const GONE = new Set(["unavailable", "unknown"]);
+/** Whether an entity that Home Assistant can reach is on. A media player is unless it is off, paused or idle too: so c4_device counts it. */
+const isOn = (entity: string, state: string) => (entity.startsWith("media_player.") ? state !== "off" : ON_STATES.has(state));
 
 /**
  * The entities a button turns on and off: its Targets (a Scene's lights, the Room modes' every Target and Room extra),
@@ -56,7 +58,7 @@ function percent(s: EntityState | undefined): number | undefined {
 function partOf(entity: string, states: Readonly<Record<string, EntityState>>, nameOf: (entity: string) => string): LoadPart & {gone: boolean; level?: number} {
     const s = states[entity];
     const gone = s === undefined || GONE.has(s.state);
-    const on = !gone && ON_STATES.has(s.state);
+    const on = !gone && isOn(entity, s.state);
     const level = on ? percent(s) : undefined;
     const text = gone ? "Unavailable" : on ? (level !== undefined ? `On · ${level}%` : "On") : "Off";
     return {name: nameOf(entity), on, text, gone, ...(level !== undefined ? {level} : {})};

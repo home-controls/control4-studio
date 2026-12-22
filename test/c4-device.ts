@@ -101,6 +101,11 @@ export interface DeviceSetup {
     defaultOnBrightness?: number | string;
     /** The dimmer's Min brightness number entity (MIN_BRIGHTNESS, %), in that state; none unless given. */
     minBrightness?: number | string;
+    /**
+     * What the device's events entity last had by the time a hold has made its first call (a light or a fan can take
+     * seconds to answer one): the hold itself, unless given. Its button is the held one's, unless given.
+     */
+    duringHold?: {command: string; button?: string};
 }
 
 /** Another Home Assistant device: its identifiers, manufacturer and entities, as device_attr / device_id / integration_entities read them. */
@@ -352,9 +357,21 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
             world.time = later(start, waited);
         };
         const read = readRun(variables, passes);
-        if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars)};
+        /** The events entity gets another event. */
+        const reports = (event: {command: string; button?: string}) => {
+            const events = world.states[EVENTS_ENTITY];
+            world.states = {...world.states, [EVENTS_ENTITY]: {...events, attributes: {...events?.attributes, ...event, event_type: event.command}}};
+        };
+        if (read.does === "hold" || read.does === "fan hold") {
+            // the hold is known by its event; what else came, came while its first call was being answered
+            reports({command: "remote_button_long_press"});
+        }
+        const meanwhile = () => {
+            if (setup.duringHold) reports(setup.duringHold);
+        };
+        if (read.does === "hold") return {...read, leds: [], ramp: holdRamp(env, hold, vars, meanwhile)};
         if (read.does === "room night") return {...read, leds: [], roomNight: roomNightSteps(env, roomNight, vars, ieee)};
-        if (read.does === "fan hold") return {...read, leds: [], fanHold: fanHoldSteps(env, world, fanHold, vars)};
+        if (read.does === "fan hold") return {...read, leds: [], fanHold: fanHoldSteps(env, world, fanHold, vars, meanwhile)};
         if (!passes) return {...read, leds: []};
         // A tap reaches the TAP branch unless its button has a Tap action, which the choose picks first.
         const btn = variables.btn as {action?: unknown[]} | null;

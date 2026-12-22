@@ -1161,6 +1161,13 @@ ${p}  payload: ${ownButton ? `"{{ evt.button }}|${command}"` : command}
 `;
 };
 
+/**
+ * Whether the held button has been let go, asked of the device's Control4 events entity: a button sends nothing between
+ * its hold and its release, so any later event of its own says so. A wait only hears a release that comes while it
+ * waits; one that comes while a light or fan answers a call would be missed, and the hold would run on to its end.
+ */
+const LET_GO = "(state_attr(trigger.entity_id, 'button') == evt.get('button') and state_attr(trigger.entity_id, 'command') != 'remote_button_long_press')";
+
 // How long a tap toward OFF waits for its sequence's count: a backstop only,
 // the device's own count comes about a second after the last tap.
 const COUNT_TIMEOUT = 6;
@@ -1268,7 +1275,9 @@ const FAN_HOLD_BRANCH =
 ` +
     waitFor("remote_button_long_release", 30) +
     String.raw`                            timeout: "{{ fan_tick }}"
-                          - condition: "{{ wait.trigger is none }}"
+                      # Let go already: no step. (Here and not above: a condition that isn't
+                      # met ends only the block it is in.)
+                      - condition: "{{ not ${LET_GO} }}"
                       - repeat:
                           sequence:
                             # This step's fans: up, those below full; down, those above their
@@ -1293,8 +1302,9 @@ const FAN_HOLD_BRANCH =
     waitFor("remote_button_long_release", 32) +
     String.raw`                              timeout: "{{ fan_tick }}"
                           until:
-                            # The release; or nothing left to step; or as many steps as speeds.
-                            - "{{ wait.trigger is not none or fan_next | count == 0 or repeat.index >= fan_max | int }}"
+                            # The release, heard or missed during the step's call; or nothing
+                            # left to step; or as many steps as speeds.
+                            - "{{ wait.trigger is not none or ${LET_GO} or fan_next | count == 0 or repeat.index >= fan_max | int }}"
 `;
 
 const ACTIONS =
@@ -1499,22 +1509,27 @@ const ACTIONS =
     waitFor("remote_button_long_release", 36) +
     String.raw`                                  timeout: "{{ hold_tick }}"
                               until:
-                                # Stop on the release. The backstop when the release frame is
-                                # lost: full / minimum brightness for every stepped light, or
-                                # with moves running, once every move has reached its end.
+                                # Stop on the release, heard or missed while the lights answered
+                                # this step. The backstop when the release frame is lost:
+                                # full / minimum brightness for every stepped light, or with
+                                # moves running, once every move has reached its end.
                                 - >-
                                   {% set starts = ramp_from.values() | list %}
                                   {% set raw = (starts | min if dir | int > 0 else starts | max) | int
                                      + (dir | int) * (step | int) * repeat.index %}
                                   {{ wait.trigger is not none
+                                     or ${LET_GO}
                                      or (move_to | count == 0 and (raw <= 3 or raw >= 255 or repeat.index >= 60))
                                      or (move_to | count > 0 and repeat.index * (hold_tick | float) >= move_secs | float) }}
                         else:
-                          # Smooth only: the lights ramp by themselves until the release.
-                          - wait_for_trigger:
+                          # Smooth only: the lights ramp by themselves until the release,
+                          # unless it came while the moves were sent.
+                          - if: "{{ not ${LET_GO} }}"
+                            then:
+                              - wait_for_trigger:
 ` +
-    waitFor("remote_button_long_release", 30) +
-    String.raw`                            timeout: "{{ move_secs }}"
+    waitFor("remote_button_long_release", 34) +
+    String.raw`                                timeout: "{{ move_secs }}"
                       # Smooth: the lights stop where they are.
                       - repeat:
                           for_each: "{{ move_to.values() | unique | list }}"
