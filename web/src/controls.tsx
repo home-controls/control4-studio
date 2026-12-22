@@ -1,6 +1,6 @@
 // The editor's controls: an entity picker, the LED colour picker, an action editor (none, the simple forms, a Scene,
 // or YAML), the Scene editor, and a setting's control drawn from its blueprint selector.
-import {useEffect, useLayoutEffect, useMemo, useRef, useState} from "preact/hooks";
+import {useEffect, useLayoutEffect, useRef, useState} from "preact/hooks";
 import {parse, stringify} from "yaml";
 import type {CatalogueInput} from "../../src/model/catalogue";
 import type {Action, SceneLight} from "../../src/model/device-config";
@@ -18,9 +18,12 @@ import {
     simpleReady,
     writeSimple,
 } from "../../src/model/simple-actions";
+import {typedNumber} from "../../src/model/typed-number";
 import {type EntityInfo, entities} from "./api";
 import {Icon} from "./kit/icons";
 import {Seg, Slider, Toggle} from "./kit/ui";
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** An entity's friendly name, from the entity list. */
 export function nameOf(e: string): string {
@@ -270,10 +273,18 @@ function formOf(a: Action): ActionForm {
 
 /** A YAML box for an action: it changes the action only while the text is a valid list of steps. */
 function YamlBox({value, onChange}: {value: unknown; onChange: (v: unknown[]) => void}) {
-    const initial = useMemo(() => (value === undefined || (Array.isArray(value) && value.length === 0) ? "" : stringify(value).trimEnd()), [value]);
-    const [text, setText] = useState(initial);
+    const textOf = (v: unknown) => (v === undefined || (Array.isArray(v) && v.length === 0) ? "" : stringify(v).trimEnd());
+    const [text, setText] = useState(() => textOf(value));
     const [error, setError] = useState<string | null>(null);
-    useEffect(() => setText(initial), [initial]);
+    /** The value the text stands for: the text is what was typed, and is written anew only for a value from elsewhere. */
+    const stands = useRef(value);
+    // (as the page is drawn, not after it: a key typed in between would be undone)
+    useLayoutEffect(() => {
+        if (same(value, stands.current)) return;
+        stands.current = value;
+        setText(textOf(value));
+        setError(null);
+    }, [value]);
     return (
         <div class="yaml-box">
             <textarea
@@ -289,6 +300,7 @@ function YamlBox({value, onChange}: {value: unknown; onChange: (v: unknown[]) =>
                         const v = t.trim() ? parse(t) : [];
                         if (!Array.isArray(v)) throw new Error("An action is a list of steps: start each step with “- ”.");
                         setError(null);
+                        stands.current = v;
                         onChange(v);
                     } catch (err) {
                         setError((err as Error).message.split("\n")[0]);
@@ -300,7 +312,12 @@ function YamlBox({value, onChange}: {value: unknown; onChange: (v: unknown[]) =>
     );
 }
 
-/** A number field with its unit; a value left empty or out of range keeps the one it had (or, if optional, none). */
+/**
+ * A number field with its unit. The text is kept here while it is typed, so nothing that draws the page again takes it
+ * away. Each number it passes through that the field takes goes to `onChange`, or with `whenDone` only the one it holds
+ * when it is left (or on Enter): for a value that is set on a device at once. A field left empty or out of range goes
+ * back to the value it had before.
+ */
 function NumberField({
     value,
     onChange,
@@ -310,17 +327,36 @@ function NumberField({
     max,
     step = 1,
     optional = false,
+    whenDone = false,
 }: {
     value: number | undefined;
     onChange: (v: number | undefined) => void;
     label: string;
-    unit: string;
-    min: number;
-    max: number;
+    unit?: string;
+    min?: number;
+    max?: number;
     step?: number;
     /** Whether it may be left empty (undefined). */
     optional?: boolean;
+    whenDone?: boolean;
 }) {
+    /** What is typed, and the value from before; null when nothing is being typed. */
+    const [typing, setTyping] = useState<{text: string; before: number | undefined} | null>(null);
+    const read = (el: HTMLInputElement) => (el.validity.badInput ? null : typedNumber(el.value, {min, max, optional}));
+    const typed = (el: HTMLInputElement) => {
+        const before = typing ? typing.before : value;
+        setTyping({text: el.value, before});
+        if (whenDone) return;
+        const v = read(el);
+        const next = v === null ? before : v;
+        if (next !== value) onChange(next);
+    };
+    const done = (el: HTMLInputElement) => {
+        if (!typing) return;
+        const v = read(el);
+        setTyping(null);
+        if (whenDone && v !== null && v !== value) onChange(v);
+    };
     return (
         <span class="number-input">
             <input
@@ -330,16 +366,15 @@ function NumberField({
                 min={min}
                 max={max}
                 step={step}
-                value={value === undefined ? "" : String(value)}
+                value={typing ? typing.text : value === undefined || !Number.isFinite(value) ? "" : String(value)}
                 placeholder={optional ? "none" : undefined}
-                onChange={(e) => {
-                    const t = (e.target as HTMLInputElement).value.trim();
-                    if (t === "" && optional) return onChange(undefined);
-                    const v = Number(t);
-                    if (t !== "" && Number.isFinite(v) && v >= min && v <= max) onChange(v);
+                onInput={(e) => typed(e.currentTarget)}
+                onBlur={(e) => done(e.currentTarget)}
+                onKeyDown={(e) => {
+                    if (e.key === "Enter") done(e.currentTarget);
                 }}
             />
-            <span class="muted">{unit}</span>
+            {unit && <span class="muted">{unit}</span>}
         </span>
     );
 }
@@ -354,10 +389,19 @@ function plainOf(text: string): PlainValue {
 /** An event's data or a script's variables: a name and a plain value per row. */
 function DataRows({value, onChange, label}: {value: Record<string, PlainValue> | undefined; onChange: (v: Record<string, PlainValue>) => void; label: string}) {
     // the rows are kept here, so a row whose name is still empty isn't lost before it can be written
-    const [rows, setRows] = useState<[string, string][]>(() => Object.entries(value ?? {}).map(([k, v]) => [k, String(v)]));
+    const rowsOf = (v: Record<string, PlainValue> | undefined) => Object.entries(v ?? {}).map(([k, x]): [string, string] => [k, String(x)]);
+    const [rows, setRows] = useState(() => rowsOf(value));
+    /** What the rows stand for: a value from elsewhere (Discard, an earlier version) takes their place. */
+    const stands = useRef(value ?? {});
+    useLayoutEffect(() => {
+        if (same(value ?? {}, stands.current)) return;
+        stands.current = value ?? {};
+        setRows(rowsOf(value));
+    }, [value]);
     const put = (next: [string, string][]) => {
         setRows(next);
-        onChange(Object.fromEntries(next.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), plainOf(v)])));
+        stands.current = Object.fromEntries(next.filter(([k]) => k.trim()).map(([k, v]) => [k.trim(), plainOf(v)]));
+        onChange(stands.current);
     };
     return (
         <div class="data-rows">
@@ -370,7 +414,7 @@ function DataRows({value, onChange, label}: {value: Record<string, PlainValue> |
                         aria-label={`${label}: name ${i + 1}`}
                         placeholder="name"
                         value={k}
-                        onChange={(e) => put(rows.map((r, j) => (j === i ? [(e.target as HTMLInputElement).value, r[1]] : r)))}
+                        onInput={(e) => put(rows.map((r, j) => (j === i ? [(e.target as HTMLInputElement).value, r[1]] : r)))}
                     />
                     <input
                         class="text-input"
@@ -378,7 +422,7 @@ function DataRows({value, onChange, label}: {value: Record<string, PlainValue> |
                         aria-label={`${label}: value ${i + 1}`}
                         placeholder="value"
                         value={v}
-                        onChange={(e) => put(rows.map((r, j) => (j === i ? [r[0], (e.target as HTMLInputElement).value] : r)))}
+                        onInput={(e) => put(rows.map((r, j) => (j === i ? [r[0], (e.target as HTMLInputElement).value] : r)))}
                     />
                     <button type="button" class="icon-btn" aria-label={`Remove ${k || "this row"}`} onClick={() => put(rows.filter((_, j) => j !== i))}>
                         <Icon name="x" size={14} />
@@ -439,7 +483,7 @@ function SimpleFields({a, put}: {a: SimpleAction; put: (a: SimpleAction) => void
                     aria-label="Event type"
                     placeholder="Event type, e.g. bath_fan_manual"
                     value={a.event ?? ""}
-                    onChange={(e) => put({...a, event: (e.target as HTMLInputElement).value.trim()})}
+                    onInput={(e) => put({...a, event: (e.target as HTMLInputElement).value.trim()})}
                 />
                 <DataRows label="Its data (optional)" value={a.data} onChange={(data) => put({...a, data})} />
             </div>
@@ -463,9 +507,12 @@ export function ActionEditor({
 }) {
     // A simple form not filled in enough to write anything yet (no entity, no event type) is remembered here.
     const [pending, setPending] = useState<SimpleAction | null>(null);
+    // An action being written as YAML stays YAML, also while it reads as one of the simple forms.
+    const [asYaml, setAsYaml] = useState(false);
+    const yaml = asYaml && action.kind === "yaml";
     const read = action.kind === "yaml" ? readSimple(action.value) : undefined;
-    const simple = roomNight?.on ? undefined : (read ?? (pending && action.kind === "none" ? pending : undefined));
-    const form: ActionForm | "room_night" = roomNight?.on ? "room_night" : simple ? simple.kind : formOf(action);
+    const simple = roomNight?.on || yaml ? undefined : (read ?? (pending && action.kind === "none" ? pending : undefined));
+    const form: ActionForm | "room_night" = roomNight?.on ? "room_night" : yaml ? "yaml" : simple ? simple.kind : formOf(action);
     const options: [ActionForm | "room_night", string][] = [
         ["none", "Nothing"],
         ...(roomNight ? ([["room_night", "Room Night Mode"]] as [ActionForm | "room_night", string][]) : []),
@@ -484,6 +531,7 @@ export function ActionEditor({
     };
     const switchTo = (f: ActionForm | "room_night") => {
         setPending(null);
+        setAsYaml(f === "yaml");
         if (f === "room_night") {
             // Room Night Mode replaces the action: none is kept behind it
             onChange({kind: "none"});
@@ -525,7 +573,15 @@ export function ActionEditor({
             )}
             {simple && domains?.length !== 0 && <EntityPicker value={simple.entities} domains={domains} onChange={(entities) => put({...simple, entities})} />}
             {simple && <SimpleFields a={simple} put={put} />}
-            {form !== "none" && !simple && action.kind === "yaml" && <YamlBox value={action.value} onChange={(v) => onChange({kind: "yaml", value: v})} />}
+            {form !== "none" && !simple && action.kind === "yaml" && (
+                <YamlBox
+                    value={action.value}
+                    onChange={(v) => {
+                        setAsYaml(true);
+                        onChange({kind: "yaml", value: v});
+                    }}
+                />
+            )}
             {simple && !simpleReady(simple) && (
                 <span class="field-help">
                     {simple.kind === "event" ? "Type the event's type, or it does nothing." : "Pick at least one, or the action does nothing."}
@@ -535,8 +591,18 @@ export function ActionEditor({
     );
 }
 
-/** A device-wide setting's control, drawn from its blueprint selector. */
-export function SettingControl({input, value, onChange}: {input: CatalogueInput; value: unknown; onChange: (v: unknown) => void}) {
+/** A device-wide setting's control, drawn from its blueprint selector. `whenDone`: a number is given only once it is typed (NumberField). */
+export function SettingControl({
+    input,
+    value,
+    onChange,
+    whenDone,
+}: {
+    input: CatalogueInput;
+    value: unknown;
+    onChange: (v: unknown) => void;
+    whenDone?: boolean;
+}) {
     const sel = input.selector as Record<string, unknown>;
     if (input.selectorKind === "boolean") return <Toggle on={value === true} onChange={onChange} label={input.name} />;
     if (input.selectorKind === "select") {
@@ -548,24 +614,17 @@ export function SettingControl({input, value, onChange}: {input: CatalogueInput;
         );
     }
     if (input.selectorKind === "number") {
-        const unit = sel.unit_of_measurement as string | undefined;
         return (
-            <span class="number-input">
-                <input
-                    class="small-input"
-                    type="number"
-                    aria-label={input.name}
-                    min={sel.min as number}
-                    max={sel.max as number}
-                    step={(sel.step as number) ?? 1}
-                    value={value === undefined || value === null ? "" : String(value)}
-                    onChange={(e) => {
-                        const v = Number((e.target as HTMLInputElement).value);
-                        if (Number.isFinite(v)) onChange(v);
-                    }}
-                />
-                {unit && <span class="muted">{unit}</span>}
-            </span>
+            <NumberField
+                label={input.name}
+                unit={sel.unit_of_measurement as string | undefined}
+                min={sel.min as number | undefined}
+                max={sel.max as number | undefined}
+                step={sel.step as number | undefined}
+                value={value === undefined || value === null || value === "" ? undefined : Number(value)}
+                onChange={onChange}
+                whenDone={whenDone}
+            />
         );
     }
     if (input.selectorKind === "time")
@@ -576,9 +635,13 @@ export function SettingControl({input, value, onChange}: {input: CatalogueInput;
                 step={1}
                 aria-label={input.name}
                 value={String(value ?? "")}
-                onChange={(e) => {
-                    const v = (e.target as HTMLInputElement).value;
-                    onChange(v.length === 5 ? `${v}:00` : v);
+                onInput={(e) => {
+                    // with one of its parts emptied it has no value: the time stays as it was, and shows again when it is left
+                    const v = e.currentTarget.value;
+                    if (v) onChange(v.length === 5 ? `${v}:00` : v);
+                }}
+                onBlur={(e) => {
+                    if (!e.currentTarget.value) e.currentTarget.value = String(value ?? "");
                 }}
             />
         );
@@ -604,7 +667,7 @@ export function SettingControl({input, value, onChange}: {input: CatalogueInput;
                 type="text"
                 aria-label={input.name}
                 value={String(value ?? "")}
-                onChange={(e) => onChange((e.target as HTMLInputElement).value)}
+                onInput={(e) => onChange((e.target as HTMLInputElement).value)}
             />
         );
     if (input.selectorKind === "color_rgb") {

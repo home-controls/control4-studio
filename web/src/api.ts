@@ -260,15 +260,32 @@ export async function setSetting(id: string, entity: string, value: boolean | nu
     return {ok: true, state: r.body.state, confirmed: r.body.confirmed};
 }
 
-/** Listens to the server's live events (live mode); the browser reconnects by itself when they drop. */
+/** Whether the live events were ever connected: what changed while they were down has to be read again. */
+let connectedBefore = false;
+/** Reads again what the live events would have told while they were down. */
+function catchUp() {
+    inventoryVersion.value++;
+    refreshListSoon(200);
+    loadGettingStartedSoon();
+    if (entities.value) loadEntities(true).catch(() => {});
+    if (z2m.value) loadZ2mSoon();
+}
+
+/**
+ * Listens to the server's live events (live mode). The browser reconnects by itself when they drop, but gives up when
+ * it is answered with an error, as it is while the add-on restarts: then this asks again.
+ */
 export function connectEvents(): void {
     if (typeof EventSource === "undefined") return;
     const source = new EventSource("api/events");
     source.onopen = () => {
         liveConnected.value = true;
+        if (connectedBefore) catchUp();
+        connectedBefore = true;
     };
     source.onerror = () => {
         liveConnected.value = false;
+        if (source.readyState === EventSource.CLOSED) setTimeout(connectEvents, 3000);
     };
     source.onmessage = (ev) => {
         const e = JSON.parse(ev.data) as LiveEvent;
@@ -291,10 +308,21 @@ export type SaveAnswer =
     | {ok: true; id: string; created: boolean; baseHash: string; turnedOff?: string[]; stillOn?: {id: string; error: string}[]; deleted?: boolean}
     | {ok: false; status: number; error: string};
 
-async function post<T>(path: string, body: unknown): Promise<{ok: true; body: T} | {ok: false; error: string}> {
-    const res = await fetch(`api/${path}`, {method: "POST", headers: {"Content-Type": "application/json", "X-C4S": "1"}, body: JSON.stringify(body)});
-    const b = await res.json().catch(() => ({}));
-    return res.ok ? {ok: true, body: b as T} : {ok: false, error: b.error ?? `HTTP ${res.status}`};
+/** Asks the server to do something. No answer at all (the connection is down) is a failure like any other: whoever asked says so. */
+async function post<T>(path: string, body: unknown): Promise<{ok: true; body: T} | {ok: false; status: number; error: string}> {
+    try {
+        const res = await fetch(`api/${path}`, {method: "POST", headers: {"Content-Type": "application/json", "X-C4S": "1"}, body: JSON.stringify(body)});
+        const b = await res.json().catch(() => ({}));
+        return res.ok ? {ok: true, body: b as T} : {ok: false, status: res.status, error: b.error ?? `HTTP ${res.status}`};
+    } catch {
+        return {ok: false, status: 0, error: "Studio didn't answer: check the connection, then try again."};
+    }
+}
+
+/** Saves a set-up, and what the save answered. */
+async function save(path: string, config: unknown, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
+    const r = await post<SaveAnswer & {ok: true}>(path, turnOff?.length ? {config, baseHash, turnOff} : {config, baseHash});
+    return r.ok ? {...r.body, ok: true} : r;
 }
 
 /** Sets a KC120277's keycaps in Zigbee2MQTT (its button_layout, numbered by keycap). */
@@ -334,26 +362,20 @@ export async function installBlueprint(): Promise<string | null> {
 }
 
 /** Saves a device's set-up. */
-export async function saveDevice(id: string, config: DeviceConfig, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
-    const res = await fetch(`api/devices/${id}/save`, {
-        method: "POST",
-        headers: {"Content-Type": "application/json", "X-C4S": "1"},
-        body: JSON.stringify(turnOff?.length ? {config, baseHash, turnOff} : {config, baseHash}),
-    });
-    const body = await res.json().catch(() => ({}));
-    return res.ok ? {...body, ok: true} : {ok: false, status: res.status, error: body.error ?? `HTTP ${res.status}`};
+export function saveDevice(id: string, config: DeviceConfig, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
+    return save(`devices/${id}/save`, config, baseHash, turnOff);
 }
 
 /** Saves an LED alert from a device's page: a new one (no id), or an edit of one on the device. */
 export async function saveAlert(deviceId: string, body: {id?: string; alias: string; alert: LedAlert; baseHash: string}): Promise<SaveAnswer> {
     const r = await post<SaveAnswer & {ok: true}>(`devices/${deviceId}/alerts/save`, body);
-    return r.ok ? {...r.body, ok: true} : {ok: false, status: 0, error: r.error};
+    return r.ok ? {...r.body, ok: true} : r;
 }
 
 /** Takes an LED alert off a device: off this device only when it shows on others too, else its automation is deleted. */
 export async function removeAlert(deviceId: string, alertId: string, baseHash: string): Promise<SaveAnswer> {
     const r = await post<SaveAnswer & {ok: true}>(`devices/${deviceId}/alerts/${encodeURIComponent(alertId)}/remove`, {baseHash});
-    return r.ok ? {...r.body, ok: true} : {ok: false, status: 0, error: r.error};
+    return r.ok ? {...r.body, ok: true} : r;
 }
 
 /** Whether Home Assistant's c4_kp_led_notify is the one Studio was built with (not readable: not there yet). */
@@ -390,14 +412,8 @@ export async function loadBackups(id: string): Promise<{at: string; inputs: Reco
 }
 
 /** Saves a remote's set-up, its c4_remote automation; a move then turns off the older automations named in `turnOff`. */
-export async function saveRemote(id: string, config: RemoteConfig, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
-    const res = await fetch(`api/remotes/${id}/save`, {
-        method: "POST",
-        headers: {"Content-Type": "application/json", "X-C4S": "1"},
-        body: JSON.stringify(turnOff?.length ? {config, baseHash, turnOff} : {config, baseHash}),
-    });
-    const body = await res.json().catch(() => ({}));
-    return res.ok ? {...body, ok: true} : {ok: false, status: res.status, error: body.error ?? `HTTP ${res.status}`};
+export function saveRemote(id: string, config: RemoteConfig, baseHash: string, turnOff?: string[]): Promise<SaveAnswer> {
+    return save(`remotes/${id}/save`, config, baseHash, turnOff);
 }
 
 /** A remote's older automations as one c4_remote set-up: what it would save, what doesn't move, what changes. */
