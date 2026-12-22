@@ -345,6 +345,14 @@ export function LedAlerts({d, alerts, onChanged}: {d: DeviceDetail; alerts: Load
         setError(null);
         loadAlertBlueprint();
     }, [d.id]);
+    // the alert being edited was deleted in Home Assistant, or on another page
+    const gone = !!editing?.id && !alerts.some((a) => a.id === editing.id);
+    useEffect(() => {
+        if (!gone) return;
+        toast(`“${editing?.alias}” isn't on this device any more: its changes are dropped`, "warn");
+        setEditing(null);
+        setError(null);
+    }, [gone]);
     if (!cat) return null;
     const catalogueOf = {inputs: new Map(Object.entries(cat.inputs)), sections: cat.sections};
     const labels = d.buttons.map((b) => b.label);

@@ -9,6 +9,7 @@
  * their keys; room display, now playing and the SR260 screen become the screen settings.
  */
 
+import {clockSeconds} from "./automation-steps";
 import type {RemoteModel} from "./profiles";
 import {REMOTE_PROFILES, remoteKeys} from "./profiles";
 import {
@@ -99,10 +100,10 @@ const entities = (x: unknown): string[] => [x].flat().filter((e): e is string =>
 /** A single-entity input's entity, or "" for none. */
 const one = (x: unknown): string => entities(x)[0] ?? "";
 
-/** A duration input's seconds: "HH:MM:SS", {hours, minutes, seconds}, or a number. */
+/** A duration input's seconds: "HH:MM:SS" or "HH:MM", {hours, minutes, seconds}, or a number. */
 export function durationSeconds(x: unknown): number | undefined {
     if (typeof x === "number") return x;
-    if (typeof x === "string" && /^\d+(:\d+){0,2}$/.test(x.trim())) return x.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+    if (typeof x === "string") return /^\d+$/.test(x.trim()) ? Number(x) : clockSeconds(x);
     if (isRecord(x)) return Number(x.days ?? 0) * 86400 + Number(x.hours ?? 0) * 3600 + Number(x.minutes ?? 0) * 60 + Number(x.seconds ?? 0);
     return undefined;
 }
@@ -466,8 +467,10 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
     if (timeouts.length) {
         const sel = rules.catalogue.inputs.get("menu_timeout")?.selector as {min?: number; max?: number} | undefined;
         const longest = Math.max(...timeouts);
-        config.settings.menu_timeout = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
-        if (timeouts.length > 1) changes.push(`Every menu closes after ${config.settings.menu_timeout} s, the longest of the menus' timeouts.`);
+        const kept = Math.min(Math.max(longest, sel?.min ?? longest), sel?.max ?? longest);
+        config.settings.menu_timeout = kept;
+        if (kept !== longest) changes.push(`Every menu closes after ${kept} s, the ${kept < longest ? "most" : "least"} c4_remote takes, not ${longest} s.`);
+        else if (timeouts.length > 1) changes.push(`Every menu closes after ${kept} s, the longest of the menus' timeouts.`);
     }
     placed.forEach((m, i) => {
         const items: {label: string; action: KeyAction}[] = config.menus[i].items.map((it, j) => {

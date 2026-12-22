@@ -76,7 +76,7 @@ function changeCount(draft: RemoteConfig, base: RemoteConfig): number {
     for (const k of Object.keys(draft.settings)) if (!same(draft.settings[k], base.settings[k])) n++;
     draft.menus.forEach((m, i) => {
         const b = base.menus[i];
-        for (const f of ["key", "title", "kind", "player", "exclude", "entities", "followRoom", "areas"] as const) if (!same(m[f], b?.[f])) n++;
+        for (const f of ["key", "title", "kind", "player", "exclude", "entities", "followRoom", "areas", "actionFirst"] as const) if (!same(m[f], b?.[f])) n++;
         m.items.forEach((it, j) => {
             if (it.label !== b?.items[j]?.label) n++;
             if (!same(it.action, b?.items[j]?.action)) n++;
@@ -761,9 +761,17 @@ export function RemotePage({id}: {id: string}) {
     }, [key?.at]);
     const draftRef = useRef<{draft: RemoteConfig | null; loaded: LoadedRemote | null}>({draft: null, loaded: null});
     draftRef.current = {draft, loaded};
+    /** Whether a save is under way, and whether the page was read again meanwhile. */
+    const savingRef = useRef(false);
+    const missed = useRef(false);
 
     /** Shows `r`; keeps the draft if it has edits, else starts from `r` (or the edits kept in this browser for it). */
     const adopt = (r: LoadedRemote) => {
+        // a save's own change comes back before its answer does: the page is read again once it is answered
+        if (savingRef.current) {
+            missed.current = true;
+            return;
+        }
         const cur = draftRef.current;
         const editing = !!cur.draft && !!cur.loaded && !same(cur.draft, cur.loaded.remote.config);
         if (editing && cur.loaded && cur.loaded.baseHash !== r.baseHash) {
@@ -789,13 +797,15 @@ export function RemotePage({id}: {id: string}) {
         setMoving(move);
         setDraft(structuredClone(start));
     };
-    const load = (fresh = false) =>
+    /** Reads the page again. `fresh`: what is edited gives way to it, but for what was edited after `sent` was saved. */
+    const load = (fresh = false, sent?: RemoteConfig) =>
         loadRemote(id).then(
             (r) => {
                 if (fresh) {
                     setChangedThere(false);
                     setLoaded(r);
-                    setDraft(structuredClone(r.remote.config));
+                    const now = draftRef.current.draft;
+                    if (!sent || !now || same(now, sent)) setDraft(structuredClone(r.remote.config));
                     setRestored(false);
                     setMoving(null);
                 } else adopt(r);
@@ -831,7 +841,7 @@ export function RemotePage({id}: {id: string}) {
         } catch {
             /* no storage */
         }
-    }, [dirty, draft, moving]);
+    }, [dirty, draft, moving, loaded?.baseHash]);
     useEffect(() => {
         const warn = (e: BeforeUnloadEvent) => {
             if (dirty) e.preventDefault();
@@ -843,16 +853,21 @@ export function RemotePage({id}: {id: string}) {
     const save = async () => {
         if (!loaded || !draft || saving) return;
         setSaving(true);
+        savingRef.current = true;
+        missed.current = false;
         setSaveError(null);
+        const sent = draft;
         const r = await saveRemote(
             id,
             draft,
             loaded.baseHash,
             moving?.replaces.map((a) => a.id),
         );
+        savingRef.current = false;
         setSaving(false);
         if (!r.ok) {
             setSaveError(r.error);
+            if (missed.current) loadRemote(id).then(adopt, () => {});
             return;
         }
         try {
@@ -870,7 +885,7 @@ export function RemotePage({id}: {id: string}) {
         else if (moving) toast(`Moved: its c4_remote automation is made and running, and ${off} older automation${off === 1 ? "" : "s"} turned off`, "ok");
         else toast(r.created ? "Saved: its c4_remote automation is made and running" : "Saved", "ok");
         setMoving(null);
-        await load(true);
+        await load(true, sent);
         loadAll();
     };
     useEffect(() => {
@@ -902,6 +917,7 @@ export function RemotePage({id}: {id: string}) {
         if (await confirmIt({title, body, confirm: moving ? "Cancel the move" : "Discard", danger: true})) {
             setDraft(structuredClone(d.config));
             setMoving(null);
+            setSaveError(null);
         }
     };
     const startMove = async () => {
