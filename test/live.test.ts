@@ -715,7 +715,7 @@ describe("presses, keycaps and the blueprint", () => {
         await store.setDeviceOptions?.(IEEE, {button_layout: "1, 4", button_numbering: "fitted"});
         expect(ha.published).toEqual([{id: IEEE, options: {button_layout: "1, 4", button_numbering: "fitted"}, transaction: expect.stringMatching(/^c4s-/)}]);
         expect((await store.snapshot()).z2m[IEEE].options.button_layout).toBe("1, 4");
-        expect(ha.mqttTopics).toEqual(["+/bridge/info"]);
+        expect(ha.mqttTopics).toEqual(["+/bridge/info", "+/+/bridge/info"]);
         ha.z2mAnswer = "error";
         await expect(store.setDeviceOptions?.(IEEE, {button_layout: "1, 2"})).rejects.toThrow(/refused the options: nope/);
         store.close();

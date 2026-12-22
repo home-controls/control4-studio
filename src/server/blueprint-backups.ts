@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import type {BlueprintCopy} from "../model/blueprint-status";
-import {atOf, BackupError, freeTime, KEEP, type Keeper, memoryKept, replacing, STAMP, stampOf} from "./backups";
+import {atOf, BackupError, freeTime, KEEP, type Keeper, memoryKept, replacing, STAMP, stampOf, writeWhole} from "./backups";
 import {blueprintContent, inputDifferences, saysStudios, sha256} from "./blueprint-check";
 import type {InstalledBlueprint, Store, StudioBlueprint} from "./store";
 
@@ -54,9 +54,8 @@ export function fileBlueprintBackups(dir: string): BlueprintBackups {
     };
     return {
         write(blueprint, yaml) {
-            fs.mkdirSync(dir, {recursive: true});
             const at = freeTime((t) => fs.existsSync(fileOf(blueprint, t)));
-            fs.writeFileSync(fileOf(blueprint, at), yaml);
+            writeWhole(fileOf(blueprint, at), yaml);
             return at;
         },
         remove(blueprint, at) {

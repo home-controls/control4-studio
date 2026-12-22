@@ -106,6 +106,19 @@ export function memoryBackups(): Backups {
     return {...kept, list: (id) => kept.list(id).map((b) => ({at: b.at, config: b.value}))};
 }
 
+/** Writes a file whole, through a temporary one beside it, so a full disk or a crash can't leave half of it under its name. */
+export function writeWhole(file: string, text: string): void {
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    const tmp = `${file}.tmp`;
+    try {
+        fs.writeFileSync(tmp, text);
+        fs.renameSync(tmp, file);
+    } catch (e) {
+        fs.rmSync(tmp, {force: true});
+        throw e;
+    }
+}
+
 const safe = (id: string) => id.replace(/[^a-z0-9_]/gi, "_");
 
 /** Backups as files under `dir`, one folder per automation. */
@@ -122,15 +135,13 @@ export function fileBackups(dir: string): Backups {
             : [];
     return {
         write(id, config) {
-            fs.mkdirSync(folderOf(id), {recursive: true});
             const at = freeTime((t) => fs.existsSync(fileOf(id, t)));
-            fs.writeFileSync(fileOf(id, at), JSON.stringify({at, config}, null, 2));
+            writeWhole(fileOf(id, at), JSON.stringify({at, config}, null, 2));
             return at;
         },
         add(id, at, config) {
             if (!isTime(at) || fs.existsSync(fileOf(id, at))) return false;
-            fs.mkdirSync(folderOf(id), {recursive: true});
-            fs.writeFileSync(fileOf(id, at), JSON.stringify({at, config}, null, 2));
+            writeWhole(fileOf(id, at), JSON.stringify({at, config}, null, 2));
             return true;
         },
         remove(id, at) {

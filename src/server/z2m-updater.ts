@@ -69,11 +69,14 @@ export function updater(mqtt: MqttLink, releases: Releases, t = TIMEOUTS, settle
         emit();
     };
     const watch = () => {
+        const made: (() => void)[] = [];
         watching ??= (async () => {
-            await mqtt.subscribe("+/bridge/info", onInfo);
-            await mqtt.subscribe("+/+/bridge/info", onInfo);
-            await mqtt.subscribe("control4/status/#", onStatus);
+            made.push(await mqtt.subscribe("+/bridge/info", onInfo));
+            made.push(await mqtt.subscribe("+/+/bridge/info", onInfo));
+            made.push(await mqtt.subscribe("control4/status/#", onStatus));
         })().catch((e) => {
+            // the next look makes them all again
+            for (const off of made) off();
             watching = undefined;
             throw e;
         });
