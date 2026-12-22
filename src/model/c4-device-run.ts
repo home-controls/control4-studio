@@ -19,18 +19,7 @@ export type ButtonNumber = 1 | 2 | 3 | 4 | 5 | 6;
  * on, once it has been off; or setting the dimmer's own Default On Brightness to the level Night dim wants.
  */
 export type Does =
-    | "nothing"
-    | "tap"
-    | "early commit"
-    | "hold"
-    | "fan hold"
-    | "double"
-    | "triple"
-    | "quadruple"
-    | "room night"
-    | "leds"
-    | "keep load on"
-    | "set on-level";
+    "nothing" | "tap" | "early commit" | "hold" | "fan hold" | "double" | "triple" | "quadruple" | "room night" | "leds" | "keep load on" | "set on-level";
 
 export interface Run {
     /** The top-level condition passed. */
