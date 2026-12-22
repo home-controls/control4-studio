@@ -51,7 +51,7 @@ interface Plan {
 }
 
 /** Whether this browser keeps unsaved changes for a device as it is now. */
-function hasDraft(r: Loaded): boolean {
+export function hasDraft(r: Loaded): boolean {
     try {
         return keptDraft(localStorage.getItem(draftKey(r.device.id)), {baseHash: r.baseHash, config: r.device.config, move: r.device.move ?? null}) !== null;
     } catch {
