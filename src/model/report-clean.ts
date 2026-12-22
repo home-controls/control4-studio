@@ -78,6 +78,8 @@ export function nameTable(known: KnownNames): NameTable {
 const TLDS = "com|net|org|io|dev|app|cloud|local|lan|internal|localdomain|arpa|casa|info|biz|co|uk|de|nl|fr|eu|ca|au|ch|se|dk|fi|es|pl|nz|xyz|online|site|tech";
 const HEX4 = "[0-9a-f]{1,4}";
 const V4 = "(?:\\d{1,3}\\.){3}\\d{1,3}";
+/** What a secret's key ends in, with whatever it starts with: `password`, `mqtt_password`, `SUPERVISOR_TOKEN`, `x-api-key`. */
+const SECRET_KEY = "(?<![a-z0-9])((?:[a-z0-9]+[_-]){0,3}(?:token|api[_-]?key|password|passwd|secret|auth))";
 
 /** What is removed or shortened, in this order: a rule may leave text a later one would have misread. */
 const RULES: [RegExp, string][] = [
@@ -86,8 +88,11 @@ const RULES: [RegExp, string][] = [
     [/(\b[A-Za-z]:[\\/]+Users[\\/]+)[^\\/\s]+/gi, "$1[user]"],
     // secrets: an Authorization header's value, a JWT (Home Assistant's long-lived tokens are JWTs), a key's value
     [/\b(Bearer)\s+[\w.~+/=-]+/gi, "$1 [token]"],
+    [/\b(Authorization\\?["']?\s*[:=]\s*\\?["']?(?:Basic|Digest))\s+[^"'\r\n]+/gi, "$1 [token]"],
     [/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, "[token]"],
-    [/\b((?:access_|refresh_)?token|api_?key|password|passwd|secret|auth)(["']?\s*[:=]\s*["']?)[^\s"',;}&]+/gi, "$1$2[token]"],
+    // (a quoted value whole, with its spaces)
+    [new RegExp(`${SECRET_KEY}(\\\\?["']?\\s*[:=]\\s*)(["'])(?:(?!\\3)[^\\r\\n])+\\3`, "gi"), "$1$2$3[token]$3"],
+    [new RegExp(`${SECRET_KEY}(\\\\?["']?\\s*[:=]\\s*\\\\?["']?)[^\\s"',;}&]+`, "gi"), "$1$2[token]"],
     // addresses: web addresses (not a file's, which says where code is), email addresses
     [/\b(?!file:)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]]+/gi, "[url]"],
     [/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "[email]"],
@@ -98,12 +103,14 @@ const RULES: [RegExp, string][] = [
     // IPv6 (in full, or shortened with ::, maybe ending in an IPv4 address), then IPv4, each with a port if it has one
     [
         new RegExp(
-            `(?<![\\w:])(?:(?:${HEX4}:){7}${HEX4}|(?:${HEX4}:)+:(?:${HEX4}(?::${HEX4})*)?|::${HEX4}(?::${HEX4})*)(?::${V4})?(?:%\\w+)?(?![\\w:]|\\.\\d)`,
+            `(?<![\\w:])(?:(?:${HEX4}:){7}${HEX4}|(?:${HEX4}:)+:(?:${HEX4}(?::${HEX4})*)?|::${HEX4}(?::${HEX4})*)(?::${V4})?(?:%\\w+)?(?::\\d{1,5})?(?!\\w|:[0-9a-f:]|\\.\\d)`,
             "gi",
         ),
         "[ip]",
     ],
     [new RegExp(`(?<![\\d.])${V4}(?::\\d{1,5})?(?!\\.?\\d)`, "g"), "[ip]"],
+    // the host a failed look-up names, whatever it is called
+    [/\b(ENOTFOUND|EAI_AGAIN)\s+[^\s[\]]+/g, "$1 [host]"],
     // host names: with a top-level domain, or a name and a port (core-mosquitto:1883, localhost:8123), but not a file's
     // name in a path or a stack, with its line and column (/app/server.mjs:120:7)
     [new RegExp(`\\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:${TLDS})\\b(?::\\d{1,5})?`, "gi"), "[host]"],
@@ -113,6 +120,12 @@ const RULES: [RegExp, string][] = [
     [/\b[0-9a-f]{33,}\b/gi, "[token]"],
     [/(?<![\w+/=-])(?=[\w+/=-]*[A-Z])(?=[\w+/=-]*[a-z])(?=[\w+/=-]*\d)[\w+/=-]{32,}/g, "[token]"],
 ];
+
+/**
+ * What goes after the names: a Zigbee address inside an id (`light.0x…_left`, `c4_device_0x…`), which may be one of the
+ * names and is then replaced whole.
+ */
+const INSIDE_IDS: [RegExp, string] = [/(?<![0-9a-z])0x[0-9a-f]{12}([0-9a-f]{4})(?![0-9a-f])/gi, "0x…$1"];
 
 /**
  * The pattern that finds a table's names, made once for each table. Studio's own words are in it too, and are left as
@@ -134,9 +147,10 @@ export function cleanText(text: string, table: NameTable = []): string {
     let out = text;
     for (const [rule, by] of RULES) out = out.replace(rule, by);
     const f = finderOf(table);
-    if (!f) return out;
-    return out.replace(f.find, (m) => {
-        const label = f.label.get(m.toLowerCase().replace(/\s+/g, " "));
-        return label === null ? m : (label ?? "[name]");
-    });
+    if (f)
+        out = out.replace(f.find, (m) => {
+            const label = f.label.get(m.toLowerCase().replace(/\s+/g, " "));
+            return label === null ? m : (label ?? "[name]");
+        });
+    return out.replace(...INSIDE_IDS);
 }

@@ -61,11 +61,16 @@ export function fileAppearances(file: string): Appearances {
             }
             held = all;
         } catch (e) {
-            if (fs.existsSync(file)) {
-                fs.copyFileSync(file, `${file}.unreadable`);
-                logWarning(`Control4 Studio: the devices' finishes and engravings couldn't be read (${(e as Error).message}): kept as ${file}.unreadable`);
-            }
             held = {};
+            if (fs.existsSync(file)) {
+                let kept = `kept as ${file}.unreadable`;
+                try {
+                    fs.copyFileSync(file, `${file}.unreadable`);
+                } catch (why) {
+                    kept = `and not kept: ${(why as Error).message}`;
+                }
+                logWarning(`Control4 Studio: the devices' finishes and engravings couldn't be read (${(e as Error).message}), ${kept}`);
+            }
         }
         return held;
     };

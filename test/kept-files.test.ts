@@ -71,6 +71,18 @@ describe("looks that can't be read", () => {
     });
 });
 
+describe("looks that can't even be kept aside", () => {
+    it("don't stop the page", () => {
+        const file = path.join(dir, "appearance.json");
+        fs.writeFileSync(file, "{");
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(fs, "copyFileSync").mockImplementation(() => {
+            throw new Error("EACCES: permission denied");
+        });
+        expect(fileAppearances(file).all()).toEqual({});
+    });
+});
+
 describe("the entities an automation names", () => {
     it("are found after a word in a template", () => {
         expect(namedEntities({b1_tap: [{condition: "template", value_template: "{{ not light.hall in lit and is_state('switch.fan', 'on') }}"}]})).toEqual([

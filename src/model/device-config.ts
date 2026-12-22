@@ -109,6 +109,13 @@ const MODEL_FIELD: Record<(typeof BUTTON_FIELDS)[number], keyof ButtonConfig> = 
 };
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+/** The button fields that are lists of entities. */
+const LIST_FIELDS = new Set<string>(["targets", "led", "watch"]);
+/**
+ * An entity list as the editor holds it. An automation written by hand may have one entity, or nothing, where the
+ * blueprint takes a list; it is shown as the list it means, and stays as written until it is edited (writeConfig).
+ */
+const entityList = (x: unknown): string[] => (Array.isArray(x) ? x.filter((e): e is string => typeof e === "string") : typeof x === "string" && x ? [x] : []);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
@@ -152,14 +159,14 @@ export function readConfig(inputs: Inputs, catalogue: Catalogue): DeviceConfig {
         const b: Record<string, unknown> = {};
         for (const f of BUTTON_FIELDS) {
             const v = value(`b${n}_${f}`);
-            b[MODEL_FIELD[f]] = ACTION_FIELDS.has(f) ? readAction(v) : v;
+            b[MODEL_FIELD[f]] = ACTION_FIELDS.has(f) ? readAction(v) : LIST_FIELDS.has(f) ? entityList(v) : v;
         }
         buttons.push(b as unknown as ButtonConfig);
     }
     const settings: Record<string, unknown> = {};
     for (const input of catalogue.inputs.values())
         if (buttonField(input.key) === undefined && !(DEVICE_INPUTS as readonly string[]).includes(input.key)) settings[input.key] = value(input.key);
-    return {device: (value("c4_device") as string | undefined) ?? null, roomExtra: (value("room_extra") as string[] | undefined) ?? [], buttons, settings};
+    return {device: (value("c4_device") as string | undefined) ?? null, roomExtra: entityList(value("room_extra")), buttons, settings};
 }
 
 /**
@@ -171,7 +178,10 @@ export function readConfig(inputs: Inputs, catalogue: Catalogue): DeviceConfig {
 export function writeConfig(config: DeviceConfig, base: Inputs, catalogue: Catalogue): Inputs {
     const out: Inputs = structuredClone(base);
     const put = (input: CatalogueInput, next: unknown) => {
-        if (!same(next, effective(base, input))) out[input.key] = structuredClone(next);
+        const field = buttonField(input.key);
+        const isList = input.key === "room_extra" || (!!field && LIST_FIELDS.has(field));
+        const now = effective(base, input);
+        if (!same(next, isList ? entityList(now) : now)) out[input.key] = structuredClone(next);
     };
     for (const input of catalogue.inputs.values()) {
         const field = buttonField(input.key);
