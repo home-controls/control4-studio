@@ -114,17 +114,17 @@ var require_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    function visit_(key, node, visitor, path5) {
-      const ctrl = callVisitor(key, node, visitor, path5);
+    function visit_(key, node, visitor, path4) {
+      const ctrl = callVisitor(key, node, visitor, path4);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path5, ctrl);
-        return visit_(key, ctrl, visitor, path5);
+        replaceNode(key, path4, ctrl);
+        return visit_(key, ctrl, visitor, path4);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path5 = Object.freeze(path5.concat(node));
+          path4 = Object.freeze(path4.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = visit_(i, node.items[i], visitor, path5);
+            const ci = visit_(i, node.items[i], visitor, path4);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -135,13 +135,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path5 = Object.freeze(path5.concat(node));
-          const ck = visit_("key", node.key, visitor, path5);
+          path4 = Object.freeze(path4.concat(node));
+          const ck = visit_("key", node.key, visitor, path4);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = visit_("value", node.value, visitor, path5);
+          const cv = visit_("value", node.value, visitor, path4);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -162,17 +162,17 @@ var require_visit = __commonJS({
     visitAsync.BREAK = BREAK;
     visitAsync.SKIP = SKIP;
     visitAsync.REMOVE = REMOVE;
-    async function visitAsync_(key, node, visitor, path5) {
-      const ctrl = await callVisitor(key, node, visitor, path5);
+    async function visitAsync_(key, node, visitor, path4) {
+      const ctrl = await callVisitor(key, node, visitor, path4);
       if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
-        replaceNode(key, path5, ctrl);
-        return visitAsync_(key, ctrl, visitor, path5);
+        replaceNode(key, path4, ctrl);
+        return visitAsync_(key, ctrl, visitor, path4);
       }
       if (typeof ctrl !== "symbol") {
         if (identity.isCollection(node)) {
-          path5 = Object.freeze(path5.concat(node));
+          path4 = Object.freeze(path4.concat(node));
           for (let i = 0; i < node.items.length; ++i) {
-            const ci = await visitAsync_(i, node.items[i], visitor, path5);
+            const ci = await visitAsync_(i, node.items[i], visitor, path4);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -183,13 +183,13 @@ var require_visit = __commonJS({
             }
           }
         } else if (identity.isPair(node)) {
-          path5 = Object.freeze(path5.concat(node));
-          const ck = await visitAsync_("key", node.key, visitor, path5);
+          path4 = Object.freeze(path4.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path4);
           if (ck === BREAK)
             return BREAK;
           else if (ck === REMOVE)
             node.key = null;
-          const cv = await visitAsync_("value", node.value, visitor, path5);
+          const cv = await visitAsync_("value", node.value, visitor, path4);
           if (cv === BREAK)
             return BREAK;
           else if (cv === REMOVE)
@@ -216,23 +216,23 @@ var require_visit = __commonJS({
       }
       return visitor;
     }
-    function callVisitor(key, node, visitor, path5) {
+    function callVisitor(key, node, visitor, path4) {
       if (typeof visitor === "function")
-        return visitor(key, node, path5);
+        return visitor(key, node, path4);
       if (identity.isMap(node))
-        return visitor.Map?.(key, node, path5);
+        return visitor.Map?.(key, node, path4);
       if (identity.isSeq(node))
-        return visitor.Seq?.(key, node, path5);
+        return visitor.Seq?.(key, node, path4);
       if (identity.isPair(node))
-        return visitor.Pair?.(key, node, path5);
+        return visitor.Pair?.(key, node, path4);
       if (identity.isScalar(node))
-        return visitor.Scalar?.(key, node, path5);
+        return visitor.Scalar?.(key, node, path4);
       if (identity.isAlias(node))
-        return visitor.Alias?.(key, node, path5);
+        return visitor.Alias?.(key, node, path4);
       return void 0;
     }
-    function replaceNode(key, path5, node) {
-      const parent = path5[path5.length - 1];
+    function replaceNode(key, path4, node) {
+      const parent = path4[path4.length - 1];
       if (identity.isCollection(parent)) {
         parent.items[key] = node;
       } else if (identity.isPair(parent)) {
@@ -844,10 +844,10 @@ var require_Collection = __commonJS({
     var createNode = require_createNode();
     var identity = require_identity();
     var Node = require_Node();
-    function collectionFromPath(schema, path5, value) {
+    function collectionFromPath(schema, path4, value) {
       let v = value;
-      for (let i = path5.length - 1; i >= 0; --i) {
-        const k2 = path5[i];
+      for (let i = path4.length - 1; i >= 0; --i) {
+        const k2 = path4[i];
         if (typeof k2 === "number" && Number.isInteger(k2) && k2 >= 0) {
           const a = [];
           a[k2] = v;
@@ -866,7 +866,7 @@ var require_Collection = __commonJS({
         sourceObjects: /* @__PURE__ */ new Map()
       });
     }
-    var isEmptyPath = (path5) => path5 == null || typeof path5 === "object" && !!path5[Symbol.iterator]().next().done;
+    var isEmptyPath = (path4) => path4 == null || typeof path4 === "object" && !!path4[Symbol.iterator]().next().done;
     var Collection = class extends Node.NodeBase {
       constructor(type, schema) {
         super(type);
@@ -896,11 +896,11 @@ var require_Collection = __commonJS({
        * be a Pair instance or a `{ key, value }` object, which may not have a key
        * that already exists in the map.
        */
-      addIn(path5, value) {
-        if (isEmptyPath(path5))
+      addIn(path4, value) {
+        if (isEmptyPath(path4))
           this.add(value);
         else {
-          const [key, ...rest] = path5;
+          const [key, ...rest] = path4;
           const node = this.get(key, true);
           if (identity.isCollection(node))
             node.addIn(rest, value);
@@ -914,8 +914,8 @@ var require_Collection = __commonJS({
        * Removes a value from the collection.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path5) {
-        const [key, ...rest] = path5;
+      deleteIn(path4) {
+        const [key, ...rest] = path4;
         if (rest.length === 0)
           return this.delete(key);
         const node = this.get(key, true);
@@ -929,8 +929,8 @@ var require_Collection = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path5, keepScalar) {
-        const [key, ...rest] = path5;
+      getIn(path4, keepScalar) {
+        const [key, ...rest] = path4;
         const node = this.get(key, true);
         if (rest.length === 0)
           return !keepScalar && identity.isScalar(node) ? node.value : node;
@@ -948,8 +948,8 @@ var require_Collection = __commonJS({
       /**
        * Checks if the collection includes a value with the key `key`.
        */
-      hasIn(path5) {
-        const [key, ...rest] = path5;
+      hasIn(path4) {
+        const [key, ...rest] = path4;
         if (rest.length === 0)
           return this.has(key);
         const node = this.get(key, true);
@@ -959,8 +959,8 @@ var require_Collection = __commonJS({
        * Sets a value in this collection. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path5, value) {
-        const [key, ...rest] = path5;
+      setIn(path4, value) {
+        const [key, ...rest] = path4;
         if (rest.length === 0) {
           this.set(key, value);
         } else {
@@ -3475,9 +3475,9 @@ var require_Document = __commonJS({
           this.contents.add(value);
       }
       /** Adds a value to the document. */
-      addIn(path5, value) {
+      addIn(path4, value) {
         if (assertCollection(this.contents))
-          this.contents.addIn(path5, value);
+          this.contents.addIn(path4, value);
       }
       /**
        * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
@@ -3552,14 +3552,14 @@ var require_Document = __commonJS({
        * Removes a value from the document.
        * @returns `true` if the item was found and removed.
        */
-      deleteIn(path5) {
-        if (Collection.isEmptyPath(path5)) {
+      deleteIn(path4) {
+        if (Collection.isEmptyPath(path4)) {
           if (this.contents == null)
             return false;
           this.contents = null;
           return true;
         }
-        return assertCollection(this.contents) ? this.contents.deleteIn(path5) : false;
+        return assertCollection(this.contents) ? this.contents.deleteIn(path4) : false;
       }
       /**
        * Returns item at `key`, or `undefined` if not found. By default unwraps
@@ -3574,10 +3574,10 @@ var require_Document = __commonJS({
        * scalar values from their surrounding node; to disable set `keepScalar` to
        * `true` (collections are always returned intact).
        */
-      getIn(path5, keepScalar) {
-        if (Collection.isEmptyPath(path5))
+      getIn(path4, keepScalar) {
+        if (Collection.isEmptyPath(path4))
           return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
-        return identity.isCollection(this.contents) ? this.contents.getIn(path5, keepScalar) : void 0;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path4, keepScalar) : void 0;
       }
       /**
        * Checks if the document includes a value with the key `key`.
@@ -3588,10 +3588,10 @@ var require_Document = __commonJS({
       /**
        * Checks if the document includes a value at `path`.
        */
-      hasIn(path5) {
-        if (Collection.isEmptyPath(path5))
+      hasIn(path4) {
+        if (Collection.isEmptyPath(path4))
           return this.contents !== void 0;
-        return identity.isCollection(this.contents) ? this.contents.hasIn(path5) : false;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path4) : false;
       }
       /**
        * Sets a value in this document. For `!!set`, `value` needs to be a
@@ -3608,13 +3608,13 @@ var require_Document = __commonJS({
        * Sets a value in this document. For `!!set`, `value` needs to be a
        * boolean to add/remove the item from the set.
        */
-      setIn(path5, value) {
-        if (Collection.isEmptyPath(path5)) {
+      setIn(path4, value) {
+        if (Collection.isEmptyPath(path4)) {
           this.contents = value;
         } else if (this.contents == null) {
-          this.contents = Collection.collectionFromPath(this.schema, Array.from(path5), value);
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path4), value);
         } else if (assertCollection(this.contents)) {
-          this.contents.setIn(path5, value);
+          this.contents.setIn(path4, value);
         }
       }
       /**
@@ -5575,9 +5575,9 @@ var require_cst_visit = __commonJS({
     visit.BREAK = BREAK;
     visit.SKIP = SKIP;
     visit.REMOVE = REMOVE;
-    visit.itemAtPath = (cst, path5) => {
+    visit.itemAtPath = (cst, path4) => {
       let item = cst;
-      for (const [field, index] of path5) {
+      for (const [field, index] of path4) {
         const tok = item?.[field];
         if (tok && "items" in tok) {
           item = tok.items[index];
@@ -5586,23 +5586,23 @@ var require_cst_visit = __commonJS({
       }
       return item;
     };
-    visit.parentCollection = (cst, path5) => {
-      const parent = visit.itemAtPath(cst, path5.slice(0, -1));
-      const field = path5[path5.length - 1][0];
+    visit.parentCollection = (cst, path4) => {
+      const parent = visit.itemAtPath(cst, path4.slice(0, -1));
+      const field = path4[path4.length - 1][0];
       const coll = parent?.[field];
       if (coll && "items" in coll)
         return coll;
       throw new Error("Parent collection not found");
     };
-    function _visit(path5, item, visitor) {
-      let ctrl = visitor(item, path5);
+    function _visit(path4, item, visitor) {
+      let ctrl = visitor(item, path4);
       if (typeof ctrl === "symbol")
         return ctrl;
       for (const field of ["key", "value"]) {
         const token = item[field];
         if (token && "items" in token) {
           for (let i = 0; i < token.items.length; ++i) {
-            const ci = _visit(Object.freeze(path5.concat([[field, i]])), token.items[i], visitor);
+            const ci = _visit(Object.freeze(path4.concat([[field, i]])), token.items[i], visitor);
             if (typeof ci === "number")
               i = ci - 1;
             else if (ci === BREAK)
@@ -5613,10 +5613,10 @@ var require_cst_visit = __commonJS({
             }
           }
           if (typeof ctrl === "function" && field === "key")
-            ctrl = ctrl(item, path5);
+            ctrl = ctrl(item, path4);
         }
       }
-      return typeof ctrl === "function" ? ctrl(item, path5) : ctrl;
+      return typeof ctrl === "function" ? ctrl(item, path4) : ctrl;
     }
     exports.visit = visit;
   }
@@ -7370,7 +7370,7 @@ var require_dist = __commonJS({
 // src/server/main.ts
 import fs4 from "node:fs";
 import http from "node:http";
-import path4 from "node:path";
+import path3 from "node:path";
 import { fileURLToPath } from "node:url";
 
 // test/fixtures/c4-device-automations.json
@@ -10412,8 +10412,8 @@ var sendJson = (req, res, status, body) => sendBody(req, res, status, "applicati
 var STACK_LINES = 12;
 var isOwnMessage = (e) => e instanceof Error && e.constructor === Error;
 function logFailure(req, status, message, thrown) {
-  const path5 = (req.url ?? "/").split("?")[0];
-  const line = `Control4 Studio: ${req.method ?? "GET"} ${path5} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
+  const path4 = (req.url ?? "/").split("?")[0];
+  const line = `Control4 Studio: ${req.method ?? "GET"} ${path4} ${thrown === void 0 ? "answered" : "failed"} ${status}: ${message}`;
   if (status < 500) return logWarning(line);
   const more = [];
   if (thrown instanceof Error && !isOwnMessage(thrown)) {
@@ -10470,59 +10470,11 @@ function readBody(req, max = MAX_BODY) {
 }
 
 // src/server/appearance.ts
-import fs from "node:fs";
-import path from "node:path";
-function keep(read2, write) {
-  return {
-    all: () => structuredClone(read2()),
-    get: (id) => structuredClone(read2()[id] ?? null),
-    set(id, look) {
-      const all = read2();
-      const clean = cleanAppearance(look);
-      if (clean) all[id] = clean;
-      else delete all[id];
-      write(all);
-      return structuredClone(clean);
-    }
-  };
-}
-function memoryAppearances(start = {}) {
-  let held = structuredClone(start);
-  return keep(
-    () => held,
-    (all) => {
-      held = all;
-    }
-  );
-}
-function fileAppearances(file) {
-  let held;
-  const read2 = () => {
-    if (held) return held;
-    try {
-      const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-      held = {};
-      for (const [id, v] of Object.entries(raw)) {
-        const clean = cleanAppearance(v);
-        if (clean) held[id] = clean;
-      }
-    } catch {
-      held = {};
-    }
-    return held;
-  };
-  return keep(read2, (all) => {
-    held = all;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(all, null, 2));
-    fs.renameSync(tmp, file);
-  });
-}
+import fs2 from "node:fs";
 
 // src/server/backups.ts
-import fs2 from "node:fs";
-import path2 from "node:path";
+import fs from "node:fs";
+import path from "node:path";
 var KEEP = 10;
 var noBackups = { write: () => "", remove: () => {
 }, prune: () => {
@@ -10572,35 +10524,44 @@ function memoryBackups() {
   const kept = memoryKept();
   return { ...kept, list: (id) => kept.list(id).map((b) => ({ at: b.at, config: b.value })) };
 }
+function writeWhole(file, text2) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  try {
+    fs.writeFileSync(tmp, text2);
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
+}
 var safe = (id) => id.replace(/[^a-z0-9_]/gi, "_");
 function fileBackups(dir) {
-  const folderOf = (id) => path2.join(dir, safe(id));
-  const fileOf = (id, at) => path2.join(folderOf(id), `${stampOf(at)}.json`);
-  const filesOf = (id) => fs2.existsSync(folderOf(id)) ? fs2.readdirSync(folderOf(id)).filter((f) => f.endsWith(".json")).sort() : [];
+  const folderOf = (id) => path.join(dir, safe(id));
+  const fileOf = (id, at) => path.join(folderOf(id), `${stampOf(at)}.json`);
+  const filesOf = (id) => fs.existsSync(folderOf(id)) ? fs.readdirSync(folderOf(id)).filter((f) => f.endsWith(".json")).sort() : [];
   return {
     write(id, config) {
-      fs2.mkdirSync(folderOf(id), { recursive: true });
-      const at = freeTime((t) => fs2.existsSync(fileOf(id, t)));
-      fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
+      const at = freeTime((t) => fs.existsSync(fileOf(id, t)));
+      writeWhole(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
       return at;
     },
     add(id, at, config) {
-      if (!isTime(at) || fs2.existsSync(fileOf(id, at))) return false;
-      fs2.mkdirSync(folderOf(id), { recursive: true });
-      fs2.writeFileSync(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
+      if (!isTime(at) || fs.existsSync(fileOf(id, at))) return false;
+      writeWhole(fileOf(id, at), JSON.stringify({ at, config }, null, 2));
       return true;
     },
     remove(id, at) {
-      if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs2.rmSync(fileOf(id, at), { force: true });
+      if (new RegExp(`^${STAMP}$`).test(stampOf(at))) fs.rmSync(fileOf(id, at), { force: true });
     },
     prune(id) {
       const files2 = filesOf(id);
-      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs2.rmSync(path2.join(folderOf(id), f));
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs.rmSync(path.join(folderOf(id), f));
     },
     list(id) {
       return filesOf(id).reverse().flatMap((f) => {
         try {
-          return [JSON.parse(fs2.readFileSync(path2.join(folderOf(id), f), "utf8"))];
+          return [JSON.parse(fs.readFileSync(path.join(folderOf(id), f), "utf8"))];
         } catch {
           return [];
         }
@@ -10638,9 +10599,60 @@ async function replacing(o) {
   return written;
 }
 
+// src/server/appearance.ts
+function keep(read2, write) {
+  return {
+    all: () => structuredClone(read2()),
+    get: (id) => structuredClone(read2()[id] ?? null),
+    set(id, look) {
+      const all = { ...read2() };
+      const clean = cleanAppearance(look);
+      if (clean) all[id] = clean;
+      else delete all[id];
+      write(all);
+      return structuredClone(clean);
+    }
+  };
+}
+function memoryAppearances(start = {}) {
+  let held = structuredClone(start);
+  return keep(
+    () => held,
+    (all) => {
+      held = all;
+    }
+  );
+}
+function fileAppearances(file) {
+  let held;
+  const read2 = () => {
+    if (held) return held;
+    try {
+      const raw = JSON.parse(fs2.readFileSync(file, "utf8"));
+      const all = {};
+      for (const [id, v] of Object.entries(raw)) {
+        const clean = cleanAppearance(v);
+        if (clean) all[id] = clean;
+      }
+      held = all;
+    } catch (e) {
+      if (fs2.existsSync(file)) {
+        fs2.copyFileSync(file, `${file}.unreadable`);
+        logWarning(`Control4 Studio: the devices' finishes and engravings couldn't be read (${e.message}): kept as ${file}.unreadable`);
+      }
+      held = {};
+    }
+    return held;
+  };
+  return keep(read2, (all) => {
+    writeWhole(file, JSON.stringify(all, null, 2));
+    held = all;
+  });
+}
+
 // src/server/blueprint-backups.ts
 import fs3 from "node:fs";
-import path3 from "node:path";
+import path2 from "node:path";
 
 // src/server/blueprint-check.ts
 var import_yaml3 = __toESM(require_dist(), 1);
@@ -10705,9 +10717,9 @@ function inputDifferences(installed, bundled) {
     changedDefaults: [...ours.keys()].filter((k2) => theirs.has(k2) && JSON.stringify(ours.get(k2)?.default) !== JSON.stringify(theirs.get(k2)?.default))
   };
 }
-function compareBlueprints(path5, installed, bundled, bundledVersion) {
+function compareBlueprints(path4, installed, bundled, bundledVersion) {
   const bundledHash = sha256(bundled);
-  const base = { path: path5, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
+  const base = { path: path4, bundledHash, bundledVersion, onlyInstalled: [], onlyBundled: [], changedDefaults: [] };
   if (installed === void 0) return { ...base, readable: false, same: false };
   const installedHash = sha256(installed);
   if (installedHash === bundledHash) return { ...base, readable: true, same: true, installedHash };
@@ -10722,16 +10734,15 @@ function memoryBlueprintBackups() {
   return { ...kept, list: (blueprint) => kept.list(blueprint).map((b) => ({ at: b.at, yaml: b.value })) };
 }
 function fileBlueprintBackups(dir) {
-  const fileOf = (blueprint, at) => path3.join(dir, `${stampOf(at)}-${blueprint}.yaml`);
+  const fileOf = (blueprint, at) => path2.join(dir, `${stampOf(at)}-${blueprint}.yaml`);
   const filesOf = (blueprint) => {
     const name = new RegExp(`^${STAMP}-${blueprint}\\.yaml$`);
     return fs3.existsSync(dir) ? fs3.readdirSync(dir).filter((f) => name.test(f)).sort() : [];
   };
   return {
     write(blueprint, yaml) {
-      fs3.mkdirSync(dir, { recursive: true });
       const at = freeTime((t) => fs3.existsSync(fileOf(blueprint, t)));
-      fs3.writeFileSync(fileOf(blueprint, at), yaml);
+      writeWhole(fileOf(blueprint, at), yaml);
       return at;
     },
     remove(blueprint, at) {
@@ -10739,12 +10750,12 @@ function fileBlueprintBackups(dir) {
     },
     prune(blueprint) {
       const files2 = filesOf(blueprint);
-      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs3.rmSync(path3.join(dir, f));
+      for (const f of files2.slice(0, Math.max(0, files2.length - KEEP))) fs3.rmSync(path2.join(dir, f));
     },
     list(blueprint) {
       return filesOf(blueprint).reverse().flatMap((f) => {
         try {
-          return [{ at: atOf(f.slice(0, -`-${blueprint}.yaml`.length)), yaml: fs3.readFileSync(path3.join(dir, f), "utf8") }];
+          return [{ at: atOf(f.slice(0, -`-${blueprint}.yaml`.length)), yaml: fs3.readFileSync(path2.join(dir, f), "utf8") }];
         } catch {
           return [];
         }
@@ -14032,8 +14043,8 @@ var control4_z2m_default = {
 
 // src/model/led-alert.ts
 var ALERT_BLUEPRINT = "c4_kp_led_notify";
-function isLedAlertPath(path5) {
-  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path5);
+function isLedAlertPath(path4) {
+  return /(^|\/)c4_kp_led_notify\.yaml$/.test(path4);
 }
 var INPUT = {
   devices: "keypads",
@@ -14531,8 +14542,8 @@ function gestureText(commands, suffixes) {
   return new RegExp(`\\b(?:${commands})\\b|\\b(?:${BUTTON_NAME})_(?:${suffixes})\\b`);
 }
 function blueprintOf(a) {
-  const path5 = a.blueprintPath ?? a.config.use_blueprint?.path;
-  return typeof path5 === "string" ? /([^/]+)\.yaml$/.exec(path5)?.[1] ?? path5 : null;
+  const path4 = a.blueprintPath ?? a.config.use_blueprint?.path;
+  return typeof path4 === "string" ? /([^/]+)\.yaml$/.exec(path4)?.[1] ?? path4 : null;
 }
 var readings = /* @__PURE__ */ new WeakMap();
 function readingOf(config) {
@@ -15296,15 +15307,15 @@ function sharedWith(snap, catalogue2, me, mine) {
   });
 }
 var REMOTE_BLUEPRINTS = ["c4_remote", ...OLDER_REMOTE_BLUEPRINTS];
-function remoteBlueprintOf(path5) {
-  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path5);
+function remoteBlueprintOf(path4) {
+  const m = /(?:^|\/)([a-z0-9_]+)\.yaml$/.exec(path4);
   return m && REMOTE_BLUEPRINTS.includes(m[1]) ? m[1] : void 0;
 }
 function remoteInputOf(blueprint) {
   return blueprint === "c4_sr260_menu_dispatcher" ? "sr260_device" : "remote";
 }
-function isC4DevicePath(path5) {
-  return /(^|\/)c4_device\.yaml$/.test(path5);
+function isC4DevicePath(path4) {
+  return /(^|\/)c4_device\.yaml$/.test(path4);
 }
 var ieeeOf = (d) => d.identifiers.find(([domain, id]) => domain === "mqtt" && /^zigbee2mqtt_0x[0-9a-f]{16}$/i.test(id))?.[1].slice("zigbee2mqtt_".length).toLowerCase() ?? null;
 function eventsEntityOf(snap, deviceId, ieee) {
@@ -15346,7 +15357,7 @@ function listDevices(snap) {
 function namedEntities(inputs) {
   const found = /* @__PURE__ */ new Set();
   const walk = (x) => {
-    if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+.[a-z0-9_]+\b/g)) found.add(m[0]);
+    if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)) found.add(m[0]);
     else if (Array.isArray(x)) x.forEach(walk);
     else if (x && typeof x === "object") Object.values(x).forEach(walk);
   };
@@ -15445,9 +15456,9 @@ function houseOf(snap) {
 }
 function topicLights(lights, topic) {
   const parts = topic.toLowerCase().replace(/\/set(?:\/.*)?$/, "").split("/");
-  for (const path5 of [parts, parts.slice(0, -1)])
-    for (let i = 1; i < path5.length; i++) {
-      const found = lights.get(path5.slice(i).join("/"));
+  for (const path4 of [parts, parts.slice(0, -1)])
+    for (let i = 1; i < path4.length; i++) {
+      const found = lights.get(path4.slice(i).join("/"));
       if (found) return found;
     }
   return [];
@@ -17110,7 +17121,7 @@ function buttonsOf(inputs) {
 var iso = (ms) => new Date(ms).toISOString().replace("Z", "+00:00");
 function demoTrace(automationId, r) {
   let tick = r.at;
-  const step = (path5, more) => ({ path: path5, timestamp: iso(tick++), ...more });
+  const step = (path4, more) => ({ path: path4, timestamp: iso(tick++), ...more });
   const trace = {
     "trigger/0": [
       step("trigger/0", {
@@ -17147,10 +17158,10 @@ function demoTrace(automationId, r) {
     ];
     calls.forEach((c, i) => {
       const [domain, service] = c.action.split(".");
-      const path5 = `${branch}/sequence/${3 + i}`;
+      const path4 = `${branch}/sequence/${3 + i}`;
       const failed = r.error && i === calls.length - 1;
-      trace[path5] = [
-        step(path5, {
+      trace[path4] = [
+        step(path4, {
           result: {
             params: { domain, service, service_data: c.data ?? {}, target: c.entities.length ? { entity_id: c.entities } : {} },
             running_script: false
@@ -17250,7 +17261,7 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
     c4_remote: bundledRemoteBlueprint,
     c4_kp_led_notify: bundledAlertBlueprint
   };
-  const which = (path5) => remoteBlueprintOf(path5) === "c4_remote" ? "c4_remote" : isLedAlertPath(path5) ? "c4_kp_led_notify" : "c4_device";
+  const which = (path4) => remoteBlueprintOf(path4) === "c4_remote" ? "c4_remote" : isLedAlertPath(path4) ? "c4_kp_led_notify" : "c4_device";
   let opened;
   const runs = /* @__PURE__ */ new Map();
   let presses = 0;
@@ -17306,9 +17317,9 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
       if (gained) for (const fn of listeners) fn({ kind: "inventory" });
     },
     // The older remote blueprints aren't the demo's to show: their defaults come from Studio's own copies.
-    installedBlueprint: async (path5) => remoteBlueprintOf(path5) && which(path5) !== "c4_remote" ? void 0 : installed[which(path5)],
-    async installBlueprint(path5, yaml) {
-      installed[which(path5)] = yaml;
+    installedBlueprint: async (path4) => remoteBlueprintOf(path4) && which(path4) !== "c4_remote" ? void 0 : installed[which(path4)],
+    async installBlueprint(path4, yaml) {
+      installed[which(path4)] = yaml;
     },
     async turnOffAutomation(entityId) {
       const a = all().find((x) => x.entity_id === entityId) ?? snap.others.find((x) => x.entityId === entityId);
@@ -17350,11 +17361,11 @@ function demoStore(make, bundledBlueprint2 = "", bundledRemoteBlueprint = "", bu
         return;
       }
       const entity = `automation.${id}`;
-      const path5 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
-      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path5, inputs: input };
-      const blueprint = remoteBlueprintOf(path5);
+      const path4 = config.use_blueprint?.path ?? "control4/c4_device.yaml";
+      const made = { id, entity_id: entity, alias: config.alias ?? id, enabled: true, path: path4, inputs: input };
+      const blueprint = remoteBlueprintOf(path4);
       if (blueprint) snap.remoteAutomations.push({ ...made, blueprint });
-      else if (isLedAlertPath(path5)) snap.ledAlerts.push(made);
+      else if (isLedAlertPath(path4)) snap.ledAlerts.push(made);
       else snap.automations.push(made);
       snap.automationIds.push(id);
       snap.states[entity] = { state: "on", attributes: { friendly_name: config.alias, id } };
@@ -17695,6 +17706,8 @@ async function removeAlert(store2, catalogue2, deviceId, alertId, body, backups2
 // src/server/live.ts
 var PUSHED = /^(light|switch|fan|input_boolean|media_player|humidifier|siren|remote|cover|lock|climate|binary_sensor|select|number|scene|script)\./;
 var READY_TIMEOUT = 2e4;
+var REST_TIMEOUT = 3e4;
+var PING_EVERY = 3e4;
 var MAX_RUNS = 25;
 var PUSH_EVERY = 250;
 var HEALTH_AFTER = 500;
@@ -17769,9 +17782,16 @@ function liveStore(ep, deps = defaultDeps) {
   const subscribe = async (eventType, fn) => {
     const id = nextId;
     subscriptions.set(id, fn);
-    await command({ type: "subscribe_events", event_type: eventType });
+    await command({ type: "subscribe_events", event_type: eventType }).catch((e) => {
+      subscriptions.delete(id);
+      throw e;
+    });
   };
-  const rest = async (path5, init) => deps.fetch(`${ep.rest}${path5}`, { ...init, headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers } });
+  const rest = async (path4, init) => deps.fetch(`${ep.rest}${path4}`, {
+    signal: AbortSignal.timeout(REST_TIMEOUT),
+    ...init,
+    headers: { Authorization: `Bearer ${ep.token}`, "Content-Type": "application/json", ...init?.headers }
+  });
   async function readOthers(skip, madeFrom) {
     const entities2 = Object.keys(snap.states).filter((e) => e.startsWith("automation.") && !skip.has(e));
     const read2 = await Promise.all(
@@ -17793,7 +17813,7 @@ function liveStore(ep, deps = defaultDeps) {
     );
     return read2.filter((a) => a !== void 0).sort((a, b) => a.entityId.localeCompare(b.entityId));
   }
-  const studios2 = (path5) => isC4DevicePath(path5) || !!remoteBlueprintOf(path5) || isLedAlertPath(path5);
+  const studios2 = (path4) => isC4DevicePath(path4) || !!remoteBlueprintOf(path4) || isLedAlertPath(path4);
   async function readAutomations() {
     const list3 = await command({ type: "blueprint/list", domain: "automation" });
     const paths = Object.keys(list3 ?? {});
@@ -17802,11 +17822,11 @@ function liveStore(ep, deps = defaultDeps) {
     alertPaths = paths.filter(isLedAlertPath);
     const entities2 = /* @__PURE__ */ new Set();
     const madeFrom = /* @__PURE__ */ new Map();
-    for (const path5 of paths) {
-      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path5 });
+    for (const path4 of paths) {
+      const related = await command({ type: "search/related", item_type: "automation_blueprint", item_id: path4 });
       for (const e of related?.automation ?? []) {
-        madeFrom.set(e, path5);
-        if (studios2(path5)) entities2.add(e);
+        madeFrom.set(e, path4);
+        if (studios2(path4)) entities2.add(e);
       }
     }
     const automations = [];
@@ -17818,22 +17838,23 @@ function liveStore(ep, deps = defaultDeps) {
         const id = snap.states[entity]?.attributes?.id;
         if (typeof id !== "string") return;
         const res = await rest(`/config/automation/config/${encodeURIComponent(id)}`);
-        if (!res.ok) return;
-        const config = await res.json();
-        const path5 = config.use_blueprint?.path;
-        const blueprint = path5 ? remoteBlueprintOf(path5) : void 0;
-        if (!path5 || !studios2(path5)) return;
+        if (!res.ok && res.status !== 404) warn(`Control4 Studio: reading automation ${id} failed: HTTP ${res.status}`);
+        const config = res.ok ? await res.json() : res.status === 404 ? void 0 : held.get(id);
+        if (!config) return;
+        const path4 = config.use_blueprint?.path;
+        const blueprint = path4 ? remoteBlueprintOf(path4) : void 0;
+        if (!path4 || !studios2(path4)) return;
         configs.set(id, config);
         const a = {
           id,
           entity_id: entity,
           alias: config.alias ?? String(snap.states[entity]?.attributes?.friendly_name ?? entity),
           enabled: snap.states[entity]?.state === "on",
-          path: path5,
+          path: path4,
           inputs: config.use_blueprint?.input ?? {}
         };
         if (blueprint) remotes.push({ ...a, blueprint });
-        else if (isLedAlertPath(path5)) alerts.push(a);
+        else if (isLedAlertPath(path4)) alerts.push(a);
         else automations.push(a);
       })
     );
@@ -17843,8 +17864,13 @@ function liveStore(ep, deps = defaultDeps) {
     referenced = /* @__PURE__ */ new Set([...named([...automations, ...remotes]), ...alertReads]);
     const byId = (a, b) => a.id.localeCompare(b.id);
     const others = await readOthers(new Set([...automations, ...remotes, ...alerts].map((a) => a.entity_id)), madeFrom);
+    const isOn3 = (entity) => !!entity && snap.states[entity]?.state === "on";
+    for (const a of [...automations, ...remotes, ...alerts]) a.enabled = isOn3(a.entity_id);
+    for (const a of others) a.enabled = isOn3(a.entityId);
     snap = { ...snap, automations: automations.sort(byId), remoteAutomations: remotes.sort(byId), ledAlerts: alerts.sort(byId), others };
+    emit({ kind: "inventory" });
   }
+  const rereadAutomations = oneAtATime(readAutomations);
   const automationIdsOf = (states) => Object.entries(states).flatMap(([e, s]) => e.startsWith("automation.") && typeof s.attributes?.id === "string" ? [s.attributes.id] : []);
   async function readEverything() {
     const [devices, areas, entities2, states] = await Promise.all([
@@ -17857,7 +17883,7 @@ function liveStore(ep, deps = defaultDeps) {
     for (const s of states) byId[s.entity_id] = { state: s.state, attributes: s.attributes };
     snap = { ...snap, devices, areas, entities: entities2, states: byId, automationIds: automationIdsOf(byId) };
     healthTold = healthMarks(snap);
-    await readAutomations();
+    await rereadAutomations();
   }
   const registryReads = {
     device_registry_updated: { type: "config/device_registry/list", key: "devices" },
@@ -17866,7 +17892,7 @@ function liveStore(ep, deps = defaultDeps) {
   };
   function onEvent(entity, s) {
     const reg = snap.entities.find((e) => e.entity_id === entity);
-    if (!reg?.device_id || !reg.unique_id.endsWith("_control4_event")) return;
+    if (!reg?.device_id || !String(reg.unique_id).endsWith("_control4_event")) return;
     const event = String(s.attributes?.event_type ?? "");
     if (remoteProfileOf(snap.devices.find((d) => d.id === reg.device_id)?.model_id)) {
       const key = s.attributes?.button;
@@ -17885,7 +17911,7 @@ function liveStore(ep, deps = defaultDeps) {
     }
     const base = topic.slice(0, -"/bridge/info".length);
     const z2m2 = { ...snap.z2m };
-    for (const [ieee, options] of Object.entries(info.config?.devices ?? {})) z2m2[ieee.toLowerCase()] = { base, options };
+    for (const [ieee, options] of Object.entries(info?.config?.devices ?? {})) z2m2[ieee.toLowerCase()] = { base, options: options ?? {} };
     snap = { ...snap, z2m: z2m2 };
     emit({ kind: "inventory" });
   }
@@ -17895,7 +17921,10 @@ function liveStore(ep, deps = defaultDeps) {
       const m = ev;
       if (typeof m.topic === "string") fn(m.topic, String(m.payload ?? ""));
     });
-    await command({ type: "mqtt/subscribe", topic });
+    await command({ type: "mqtt/subscribe", topic }).catch((e) => {
+      subscriptions.delete(id);
+      throw e;
+    });
     return id;
   };
   const mqttWatches = /* @__PURE__ */ new Set();
@@ -17903,8 +17932,13 @@ function liveStore(ep, deps = defaultDeps) {
     async subscribe(topic, fn) {
       const w = { topic, fn };
       mqttWatches.add(w);
-      await ready();
-      if (mqttWatches.has(w) && w.id === void 0) w.id = await mqttSubscribe(topic, fn);
+      try {
+        await ready();
+        if (w.id === void 0) w.id = await mqttSubscribe(topic, fn);
+      } catch (e) {
+        mqttWatches.delete(w);
+        throw e;
+      }
       return () => {
         mqttWatches.delete(w);
         if (w.id === void 0) return;
@@ -17920,7 +17954,9 @@ function liveStore(ep, deps = defaultDeps) {
   };
   async function onConnected() {
     for (const w of mqttWatches) w.id = await mqttSubscribe(w.topic, w.fn).catch(() => void 0);
-    await mqttSubscribe("+/bridge/info", onBridgeInfo).catch((e) => warn(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`));
+    await Promise.all(["+/bridge/info", "+/+/bridge/info"].map((topic) => mqttSubscribe(topic, onBridgeInfo))).catch(
+      (e) => warn(`Control4 Studio: no Zigbee2MQTT options: ${e.message}`)
+    );
     await subscribe("state_changed", ({ data }) => {
       const entity = String(data.entity_id);
       const next = data.new_state ?? null;
@@ -17933,11 +17969,8 @@ function liveStore(ep, deps = defaultDeps) {
       if (!entity.startsWith("automation.")) return;
       if (!before !== !next) {
         snap.automationIds = automationIdsOf(snap.states);
-        readAutomations().then(
-          () => emit({ kind: "inventory" }),
-          () => {
-          }
-        );
+        rereadAutomations().catch(() => {
+        });
         return;
       }
       const c4 = [...snap.automations, ...snap.remoteAutomations, ...snap.ledAlerts].find((a) => a.entity_id === entity);
@@ -17952,12 +17985,11 @@ function liveStore(ep, deps = defaultDeps) {
       }
     });
     await subscribe("automation_reloaded", () => {
-      readAutomations().then(
+      const waiters = reloadWaiters;
+      reloadWaiters = [];
+      rereadAutomations().then(
         () => {
-          const waiters = reloadWaiters;
-          reloadWaiters = [];
           for (const w of waiters) w();
-          emit({ kind: "inventory" });
         },
         (e) => warn(`Control4 Studio: reading the c4_device automations failed: ${e.message}`)
       );
@@ -17982,14 +18014,28 @@ function liveStore(ep, deps = defaultDeps) {
     if (closed) return;
     const socket = deps.connect(ep.ws);
     ws = socket;
-    socket.onmessage = (ev) => {
-      const msg = JSON.parse(String(ev.data));
+    let heard = true;
+    let authed = false;
+    const pings = setInterval(() => {
+      if (!heard) {
+        warn("Control4 Studio: Home Assistant stopped answering");
+        dropped();
+        socket.close();
+        return;
+      }
+      heard = false;
+      if (authed) command({ type: "ping" }).catch(() => {
+      });
+    }, PING_EVERY);
+    const onMessage = (data) => {
+      const msg = JSON.parse(String(data));
       if (typeof msg.ha_version === "string") haVersion = msg.ha_version;
       if (msg.type === "auth_required") socket.send(JSON.stringify({ type: "auth", access_token: ep.token }));
       else if (msg.type === "auth_invalid") {
         warn("Control4 Studio: Home Assistant refused the token");
         socket.close();
       } else if (msg.type === "auth_ok") {
+        authed = true;
         onConnected().then(
           () => {
             backoff = 1e3;
@@ -18008,11 +18054,23 @@ function liveStore(ep, deps = defaultDeps) {
         pending.delete(msg.id);
         if (msg.success) p?.resolve(msg.result);
         else p?.reject(new Error(msg.error?.message ?? "Home Assistant refused a command"));
+      } else if (msg.type === "pong" && msg.id !== void 0) {
+        pending.get(msg.id)?.resolve(void 0);
+        pending.delete(msg.id);
       } else if (msg.type === "event" && msg.id !== void 0 && msg.event) subscriptions.get(msg.id)?.(msg.event);
+    };
+    socket.onmessage = (ev) => {
+      heard = true;
+      try {
+        onMessage(ev.data);
+      } catch (e) {
+        warn(`Control4 Studio: a message from Home Assistant couldn't be read: ${e instanceof Error ? e.message : String(e)}`);
+      }
     };
     socket.onerror = () => {
     };
-    socket.onclose = () => {
+    const dropped = () => {
+      clearInterval(pings);
       if (ws !== socket) return;
       ws = void 0;
       for (const p of pending.values()) p.reject(new Error("the connection to Home Assistant dropped"));
@@ -18025,6 +18083,7 @@ function liveStore(ep, deps = defaultDeps) {
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 3e4);
     };
+    socket.onclose = dropped;
   }
   connect();
   const ready = () => readyGate.wait(READY_TIMEOUT);
@@ -18104,9 +18163,9 @@ function liveStore(ep, deps = defaultDeps) {
         });
       }
     },
-    async installBlueprint(path5, yaml, sourceUrl2) {
+    async installBlueprint(path4, yaml, sourceUrl2) {
       await ready();
-      await command({ type: "blueprint/save", domain: "automation", path: path5, yaml, ...sourceUrl2 ? { source_url: sourceUrl2 } : {}, allow_override: true });
+      await command({ type: "blueprint/save", domain: "automation", path: path4, yaml, ...sourceUrl2 ? { source_url: sourceUrl2 } : {}, allow_override: true });
       await command({ type: "call_service", domain: "automation", service: "reload", service_data: {} });
     },
     async turnOffAutomation(entityId) {
@@ -18142,6 +18201,27 @@ function liveStore(ep, deps = defaultDeps) {
       closed = true;
       ws?.close();
     }
+  };
+}
+function oneAtATime(read2) {
+  let running;
+  let next;
+  const start = () => {
+    const run = read2().finally(() => {
+      running = void 0;
+    });
+    running = run;
+    return run;
+  };
+  return () => {
+    if (next) return next;
+    if (!running) return start();
+    next = running.catch(() => {
+    }).then(() => {
+      next = void 0;
+      return start();
+    });
+    return next;
   };
 }
 function gate() {
@@ -18245,9 +18325,9 @@ var POST_ROUTES = {
   testListen: { path: /^devices\/([0-9a-f]{32})\/test\/listen$/, elsewhere: "Test a device from Control4 Studio's page." }
 };
 var POST_ROUTE_NAMES = Object.keys(POST_ROUTES);
-function postRoute(path5, method, headers2) {
+function postRoute(path4, method, headers2) {
   for (const name of POST_ROUTE_NAMES) {
-    const m = POST_ROUTES[name].path.exec(path5);
+    const m = POST_ROUTES[name].path.exec(path4);
     if (!m) continue;
     if (method !== "POST") return { status: 405, error: "POST only." };
     if (headers2["x-c4s"] !== "1") return { status: 403, error: POST_ROUTES[name].elsewhere };
@@ -18638,6 +18718,8 @@ import { createHash as createHash4 } from "node:crypto";
 var REPO = "home-controls/control4-z2m";
 var ASSETS = { extension: "control4-extension.mjs", converter: "control4-converter.mjs", sums: "SHA256SUMS" };
 var LIST_TTL = 10 * 6e4;
+var LIST_TIMEOUT = 1e4;
+var FILE_TIMEOUT = 6e4;
 var headers = { Accept: "application/vnd.github+json", "User-Agent": "control4-studio" };
 var isCandidate = (r) => r.prerelease || /-rc\.?\d+$/.test(r.tag_name);
 function githubReleases(get = fetch) {
@@ -18645,14 +18727,14 @@ function githubReleases(get = fetch) {
   const usable = (r) => !r.draft && Object.values(ASSETS).every((name) => r.assets.some((a) => a.name === name));
   async function all() {
     if (cache && Date.now() - cache.at < LIST_TTL) return cache.releases;
-    const res = await get(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers });
+    const res = await get(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers, signal: AbortSignal.timeout(LIST_TIMEOUT) });
     if (!res.ok) throw new Error(`GitHub didn't list control4-z2m's releases (HTTP ${res.status})`);
     const releases = (await res.json()).filter(usable);
     cache = { at: Date.now(), releases };
     return releases;
   }
   async function bytes(url) {
-    const res = await get(url, { headers: { "User-Agent": "control4-studio" } });
+    const res = await get(url, { headers: { "User-Agent": "control4-studio" }, signal: AbortSignal.timeout(FILE_TIMEOUT) });
     if (!res.ok) throw new Error(`downloading ${url.split("/").pop()}: HTTP ${res.status}`);
     return Buffer.from(await res.arrayBuffer());
   }
@@ -18734,11 +18816,13 @@ function updater(mqtt, releases, t = TIMEOUTS, settle = SETTLE) {
     emit();
   };
   const watch = () => {
+    const made = [];
     watching ??= (async () => {
-      await mqtt.subscribe("+/bridge/info", onInfo);
-      await mqtt.subscribe("+/+/bridge/info", onInfo);
-      await mqtt.subscribe("control4/status/#", onStatus);
+      made.push(await mqtt.subscribe("+/bridge/info", onInfo));
+      made.push(await mqtt.subscribe("+/+/bridge/info", onInfo));
+      made.push(await mqtt.subscribe("control4/status/#", onStatus));
     })().catch((e) => {
+      for (const off of made) off();
       watching = void 0;
       throw e;
     });
@@ -18859,12 +18943,12 @@ var HEALTH_PATH = "/healthz";
 var LOOPBACK = /* @__PURE__ */ new Set(["127.0.0.1", "::1"]);
 var PORT = Number(process.env.PORT ?? 8099);
 var UNPICKABLE = /^(automation|update|event|sun|zone|person|device_tracker|conversation|tts|stt|todo|weather|image|camera|button|number|text|sensor|calendar|tag|wake_word|assist_satellite|ai_task)\./;
-var here = path4.dirname(fileURLToPath(import.meta.url));
-var STATIC = path4.join(here, "static");
-var bundledBlueprint = fs4.readFileSync(path4.join(here, "c4_device.yaml"), "utf8");
+var here = path3.dirname(fileURLToPath(import.meta.url));
+var STATIC = path3.join(here, "static");
+var bundledBlueprint = fs4.readFileSync(path3.join(here, "c4_device.yaml"), "utf8");
 var catalogue = readCatalogue(bundledBlueprint);
 var catalogueJson = JSON.stringify({ sections: catalogue.sections, inputs: Object.fromEntries(catalogue.inputs) });
-var bundledRemote = fs4.readFileSync(path4.join(here, "c4_remote.yaml"), "utf8");
+var bundledRemote = fs4.readFileSync(path3.join(here, "c4_remote.yaml"), "utf8");
 var remoteRules = readRemoteRules(bundledRemote);
 var remoteCatalogueJson = JSON.stringify({
   sections: remoteRules.catalogue.sections,
@@ -18874,13 +18958,13 @@ var remoteCatalogueJson = JSON.stringify({
   transportKeys: remoteRules.transportKeys,
   renamed: remoteRules.renamed
 });
-var bundledAlert = fs4.readFileSync(path4.join(here, "c4_kp_led_notify.yaml"), "utf8");
+var bundledAlert = fs4.readFileSync(path3.join(here, "c4_kp_led_notify.yaml"), "utf8");
 var alertCatalogue = readCatalogue(bundledAlert);
 var alertCatalogueJson = JSON.stringify({ sections: alertCatalogue.sections, inputs: Object.fromEntries(alertCatalogue.inputs) });
 var BUNDLED = { c4_device: bundledBlueprint, c4_remote: bundledRemote, c4_kp_led_notify: bundledAlert };
 var OLDER_BUNDLED = Object.fromEntries(
   OLDER_REMOTE_BLUEPRINTS.flatMap((b) => {
-    const file = path4.join(here, "older", `${b}.yaml`);
+    const file = path3.join(here, "older", `${b}.yaml`);
     return fs4.existsSync(file) ? [[b, fs4.readFileSync(file, "utf8")]] : [];
   })
 );
@@ -18922,18 +19006,18 @@ z2m?.overview().catch(() => {
 var NO_MQTT2 = "No MQTT through Home Assistant: is its MQTT integration set up?";
 var BLUEPRINTS2 = "/homeassistant/blueprints/automation";
 var installedBlueprint = demoHouse?.installedBlueprint ?? (async (p) => {
-  const file = path4.resolve(BLUEPRINTS2, p);
-  if (!file.startsWith(BLUEPRINTS2 + path4.sep)) return void 0;
+  const file = path3.resolve(BLUEPRINTS2, p);
+  if (!file.startsWith(BLUEPRINTS2 + path3.sep)) return void 0;
   try {
     return await fs4.promises.readFile(file, "utf8");
   } catch {
     return void 0;
   }
 });
-var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path4.resolve(here, "..", "..", ".data", "blueprint-backups"));
+var blueprintCopies = !endpoint ? memoryBlueprintBackups() : fileBlueprintBackups(inAddon ? "/data/blueprint-backups" : path3.resolve(here, "..", "..", ".data", "blueprint-backups"));
 var sourceUrl = (blueprint) => `https://github.com/home-controls/control4-studio/blob/v${"0.9.0"}/blueprints/${blueprint}.yaml`;
-var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path4.resolve(here, "..", "..", ".data", "backups"));
-var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path4.resolve(here, "..", "..", ".data", "appearance.json"));
+var backups = !endpoint ? memoryBackups() : fileBackups(inAddon ? "/data/backups" : path3.resolve(here, "..", "..", ".data", "backups"));
+var looks = !endpoint ? memoryAppearances(demo ? DEMO_LOOKS : {}) : fileAppearances(inAddon ? "/data/appearance.json" : path3.resolve(here, "..", "..", ".data", "appearance.json"));
 var TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -18946,7 +19030,7 @@ var TYPES = {
 async function blueprintAt(house, name) {
   const snap = await house.snapshot();
   const devicePath = await house.blueprintPath(snap) ?? "control4-z2m/c4_device.yaml";
-  const at = name === "c4_device" ? devicePath : await house.blueprintPath(snap, name) ?? path4.posix.join(path4.posix.dirname(devicePath), `${name}.yaml`);
+  const at = name === "c4_device" ? devicePath : await house.blueprintPath(snap, name) ?? path3.posix.join(path3.posix.dirname(devicePath), `${name}.yaml`);
   return { at, installed: await installedBlueprint(at) };
 }
 var installing = (blueprint, at, replaced) => ({
@@ -19164,8 +19248,8 @@ async function api(method, route, req, res) {
 var files = /* @__PURE__ */ new Map();
 function serveStatic(req, urlPath, res) {
   const rel = urlPath === "/" ? "index.html" : decoded(urlPath).replace(/^\/+/, "");
-  const file = path4.resolve(STATIC, rel);
-  if (!file.startsWith(STATIC + path4.sep)) return refuse(req, res, 404, "Not found");
+  const file = path3.resolve(STATIC, rel);
+  if (!file.startsWith(STATIC + path3.sep)) return refuse(req, res, 404, "Not found");
   let body = files.get(file);
   if (!body) {
     if (!fs4.existsSync(file) || !fs4.statSync(file).isFile()) return refuse(req, res, 404, "Not found");
@@ -19176,7 +19260,7 @@ function serveStatic(req, urlPath, res) {
     req,
     res,
     200,
-    TYPES[path4.extname(file)] ?? "application/octet-stream",
+    TYPES[path3.extname(file)] ?? "application/octet-stream",
     body,
     rel === "index.html" ? "no-cache" : "public, max-age=31536000, immutable"
   );

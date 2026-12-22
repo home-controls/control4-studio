@@ -338,7 +338,7 @@ export function listDevices(snap: HaSnapshot): DeviceSummary[] {
 export function namedEntities(inputs: Inputs): string[] {
     const found = new Set<string>();
     const walk = (x: unknown) => {
-        if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+.[a-z0-9_]+\b/g)) found.add(m[0]);
+        if (typeof x === "string") for (const m of x.matchAll(/\b[a-z_]+\.[a-z0-9_]+\b/g)) found.add(m[0]);
         else if (Array.isArray(x)) x.forEach(walk);
         else if (x && typeof x === "object") Object.values(x).forEach(walk);
     };
