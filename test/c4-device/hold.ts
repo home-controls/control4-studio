@@ -6,7 +6,8 @@
  * Only the step shapes the hold has are modelled: variables, its condition, a
  * for_each repeat that publishes once per topic, and the if that runs the
  * stepped loop (ramp_from, when it has lights) or else waits for the release.
- * The loop itself is not run: ramp_from says what it ramps and from where. Any
+ * The loop itself is not run: ramp_from says what it ramps and from where, and
+ * its until, after a first step with no release heard, whether it goes on. Any
  * other step is refused by name, so an edit this does not model fails instead
  * of passing unseen.
  */
@@ -29,6 +30,8 @@ export interface Ramp {
     stops: Record<string, unknown>;
     /** The lights that step, each with the level (0-255) it steps from; {} for none. */
     steps: Record<string, number>;
+    /** It is over once its first calls are answered, with no release heard: the button was let go meanwhile. */
+    overAtOnce?: true;
 }
 
 function unmodelled(what: string): never {
@@ -59,8 +62,22 @@ function publishes(env: Environment, repeat: unknown, vars: Record<string, unkno
     return out;
 }
 
-/** The hold's steps (`then`, once the hold is known) run from `vars`, the run's variables. */
-export function holdRamp(env: Environment, steps: Step[], vars: Record<string, unknown>): Ramp {
+/** Whether the hold goes on after its first calls: the stepped loop's until, or the if around the Smooth hold's wait. */
+function goesOn(env: Environment, steps: unknown, vars: Record<string, unknown>): boolean {
+    const [step, ...more] = (steps ?? []) as Step[];
+    if (more.length) unmodelled(`more than one step in the if's then or else`);
+    if (isMapping(step?.repeat) && Array.isArray(step.repeat.until)) {
+        const after = {...vars, wait: {trigger: null, remaining: 0, completed: false}, repeat: {first: true, index: 1}};
+        return !step.repeat.until.every((c) => conditionPasses(env, c, after));
+    }
+    if (step && "wait_for_trigger" in step) return true;
+    if (step && "if" in step && !("else" in step) && Array.isArray(step.then) && step.then.length === 1 && "wait_for_trigger" in (step.then[0] as Step))
+        return conditionPasses(env, step.if, vars);
+    return unmodelled(`if around ${JSON.stringify(step)}`);
+}
+
+/** The hold's steps (`then`, once the hold is known) run from `vars`, the run's variables; `meanwhile`: what happens while its first calls are answered. */
+export function holdRamp(env: Environment, steps: Step[], vars: Record<string, unknown>, meanwhile: () => void): Ramp {
     let now = vars;
     let stepped = false;
     const ramp: Ramp = {ramps: true, dir: 0, moves: {}, stops: {}, steps: {}};
@@ -74,7 +91,10 @@ export function holdRamp(env: Environment, steps: Step[], vars: Record<string, u
             // The publishes before the stepped loop start the moves; those after it stop them.
             Object.assign(stepped ? ramp.stops : ramp.moves, publishes(env, step.repeat, now));
         } else if ("if" in step && "then" in step && "else" in step) {
-            if (conditionPasses(env, step.if, now)) ramp.steps = {...(now.ramp_from as Record<string, number>)};
+            meanwhile();
+            const steps = conditionPasses(env, step.if, now);
+            if (steps) ramp.steps = {...(now.ramp_from as Record<string, number>)};
+            if (!goesOn(env, steps ? step.then : step.else, now)) ramp.overAtOnce = true;
             stepped = true;
         } else unmodelled(Object.keys(step).join(", "));
     }
