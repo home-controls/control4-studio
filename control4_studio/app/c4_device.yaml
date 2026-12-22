@@ -2822,24 +2822,29 @@ action:
                                       payload: remote_button_long_release
                                   timeout: "{{ hold_tick }}"
                               until:
-                                # Stop on the release. The backstop when the release frame is
-                                # lost: full / minimum brightness for every stepped light, or
-                                # with moves running, once every move has reached its end.
+                                # Stop on the release, heard or missed while the lights answered
+                                # this step. The backstop when the release frame is lost:
+                                # full / minimum brightness for every stepped light, or with
+                                # moves running, once every move has reached its end.
                                 - >-
                                   {% set starts = ramp_from.values() | list %}
                                   {% set raw = (starts | min if dir | int > 0 else starts | max) | int
                                      + (dir | int) * (step | int) * repeat.index %}
                                   {{ wait.trigger is not none
+                                     or (state_attr(trigger.entity_id, 'button') == evt.get('button') and state_attr(trigger.entity_id, 'command') != 'remote_button_long_press')
                                      or (move_to | count == 0 and (raw <= 3 or raw >= 255 or repeat.index >= 60))
                                      or (move_to | count > 0 and repeat.index * (hold_tick | float) >= move_secs | float) }}
                         else:
-                          # Smooth only: the lights ramp by themselves until the release.
-                          - wait_for_trigger:
-                              - platform: mqtt
-                                topic: "control4/{{ ieee }}/event"
-                                value_template: "{{ value_json.command }}"
-                                payload: remote_button_long_release
-                            timeout: "{{ move_secs }}"
+                          # Smooth only: the lights ramp by themselves until the release,
+                          # unless it came while the moves were sent.
+                          - if: "{{ not (state_attr(trigger.entity_id, 'button') == evt.get('button') and state_attr(trigger.entity_id, 'command') != 'remote_button_long_press') }}"
+                            then:
+                              - wait_for_trigger:
+                                  - platform: mqtt
+                                    topic: "control4/{{ ieee }}/event"
+                                    value_template: "{{ value_json.command }}"
+                                    payload: remote_button_long_release
+                                timeout: "{{ move_secs }}"
                       # Smooth: the lights stop where they are.
                       - repeat:
                           for_each: "{{ move_to.values() | unique | list }}"
@@ -2909,7 +2914,9 @@ action:
                                 value_template: "{{ value_json.command }}"
                                 payload: remote_button_long_release
                             timeout: "{{ fan_tick }}"
-                          - condition: "{{ wait.trigger is none }}"
+                      # Let go already: no step. (Here and not above: a condition that isn't
+                      # met ends only the block it is in.)
+                      - condition: "{{ not (state_attr(trigger.entity_id, 'button') == evt.get('button') and state_attr(trigger.entity_id, 'command') != 'remote_button_long_press') }}"
                       - repeat:
                           sequence:
                             # This step's fans: up, those below full; down, those above their
@@ -2936,8 +2943,9 @@ action:
                                   payload: remote_button_long_release
                               timeout: "{{ fan_tick }}"
                           until:
-                            # The release; or nothing left to step; or as many steps as speeds.
-                            - "{{ wait.trigger is not none or fan_next | count == 0 or repeat.index >= fan_max | int }}"
+                            # The release, heard or missed during the step's call; or nothing
+                            # left to step; or as many steps as speeds.
+                            - "{{ wait.trigger is not none or (state_attr(trigger.entity_id, 'button') == evt.get('button') and state_attr(trigger.entity_id, 'command') != 'remote_button_long_press') or fan_next | count == 0 or repeat.index >= fan_max | int }}"
               # ---- TAP: this button's mode, driving the group as one ----
               # (A Scene's tap is its Tap action, above: without one it does nothing.)
               - conditions: "{{ (is_tap or early) and tgt | count > 0 and btn.mode != 'scene' }}"
