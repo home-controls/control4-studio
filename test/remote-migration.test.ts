@@ -12,6 +12,7 @@ import {
     type OlderAutomation,
     type OlderRemoteBlueprint,
     planRemoteMove,
+    stillMovingRemote,
     triggeredAutomation,
 } from "../src/model/remote-migration";
 import {REMOTE_BLUEPRINTS, remoteBlueprintOf} from "../src/server/inventory";
@@ -462,5 +463,22 @@ describe("moving a remote from the older remote blueprints", () => {
     it("knows the eight older blueprints the inventory finds", () => {
         expect(REMOTE_BLUEPRINTS.filter((b) => b !== "c4_remote")).toEqual([...OLDER_REMOTE_BLUEPRINTS]);
         for (const b of OLDER_REMOTE_BLUEPRINTS) expect(fs.existsSync(path.join(__dirname, "..", "blueprints", `${b}.yaml`)), b).toBe(true);
+    });
+});
+
+describe("a remote's move under way, read again", () => {
+    const ref = (id: string) => ({id, entityId: `automation.${id}`, alias: id, enabled: true});
+    const move = {config: {}, left: [], changes: [], replaces: [ref("menu"), ref("player")]};
+
+    it("holds while the automations it replaces are still the remote's older ones", () => {
+        expect(stillMovingRemote(move, {automation: null, older: [ref("menu"), ref("player"), ref("screen")]})).toBe(move);
+    });
+    it("leaves out an older automation that is gone, or has no entity to turn off", () => {
+        expect(stillMovingRemote(move, {automation: null, older: [ref("player")]})?.replaces).toEqual([ref("player")]);
+        expect(stillMovingRemote(move, {automation: null, older: [ref("player"), {...ref("menu"), entityId: null}]})?.replaces).toEqual([ref("player")]);
+    });
+    it("ends when none of them is left, or the remote has a c4_remote automation now", () => {
+        expect(stillMovingRemote(move, {automation: null, older: [ref("screen")]})).toBeNull();
+        expect(stillMovingRemote(move, {automation: ref("c4"), older: [ref("menu"), ref("player")]})).toBeNull();
     });
 });

@@ -512,3 +512,20 @@ export function planRemoteMove(r: MoveRequest): RemoteMove {
         .map((a) => a.id);
     return {inputs: writeRemoteConfig(config, base, rules), left, changes: [...new Set(changes)], replaces};
 }
+
+/**
+ * A remote's move under way, when the remote is read again: with only the automations it replaces that are still among
+ * the remote's older ones (and have an entity to turn off), else null: when none is left, or the remote now has a
+ * c4_remote automation. An older automation may have been deleted or renamed meanwhile, and the server refuses a save that
+ * names one.
+ */
+export function stillMovingRemote<M extends {replaces: readonly {id: string}[]}>(
+    kept: M,
+    now: {automation: unknown; older: readonly {id: string; entityId: string | null}[]},
+): M | null {
+    if (now.automation) return null;
+    const there = new Set(now.older.filter((a) => a.entityId).map((a) => a.id));
+    const replaces = kept.replaces.filter((a) => there.has(a.id));
+    if (!replaces.length) return null;
+    return replaces.length === kept.replaces.length ? kept : {...kept, replaces};
+}

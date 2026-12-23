@@ -20,7 +20,7 @@ import {
     readRemoteConfig,
     VOLUME_KEYS,
 } from "../../src/model/remote-config";
-import {OLDER_ONLY} from "../../src/model/remote-migration";
+import {OLDER_ONLY, stillMovingRemote} from "../../src/model/remote-migration";
 import {type ScreenLook, screenLook} from "../../src/model/screen-preview";
 import {
     entities,
@@ -779,7 +779,10 @@ export function RemotePage({id}: {id: string}) {
             return;
         }
         setLoaded(r);
-        if (editing) return;
+        if (editing) {
+            setMoving((m) => m && stillMovingRemote(m, r.remote));
+            return;
+        }
         let start = r.remote.config;
         let back = false;
         let move: MovePlan | null = null;
@@ -788,7 +791,7 @@ export function RemotePage({id}: {id: string}) {
             if (kept && kept.baseHash === r.baseHash && !same(kept.config, start)) {
                 start = kept.config;
                 back = true;
-                move = kept.move ?? null;
+                move = kept.move ? stillMovingRemote(kept.move, r.remote) : null;
             }
         } catch {
             /* no storage: no draft */
