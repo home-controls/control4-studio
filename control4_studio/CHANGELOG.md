@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.9.1
+
+A hold stops when its button is let go, Studio holds up when Home Assistant is slow or its connection drops, and
+typing and edits on the page are no longer lost.
+
+- **A hold stops when you let go** (c4_device). A hold could miss its button's release and run on, taking the lights to
+  full or to the minimum, or a fan through its speeds. This was most likely with lights that are slow to answer. The
+  hold now also checks the device's own button events, so it stops when the button is up. A fan let go just after the
+  hold turned it on no longer goes on stepping, and a Smooth hold let go at once stops at once instead of running to
+  the end. Install Studio's copy of the c4_device blueprint (the banner offers it) to get this.
+- **No template warning from a remote** (c4_remote). A run that a key press didn't start, such as the player or an
+  alert changing and the remote's screen being updated, left a template warning in Home Assistant's log each time.
+  What the remote does is the same. Install Studio's copy of the c4_remote blueprint to get this.
+- **Typing works as you expect.** A number typed into a device's own setting was sent after its first digit: typing 42
+  set it to 4. It is now set once, when you leave the field or press Enter. A number or time you empty goes back to
+  what it was instead of becoming 0. **Something else (YAML)** can be typed in again: it no longer rewrites the text at
+  each key or closes while you type.
+- **Edits are kept.** A change made while a save was under way is kept as an unsaved change instead of being lost
+  under "Saved". After **Discard**, an event's or a script's data rows show what was saved, not what you discarded.
+  **Use on every device** leaves out devices with unsaved changes and names them. A save that gets no answer says
+  Studio didn't answer and can be tried again, instead of staying on "Saving…".
+- **The page reconnects on its own.** After the add-on restarted, an open page could stay on **Reconnecting** until
+  you reloaded it. It now reconnects, and reads what changed while it was away. A connection to Home Assistant that
+  goes quiet without closing is noticed and made again.
+- **Studio holds up when Home Assistant is slow or odd.** A message Studio couldn't read could stop the add-on. It now
+  leaves a warning in the log. If Home Assistant fails to give one automation's config, the device no longer looks
+  not set up, so a save can't make a second automation for it. An automation turned off while Studio was reading the
+  automations now shows as off. Many changes at once, such as when Home Assistant starts, no longer start many reads
+  of every automation.
+- **Moving a remote from the older blueprints** no longer fails every Save with "Only this remote's own older
+  automations can be turned off." when one of those automations was deleted or renamed while you were editing. The
+  move leaves that automation out, and your edits are kept.
+- **Times are read as Home Assistant reads them.** A wait written `00:05` in an automation is five minutes, as Home
+  Assistant reads it, not five seconds. A device moved into Studio no longer turns such a wait into one that acts at
+  once.
+- **One odd automation no longer breaks the device list.** A hand-written c4_device automation with one entity, or
+  none, where the blueprint takes a list made every device's page fail to load. It is now read as the list it means.
+- **Report a problem** now also takes out passwords and tokens under longer names, IPv6 addresses, the host named in a
+  failed look-up, and Zigbee addresses inside entity ids.
+- **Smaller fixes:** a paused or idle media player shows as on, as c4_device counts it. Keycaps are read and set on a
+  Zigbee2MQTT whose base topic has two levels. An entity after a word in a template (`not light.…`) shows by its name.
+  **Also run the key's action** on a remote's menu now counts as a change. Discard after a failed save clears the
+  error. Backups and finishes files are always written whole, even when the disk is full.
+- **Behind the scenes:** Claude now approves release candidates. Every release still waits for the maintainer's
+  approval.
+
 ## 0.9.0
 
 Tell us when something goes wrong, and test a Control4 device Studio can't set up yet, from Studio itself.
