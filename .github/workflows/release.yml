@@ -24,9 +24,8 @@
 #      version set to the candidate's own (tools/ha-channels.mjs). Added in Home Assistant as
 #      https://github.com/home-controls/control4-studio#stable or #prerelease.
 # Run by hand (Actions, Release, Run workflow) on a branch it is a dry run: it checks and builds everything and
-# publishes nothing. Run on a v* tag (Use workflow from: the tag) it is that tag's release, as if the tag had just been
-# pushed: the release agent (claude-release.yml) starts it that way, because a tag it makes with GITHUB_TOKEN starts no
-# workflow by itself.
+# publishes nothing. Run on a v* tag (Use workflow from: the tag) it is that tag's release. A pushed tag only starts it
+# that way (the start job): claude-code-action, which reviews a candidate, refuses a run that a push started.
 name: Release
 
 on:
@@ -36,8 +35,9 @@ on:
 
 permissions: {}
 
+# one release at a time; a pushed tag's run, which only starts that tag's release, waits for none
 concurrency:
-  group: release
+  group: ${{ github.event_name == 'push' && format('release-start-{0}', github.ref_name) || 'release' }}
   cancel-in-progress: false
 
 env:
@@ -45,8 +45,23 @@ env:
   TITLE: Control4 Studio
 
 jobs:
+  start:
+    name: Start the pushed tag's release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # start this workflow on the tag
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run release.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+          echo "Started Release on $GITHUB_REF_NAME: see its own run." >> "$GITHUB_STEP_SUMMARY"
+
   info:
     name: Check the release
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -244,6 +259,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # the job's own read-only token, not the Claude GitHub App's: a verdict is all it makes
           github_token: ${{ github.token }}
+          # a pushed tag's release is started by the start job, with GITHUB_TOKEN
+          allowed_bots: github-actions
           prompt: |
             You are the release candidate reviewer of ${{ github.repository }}. ${{ github.ref_name }} (Control4 Studio
             ${{ needs.info.outputs.version }}) is checked out. Its CI has passed and its images are built. If you

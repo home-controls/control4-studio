@@ -33,7 +33,7 @@ jobs:
     permissions:
       contents: write # push the re-pin and sync branches
       pull-requests: write # open the pull requests that re-pin and sync the contract
-      actions: write # start CI on those commits (a push or pull request made with GITHUB_TOKEN starts no workflow)
+      actions: write # start those pull requests' checks (GitHub holds those of one made with GITHUB_TOKEN)
       issues: write # say when the pin is lost
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -81,8 +81,8 @@ jobs:
           else
             gh pr edit "$pr" --title "Contract: pin control4-z2m $PIN" --body-file "$RUNNER_TEMP/pin.md"
           fi
-          gh workflow run ci.yml --ref "$branch"
-          echo "Re-pinned the contract to control4-z2m $PIN in a pull request from $branch; CI started on it." >> "$GITHUB_STEP_SUMMARY"
+          node tools/start-held-runs.mjs "$branch" "$(git rev-parse HEAD)"
+          echo "Re-pinned the contract to control4-z2m $PIN in a pull request from $branch; its checks are started." >> "$GITHUB_STEP_SUMMARY"
       - name: Open a pull request that syncs a changed contract
         if: steps.follow.outputs.update != ''
         env:
@@ -111,8 +111,8 @@ jobs:
           Opened by contract-follow.yml.
           EOF
           gh pr create --base main --head "$branch" --title "Sync the control4-z2m contract to $UPDATE" --body-file "$RUNNER_TEMP/body.md"
-          gh workflow run ci.yml --ref "$branch"
-          echo "Opened a pull request syncing the contract to control4-z2m $UPDATE; CI started on it." >> "$GITHUB_STEP_SUMMARY"
+          node tools/start-held-runs.mjs "$branch" "$(git rev-parse HEAD)"
+          echo "Opened a pull request syncing the contract to control4-z2m $UPDATE; its checks are started." >> "$GITHUB_STEP_SUMMARY"
       - name: Is the pin sound now?
         id: check
         env:
