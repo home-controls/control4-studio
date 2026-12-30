@@ -9,7 +9,7 @@ import type {ShownAlert} from "./alert-preview";
 import {type ButtonConfig, type DeviceConfig, sceneProblems} from "./device-config";
 import {type EntityState, ledLook, nightLook} from "./led-preview";
 import {buttonLoad, type LoadState, tapText, usesOwnLoad} from "./live-state";
-import type {Profile} from "./profiles";
+import {HAS_KEYCAPS, type Profile} from "./profiles";
 
 /** An LED as drawn. */
 export interface DrawnLed {
@@ -115,12 +115,12 @@ function ledOf(b: ButtonConfig, o: {config: DeviceConfig; states: Readonly<Recor
 }
 
 /**
- * A KC120277's backlit engraving (0-100) by day or at night (`night`, as nightLook takes it), as c4_device sets it with
+ * A KC120277's or KD120's backlit engraving (0-100) by day or at night (`night`, as nightLook takes it), as c4_device sets it with
  * Dim the backlight at night: the night level while the night look applies, else the day level. Null for a model
  * without one.
  */
 export function backlightOf(model: string, config: DeviceConfig, states: Readonly<Record<string, EntityState>>, night: boolean): number | null {
-    if (model !== "C4-KC120277") return null;
+    if (!HAS_KEYCAPS.has(model)) return null;
     const s = config.settings;
     return Number(s.night_backlight === true && nightLook(config, states, night) ? s.night_backlight_level : s.day_backlight_level);
 }

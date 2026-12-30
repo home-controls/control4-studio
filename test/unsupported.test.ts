@@ -6,7 +6,7 @@ import path from "node:path";
 import {describe, expect, it} from "vitest";
 
 import type {Inputs} from "../src/model/device-config";
-import {demoSnapshot} from "../src/server/demo";
+import {DEMO_UNKNOWN_MODEL, demoSnapshot} from "../src/server/demo";
 import type {DeviceEntry, HaSnapshot} from "../src/server/inventory";
 import {listDevices} from "../src/server/inventory";
 import {listRemotes} from "../src/server/remotes";
@@ -27,12 +27,12 @@ function withDevice(entry: Partial<DeviceEntry> & {id: string}, change?: (snap: 
 const theOne = (snap: HaSnapshot, id: string) => listUnsupported(snap).find((u) => u.id === id);
 
 describe("the Control4 devices Studio can't set up", () => {
-    it("are, in the demo house, the device that has just joined and the KD120 Test this device tests: every other is a model the blueprints take", () => {
+    it("are, in the demo house, the device that has just joined and the made-up model Test this device tests: every other is a model the blueprints take", () => {
         const listed = listUnsupported(demoSnapshot(fixtures)).map((u) => [u.name, u.model, u.reportedModel, u.testable]);
         expect(listed).toEqual(
             expect.arrayContaining([
                 ["Just joined", GENERIC_MODEL, null, true],
-                ["Keypad by the door", "C4-KD120", null, true],
+                ["Keypad by the door", DEMO_UNKNOWN_MODEL, null, true],
             ]),
         );
         expect(listed).toHaveLength(2);
@@ -48,6 +48,7 @@ describe("the Control4 devices Studio can't set up", () => {
         ["C4-FPD120", "Forward phase dimmer"],
         ["LOZ-5D1-W", "Dimmable outlet"],
         ["C4-V-ROSW120", "Switched receptacle"],
+        ["C4-KD120", "Keypad dimmer"],
     ])("no longer include the %s, which c4_device takes", (model, name) => {
         const snap = withDevice({id: "8".repeat(32), model_id: model, name: "New device"});
         expect(theOne(snap, "8".repeat(32))).toBeUndefined();
@@ -60,14 +61,14 @@ describe("the Control4 devices Studio can't set up", () => {
     });
 
     it("include a model control4-z2m supports and the blueprints don't, and say so", () => {
-        const snap = withDevice({id: "a".repeat(32), model_id: "C4-KD120", name: "Hall keypad dimmer"});
+        const snap = withDevice({id: "a".repeat(32), model_id: "C4-Z2IO-ZP", name: "Hall IO module"});
         expect(theOne(snap, "a".repeat(32))).toEqual({
             id: "a".repeat(32),
-            name: "Hall keypad dimmer",
+            name: "Hall IO module",
             area: null,
-            model: "C4-KD120",
+            model: "C4-Z2IO-ZP",
             reportedModel: null,
-            why: "control4-z2m supports the C4-KD120, but Studio's blueprints can't set it up yet.",
+            why: "control4-z2m supports the C4-Z2IO-ZP, but Studio's blueprints can't set it up yet.",
             // in Zigbee2MQTT: Test this device can ask it questions and hear its buttons
             testable: true,
         });
@@ -116,8 +117,8 @@ describe("the Control4 devices Studio can't set up", () => {
     });
 
     it("take a Control4 model by its name when Home Assistant has no manufacturer for it", () => {
-        const u = theOne(withDevice({id: "f".repeat(32), model_id: "C4-KD120", manufacturer: null, name: "Keypad dimmer"}), "f".repeat(32));
-        expect(u?.model).toBe("C4-KD120");
+        const u = theOne(withDevice({id: "f".repeat(32), model_id: "C4-Z2IO-ZP", manufacturer: null, name: "IO module"}), "f".repeat(32));
+        expect(u?.model).toBe("C4-Z2IO-ZP");
     });
 
     describe("a Control4 device Home Assistant has through another integration (issue #119)", () => {

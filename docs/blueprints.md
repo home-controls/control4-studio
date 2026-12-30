@@ -54,7 +54,7 @@ One automation per device. You pick a device, then set what each button does for
 tap, and a hold. It also paints the device's LEDs from the state of what they control.
 
 **Devices it offers:** the DIM1-Z, APD120, FPD120, SW120277 and FS1-Z paddles, the KC120277, KP2, KP3 and KP6 keypads,
-the 4SF120 fan controller, the LOZ-5S1-W and LOZ-5D1-W outlets and the V-ROSW120 receptacle. Each press wakes only its
+the KD120 keypad dimmer (a KD277 and a KD240 report as one), the 4SF120 fan controller, the LOZ-5S1-W and LOZ-5D1-W outlets and the V-ROSW120 receptacle. Each press wakes only its
 own device's automation. An FPD120 is taken as an APD120 throughout (control4-z2m runs it as one): what this page says
 of an APD120 holds for it.
 
@@ -66,6 +66,14 @@ of an APD120 holds for it.
 | 4SF120 fan | 1-6 from the top: `top`, `high`, `medium_high`, `medium_low`, `low`, `off` |
 | LOZ-5S1-W and LOZ-5D1-W outlets | 1 = `outlet_1`, 2 = `outlet_2` |
 | V-ROSW120 receptacle | 1 = `button_1`, its one button |
+| KC120277 keypad and KD120 keypad dimmer | `button_N`, by their `button_layout` and `button_numbering` in Zigbee2MQTT |
+
+**A keypad dimmer's buttons.** A KD120 is a KC120277's keypad with a dimmer's load. Each button follows the button
+behaviour select of its position from the top (`button_position_1_behaviour` to `button_position_7_behaviour`), and from
+the factory each one toggles the load. Set a button's to `event_only` to have only `c4_device` decide what it does:
+otherwise a tap does both, and a hold dims the load by itself, each hold the other way to the last, with no hold to dim
+here. **Keep its own load on** works while every button is `event_only`; Night dim sets its Default On Brightness while
+any button is not.
 
 **Paddle halves.** Each half either drives the device's own load or only sends its presses to Home Assistant:
 

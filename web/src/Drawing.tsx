@@ -14,7 +14,7 @@ import {useRef} from "preact/hooks";
 import {DEFAULT_FINISH, FINISHES, finishOf, wrapEngraving} from "../../src/model/appearance";
 import type {Cap} from "../../src/model/keycaps";
 import type {DrawnButton} from "../../src/model/preview";
-import {ledHex} from "../../src/model/profiles";
+import {HAS_KEYCAPS, ledHex} from "../../src/model/profiles";
 
 export type {DrawnButton};
 
@@ -28,7 +28,7 @@ interface Props {
     backlight: number | null;
     /** A small picture (the device list): no clicks, no focus. */
     mini?: boolean;
-    /** A KC120277's keycaps, when its layout is known: drawn instead of one key per button. */
+    /** A KC120277's or KD120's keycaps, when its layout is known: drawn instead of one key per button. */
     caps?: Cap[] | null;
     /** A button just pressed on the wall: its key flashes (`at` restarts the flash for each press). */
     flash?: {button: number; at: number} | null;
@@ -222,7 +222,7 @@ function engraving(x: number, y: number, w: number, h: number, caption: string, 
 /** The parts of one drawing: what sits under the night shade, the engravings, and the LED spots above it. */
 type Parts = {body: ComponentChildren[]; spots: Spot[]; engravings: Engraving[]};
 
-/** KC120277 and the fan controller: full-width keys stacked in the opening, an LED slit (round dot on the fan) near each key's right end. */
+/** KC120277, KD120 and the fan controller: full-width keys stacked in the opening, an LED slit (round dot on the fan) near each key's right end. */
 function stackedKeys(p: Props, round: boolean): Parts {
     const body: ComponentChildren[] = [];
     const spots: Spot[] = [];
@@ -269,7 +269,7 @@ function stackedKeys(p: Props, round: boolean): Parts {
 const flashKey = (p: Props, n: number) => (p.flash?.button === n ? `${n}-${p.flash.at}` : String(n));
 
 /**
- * A KC120277 with its keycaps known: each cap as tall as its layout makes it (1-3 of six units), the split pair side by
+ * A KC120277 or KD120 with its keycaps known: each cap as tall as its layout makes it (1-3 of six units), the split pair side by
  * side in the bottom unit (no LEDs on its halves), an LED slit at the right of every other cap. Two caps with one
  * Button number (pairs numbering) both select it; a cap numbered above 6 has no c4_device inputs and can't be picked.
  */
@@ -506,7 +506,7 @@ export function Drawing(p: Props) {
                 ? paddle(p, "dim")
                 : kind === "C4-APD120" || kind === "C4-FPD120" || kind === "C4-SW120277"
                   ? paddle(p, "gen3")
-                  : kind === "C4-KC120277" && p.caps
+                  : HAS_KEYCAPS.has(kind) && p.caps
                     ? capKeys(p, p.caps)
                     : kind === "C4-KP6-Z"
                       ? gridKeys(p, 2)

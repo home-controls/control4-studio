@@ -15,7 +15,7 @@ import {type EntityState, nightFollows, nightLook} from "../../src/model/led-pre
 import {loadsOf} from "../../src/model/live-state";
 import {type OtherUse, runsOn} from "../../src/model/other-automations";
 import {backlightOf, captionOf, type DrawnButton, drawnButtons, engravable} from "../../src/model/preview";
-import {KEEPS_OWN_LOAD, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
+import {HAS_KEYCAPS, KEEPS_OWN_LOAD, POSITIONS_HAVE_BEHAVIOUR, SETS_OWN_ON_LEVEL} from "../../src/model/profiles";
 import {
     type CatalogueJson,
     catalogue,
@@ -942,6 +942,7 @@ export function DevicePage({id}: {id: string}) {
                     {finding && <p class="note find-hint t-small">Press a button on the wall: it is picked here.</p>}
                     <PaddleMode
                         paddle={d.paddle ?? []}
+                        keypad={POSITIONS_HAVE_BEHAVIOUR.has(d.model)}
                         labels={d.buttons.map((b) => b.label)}
                         sharedWith={d.sharedWith ?? []}
                         keepLoad={
@@ -975,7 +976,7 @@ export function DevicePage({id}: {id: string}) {
                             !nightOff &&
                             follows &&
                             ` Night follows ${entityName(follows)}, which is ${states[follows]?.state === "on" ? "on" : "off"} now.`}
-                        {d.model === "C4-KC120277" && !d.keycaps?.caps && " Until its keycaps are set, it shows the buttons this automation uses."}
+                        {HAS_KEYCAPS.has(d.model) && !d.keycaps?.caps && " Until its keycaps are set, it shows the buttons this automation uses."}
                     </p>
                 </div>
                 <ButtonEditor
@@ -1019,8 +1020,9 @@ export function DevicePage({id}: {id: string}) {
                         ? {
                               night_dim_when: (
                                   <p class="setting-note small muted">
-                                      On this dimmer it covers the paddle's own load too, while the paddle switches it: its Default On Brightness goes to the
-                                      night level, never below its Min brightness, and to the Day level (or 100 %) by day.
+                                      On this dimmer it covers its own load too, while {POSITIONS_HAVE_BEHAVIOUR.has(d.model) ? "a button" : "the paddle"}{" "}
+                                      switches it: its Default On Brightness goes to the night level, never below its Min brightness, and to the Day level (or
+                                      100 %) by day.
                                   </p>
                               ),
                           }

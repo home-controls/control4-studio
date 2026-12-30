@@ -80,6 +80,8 @@ export interface DeviceSetup {
     paddleLocal?: boolean;
     /** The device's button behaviour select of each paddle half given (top_button_behaviour, bottom_button_behaviour), in that state; none unless given. */
     buttonBehaviour?: {top?: string; bottom?: string};
+    /** A KD120's button behaviour select of each position from the top given (button_position_1_behaviour), in that state; none unless given. */
+    positionBehaviour?: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, string>>;
     /**
      * The device's Control4 events entity (ADR 0005): true (the default) with the
      * event types the extension declares for the model, false for none, or these event types.
@@ -210,13 +212,14 @@ const DEVICE_NAME = "Test keypad";
 const EVENTS_ENTITY = "event.test_keypad_control4_events";
 export const PADDLE_SWITCH = "switch.test_keypad_paddle_local_control";
 const BEHAVIOUR_SELECT = (half: string) => `select.test_keypad_${half}_button_behaviour`;
+export const POSITION_SELECT = (position: number | string) => `select.test_keypad_button_position_${position}_behaviour`;
 export const BACKLIGHT = "number.test_keypad_backlight_brightness";
 export const DEFAULT_ON = "number.test_keypad_default_on_brightness";
 export const MIN_BRIGHTNESS = "number.test_keypad_min_brightness";
 
-/** The device's own load, as Zigbee2MQTT names it: a dimmer's or dimmable outlet's light; a switch's, fireplace switch's, outlet's or receptacle's switch; the fan controller's fan. */
+/** The device's own load, as Zigbee2MQTT names it: a dimmer's, keypad dimmer's or dimmable outlet's light; a switch's, fireplace switch's, outlet's or receptacle's switch; the fan controller's fan. */
 export function ownLoadOf(model: string): string {
-    if (["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "LOZ-5D1-W"].includes(model)) return "light.test_keypad";
+    if (["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-KD120", "LOZ-5D1-W"].includes(model)) return "light.test_keypad";
     if (["C4-SW120277", "C4-FS1-Z", "LOZ-5S1-W", "C4-V-ROSW120"].includes(model)) return "switch.test_keypad";
     if (model === "C4-4SF120") return "fan.test_keypad";
     throw new Error(`c4-device: a ${model} has no load of its own`);
@@ -290,6 +293,10 @@ export function c4Device(setup: DeviceSetup = {}): C4Device {
         if (!["top", "bottom"].includes(half)) throw new Error(`c4-device: a paddle has no '${half}' half`);
         entities.push(BEHAVIOUR_SELECT(half));
         states[BEHAVIOUR_SELECT(half)] = {state: String(behaviour), attributes: {}};
+    }
+    for (const [position, behaviour] of Object.entries(setup.positionBehaviour ?? {})) {
+        entities.push(POSITION_SELECT(position));
+        states[POSITION_SELECT(position)] = {state: String(behaviour), attributes: {}};
     }
     if (setup.backlight !== undefined) {
         entities.push(BACKLIGHT);
