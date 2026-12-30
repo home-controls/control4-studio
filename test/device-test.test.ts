@@ -322,12 +322,12 @@ describe("Zigbee2MQTT's exposes", () => {
     });
 });
 
-/** The demo house, its KD120 and the device that has just joined, and a broker that records what is published to it. */
+/** The demo house, its made-up model (a KD120 in all but name) and the device that has just joined, and a broker that records what is published to it. */
 function demoTest() {
     const snap = demoSnapshot(fixtures, Date.parse("2026-12-18T12:00:00Z"));
     const kd120 = snap.devices.find((d) => d.model_id === DEMO_UNKNOWN_MODEL);
     const joined = snap.devices.find((d) => d.name === "Just joined");
-    if (!kd120 || !joined) throw new Error("The demo house has no KD120, or no device that has just joined.");
+    if (!kd120 || !joined) throw new Error("The demo house has no model Studio can't set up, or no device that has just joined.");
     const published: [string, string][] = [];
     const inner: MqttLink = {
         subscribe: async () => () => {},
@@ -336,11 +336,11 @@ function demoTest() {
         },
     };
     const listeners = new Set<(e: LiveEvent) => void>();
-    // the house's devices Studio can't set up, as the demo server has them: the KD120 answers and presses, the other doesn't
+    // the house's devices Studio can't set up, as the demo server has them: the made-up model answers and presses, the other doesn't
     const untested = demoUntested(snap);
     expect(untested.map((d) => [d.model, d.positions, d.answers])).toEqual(
         expect.arrayContaining([
-            ["C4-KD120", [1, 4, 5, 6], true],
+            [DEMO_UNKNOWN_MODEL, [1, 4, 5, 6], true],
             ["C4-Zigbee", [], false],
         ]),
     );
@@ -367,7 +367,7 @@ function demoTest() {
     return {snap, kd120, joined, tests, sent, published};
 }
 
-describe("the server's test, against the demo house's KD120", () => {
+describe("the server's test, against the demo house's made-up model", () => {
     it("finds who it is: Zigbee2MQTT's definition and exposes, the versions, its positions from its layout", async () => {
         const {snap, kd120, tests} = demoTest();
         const r = await tests.who(snap, kd120.id, {
@@ -377,9 +377,9 @@ describe("the server's test, against the demo house's KD120", () => {
         });
         if (!r.ok) throw new Error(r.error);
         expect(r.value).toMatchObject({
-            model: "C4-KD120",
+            model: DEMO_UNKNOWN_MODEL,
             reportedModel: null,
-            definition: {model: "C4-KD120", vendor: "Control4", description: "Keypad dimmer (untested)"},
+            definition: {model: DEMO_UNKNOWN_MODEL, vendor: "Control4", description: "Keypad dimmer (untested)"},
             studio: "0.9.0",
             homeAssistant: null,
             zigbee2mqtt: "2.14.3",

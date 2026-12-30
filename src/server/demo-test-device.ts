@@ -1,7 +1,7 @@
 /**
  * The demo house's devices Studio can't set up, as Test this device meets them (device-test.ts), in front of the demo's
  * Zigbee2MQTT broker (z2m-demo.ts): Zigbee2MQTT's retained device list names them with a definition, and the demo's
- * KD120 answers questions and presses its buttons when Studio listens.
+ * made-up model, a KD120 in all but name, answers questions and presses its buttons when Studio listens.
  *
  * - Its answers are made up, in the shape control4-z2m publishes one (`c4_reply` in the device's state): they are not what
  *   a real KD120 says. The device that has just joined answers nothing, as one that hasn't checked in may not.
@@ -32,16 +32,16 @@ export interface DemoTestDevice {
     answers: boolean;
 }
 
-/** The demo house's devices Test this device may meet: those it can't set up, in Zigbee2MQTT. Only its KD120 answers and presses. */
+/** The demo house's devices Test this device may meet: those it can't set up, in Zigbee2MQTT. Only its made-up model answers and presses. */
 export function demoUntested(snap: HaSnapshot): DemoTestDevice[] {
     return listUnsupported(snap).flatMap((u) => {
         const d = snap.devices.find((x) => x.id === u.id);
         const ieee = d && ieeeOf(d);
         if (!d || !ieee) return [];
-        const kd120 = d.model_id === DEMO_UNKNOWN_MODEL;
+        const answers = d.model_id === DEMO_UNKNOWN_MODEL;
         const z = snap.z2m[ieee];
-        const positions = kd120 ? positionsOf(z?.options.button_layout, []).positions : [];
-        return [{id: d.id, ieee, name: d.name ?? ieee, model: d.model_id ?? "", base: z?.base ?? "zigbee2mqtt", positions, answers: kd120}];
+        const positions = answers ? positionsOf(z?.options.button_layout, []).positions : [];
+        return [{id: d.id, ieee, name: d.name ?? ieee, model: d.model_id ?? "", base: z?.base ?? "zigbee2mqtt", positions, answers}];
     });
 }
 
@@ -59,7 +59,7 @@ function definitionOf(d: DemoTestDevice) {
     return {
         model: d.model,
         vendor: "Control4",
-        description: KD120?.description ?? "Keypad dimmer",
+        description: "Keypad dimmer (untested)",
         exposes: [
             {
                 type: "light",

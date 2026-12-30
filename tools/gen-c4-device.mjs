@@ -24,6 +24,7 @@ const PICKER_MODELS = [
     "C4-FPD120",
     "C4-SW120277",
     "C4-KC120277",
+    "C4-KD120",
     "C4-KP2-Z",
     "C4-KP3-Z",
     "C4-KP6-Z",
@@ -106,8 +107,8 @@ function buttonSection(n) {
             outlet bright -> down, dim -> up; on a paddle the top half
             brightens and the bottom dims. Never on a paddle half that drives
             its own load: a DIM1-Z while "Paddle controls local load" is on,
-            an APD120 or SW120277 half unless its button behaviour is
-            event_only. A Scene's lit lights each move by the same step.
+            an APD120 or SW120277 half, or a KD120 button, unless its button
+            behaviour is event_only. A Scene's lit lights each move by the same step.
             Hold style picks how the lights ramp. Targets with a fan and no
             light: the hold steps the fan's speed instead, every Fan hold step -
             a paddle's top up and its bottom down, a keypad button up from off
@@ -181,8 +182,8 @@ function buttonSection(n) {
           name: LED colour selects (optional)
           description: >-
             Leave empty: the button's own LED is found from its name (on a
-            KC120277, the first LED slot of its pair, or its own slot under
-            button_numbering: slots). Pick colour selects only to light other
+            KC120277 or KD120, from its keycaps, or the first LED slot of its
+            pair, or its own slot under button_numbering: slots). Pick colour selects only to light other
             LEDs, such as both slots of a double-height cap - their LED numbers
             then win. On a DIM1-Z, APD120 or SW120277 leave empty: Button 1
             lights the top LED, Button 2 the bottom. An FS1-Z, fan or outlet
@@ -216,7 +217,8 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     night. Works with the paddles of the C4-DIM1-Z, C4-APD120 and C4-FPD120
     dimmers, the C4-SW120277 switch and the C4-FS1-Z fireplace switch
     (button 1 = top, 2 = bottom), the C4-KC120277 scene controller, the
-    C4-KP2-Z, C4-KP3-Z and C4-KP6-Z keypads, the C4-4SF120 fan controller
+    C4-KD120 keypad dimmer (and the C4-KD277 and C4-KD240, which report as
+    one), the C4-KP2-Z, C4-KP3-Z and C4-KP6-Z keypads, the C4-4SF120 fan controller
     (buttons 1-6 from the top: top, high, medium high, medium low, low,
     off), the LOZ-5S1-W and LOZ-5D1-W outlets (button 1 = outlet 1, 2 =
     outlet 2) and the C4-V-ROSW120 receptacle (its one button is button
@@ -258,13 +260,23 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     like a keypad's: Targets, a Scene, hold-to-dim and its LED.
 
 
-    OWN LOAD. Optional (Keep its own load on): a DIM1-Z, APD120 or SW120277
-    whose load only powers smart bulbs (or a fan) keeps that load on. While
+    KEYPAD DIMMER. A C4-KD120's buttons each follow their own button
+    behaviour select, one per position from the top
+    (button_position_1_behaviour to button_position_7_behaviour), and from
+    the factory every button toggles its load. Set a button to event_only
+    to have only this automation decide what it does; one that also drives
+    the load does both, and gets no hold-to-dim here (a hold dims the load
+    itself, each hold the other way to the last).
+
+
+    OWN LOAD. Optional (Keep its own load on): a DIM1-Z, APD120, SW120277 or
+    KD120 whose load only powers smart bulbs (or a fan) keeps that load on. While
     its setting says the paddle doesn't drive the load ("Paddle controls
     local load" off on a DIM1-Z, both halves event_only on an APD120 or
-    SW120277), the load is turned back on (a dimmer's at 100 %) once it has
-    been off 5 s, whatever turned it off, and checked again 90 s after Home
-    Assistant starts and when automations are reloaded.
+    SW120277, every button event_only on a KD120), the load is turned back
+    on (a dimmer's at 100 %) once it has been off 5 s, whatever turned it
+    off, and checked again 90 s after Home Assistant starts and when
+    automations are reloaded.
 
 
     SCENE. A Scene button's Tap action is one scene.apply giving each of its
@@ -360,7 +372,7 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     button's lights go on, or off when they all are; the button's lights go
     off, the rooms' devices repaint, and its LEDs blink three times (blue
     into night, green back, red when the rooms have no switch). Optional: a
-    keypad's backlight (KC120277) dims with the night look and comes back
+    keypad's backlight (KC120277, KD120) dims with the night look and comes back
     by day.
 
 
@@ -368,7 +380,8 @@ const DESC = `  name: Control4 Device (buttons + LEDs + day/night) - Zigbee2MQTT
     Mode), a tap that turns lights ON brings them on at the night level, not
     their last brightness, and by day at a day level if one is set. Holding
     brightens from there as usual. A DIM1-Z or APD120 whose paddle drives its
-    own load gets the same level as its own Default On Brightness (never
+    own load (or a KD120 one of whose buttons does) gets the same level as its
+    own Default On Brightness (never
     below its Min brightness; 100 % by day without a day level), set as the
     entity or the level changes, on start, on reload and at the LED
     re-check, and put back if it is changed elsewhere.
@@ -409,10 +422,10 @@ ${PICKER_MODELS.map((m) => `                - integration: mqtt\n               
         keep_load_on:
           name: Keep its own load on
           description: >-
-            For a DIM1-Z, APD120, FPD120 or SW120277 whose load only powers smart
-            bulbs (or a fan). While its setting says the paddle doesn't drive the
-            load ("Paddle controls local load" off on a DIM1-Z, both halves'
-            button behaviour event_only on the others), the load is
+            For a DIM1-Z, APD120, FPD120, SW120277 or KD120 whose load only powers
+            smart bulbs (or a fan). While its setting says no button drives the
+            load ("Paddle controls local load" off on a DIM1-Z, every button
+            behaviour event_only on the others), the load is
             turned back on (a dimmer's at 100 %) once it has been off 5 s, and
             checked again 90 s after Home Assistant starts and when automations
             are reloaded. Other models: nothing.
@@ -665,7 +678,7 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
         night_backlight:
           name: Dim the backlight at night
           description: >-
-            Keypads with a backlight (KC120277): while the night look applies,
+            Keypads with a backlight (KC120277, KD120): while the night look applies,
             the backlight behind the button labels goes to the night backlight
             level, and back to the day level otherwise. Off - the backlight is
             left alone.
@@ -701,9 +714,10 @@ ${colourInput("fault_colour", "Fault colour", "Red", "Shown when a watched entit
             is on, a tap that turns this device's lights ON brings them on at
             the night level instead of their last brightness; a hold still
             ramps from there. It covers the paddle's own load too: a DIM1-Z or
-            APD120 whose paddle drives its load gets the night level as its
-            own Default On Brightness (never below its Min brightness), so the
-            paddle comes on dim, and the Day level (or 100 %) by day.
+            APD120 whose paddle drives its load, or a KD120 with a button that
+            does, gets the night level as its own Default On Brightness (never
+            below its Min brightness), so it comes on dim, and the Day level
+            (or 100 %) by day.
             Empty = never.
           default: ""
           selector:
@@ -772,13 +786,16 @@ const indented = (text, n) => text.replace(/\n/g, `\n${" ".repeat(n)}`);
  * Jinja that sets keep_off: the device's own load, when Keep its own load on should turn it back on. That is a
  * DIM1-Z's or APD120's light, or an SW120277's switch (never a "Paddle controls local load" switch), that is off while
  * the device's setting says its paddle doesn't drive it: a DIM1-Z's "Paddle controls local load" off, an APD120's or
- * SW120277's two halves both event_only; a setting it doesn't have, or can't read, doesn't say so. `dev` names the
+ * SW120277's two halves both event_only, a KD120's every button position event_only; a setting it doesn't have, or can't read, doesn't say so. `dev` names the
  * device id. The same rule wakes the run (the template trigger) and decides it (the own-load step).
  */
 const keepOff = (dev) => String.raw`{% set m = device_attr(${dev}, 'model_id') %}
 {% set es = device_entities(${dev}) %}
-{% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120', 'C4-FPD120'] else 'switch' if m == 'C4-SW120277' else '' %}
-{% set free = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+{% set kind = 'light' if m in ['C4-DIM1-Z', 'C4-APD120', 'C4-FPD120', 'C4-KD120'] else 'switch' if m == 'C4-SW120277' else '' %}
+{% set acts = es | select('search', '^select\\..*_button_position_[1-7]_behaviour$') | list %}
+{% set free = (acts | count > 0 and acts | reject('is_state', 'event_only') | list | count == 0)
+     if m == 'C4-KD120' else
+     (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
                | select('is_state', 'event_only') | list | count == 2)
      if m in ['C4-APD120', 'C4-FPD120', 'C4-SW120277'] else
      (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'off') | list | count > 0) %}
@@ -791,14 +808,16 @@ const keepOff = (dev) => String.raw`{% set m = device_attr(${dev}, 'model_id') %
  * value while it reads 1 % or more, else the Night level; otherwise the Day level, or 100 % while that is 0. Never
  * below the dimmer's Min brightness. Only with Dim while this is on set, and on a dimmer whose paddle drives its own load: a
  * DIM1-Z while "Paddle controls local load" is on, an APD120 unless both halves are event_only (a half with no select
- * yet drives it, as from the factory). `v` names the device and the Night dim inputs as the template sees them. The
+ * yet drives it, as from the factory), a KD120 unless every button position it has is. `v` names the device and the Night dim inputs as the template sees them. The
  * same rule wakes the run (the template trigger) and decides it (the own-load step).
  */
 const onLevel = (v) => String.raw`{% set m = device_attr(${v.dev}, 'model_id') %}
 {% set es = device_entities(${v.dev}) %}
 {% set dob = es | select('search', '^number\\..*_default_on_brightness$') | first | default('') %}
 {% set low = states(es | select('search', '^number\\..*_min_brightness$') | first | default('')) | int(0) %}
-{% set drives = (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
+{% set acts = es | select('search', '^select\\..*_button_position_[1-7]_behaviour$') | list %}
+{% set drives = (acts | count == 0 or acts | reject('is_state', 'event_only') | list | count > 0) if m == 'C4-KD120' else
+     (es | select('search', '^select\\..*_(top|bottom)_button_behaviour$')
                  | select('is_state', 'event_only') | list | count < 2) if m in ['C4-APD120', 'C4-FPD120'] else
      (es | select('search', '^switch\\..*_paddle_local_control$') | select('is_state', 'on') | list | count > 0)
      if m == 'C4-DIM1-Z' else false %}
@@ -924,7 +943,7 @@ const VARIABLES =
   is_paddle: "{{ model in ['C4-DIM1-Z', 'C4-APD120', 'C4-FPD120', 'C4-SW120277', 'C4-FS1-Z'] }}"
   # How many of its buttons have an LED the extension can find by the button's name
   # (on a paddle, Button 1 the top LED and Button 2 the bottom).
-  led_buttons: "{{ {'C4-DIM1-Z': 2, 'C4-APD120': 2, 'C4-FPD120': 2, 'C4-SW120277': 2, 'C4-KP2-Z': 2, 'C4-KP3-Z': 3, 'C4-KP6-Z': 6, 'C4-KC120277': 6}.get(model, 0) }}"
+  led_buttons: "{{ {'C4-DIM1-Z': 2, 'C4-APD120': 2, 'C4-FPD120': 2, 'C4-SW120277': 2, 'C4-KP2-Z': 2, 'C4-KP3-Z': 3, 'C4-KP6-Z': 6, 'C4-KC120277': 6, 'C4-KD120': 6}.get(model, 0) }}"
   # A model with none (FS1-Z, fan, outlet) takes no led_status: this automation never paints it.
   paints_leds: "{{ led_buttons | int > 0 }}"
   response: !input tap_response
@@ -1008,12 +1027,18 @@ const VARIABLES =
   # The button drives its device's own load, which a hold then ramps itself: a DIM1-Z's
   # halves while "Paddle controls local load" is on; an APD120 or SW120277 half unless
   # its button behaviour select reads event_only (one it does not have yet counts as its
-  # factory load_on / load_off).
+  # factory load_on / load_off). A KD120's selects go by position from the top, which the
+  # event's button_id says whatever its buttons' numbers are (factory: toggle).
   drives_load: >-
     {% if model in ['C4-APD120', 'C4-FPD120', 'C4-SW120277'] %}
       {% set half = {0: 'top', 1: 'bottom'}.get(bi | int(-1), '') %}
       {{ half != '' and device_entities(dev) | select('search', '^select\\..*_' ~ half ~ '_button_behaviour$')
          | select('is_state', 'event_only') | list | count == 0 }}
+    {%- elif model == 'C4-KD120' %}
+      {% set at = evt.get('button_id') %}
+      {{ mine and (at is not number
+         or device_entities(dev) | select('search', '^select\\..*_button_position_' ~ (at + 1) ~ '_behaviour$')
+            | select('is_state', 'event_only') | list | count == 0) }}
     {%- else %}
       {{ device_entities(dev) | select('search', '^switch\\..*_paddle_local_control$')
          | select('is_state', 'on') | list | count > 0 }}
