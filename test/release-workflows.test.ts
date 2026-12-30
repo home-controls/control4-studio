@@ -82,7 +82,8 @@ describe("the runs held on a workflow's own pull request", () => {
 interface Job {
     needs?: string | string[];
     if?: string;
-    steps?: {uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown>}[];
+    permissions?: Record<string, string>;
+    steps?: {uses?: string; run?: string; with?: Record<string, unknown>}[];
 }
 interface Workflow {
     on: Record<string, unknown>;
@@ -112,15 +113,33 @@ describe("the workflows", () => {
         }
     });
 
-    it("contract-follow.yml rebuilds the add-on, which has the contract in it, before it commits a changed one", () => {
-        const {jobs} = Object.fromEntries(workflows)["contract-follow.yml"];
-        const step = jobs.follow.steps?.find((s) => s.run?.includes("tools/sync-contract.mjs"));
-        const order = ["node tools/sync-contract.mjs", "npm ci --ignore-scripts", "npm run build", "git add contract control4_studio/app", "git commit"];
-        const at = order.map((command) => step?.run?.indexOf(command) ?? -1);
-        expect(at).not.toContain(-1);
-        expect(at).toEqual([...at].sort((a, b) => a - b));
-        // what npm runs gets no token
-        expect(step?.env ?? {}).not.toHaveProperty("GH_TOKEN");
+    describe("contract-follow.yml, syncing a changed contract", () => {
+        const {follow, build, sync} = Object.fromEntries(workflows)["contract-follow.yml"].jobs;
+        const runOf = (job: Job) => (job.steps ?? []).map((s) => s.run ?? `uses ${s.uses}`).join("\n");
+        /** The commands are all in the job, in this order. */
+        const inOrder = (job: Job, commands: string[]) => {
+            const at = commands.map((command) => runOf(job).indexOf(command));
+            expect(at).not.toContain(-1);
+            expect(at).toEqual([...at].sort((a, b) => a - b));
+        };
+
+        it("rebuilds the add-on, which has the contract in it, and commits both", () => {
+            inOrder(build, ["node tools/sync-contract.mjs", "npm ci --ignore-scripts", "npm run build", "uses actions/upload-artifact@"]);
+            inOrder(sync, [
+                "uses actions/download-artifact@",
+                "node tools/sync-contract.mjs",
+                "git add contract control4_studio/app",
+                "git commit",
+                "gh pr create",
+            ]);
+            expect(sync.needs).toEqual(["follow", "build"]);
+        });
+
+        it("runs npm only in a job that can write nothing and is handed no token", () => {
+            expect(build.permissions).toEqual({contents: "read"});
+            expect(JSON.stringify(build)).not.toMatch(/GH_TOKEN|github\.token|secrets\./);
+            for (const job of [follow, sync]) expect(runOf(job)).not.toMatch(/\bnpm (ci|install|run)\b(?! sync-contract)/);
+        });
     });
 
     it("release.yml starts itself on a pushed tag, and its candidate review takes the run that makes", () => {
