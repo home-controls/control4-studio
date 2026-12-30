@@ -11,6 +11,7 @@ LICENSE
 NOTICE
 tools/release_info.py
 tools/release-plan.mjs
+tools/start-held-runs.mjs
 tools/ha-channels.mjs
 tools/privacy-check.mjs
 tools/guarded-paths.mjs

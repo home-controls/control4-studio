@@ -18,8 +18,8 @@
 # nothing is made, and an issue says so.
 #
 # Who does what, and why with these tokens: every write is a plain step with GITHUB_TOKEN; Claude only writes the
-# changelog entry, with a read-only token, as JSON. A push or pull request made with GITHUB_TOKEN starts no workflow,
-# so this starts CI on the release branch itself, with workflow_dispatch, which GITHUB_TOKEN may start. The tag is
+# changelog entry, with a read-only token, as JSON. GitHub holds the checks of a pull request made with GITHUB_TOKEN,
+# so this starts them itself (tools/start-held-runs.mjs): only its own, on the commit it just made. The tag is
 # pushed with the release-tagging deploy key instead (the RELEASE_TAG_KEY secret, in the release-tagging environment,
 # which only main may use): release-tags-admins-create lets deploy keys create v* tags, and a push made with a deploy
 # key starts Release like any other (docs/RELEASING.md, "Set up once").
@@ -205,7 +205,7 @@ jobs:
     permissions:
       contents: write # push the release branch
       pull-requests: write # open the pull request and turn on its auto-merge
-      actions: write # start CI on the branch (a push made with GITHUB_TOKEN starts no workflow)
+      actions: write # start the pull request's checks (GitHub holds those of one made with GITHUB_TOKEN)
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       BRANCH: ${{ needs.plan.outputs.branch }}
@@ -290,8 +290,8 @@ jobs:
           else
             gh pr merge "$pr" --auto --squash
           fi
-          gh workflow run ci.yml --ref "$BRANCH"
-          echo "Pull request #$pr: Release $VERSION; CI started on $BRANCH." >> "$GITHUB_STEP_SUMMARY"
+          node tools/start-held-runs.mjs "$BRANCH" "$(git rev-parse HEAD)"
+          echo "Pull request #$pr: Release $VERSION; its checks are started." >> "$GITHUB_STEP_SUMMARY"
 
   tag:
     name: Tag and start Release
