@@ -12808,7 +12808,11 @@ var control4_z2m_default = {
         "gi_template",
         "gi_item_template",
         "show_message",
-        "text_color"
+        "text_color",
+        "beep",
+        "backlight",
+        "awake_time",
+        "volume_bar"
       ]
     }
   },
