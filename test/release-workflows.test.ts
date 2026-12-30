@@ -82,7 +82,7 @@ describe("the runs held on a workflow's own pull request", () => {
 interface Job {
     needs?: string | string[];
     if?: string;
-    steps?: {uses?: string; run?: string; with?: Record<string, unknown>}[];
+    steps?: {uses?: string; run?: string; with?: Record<string, unknown>; env?: Record<string, unknown>}[];
 }
 interface Workflow {
     on: Record<string, unknown>;
@@ -110,6 +110,17 @@ describe("the workflows", () => {
                 name,
             ).toBe(true);
         }
+    });
+
+    it("contract-follow.yml rebuilds the add-on, which has the contract in it, before it commits a changed one", () => {
+        const {jobs} = Object.fromEntries(workflows)["contract-follow.yml"];
+        const step = jobs.follow.steps?.find((s) => s.run?.includes("tools/sync-contract.mjs"));
+        const order = ["node tools/sync-contract.mjs", "npm ci --ignore-scripts", "npm run build", "git add contract control4_studio/app", "git commit"];
+        const at = order.map((command) => step?.run?.indexOf(command) ?? -1);
+        expect(at).not.toContain(-1);
+        expect(at).toEqual([...at].sort((a, b) => a - b));
+        // what npm runs gets no token
+        expect(step?.env ?? {}).not.toHaveProperty("GH_TOKEN");
     });
 
     it("release.yml starts itself on a pushed tag, and its candidate review takes the run that makes", () => {

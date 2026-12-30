@@ -413,8 +413,9 @@ the same, so nothing checked against it changes. If the pin moves again before i
 updated.
 
 **When a control4-z2m release changes the contract**, contract-follow opens a pull request here ("Sync the
-contract to vX") and starts CI on it, so the blueprints and packages are checked against the new contract. If CI
-passes, merge it. If it fails, something here relies on what the release changed: fix it on that branch first.
+contract to vX"), with the add-on rebuilt, and starts CI on it, so the blueprints and packages are checked against the
+new contract. If CI passes, merge it. If it fails, something here relies on what the release changed: fix it on that
+branch first.
 
 **A release here needs a control4-z2m release first.** The release workflow refuses to publish unless the contract is
 pinned to a control4-z2m release tag. contract-follow opens the pull request that sets that pin as soon as

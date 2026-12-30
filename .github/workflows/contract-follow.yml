@@ -7,8 +7,9 @@
 #     pull request at a time: a later pin replaces the branch's commit; a run that finds the open pull request already
 #     carrying this pin on this main changes nothing.
 #   - a control4-z2m release that changes the contract opens a pull request that syncs it (npm run sync-contract --
-#     <tag>) and starts CI on it: that's a real update, so CI checks the blueprints and packages against the new
-#     contract and a person merges it. Once per release (branch contract-sync/<tag>).
+#     <tag>), with the add-on rebuilt (its server has the contract in it), and starts CI on it: that's a real update,
+#     so CI checks the blueprints and packages against the new contract and a person merges it. Once per release
+#     (branch contract-sync/<tag>).
 #   - a pin that control4-z2m has nowhere (its pull request closed unmerged) opens an issue.
 # Hourly, and by hand (Actions, Follow control4-z2m's contract, Run workflow). Runs on GitHub's hosted runners: it
 # holds a token that can push branches. Opening pull requests needs "Allow GitHub Actions to create and approve pull
@@ -43,6 +44,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false # what it builds is pushed, and a cache could be poisoned
       - name: Re-pin the contract, and look for a release that changes it
         id: follow
         env:
@@ -83,7 +85,8 @@ jobs:
           fi
           node tools/start-held-runs.mjs "$branch" "$(git rev-parse HEAD)"
           echo "Re-pinned the contract to control4-z2m $PIN in a pull request from $branch; its checks are started." >> "$GITHUB_STEP_SUMMARY"
-      - name: Open a pull request that syncs a changed contract
+      - name: Does a changed contract need a pull request?
+        id: sync
         if: steps.follow.outputs.update != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,23 +98,40 @@ jobs:
             echo "$branch already has a pull request, open or closed." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      # The add-on's server has the contract built in, and CI fails on a stale build. No token here: npm runs packages' code.
+      - name: Sync the changed contract, and rebuild the add-on with it
+        if: steps.sync.outputs.branch != ''
+        env:
+          BRANCH: ${{ steps.sync.outputs.branch }}
+          UPDATE: ${{ steps.follow.outputs.update }}
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -q -c "$branch"
+          git switch -q -c "$BRANCH"
           node tools/sync-contract.mjs "$UPDATE"
-          git add contract
-          git commit -q -m "Contract: sync control4-z2m $UPDATE" -m "control4-z2m $UPDATE changed the Home Assistant contract (contract-follow.yml)."
+          npm ci --ignore-scripts
+          npm run build
+          git add contract control4_studio/app
+          git commit -q -m "Contract: sync control4-z2m $UPDATE" -m "control4-z2m $UPDATE changed the Home Assistant contract; the add-on is rebuilt with it (contract-follow.yml)."
+      - name: Open a pull request that syncs a changed contract
+        if: steps.sync.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.sync.outputs.branch }}
+          UPDATE: ${{ steps.follow.outputs.update }}
+        run: |
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$branch"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push origin "$BRANCH"
           cat > "$RUNNER_TEMP/body.md" <<EOF
-          control4-z2m $UPDATE changed its Home Assistant contract. This pull request copies it (\`npm run sync-contract -- $UPDATE\`).
+          control4-z2m $UPDATE changed its Home Assistant contract. This pull request copies it (\`npm run sync-contract -- $UPDATE\`) and rebuilds the add-on with it.
 
           CI checks every blueprint and package against the new contract. If it fails, something here relies on what $UPDATE changed: fix that on this branch before merging.
 
           Opened by contract-follow.yml.
           EOF
-          gh pr create --base main --head "$branch" --title "Sync the control4-z2m contract to $UPDATE" --body-file "$RUNNER_TEMP/body.md"
-          node tools/start-held-runs.mjs "$branch" "$(git rev-parse HEAD)"
+          gh pr create --base main --head "$BRANCH" --title "Sync the control4-z2m contract to $UPDATE" --body-file "$RUNNER_TEMP/body.md"
+          node tools/start-held-runs.mjs "$BRANCH" "$(git rev-parse HEAD)"
           echo "Opened a pull request syncing the contract to control4-z2m $UPDATE; its checks are started." >> "$GITHUB_STEP_SUMMARY"
       - name: Is the pin sound now?
         id: check
