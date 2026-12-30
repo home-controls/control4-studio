@@ -200,17 +200,19 @@ export function EngravingField({value, placeholder, onSave}: {value: string; pla
 }
 
 /**
- * What the paddle does, read from the switch's own setting ("Paddle controls local load", or each half's button
- * behaviour), and the other switches that work the same light: a pseudo 3-way's partners. On a model that switches a
+ * What the paddle (or, on a `keypad` with a load of its own, each button) does, read from the device's own setting
+ * ("Paddle controls local load", or each half's or button's behaviour), and the other switches that work the same light: a pseudo 3-way's partners. On a model that switches a
  * load, `keepLoad` is its "Keep its own load on" setting, shown here.
  */
 export function PaddleMode({
     paddle,
+    keypad = false,
     labels,
     sharedWith,
     keepLoad,
 }: {
     paddle: readonly (boolean | null)[];
+    keypad?: boolean;
     labels: string[];
     sharedWith: {id: string; name: string}[];
     keepLoad?: KeepLoadSetting;
@@ -218,9 +220,13 @@ export function PaddleMode({
     const known = paddle.filter((x) => x !== null);
     const all = (v: boolean) => known.length === paddle.length && known.every((x) => x === v);
     const text = all(true)
-        ? "The paddle switches its own load."
+        ? keypad
+            ? "Each button switches the keypad's own load, besides what is set here. To have one work its Targets only, set its position's button behaviour to event_only, under the device's own settings."
+            : "The paddle switches its own load."
         : all(false)
-          ? "The paddle doesn't switch its own load: it works its Targets, like a keypad or the far end of a 3-way."
+          ? keypad
+              ? "No button switches the keypad's own load: each works its Targets only."
+              : "The paddle doesn't switch its own load: it works its Targets, like a keypad or the far end of a 3-way."
           : known.length
             ? paddle
                   .map((x, i) => (x === null ? null : `${labels[i]} ${x ? "switches its own load" : "works its Targets only"}`))
@@ -248,7 +254,9 @@ export function PaddleMode({
                     .
                 </p>
             )}
-            {keepLoad && <KeepLoadOn {...keepLoad} free={all(false)} />}
+            {keepLoad && (
+                <KeepLoadOn {...keepLoad} free={all(false)} by={keypad ? "no button switches its own load" : "the paddle doesn't switch its own load"} />
+            )}
         </div>
     );
 }
@@ -262,11 +270,12 @@ export interface KeepLoadSetting {
 
 /**
  * "Keep its own load on", beside what the paddle does: for a dimmer or switch whose load only powers smart bulbs (or a
- * fan). It acts only while the paddle doesn't switch the load (`free`), which it says when the paddle does.
+ * fan). It acts only while nothing on the device switches the load (`free`; `by` says it in words), which it says
+ * when something does.
  */
-function KeepLoadOn({input, value, onChange, free}: KeepLoadSetting & {free: boolean}) {
+function KeepLoadOn({input, value, onChange, free, by}: KeepLoadSetting & {free: boolean; by: string}) {
     const note = !free
-        ? "Only while the paddle doesn't switch its own load."
+        ? `Only while ${by}.`
         : value === true
           ? "If the load goes off, it is turned back on after 5 s, for the smart bulbs on it."
           : "For a load that only powers smart bulbs (or a fan): turned back on if it goes off.";

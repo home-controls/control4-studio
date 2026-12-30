@@ -82,6 +82,8 @@ const FIXTURE_MODEL = {
     "C4-DIM1-Z": "C4-DIM1-Z",
     "C4-FS1-Z": "C4-FS1-Z",
     "C4-KC120277": "C4-KC120277",
+    // A KD120's buttons are a KC120277's (control4-z2m src/devices/kd120.ts).
+    "C4-KD120": "C4-KC120277",
     "C4-APD120": "C4-APD120",
     // control4-z2m runs an FPD120 as an APD120: its paddle reports as the APD120's does.
     "C4-FPD120": "C4-APD120",
@@ -146,8 +148,8 @@ function addressOf(model, button) {
         if (!named[button]) throw new Error(`c4-scenarios: a ${model} has no Button ${button}`);
         return named[button];
     }
-    // A KC120277 numbers its buttons 0, 2, 4 (top first); the others 0, 1, 2 ...
-    return {name: `button_${button}`, id: model === "C4-KC120277" ? 2 * (button - 1) : button - 1};
+    // A KC120277 or KD120 numbers its buttons 0, 2, 4 (top first); the others 0, 1, 2 ...
+    return {name: `button_${button}`, id: model === "C4-KC120277" || model === "C4-KD120" ? 2 * (button - 1) : button - 1};
 }
 
 /**

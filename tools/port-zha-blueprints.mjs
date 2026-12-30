@@ -257,6 +257,10 @@ export function port(text, file) {
             "instead of blocking until selection_timeout (a show-trigger\n$1#    press meanwhile restarts the run and shows the menu afresh).",
             file,
         );
+        // The items go to the remote |-joined: a | in a label would split it into two rows, and
+        // the pick, one half, would match no item. As the other menus do, a label's | shows as /.
+        s = mustReplace(s, /(item_7, item_8\]\n\s+\| select) \| join\('\|'\)/, "$1 | map('replace', '|', '/') | join('|')", file);
+        s = mustReplace(s, /selected_item == (item_\d)\b/g, "selected_item == ($1 | replace('|', '/'))", file);
     }
 
     const lines = s.split("\n");

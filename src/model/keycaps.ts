@@ -1,5 +1,5 @@
 /**
- * A KC120277's keycaps, from its Zigbee2MQTT options (control4-z2m src/devices/keypad.ts, src/core/constants.ts):
+ * A KC120277's or KD120's keycaps, from its Zigbee2MQTT options (control4-z2m src/devices/keypad.ts, src/core/constants.ts):
  * `button_layout` lists the fitted buttons' positions from the top, 1-7 ("1, 3, 5"), and `button_numbering` says how
  * a button's wire becomes its Button number. The keypad can't report its kit, so without a layout the editor draws
  * the buttons its automation uses.
@@ -76,7 +76,7 @@ export function capsOf(positions: number[], numbering: Numbering): Cap[] | undef
     return caps;
 }
 
-/** Every layout a KC120277's kit can make: 24 of six units, and 13 of five units over the split pair (37). */
+/** Every layout the button kit can make: 24 of six units, and 13 of five units over the split pair (37). */
 export const ALL_LAYOUTS: readonly number[][] = (() => {
     const out: number[][] = [];
     const compose = (units: number, start: number, acc: number[]): void => {

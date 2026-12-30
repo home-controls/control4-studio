@@ -13,7 +13,7 @@ export interface Profile {
     /** What the model is, in a few words. */
     name: string;
     kind: DeviceKind;
-    /** Its buttons' names, Button 1 first; a KC120277's depend on its keycaps (keypadButtons). */
+    /** Its buttons' names, Button 1 first; a KC120277's or KD120's depend on its keycaps (keypadButtons). */
     buttons: string[];
     /** Whether c4_device drives its LEDs. */
     leds: boolean;
@@ -23,7 +23,8 @@ const PADDLE = ["Top", "Bottom"];
 
 /**
  * Every model c4_device's device picker offers, by model_id. The FPD120 is taken as the APD120 control4-z2m runs it as;
- * the LOZ-5D1-W as the LOZ-5S1-W, its outlets lights; the V-ROSW120 as an outlet with one button and no LEDs.
+ * the LOZ-5D1-W as the LOZ-5S1-W, its outlets lights; the V-ROSW120 as an outlet with one button and no LEDs. The KD120
+ * (a KD277 and a KD240 report as one) is a KC120277's keypad on an APD120's load.
  */
 export const PROFILES: Readonly<Record<string, Profile>> = {
     "C4-DIM1-Z": {model: "C4-DIM1-Z", name: "In-wall dimmer", kind: "paddle", buttons: PADDLE, leds: true},
@@ -41,6 +42,7 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
         leds: true,
     },
     "C4-KC120277": {model: "C4-KC120277", name: "Configurable keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true},
+    "C4-KD120": {model: "C4-KD120", name: "Keypad dimmer", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true},
     "C4-4SF120": {
         model: "C4-4SF120",
         name: "Fan controller",
@@ -55,14 +57,14 @@ export const PROFILES: Readonly<Record<string, Profile>> = {
 
 /**
  * The models whose own load c4_device's "Keep its own load on" keeps on, for the smart bulbs (or fan) it powers: the
- * dimmers' light and the switch's relay, while the paddle doesn't drive them.
+ * dimmers' light and the switch's relay, while no button of the device drives them.
  */
-export const KEEPS_OWN_LOAD: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277"]);
+export const KEEPS_OWN_LOAD: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277", "C4-KD120"]);
 
 /**
- * The models whose own Default On Brightness c4_device's Night dim sets, while the paddle drives the load: the dimmers.
+ * The models whose own Default On Brightness c4_device's Night dim sets, while a button drives the load: the dimmers.
  */
-export const SETS_OWN_ON_LEVEL: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120"]);
+export const SETS_OWN_ON_LEVEL: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-KD120"]);
 
 /**
  * The models whose paddle halves each follow their own button behaviour select (event_only, load_on, load_off, toggle,
@@ -70,18 +72,29 @@ export const SETS_OWN_ON_LEVEL: ReadonlySet<string> = new Set(["C4-DIM1-Z", "C4-
  */
 export const HALVES_HAVE_BEHAVIOUR: ReadonlySet<string> = new Set(["C4-APD120", "C4-FPD120", "C4-SW120277"]);
 
+/**
+ * The keypads with a load of their own, whose buttons each follow a button behaviour select, one per position from the
+ * top (button_position_1_behaviour; factory toggle): the KD120.
+ */
+export const POSITIONS_HAVE_BEHAVIOUR: ReadonlySet<string> = new Set(["C4-KD120"]);
+
+/**
+ * The models whose buttons are a kit of keycaps, set by their `button_layout` and `button_numbering` options in
+ * Zigbee2MQTT (keycaps.ts), with a backlight behind the engraving: the KC120277 and the KD120.
+ */
+export const HAS_KEYCAPS: ReadonlySet<string> = new Set(["C4-KC120277", "C4-KD120"]);
+
 /** The profile of a model_id, or undefined for a model c4_device doesn't take. */
 export function profileOf(modelId: string | null | undefined): Profile | undefined {
     return modelId ? PROFILES[modelId] : undefined;
 }
 
 /**
- * A keypad's buttons as the editor draws them. A KC120277's keycaps are set by its `button_layout` option in
- * Zigbee2MQTT, which Home Assistant doesn't see; until the editor reads it, a KC120277 shows the buttons its
- * automation uses (at least the three of the default `pairs` numbering).
+ * A keypad's buttons as the editor draws them. A KC120277's or KD120's keycaps are set by its `button_layout` option
+ * in Zigbee2MQTT, which Home Assistant doesn't see; until the editor reads it, it shows the buttons its automation uses (at least the three of the default `pairs` numbering).
  */
 export function keypadButtons(profile: Profile, usedButtons: number[]): string[] {
-    if (profile.model !== "C4-KC120277") return profile.buttons;
+    if (!HAS_KEYCAPS.has(profile.model)) return profile.buttons;
     const n = Math.min(6, Math.max(3, ...usedButtons));
     return Array.from({length: n}, (_, i) => `Button ${i + 1}`);
 }

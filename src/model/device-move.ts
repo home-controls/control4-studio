@@ -53,7 +53,7 @@ export interface MoveInput {
     labels: readonly string[];
     /** The loads it drives itself (its own light, switch or fan entities). */
     ownLoads: readonly string[];
-    /** Whether each paddle half drives its own load (inventory's paddleDrives); null where there is no setting. */
+    /** Whether each paddle half (or KD120 button) drives its own load (inventory's paddleDrives); null where there is no setting. */
     paddle: readonly (boolean | null)[];
     /** The own loads c4_device automations already keep on, this device's among them when it does. */
     keptOn: ReadonlySet<string>;
@@ -127,7 +127,9 @@ export function planDeviceMove(o: MoveInput): DeviceMove | null {
             // a paddle half that drives its own load has no hold here: the load ramps itself
             const drives = buttons.filter((n) => o.paddle[n - 1] === true);
             if (drives.length) {
-                leave(`holds ${buttonWords(drives, o.labels)}, which the paddle drives its own load with: a hold does nothing else here`);
+                leave(
+                    `holds ${buttonWords(drives, o.labels)}, ${drives.length === 1 ? "which drives" : "which drive"} its own load: a hold does nothing else here`,
+                );
                 continue;
             }
             // c4_device's hold steps a fan's speed on a button whose Targets are the fans it steps, and no light

@@ -18,8 +18,8 @@
 # nothing is made, and an issue says so.
 #
 # Who does what, and why with these tokens: every write is a plain step with GITHUB_TOKEN; Claude only writes the
-# changelog entry, with a read-only token, as JSON. A push or pull request made with GITHUB_TOKEN starts no workflow,
-# so this starts CI on the release branch itself, with workflow_dispatch, which GITHUB_TOKEN may start. The tag is
+# changelog entry, with a read-only token, as JSON. GitHub holds the checks of a pull request made with GITHUB_TOKEN,
+# so this starts them itself (tools/start-held-runs.mjs): only its own, on the commit it just made. The tag is
 # pushed with the release-tagging deploy key instead (the RELEASE_TAG_KEY secret, in the release-tagging environment,
 # which only main may use): release-tags-admins-create lets deploy keys create v* tags, and a push made with a deploy
 # key starts Release like any other (docs/RELEASING.md, "Set up once").
@@ -66,6 +66,7 @@ jobs:
       commit: ${{ steps.plan.outputs.commit }}
       contract: ${{ steps.contract.outputs.ok }}
       dry: ${{ steps.dry.outputs.dry }}
+      main: ${{ steps.plan.outputs.main }}
     steps:
       - name: A dry run?
         id: dry
@@ -91,6 +92,7 @@ jobs:
           CUT: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '37 15 * * 1' }}
         run: |
           if [ "$CUT" = true ]; then cut=--cut; else cut=; fi
+          echo "main=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT" # what the release commit is built and made on
           node tools/release-plan.mjs $cut | tee "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
           { echo '```'; cat "$RUNNER_TEMP/plan.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # a release is only promised to work with a released control4-z2m: the Release workflow refuses anything else,
@@ -197,15 +199,46 @@ jobs:
             --disallowedTools "Edit,Write,NotebookEdit,WebFetch,WebSearch"
             --json-schema '{"type":"object","required":["entry"],"properties":{"entry":{"type":"string","minLength":1}}}'
 
-  pr:
-    name: The release pull request
+  # npm runs packages' code, so the build is a job of its own that can write nothing: the next one, which has the token
+  # that pushes, takes only the built add-on from it, onto a clean checkout
+  build:
+    name: Build the add-on with the new version
     needs: [plan, changelog]
     if: needs.changelog.outputs.entry != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # and nothing more
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false # a release branch is built from the lockfile, and a cache could be poisoned
+      - env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts >/dev/null
+          npm ci --ignore-scripts
+          npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app
+          path: control4_studio/app
+          if-no-files-found: error
+          retention-days: 1
+
+  pr:
+    name: The release pull request
+    needs: [plan, changelog, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write # push the release branch
       pull-requests: write # open the pull request and turn on its auto-merge
-      actions: write # start CI on the branch (a push made with GITHUB_TOKEN starts no workflow)
+      actions: write # start the pull request's checks (GitHub holds those of one made with GITHUB_TOKEN)
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       BRANCH: ${{ needs.plan.outputs.branch }}
@@ -214,14 +247,19 @@ jobs:
       REPLACE: ${{ needs.plan.outputs.replace }}
       DRY: ${{ needs.plan.outputs.dry }}
     steps:
+      # the commit that was built; nothing here installs or builds, so every script run is main's
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
+          ref: ${{ needs.plan.outputs.main }}
           persist-credentials: false # the push below passes the token for itself
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          package-manager-cache: false # a release branch is built from the lockfile, and a cache could be poisoned
+          package-manager-cache: false # installs nothing
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: ${{ runner.temp }}/app
       - name: The release commit (version, changelog, build)
         env:
           ENTRY: ${{ needs.changelog.outputs.entry }}
@@ -235,8 +273,8 @@ jobs:
           npm version "$VERSION" --no-git-tag-version --allow-same-version --ignore-scripts >/dev/null
           node tools/release-plan.mjs changelog "$VERSION" "$RUNNER_TEMP/entry.md"
           python3 tools/release_info.py
-          npm ci --ignore-scripts
-          npm run build
+          rm -rf control4_studio/app
+          cp -R "$RUNNER_TEMP/app" control4_studio/app
           git add -A control4_studio package.json package-lock.json
           # a release commit is the version, the changelog and the build, nothing else
           if git diff --cached --name-only | grep -vE '^(control4_studio/(config\.yaml|CHANGELOG\.md|app/.+)|package(-lock)?\.json)$'; then
@@ -290,8 +328,8 @@ jobs:
           else
             gh pr merge "$pr" --auto --squash
           fi
-          gh workflow run ci.yml --ref "$BRANCH"
-          echo "Pull request #$pr: Release $VERSION; CI started on $BRANCH." >> "$GITHUB_STEP_SUMMARY"
+          node tools/start-held-runs.mjs "$BRANCH" "$(git rev-parse HEAD)"
+          echo "Pull request #$pr: Release $VERSION; its checks are started." >> "$GITHUB_STEP_SUMMARY"
 
   tag:
     name: Tag and start Release

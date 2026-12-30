@@ -20,6 +20,7 @@ describe("the guarded paths", () => {
             "CLAUDE.md",
             "tools/release_info.py",
             "tools/release-plan.mjs",
+            "tools/start-held-runs.mjs",
             "tools/privacy-check.mjs",
             "tools/guarded-paths.mjs",
             "control4_studio/Dockerfile",

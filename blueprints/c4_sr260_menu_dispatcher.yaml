@@ -213,7 +213,7 @@ action:
     data:
       topic: "control4/{{ c4_ieee }}/set"
       payload: >-
-        {{ {'show_list': {'title': (menu_title), 'items': ([item_1, item_2, item_3, item_4, item_5, item_6, item_7, item_8] | select | join('|')), 'selected_index': (initial_index | int(0))}} | to_json }}
+        {{ {'show_list': {'title': (menu_title), 'items': ([item_1, item_2, item_3, item_4, item_5, item_6, item_7, item_8] | select | map('replace', '|', '/') | join('|')), 'selected_index': (initial_index | int(0))}} | to_json }}
 
   # ----------------------------------------------------------------
   # 2. Wait for the user's menu_select OR menu_cancel event from this
@@ -268,19 +268,19 @@ action:
       selected_item: "{{ wait.trigger.to_state.attributes.item }}"
 
   - choose:
-      - conditions: "{{ item_1 != '' and selected_item == item_1 }}"
+      - conditions: "{{ item_1 != '' and selected_item == (item_1 | replace('|', '/')) }}"
         sequence: !input action_1
-      - conditions: "{{ item_2 != '' and selected_item == item_2 }}"
+      - conditions: "{{ item_2 != '' and selected_item == (item_2 | replace('|', '/')) }}"
         sequence: !input action_2
-      - conditions: "{{ item_3 != '' and selected_item == item_3 }}"
+      - conditions: "{{ item_3 != '' and selected_item == (item_3 | replace('|', '/')) }}"
         sequence: !input action_3
-      - conditions: "{{ item_4 != '' and selected_item == item_4 }}"
+      - conditions: "{{ item_4 != '' and selected_item == (item_4 | replace('|', '/')) }}"
         sequence: !input action_4
-      - conditions: "{{ item_5 != '' and selected_item == item_5 }}"
+      - conditions: "{{ item_5 != '' and selected_item == (item_5 | replace('|', '/')) }}"
         sequence: !input action_5
-      - conditions: "{{ item_6 != '' and selected_item == item_6 }}"
+      - conditions: "{{ item_6 != '' and selected_item == (item_6 | replace('|', '/')) }}"
         sequence: !input action_6
-      - conditions: "{{ item_7 != '' and selected_item == item_7 }}"
+      - conditions: "{{ item_7 != '' and selected_item == (item_7 | replace('|', '/')) }}"
         sequence: !input action_7
-      - conditions: "{{ item_8 != '' and selected_item == item_8 }}"
+      - conditions: "{{ item_8 != '' and selected_item == (item_8 | replace('|', '/')) }}"
         sequence: !input action_8

@@ -9390,9 +9390,6 @@ function buttonOfEvent(name) {
   return m ? Number(m[1]) : 0;
 }
 
-// src/model/remote-config.ts
-var import_yaml2 = __toESM(require_dist(), 1);
-
 // src/model/profiles.ts
 var PADDLE = ["Top", "Bottom"];
 var PROFILES = {
@@ -9411,6 +9408,7 @@ var PROFILES = {
     leds: true
   },
   "C4-KC120277": { model: "C4-KC120277", name: "Configurable keypad", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
+  "C4-KD120": { model: "C4-KD120", name: "Keypad dimmer", kind: "keypad", buttons: ["Button 1", "Button 2", "Button 3"], leds: true },
   "C4-4SF120": {
     model: "C4-4SF120",
     name: "Fan controller",
@@ -9422,13 +9420,15 @@ var PROFILES = {
   "LOZ-5D1-W": { model: "LOZ-5D1-W", name: "Dimmable outlet", kind: "outlet", buttons: ["Outlet 1", "Outlet 2"], leds: false },
   "C4-V-ROSW120": { model: "C4-V-ROSW120", name: "Switched receptacle", kind: "outlet", buttons: ["Button"], leds: false }
 };
-var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277"]);
+var KEEPS_OWN_LOAD = /* @__PURE__ */ new Set(["C4-DIM1-Z", "C4-APD120", "C4-FPD120", "C4-SW120277", "C4-KD120"]);
 var HALVES_HAVE_BEHAVIOUR = /* @__PURE__ */ new Set(["C4-APD120", "C4-FPD120", "C4-SW120277"]);
+var POSITIONS_HAVE_BEHAVIOUR = /* @__PURE__ */ new Set(["C4-KD120"]);
+var HAS_KEYCAPS = /* @__PURE__ */ new Set(["C4-KC120277", "C4-KD120"]);
 function profileOf(modelId) {
   return modelId ? PROFILES[modelId] : void 0;
 }
 function keypadButtons(profile, usedButtons) {
-  if (profile.model !== "C4-KC120277") return profile.buttons;
+  if (!HAS_KEYCAPS.has(profile.model)) return profile.buttons;
   const n = Math.min(6, Math.max(3, ...usedButtons));
   return Array.from({ length: n }, (_, i) => `Button ${i + 1}`);
 }
@@ -9485,6 +9485,7 @@ var PALETTE = {
 };
 
 // src/model/remote-config.ts
+var import_yaml2 = __toESM(require_dist(), 1);
 var VOLUME_KEYS = { volume_up: "volume_up", volume_down: "volume_down", mute: "volume_mute" };
 var REMOTE_INPUT = "remote";
 var isRecord = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -12808,7 +12809,11 @@ var control4_z2m_default = {
         "gi_template",
         "gi_item_template",
         "show_message",
-        "text_color"
+        "text_color",
+        "beep",
+        "backlight",
+        "awake_time",
+        "volume_bar"
       ]
     }
   },
@@ -14276,7 +14281,7 @@ function alertButtons(text2, model) {
     if (named) out.add(Number(named[1]));
     else if (t === "top") out.add(1);
     else if (t === "bottom") out.add(2);
-    else if (/^[1-9]\d*$/.test(t) && model !== "C4-KC120277") out.add(Number(t));
+    else if (/^[1-9]\d*$/.test(t) && !HAS_KEYCAPS.has(model)) out.add(Number(t));
     else return null;
   }
   return [...out].sort((a, b) => a - b);
@@ -14796,7 +14801,9 @@ function planDeviceMove(o) {
       }
       const drives = buttons.filter((n) => o.paddle[n - 1] === true);
       if (drives.length) {
-        leave(`holds ${buttonWords(drives, o.labels)}, which the paddle drives its own load with: a hold does nothing else here`);
+        leave(
+          `holds ${buttonWords(drives, o.labels)}, ${drives.length === 1 ? "which drives" : "which drive"} its own load: a hold does nothing else here`
+        );
         continue;
       }
       const ok = buttons.filter(
@@ -15101,7 +15108,7 @@ function ledOf(b, o) {
   return look && { colour: look.colour, brightness: look.brightness, ...look.fault ? { fault: true } : {} };
 }
 function backlightOf(model, config, states, night) {
-  if (model !== "C4-KC120277") return null;
+  if (!HAS_KEYCAPS.has(model)) return null;
   const s = config.settings;
   return Number(s.night_backlight === true && nightLook(config, states, night) ? s.night_backlight_level : s.day_backlight_level);
 }
@@ -15263,6 +15270,8 @@ function mayChangeHealth(before, next) {
 // src/server/inventory.ts
 var LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 var behaviourOf = (half) => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
+var positionBehaviourOf = (position = "[1-7]") => new RegExp(`_button_position_${position}_behaviou?r(_zigbee2mqtt)?$`);
+var POSITIONS = [1, 2, 3, 4, 5, 6, 7];
 var OWN_LOAD = /^(light|switch|fan)\./;
 var isOwnLoad = (e) => !e.disabled_by && !e.entity_category && OWN_LOAD.test(e.entity_id);
 function ownLoads(snap, deviceId) {
@@ -15271,12 +15280,12 @@ function ownLoads(snap, deviceId) {
 function control4OwnLoads(snap) {
   const c4 = new Set(snap.devices.filter((d) => profileOf(d.model_id)).map((d) => d.id));
   const settings = snap.entities.filter(
-    (e) => e.device_id && c4.has(e.device_id) && (LOCAL_CONTROL.test(e.unique_id) || behaviourOf("top").test(e.unique_id) || behaviourOf("bottom").test(e.unique_id))
+    (e) => e.device_id && c4.has(e.device_id) && [LOCAL_CONTROL, behaviourOf("top"), behaviourOf("bottom"), positionBehaviourOf()].some((re) => re.test(e.unique_id))
   );
   return /* @__PURE__ */ new Set([...[...c4].flatMap((id) => ownLoads(snap, id)), ...settings.map((e) => e.entity_id)]);
 }
 function ownLoadsByButton(profile, labels, own) {
-  if (profile.kind === "keypad" || own.length === 0) return labels.map(() => []);
+  if (profile.kind === "keypad" && !POSITIONS_HAVE_BEHAVIOUR.has(profile.model) || own.length === 0) return labels.map(() => []);
   if (profile.kind === "outlet" && own.length === labels.length) return own.map((e) => [e]);
   return labels.map(() => own);
 }
@@ -15295,6 +15304,20 @@ function paddleDrives(snap, deviceId, model, buttons) {
       if (i > 1) return null;
       const s = halves[i];
       return s === void 0 ? true : s === null ? null : s !== "event_only";
+    });
+  }
+  if (POSITIONS_HAVE_BEHAVIOUR.has(model)) {
+    const device = snap.devices.find((d) => d.id === deviceId);
+    const keycaps = keycapsOf(snap, device ? ieeeOf(device) : null);
+    const set = parsePositions(keycaps.layout);
+    const numbering = !set && keycaps.numbering === "fitted" ? "slots" : keycaps.numbering;
+    const behaviour = POSITIONS.map((p) => stateOf2(positionBehaviourOf(p)));
+    const fitted = set ?? POSITIONS.filter((p) => behaviour[p - 1] !== void 0);
+    return per((i) => {
+      const at = fitted.filter((p) => buttonAt(p, fitted, numbering) === i + 1);
+      if (!at.length) return fitted.length ? false : null;
+      const all = at.map((p) => behaviour[p - 1]).map((s) => s === void 0 ? true : s === null ? null : s !== "event_only");
+      return all.every((x) => x === all[0]) ? all[0] : null;
     });
   }
   if (model === "C4-DIM1-Z") {
@@ -15386,7 +15409,7 @@ function setupOf(snap, summary, catalogue2) {
     const m = /^b([1-6])_/.exec(k2);
     return m ? [Number(m[1])] : [];
   });
-  const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : void 0;
+  const keycaps = HAS_KEYCAPS.has(summary.model) ? keycapsOf(snap, summary.ieee) : void 0;
   const capped = keycaps?.caps ? [...new Set(keycaps.caps.map((c) => c.button))].filter((n) => n >= 1 && n <= 6).sort((a, b) => a - b) : void 0;
   const labels = capped ? Array.from({ length: Math.max(...capped) }, (_, i) => `Button ${i + 1}`) : profile.kind === "keypad" ? keypadButtons(profile, used) : profile.buttons;
   const own = ownLoads(snap, summary.id);
@@ -15456,7 +15479,8 @@ function houseOf(snap) {
       { id: d.id, ieee: d.ieee, eventsEntity: d.eventsEntity, entities: (entities2.get(d.id) ?? []).filter((e) => !isOwnLoad(e)).map((e) => e.entity_id) }
     ])
   );
-  const keeps = (d) => KEEPS_OWN_LOAD.has(d.model) && snap.automations.some((a) => a.enabled && a.inputs.c4_device === d.id && a.inputs.keep_load_on === true) && paddleDrives(snap, d.id, d.model, 2).every((x) => x === false);
+  const keeps = (d) => KEEPS_OWN_LOAD.has(d.model) && snap.automations.some((a) => a.enabled && a.inputs.c4_device === d.id && a.inputs.keep_load_on === true) && // a KD120 has up to 7 positions, a paddle two halves
+  paddleDrives(snap, d.id, d.model, POSITIONS_HAVE_BEHAVIOUR.has(d.model) ? POSITIONS.length : 2).every((x) => x === false);
   const keptOn = new Set(devices.filter(keeps).flatMap((d) => ownLoads(snap, d.id)));
   const lights = /* @__PURE__ */ new Map();
   for (const e of snap.entities)
@@ -15616,8 +15640,9 @@ var MODEL_NAMES = {
   "LOZ-5S1-W": "Control4 Switched outlet",
   "LOZ-5D1-W": "Control4 Dimmable outlet",
   "C4-V-ROSW120": "Control4 Switched receptacle",
-  // Studio has no profile for it: a device Test this device tests
-  "C4-KD120": "Keypad dimmer (untested)",
+  "C4-KD120": "Control4 Keypad dimmer",
+  // no real model: one Studio has no profile for, which Test this device tests
+  "C4-KX120": "Keypad dimmer (untested)",
   "C4-SR250B": "Control4 47-key remote with LCD",
   "C4-SR260": "Control4 50-key remote with LCD",
   [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)"
@@ -15630,9 +15655,10 @@ var DEMO_SET_UPS = {
   }
 };
 var KEYPAD_1_KEYCAPS = { button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted" };
-var DEMO_UNKNOWN_MODEL = "C4-KD120";
+var DEMO_UNKNOWN_MODEL = "C4-KX120";
 var DEMO_UNKNOWN_NAME = "Keypad by the door";
 var DEMO_UNKNOWN_OPTIONS = { button_layout: "1, 4, 5, 6", button_numbering: "slots" };
+var DEMO_KD120_OPTIONS = { button_layout: "1, 4, 5, 6", button_numbering: "fitted" };
 var LIKE_KEYPAD_1 = {
   "Keypad 36": { b1_targets: ["light.light_1"], b2_targets: ["light.light_2", "light.light_3"], b5_mode: "room_off" },
   "Keypad 37": { b1_targets: ["light.light_6"], b3_targets: ["light.light_4"], b3_on: "Blue" },
@@ -15712,6 +15738,25 @@ function demoSettings(model) {
         ...MULTICLICK,
         TX_POWER
       ];
+    case "C4-KD120":
+      return [
+        ...DIMMING,
+        // its big button toggles the load, as every button does from the factory; the others only send their taps
+        ...[1, 4, 5, 6].map(
+          (p) => [
+            `button_position_${p}_behaviour`,
+            `Position ${p} button behaviour`,
+            p === 1 ? "toggle" : "event_only",
+            { options: ["load_on", "load_off", "toggle", "momentary", "event_only"] }
+          ]
+        ),
+        ...ledLevels(true),
+        ...keypadLeds(6, true),
+        ["backlight_color", "Backlight colour", "blue", { options: COLOURS }],
+        ["backlight_brightness", "Backlight brightness", "100", PCT],
+        ...MULTICLICK,
+        TX_POWER
+      ];
     case "C4-KP2-Z":
       return [...ledLevels(true), ...keypadLeds(2, false)];
     case "C4-KP3-Z":
@@ -15755,7 +15800,7 @@ function demoSnapshot(fixtures, now = Date.now()) {
     ] : model === "LOZ-5D1-W" ? [
       [`light.${slug2}_1`, `${name} 1`],
       [`light.${slug2}_2`, `${name} 2`]
-    ] : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) && model !== DEMO_UNKNOWN_MODEL || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
+    ] : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120" ? [[`switch.${slug2}`, name]] : /^C4-(K|SR)/.test(model) && model !== DEMO_UNKNOWN_MODEL && model !== "C4-KD120" || model === GENERIC_MODEL ? [] : [[`light.${slug2}`, name]];
     for (const [entity_id, friendly] of own) {
       entities2.push({ entity_id, device_id: id, unique_id: `${ieee}_${entity_id}`, platform: "mqtt", disabled_by: null, entity_category: null });
       const r = rand(entity_id);
@@ -15915,6 +15960,7 @@ function demoSnapshot(fixtures, now = Date.now()) {
   states["sensor.just_joined_reported_model"] = { state: "unknown", attributes: { friendly_name: "Just joined Reported model" } };
   for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
   addDevice(DEMO_UNKNOWN_MODEL, DEMO_UNKNOWN_NAME);
+  addDevice("C4-KD120", `New ${MODEL_NAMES["C4-KD120"].replace("Control4 ", "")}`);
   for (const [e, name, state, attributes] of [
     [box, "Living room TV box", "playing", { app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384 }],
     ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -16015,7 +16061,7 @@ function demoSnapshot(fixtures, now = Date.now()) {
     z2m: Object.fromEntries(
       devices.map((d) => {
         const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
-        const options = d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : d.model_id === DEMO_UNKNOWN_MODEL ? DEMO_UNKNOWN_OPTIONS : {};
+        const options = d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : d.model_id === DEMO_UNKNOWN_MODEL ? DEMO_UNKNOWN_OPTIONS : d.model_id === "C4-KD120" ? DEMO_KD120_OPTIONS : {};
         return [ieee, { base: "zigbee2mqtt", options }];
       })
     )
@@ -16298,10 +16344,10 @@ function demoUntested(snap) {
     const d = snap.devices.find((x) => x.id === u.id);
     const ieee = d && ieeeOf(d);
     if (!d || !ieee) return [];
-    const kd120 = d.model_id === DEMO_UNKNOWN_MODEL;
+    const answers = d.model_id === DEMO_UNKNOWN_MODEL;
     const z = snap.z2m[ieee];
-    const positions = kd120 ? positionsOf(z?.options.button_layout, []).positions : [];
-    return [{ id: d.id, ieee, name: d.name ?? ieee, model: d.model_id ?? "", base: z?.base ?? "zigbee2mqtt", positions, answers: kd120 }];
+    const positions = answers ? positionsOf(z?.options.button_layout, []).positions : [];
+    return [{ id: d.id, ieee, name: d.name ?? ieee, model: d.model_id ?? "", base: z?.base ?? "zigbee2mqtt", positions, answers }];
   });
 }
 var KD120 = control4_z2m_default.models.find((m) => m.model === "C4-KD120");
@@ -16316,7 +16362,7 @@ function definitionOf(d) {
   return {
     model: d.model,
     vendor: "Control4",
-    description: KD120?.description ?? "Keypad dimmer",
+    description: "Keypad dimmer (untested)",
     exposes: [
       {
         type: "light",
@@ -19135,9 +19181,9 @@ async function api(method, route, req, res) {
   if (post?.name === "keycaps") {
     const body = await readBody(req);
     const positions = parsePositions(body.layout);
-    if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, { error: "That is not a layout a KC120277's kit makes." });
+    if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, { error: "That is not a layout the keypad's button kit makes." });
     const d = listDevices(await store.snapshot()).find((x) => x.id === of);
-    if (!d || d.model !== "C4-KC120277" || !d.ieee) return send(req, res, 404, { error: "No such configurable keypad." });
+    if (!d || !HAS_KEYCAPS.has(d.model) || !d.ieee) return send(req, res, 404, { error: "No such configurable keypad." });
     if (!store.setDeviceOptions) return send(req, res, 501, { error: "This server can't set Zigbee2MQTT options." });
     await store.setDeviceOptions(d.ieee, { button_layout: layoutText(positions), button_numbering: "fitted" });
     return send(req, res, 200, { ok: true });

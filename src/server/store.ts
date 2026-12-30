@@ -42,7 +42,7 @@ export interface Store {
     blueprintPath(snap: HaSnapshot, blueprint?: StudioBlueprint): Promise<string | undefined>;
     /** What happens in the house: state changes, list changes, button and key presses. */
     subscribe?(fn: (e: LiveEvent) => void): () => void;
-    /** Sets a Zigbee2MQTT device's options (a KC120277's keycaps), and waits for Zigbee2MQTT to take them. */
+    /** Sets a Zigbee2MQTT device's options (a KC120277's or KD120's keycaps), and waits for Zigbee2MQTT to take them. */
     setDeviceOptions?(ieee: string, options: Record<string, unknown>): Promise<void>;
     /**
      * Writes a blueprint into Home Assistant (blueprints/automation/<path>) and reloads automations. `sourceUrl` is where

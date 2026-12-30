@@ -29,8 +29,10 @@ export const DEMO_KEYPAD_1 = demoId(0x01);
 export const DEMO_KEYPAD_LIKE_1 = demoId(0x2f);
 /** The demo's V-ROSW120 receptacle, not set up: one button, drawn as an in-wall receptacle. */
 export const DEMO_RECEPTACLE = demoId(0x36);
-/** The demo's KD120, which Studio can't set up yet: Test this device tests it, and it answers and presses its buttons. */
+/** The demo's made-up model, which Studio can't set up yet: Test this device tests it, and it answers and presses its buttons. */
 export const DEMO_UNTESTED = demoId(0x37);
+/** The demo's KD120 keypad dimmer, not set up: four keycaps, the big one switching its own load and the rest only sending taps. */
+export const DEMO_KEYPAD_DIMMER = demoId(0x38);
 
 export function findBrowser() {
     const candidates = [

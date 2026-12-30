@@ -520,7 +520,7 @@ describe("keep its own load on", () => {
     it("keeps on the load of each model Studio offers it for, and of no other", () => {
         const models = c4DeviceBlueprint().inputs.get("c4_device")?.models ?? [];
         // Every model with its paddle free, were it one, and its own load off, were it to have one.
-        const free = {paddleLocal: false, buttonBehaviour: {top: "event_only", bottom: "event_only"}};
+        const free = {paddleLocal: false, buttonBehaviour: {top: "event_only", bottom: "event_only"}, positionBehaviour: {1: "event_only"}};
         const keeps = models.filter((model) => {
             const own = ["C4-KP2-Z", "C4-KP3-Z", "C4-KP6-Z", "C4-KC120277"].includes(model) ? {} : {ownLoad: "off" as const};
             return c4Device({model, inputs: {keep_load_on: true}, ...free, ...own}).on(boot()).loads.length > 0;
@@ -1302,7 +1302,7 @@ describe("every model the picker offers, played its own events from the contract
     const plain = {targets: ["light.hall"], hold: false};
 
     it("is every model c4_device names", () => {
-        expect(PICKER).toHaveLength(13);
+        expect(PICKER).toHaveLength(14);
     });
 
     it.each(PICKER.flatMap((model) => ["auto", "fast", "instant", "wait"].map((response) => [model, response])))(
@@ -1323,10 +1323,78 @@ describe("every model the picker offers, played its own events from the contract
                 model,
                 buttons: {1: {targets: ["light.hall"]}},
                 buttonBehaviour: ["C4-APD120", "C4-FPD120", "C4-SW120277"].includes(model) ? {top: "event_only"} : undefined,
+                positionBehaviour: model === "C4-KD120" ? {1: "event_only"} : undefined,
             });
             expect(doing(dev.play("hold", 1))).toEqual(["hold"]);
         },
     );
+});
+
+describe("a KD120 keypad dimmer", () => {
+    const model = "C4-KD120";
+    const lights = {targets: ["light.hall"]};
+    /** A paddle-down as control4-z2m sends it: the button by the numbering in use, and its wire (its position less one). */
+    const press = (button: number, position: number) =>
+        event({
+            model,
+            action: `button_${button}_press`,
+            button: `button_${button}`,
+            gesture: "press",
+            command: "initial_switch_press",
+            button_id: position - 1,
+        });
+    const kd = (positionBehaviour: DeviceSetup["positionBehaviour"], setup: DeviceSetup = {}) =>
+        c4Device({model, buttons: {1: lights, 2: lights, 4: lights}, positionBehaviour, ...setup});
+
+    it("holds to dim on a button whose position only sends its taps, and never on one that drives the load", () => {
+        expect(kd({1: "event_only"}).on(press(1, 1)).does).toBe("hold");
+        for (const behaviour of ["toggle", "load_on", "load_off", "momentary"]) expect(kd({1: behaviour}).on(press(1, 1)).does, behaviour).toBe("nothing");
+    });
+
+    it("takes a position with no select yet, or a press that doesn't say its position, as driving the load: the factory's toggle", () => {
+        expect(kd({}).on(press(1, 1)).does).toBe("nothing");
+        expect(kd({1: "event_only"}).on(event({model, button: "button_1", gesture: "press", command: "initial_switch_press"})).does).toBe("nothing");
+    });
+
+    it("reads the select of the position pressed, whatever its Button number is", () => {
+        // a triple-height button at 1 over single ones at 4, 5 and 6: only position 4 is a keypad's button
+        const at = {1: "toggle", 4: "event_only", 5: "toggle", 6: "toggle"};
+        // fitted: position 4 is Button 2; slots: Button 4; pairs: Button 2
+        for (const button of [2, 4]) expect(kd(at).on(press(button, 4)).does, `Button ${button}`).toBe("hold");
+        // fitted: position 1 is Button 1; pairs: position 5 is Button 3
+        expect(kd(at).on(press(1, 1)).does).toBe("nothing");
+        expect(kd(at, {buttons: {3: lights}}).on(press(3, 5)).does).toBe("nothing");
+    });
+
+    it("keeps its own load on only while every button only sends its taps", () => {
+        const keep = (positionBehaviour: DeviceSetup["positionBehaviour"]) =>
+            c4Device({model, inputs: {keep_load_on: true}, positionBehaviour, ownLoad: "off"}).on(boot()).loads;
+        expect(keep({1: "event_only", 4: "event_only"})).toHaveLength(1);
+        expect(keep({1: "event_only", 4: "toggle"})).toEqual([]);
+        expect(keep({1: "event_only", 4: "unavailable"})).toEqual([]);
+        expect(keep({})).toEqual([]);
+    });
+
+    it("gets the night level as its own on-level while any button drives the load", () => {
+        const numbers = (positionBehaviour: DeviceSetup["positionBehaviour"]) =>
+            c4Device({
+                model,
+                positionBehaviour,
+                defaultOnBrightness: 100,
+                minBrightness: 0,
+                inputs: {night_dim_when: "input_boolean.night_mode", night_dim_level: 10},
+                states: {"input_boolean.night_mode": "on"},
+            }).on(reload()).numbers;
+        expect(numbers({1: "toggle", 4: "event_only"})).toEqual([{entity_id: DEFAULT_ON, value: 10}]);
+        expect(numbers({})).toEqual([{entity_id: DEFAULT_ON, value: 10}]);
+        expect(numbers({1: "event_only", 4: "event_only"})).toEqual([]);
+    });
+
+    it("paints its buttons' LEDs by name, as a KC120277's", () => {
+        const paints = (m: string) => c4Device({model: m, buttons: {1: lights, 2: {targets: ["light.kitchen"]}}}).on(change("light.hall", 200)).leds;
+        expect(paints(model)).toEqual(paints("C4-KC120277"));
+        expect(paints(model).length).toBeGreaterThan(0);
+    });
 });
 
 describe("hearing the device (ADR 0005)", () => {

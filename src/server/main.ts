@@ -58,6 +58,7 @@ import type {Inputs} from "../model/device-config";
 import {gettingStarted} from "../model/getting-started";
 import {capsOf, layoutText, parsePositions} from "../model/keycaps";
 import type {ServerReport} from "../model/problem-report";
+import {HAS_KEYCAPS} from "../model/profiles";
 import {readRemoteRules} from "../model/remote-config";
 import {OLDER_REMOTE_BLUEPRINTS, type OlderRemoteBlueprint} from "../model/remote-migration";
 import {IMPORT_MAX_BYTES} from "../model/studio-export";
@@ -173,7 +174,7 @@ function makeUpdater(): Updater | undefined {
 const z2m = makeUpdater();
 /**
  * Test this device: Home Assistant's MQTT, or in the demo house its broker with the house's untested devices in front of
- * it, whose KD120 answers and presses its buttons when Studio listens (demo-test-device.ts).
+ * it, whose made-up model answers and presses its buttons when Studio listens (demo-test-device.ts).
  */
 function makeTests() {
     if (live) return deviceTests({mqtt: live.mqtt, events: (fn) => live.subscribe(fn)});
@@ -327,9 +328,9 @@ async function api(method: string, route: string, req: http.IncomingMessage, res
     if (post?.name === "keycaps") {
         const body = (await readBody(req)) as {layout?: unknown};
         const positions = parsePositions(body.layout);
-        if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, {error: "That is not a layout a KC120277's kit makes."});
+        if (!positions || !capsOf(positions, "fitted")) return send(req, res, 400, {error: "That is not a layout the keypad's button kit makes."});
         const d = listDevices(await store.snapshot()).find((x) => x.id === of);
-        if (!d || d.model !== "C4-KC120277" || !d.ieee) return send(req, res, 404, {error: "No such configurable keypad."});
+        if (!d || !HAS_KEYCAPS.has(d.model) || !d.ieee) return send(req, res, 404, {error: "No such configurable keypad."});
         if (!store.setDeviceOptions) return send(req, res, 501, {error: "This server can't set Zigbee2MQTT options."});
         await store.setDeviceOptions(d.ieee, {button_layout: layoutText(positions), button_numbering: "fitted"});
         return send(req, res, 200, {ok: true});

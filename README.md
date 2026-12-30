@@ -183,6 +183,7 @@ instance really runs the new release, and if it doesn't, Studio puts the old one
 | C4-KP3-Z | 3-button keypad |
 | C4-KP6-Z | 6-button keypad |
 | C4-KC120277 | Configurable keypad |
+| C4-KD120 | Keypad dimmer, and the C4-KD277 and C4-KD240, which show as one (its buttons, LEDs and load tried on a real one with control4-z2m, not yet with Studio) |
 | C4-4SF120 | Fan controller |
 | LOZ-5S1-W | Switched outlet |
 | LOZ-5D1-W | Dimmable outlet (control4-z2m's support not yet tried on a real one) |
