@@ -2676,7 +2676,7 @@ variables:
   # The key, as the remote's Control4 events entity names it, then by c4_remote's name.
   key: >-
     {% set ts = trigger.to_state if trigger.to_state is defined else none %}
-    {% set b = ((ts.attributes.button if ts else '') or '') | string %}
+    {% set b = ((ts.attributes.get('button') if ts else '') or '') | string %}
     {{ renamed.get(b, b) }}
   is_hold: "{{ trigger.id == 'hold' }}"
   repeats: "{{ key in repeat_keys }}"
