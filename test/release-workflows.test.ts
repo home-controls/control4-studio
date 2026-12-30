@@ -113,15 +113,39 @@ describe("the workflows", () => {
         }
     });
 
+    const runOf = (job: Job) => (job.steps ?? []).map((s) => s.run ?? `uses ${s.uses}`).join("\n");
+    /** The commands are all in the job, in this order. */
+    const inOrder = (job: Job, commands: string[]) => {
+        const at = commands.map((command) => runOf(job).indexOf(command));
+        expect(at).not.toContain(-1);
+        expect(at).toEqual([...at].sort((a, b) => a - b));
+    };
+
+    describe("claude-release.yml, making the release commit", () => {
+        const {build, ...others} = Object.fromEntries(workflows)["claude-release.yml"].jobs;
+
+        it("builds the add-on with the new version, and commits it with the version and the changelog", () => {
+            inOrder(build, ["npm version", "npm ci --ignore-scripts", "npm run build", "uses actions/upload-artifact@"]);
+            inOrder(others.pr, [
+                "uses actions/download-artifact@",
+                "npm version",
+                "release-plan.mjs changelog",
+                "git add -A control4_studio",
+                "git commit",
+                "gh pr create",
+            ]);
+            expect(others.pr.needs).toEqual(["plan", "changelog", "build"]);
+        });
+
+        it("runs packages' code only in a job that can write nothing and is handed no token or secret", () => {
+            expect(build.permissions).toEqual({contents: "read"});
+            expect(JSON.stringify(build)).not.toMatch(/GH_TOKEN|github\.token|secrets\./);
+            for (const job of Object.values(others)) expect(runOf(job)).not.toMatch(/\bnpm (ci|install|run)\b(?! sync-contract)/);
+        });
+    });
+
     describe("contract-follow.yml, syncing a changed contract", () => {
         const {follow, build, sync} = Object.fromEntries(workflows)["contract-follow.yml"].jobs;
-        const runOf = (job: Job) => (job.steps ?? []).map((s) => s.run ?? `uses ${s.uses}`).join("\n");
-        /** The commands are all in the job, in this order. */
-        const inOrder = (job: Job, commands: string[]) => {
-            const at = commands.map((command) => runOf(job).indexOf(command));
-            expect(at).not.toContain(-1);
-            expect(at).toEqual([...at].sort((a, b) => a - b));
-        };
 
         it("rebuilds the add-on, which has the contract in it, and commits both", () => {
             inOrder(build, ["node tools/sync-contract.mjs", "npm ci --ignore-scripts", "npm run build", "uses actions/upload-artifact@"]);

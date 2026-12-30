@@ -37,9 +37,10 @@ In more detail, the agent:
   next candidate.
 - **Writes the release pull request** in plain steps, from `main`: the version in `control4_studio/config.yaml`,
   `package.json` and `package-lock.json`; the changelog entry, which Claude writes from the merged pull requests in the
-  changelog's own voice (with a read-only token, as text); `npm run build`. The commit may change only those files and
-  `control4_studio/app/`, and passes the privacy check. `node tools/guarded-paths.mjs` allows a release pull request's
-  version lines, so auto-merge goes on; anything else guarded labels it `needs-maintainer` and leaves auto-merge off.
+  changelog's own voice (with a read-only token, as text); `npm run build`, in a job of its own that can write nothing,
+  as npm runs packages' code. The commit may change only those files and `control4_studio/app/`, and passes the privacy
+  check. `node tools/guarded-paths.mjs` allows a release pull request's version lines, so auto-merge goes on; anything
+  else guarded labels it `needs-maintainer` and leaves auto-merge off.
   The pull request is opened with the workflow's own token, so GitHub holds its checks, and a pull request with held
   checks can't merge; the agent starts them itself (`tools/start-held-runs.mjs`). If that fails, the agent's run is
   red: open the pull request and press **Approve workflows to run**. If `main` moves on before it merges, the next
