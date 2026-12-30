@@ -155,6 +155,7 @@ describe("blueprints", () => {
                 "C4-FPD120",
                 "C4-FS1-Z",
                 "C4-KC120277",
+                "C4-KD120",
                 "C4-KP2-Z",
                 "C4-KP3-Z",
                 "C4-KP6-Z",
@@ -838,6 +839,24 @@ describe("blueprints", () => {
                 expect(wait.trigger?.id).toBe("select");
                 const step = find(a.action, (o) => o.variables?.selected_item !== undefined) as Record<string, Any>;
                 expect(renderValue(env, step.variables.selected_item, {wait}, "variable", "selected_item")).toBe("Dinner");
+            });
+
+            it("SR260 menu dispatcher: a label with a | shows as one row, and picking it runs its action", () => {
+                const a = automation("c4_sr260_menu_dispatcher.yaml", {
+                    sr260_device: DEVICE[R260],
+                    menu_title: "Scenes",
+                    item_1: "Lights | Off",
+                    item_2: "Dinner",
+                });
+                const vars = renderVariables(env, a.variables, {trigger: {platform: null}});
+                const publish = find(a.action, (o) => o.action === "mqtt.publish") as Record<string, Any>;
+                const payload = renderValue(env, publish.data.payload, vars, "action step", "payload");
+                const sent = typeof payload === "string" ? JSON.parse(payload) : payload;
+                expect(sent.show_list.items.split("|")).toEqual(["Lights / Off", "Dinner"]);
+                const branches = find(a.action, (o) => Array.isArray(o.choose))?.choose as Record<string, Any>[];
+                const runs = (selected_item: string) => branches.map((b) => conditionPasses(env, b.conditions, {...vars, selected_item}));
+                expect(runs("Lights / Off")).toEqual([true, false, false, false, false, false, false, false]);
+                expect(runs("Dinner")).toEqual([false, true, false, false, false, false, false, false]);
             });
 
             it.each(["c4_sr250_menu.yaml", "c4_sr250_media_player.yaml", "c4_sr260_media_player.yaml"])(

@@ -14,14 +14,14 @@
  *
  * A device's copy is every button's, and the automation's settings. The destination keeps the device it is for and its
  * Zigbee2MQTT base topic, and, unless asked otherwise, what it controls: each button's Targets, Scene lights and LED
- * watches, its Room extras and its Room lights. A KC120277 copies only onto one with the same keycaps fitted.
+ * watches, its Room extras and its Room lights. A KC120277 or KD120 copies only onto one with the same keycaps fitted.
  */
 
 import type {Catalogue} from "./catalogue";
 import {BUTTONS, type ButtonConfig, type DeviceConfig} from "./device-config";
 import {numberingOf, parsePositions} from "./keycaps";
 import {buttonWords, listWords} from "./other-automations";
-import {profileOf} from "./profiles";
+import {HAS_KEYCAPS, POSITIONS_HAVE_BEHAVIOUR, profileOf} from "./profiles";
 
 /** A device as a copy sees it: what its page has of it. */
 export interface CopyPlace {
@@ -29,9 +29,9 @@ export interface CopyPlace {
     model: string;
     /** Its buttons' names as its page shows them, Button 1 first. */
     labels: readonly string[];
-    /** Whether each paddle half drives the device's own load (inventory's paddleDrives); null where no setting says. */
+    /** Whether each paddle half (or KD120 button) drives the device's own load (inventory's paddleDrives); null where no setting says. */
     paddle: readonly (boolean | null)[];
-    /** A KC120277's keycaps as Zigbee2MQTT has them: its layout as written (null when not set) and its numbering. */
+    /** A KC120277's or KD120's keycaps as Zigbee2MQTT has them: its layout as written (null when not set) and its numbering. */
     keycaps?: {layout: string | null; numbering: string};
     config: DeviceConfig;
 }
@@ -143,7 +143,10 @@ function copyOne(
 
     // a style means nothing without the hold: it comes with one, and a button that doesn't hold keeps its own
     if (from.hold && o.drives) {
-        if (!to.hold) left.push("hold to dim is left out: here the paddle drives its own load, which a hold ramps by itself");
+        if (!to.hold) {
+            const drives = POSITIONS_HAVE_BEHAVIOUR.has(o.toModel) ? "the button drives the keypad's own load" : "the paddle drives its own load";
+            left.push(`hold to dim is left out: here ${drives}, which a hold ramps by itself`);
+        }
     } else if (from.hold ? take("hold", "holdStyle") : take("hold")) came.push("hold to dim");
 
     if (take("double")) came.push("the double tap");
@@ -206,7 +209,7 @@ export function copyButton(from: {place: CopyPlace; button: number}, to: CopyPla
 }
 
 /**
- * Why a KC120277's set-up can't go onto another, from their keycaps: a button's number follows from the keycaps
+ * Why a KC120277's or KD120's set-up can't go onto another, from their keycaps: a button's number follows from the keycaps
  * fitted, so the same numbers are the same keys only when both have the same ones. With neither's set in
  * Zigbee2MQTT, Studio can't tell: the copy goes ahead, with a note to check.
  */
@@ -235,13 +238,13 @@ function keycapsOf(from: CopyPlace, to: CopyPlace): {refused?: string; note?: st
 
 /**
  * `from`'s set-up copied onto `to`, a device of the same model: every button, and the automation's settings (named as
- * `catalogue` names them). Refused, with why, for another model and for a KC120277 with other keycaps.
+ * `catalogue` names them). Refused, with why, for another model and for a KC120277 or KD120 with other keycaps.
  */
 export function copyDevice(from: CopyPlace, to: CopyPlace, options: CopyOptions, catalogue?: Catalogue): Copied {
     const refuse = (refused: string): Copied => ({config: structuredClone(to.config), came: [], left: [], refused});
     if (from.model !== to.model)
         return refuse(`${to.name} is ${aModel(to.model)}, not ${aModel(from.model)}: a device's set-up goes onto the same model only.`);
-    const keycaps = from.model === "C4-KC120277" ? keycapsOf(from, to) : {};
+    const keycaps = HAS_KEYCAPS.has(from.model) ? keycapsOf(from, to) : {};
     if (keycaps.refused) return refuse(keycaps.refused);
 
     const config = structuredClone(to.config);

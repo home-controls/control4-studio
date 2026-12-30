@@ -179,6 +179,56 @@ describe("what a paddle drives, from the switch's own setting", () => {
         expect(paddleDrives(snap, fpd.id, "C4-FPD120", 2)).toEqual([false, true]);
     });
 
+    describe("a KD120's buttons, by their positions", () => {
+        const house = (options: Record<string, unknown>, behaviour: Record<number, string>) => {
+            const snap = demoSnapshot(fixtures);
+            const d = listDevices(snap).find((x) => x.model === "C4-KD120");
+            if (!d?.ieee) throw new Error("the demo house has a KD120");
+            snap.z2m[d.ieee] = {base: "zigbee2mqtt", options};
+            const select = (p: number | string) => snap.entities.find((e) => e.device_id === d.id && e.unique_id.includes(`button_position_${p}_behaviour`));
+            // only the positions given have a select, as control4-z2m exposes them
+            const all = [1, 4, 5, 6].map(select);
+            const template = all[0];
+            if (!template) throw new Error("the demo's KD120 has its position selects");
+            snap.entities = snap.entities.filter((e) => !all.includes(e));
+            for (const [p, state] of Object.entries(behaviour)) {
+                const entity_id = `select.kd_button_position_${p}_behaviour`;
+                snap.entities.push({...template, entity_id, unique_id: `${d.ieee}_button_position_${p}_behaviour_zigbee2mqtt`});
+                snap.states[entity_id] = {state};
+            }
+            return {snap, id: d.id, drives: (n: number) => paddleDrives(snap, d.id, "C4-KD120", n)};
+        };
+        const four = {1: "toggle", 4: "event_only", 5: "momentary", 6: "event_only"};
+
+        it("numbered by keycap: the Nth fitted button's position", () => {
+            expect(house({button_layout: "1, 4, 5, 6", button_numbering: "fitted"}, four).drives(4)).toEqual([true, false, true, false]);
+        });
+
+        it("numbered by slot: the position's own number; one that isn't fitted drives nothing", () => {
+            expect(house({button_layout: "1, 4, 5, 6", button_numbering: "slots"}, four).drives(6)).toEqual([true, false, false, false, true, false]);
+        });
+
+        it("numbered in pairs: both positions of a number, or not known where they differ", () => {
+            expect(house({button_layout: "1, 4, 5, 6"}, four).drives(3)).toEqual([true, false, null]);
+            expect(house({button_layout: "1, 4, 5, 6"}, {...four, 6: "toggle"}).drives(3)).toEqual([true, false, true]);
+        });
+
+        it("with no layout set: the positions that have a select, numbered by slot while `fitted` waits for one", () => {
+            expect(house({button_numbering: "fitted"}, {1: "toggle", 4: "event_only"}).drives(4)).toEqual([true, false, false, false]);
+        });
+
+        it("not known while the select is unavailable, and driving the load while there is none for a fitted button", () => {
+            const {drives} = house({button_layout: "1, 4", button_numbering: "fitted"}, {1: "unavailable"});
+            expect(drives(2)).toEqual([null, true]);
+        });
+
+        it("each has the keypad's own load while it drives it", () => {
+            const {snap, id} = house({button_layout: "1, 4, 5, 6", button_numbering: "fitted"}, four);
+            const light = expect.stringMatching(/^light\./);
+            expect(deviceDetail(snap, id, catalogue)?.ownLoads).toEqual([[light], [], [light], []]);
+        });
+    });
+
     it("leaves a local-off switch's own load out: its smart-bulb power stays on, and only its Targets show", () => {
         const {snap, local, stateOf} = setup();
         const off = local.find((d) => snap.states[stateOf(d.id, /paddle_local_control/)]?.state === "off");

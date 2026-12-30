@@ -147,8 +147,8 @@ Besides the two shared workflows, this repository has a third, `.github/workflow
 by hand). It keeps the contract copy pinned to where control4-z2m really has it: it opens a pull request that re-pins
 `main` to the control4-z2m release or `main` commit with the same contract (one at a time, from `contract-follow/pin`:
 `main` takes changes only through a pull request), opens one that syncs the contract when a control4-z2m release
-changes it, and starts CI on what it pushed (`ci.yml` also takes `workflow_dispatch` for this: a push made with `GITHUB_TOKEN` starts
-no workflow). The release workflow refuses to publish unless the contract is pinned to a control4-z2m release tag.
+changes it, and starts those pull requests' checks, which GitHub holds because they are opened with `GITHUB_TOKEN`
+(`tools/start-held-runs.mjs`; the release agent does the same). The release workflow refuses to publish unless the contract is pinned to a control4-z2m release tag.
 [docs/blueprints.md](blueprints.md) explains the flow.
 
 Running the checks locally (Node 22 or later; Python through [uv](https://docs.astral.sh/uv/) if it isn't installed; `<ruff>`

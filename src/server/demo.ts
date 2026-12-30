@@ -38,8 +38,9 @@ const MODEL_NAMES: Record<string, string> = {
     "LOZ-5S1-W": "Control4 Switched outlet",
     "LOZ-5D1-W": "Control4 Dimmable outlet",
     "C4-V-ROSW120": "Control4 Switched receptacle",
-    // Studio has no profile for it: a device Test this device tests
-    "C4-KD120": "Keypad dimmer (untested)",
+    "C4-KD120": "Control4 Keypad dimmer",
+    // no real model: one Studio has no profile for, which Test this device tests
+    "C4-KX120": "Keypad dimmer (untested)",
     "C4-SR250B": "Control4 47-key remote with LCD",
     "C4-SR260": "Control4 50-key remote with LCD",
     [GENERIC_MODEL]: "Control4 Zigbee device (model not yet known)",
@@ -61,13 +62,16 @@ const DEMO_SET_UPS: Record<number, Inputs> = {
 /** Keypad 1's keycaps: five, numbered by keycap. */
 const KEYPAD_1_KEYCAPS = {button_layout: "1, 2, 3, 4, 5", button_numbering: "fitted"};
 /**
- * The demo's device Studio can't set up yet but can test (Test this device): a KD120 keypad dimmer, numbered by slot as
- * issue #104 has it set (its big button at position 1, three small ones at 4, 5 and 6). It answers the test's questions
+ * The demo's device Studio can't set up yet but can test (Test this device): a made-up model, as every real one with
+ * buttons can be set up, that is a KD120 in all but name, numbered by slot (its big button at position 1, three small
+ * ones at 4, 5 and 6). It answers the test's questions
  * and presses its buttons when asked (demo-test-device.ts).
  */
-export const DEMO_UNKNOWN_MODEL = "C4-KD120";
+export const DEMO_UNKNOWN_MODEL = "C4-KX120";
 const DEMO_UNKNOWN_NAME = "Keypad by the door";
 const DEMO_UNKNOWN_OPTIONS = {button_layout: "1, 4, 5, 6", button_numbering: "slots"};
+/** The demo's KD120: a triple-height button over three single ones, numbered by keycap (issue #104's). */
+const DEMO_KD120_OPTIONS = {button_layout: "1, 4, 5, 6", button_numbering: "fitted"};
 
 /**
  * Three more keypads fitted as Keypad 1 is, so its set-up can be copied onto them: by name, each one's automation's
@@ -170,6 +174,25 @@ function demoSettings(model: string): DemoSetting[] {
                 ...MULTICLICK,
                 TX_POWER,
             ];
+        case "C4-KD120":
+            return [
+                ...DIMMING,
+                // its big button toggles the load, as every button does from the factory; the others only send their taps
+                ...[1, 4, 5, 6].map(
+                    (p): DemoSetting => [
+                        `button_position_${p}_behaviour`,
+                        `Position ${p} button behaviour`,
+                        p === 1 ? "toggle" : "event_only",
+                        {options: ["load_on", "load_off", "toggle", "momentary", "event_only"]},
+                    ],
+                ),
+                ...ledLevels(true),
+                ...keypadLeds(6, true),
+                ["backlight_color", "Backlight colour", "blue", {options: COLOURS}],
+                ["backlight_brightness", "Backlight brightness", "100", PCT],
+                ...MULTICLICK,
+                TX_POWER,
+            ];
         case "C4-KP2-Z":
             return [...ledLevels(true), ...keypadLeds(2, false)];
         case "C4-KP3-Z":
@@ -208,7 +231,7 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
             entities.push({entity_id, device_id: id, unique_id: `${ieee}_control4_event`, platform: "mqtt", disabled_by: null});
             states[entity_id] = {state: "unknown", attributes: {friendly_name: `${name} Control4 events`}};
         }
-        // the load it drives itself (a keypad drives none), and a dimmer's "paddle controls local load" setting, which
+        // the load it drives itself (a keypad drives none, but for a KD120), and a dimmer's "paddle controls local load" setting, which
         // Zigbee2MQTT exposes as a switch: a setting, not a load
         const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "_");
         const own: [string, string][] =
@@ -226,7 +249,7 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
                       ]
                     : model === "C4-SW120277" || model === "C4-FS1-Z" || model === "C4-V-ROSW120"
                       ? [[`switch.${slug}`, name]]
-                      : (/^C4-(K|SR)/.test(model) && model !== DEMO_UNKNOWN_MODEL) || model === GENERIC_MODEL
+                      : (/^C4-(K|SR)/.test(model) && model !== DEMO_UNKNOWN_MODEL && model !== "C4-KD120") || model === GENERIC_MODEL
                         ? []
                         : [[`light.${slug}`, name]];
         for (const [entity_id, friendly] of own) {
@@ -414,8 +437,10 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
     states["sensor.just_joined_reported_model"] = {state: "unknown", attributes: {friendly_name: "Just joined Reported model"}};
     // the models added after it, last so every other device keeps its id, none set up: an FPD120, a 5D1-W, a V-ROSW120
     for (const model of ["C4-FPD120", "LOZ-5D1-W", "C4-V-ROSW120"]) addDevice(model, `New ${MODEL_NAMES[model].replace("Control4 ", "")}`);
-    // and after those, a model Studio can't set up yet but can test: control4-z2m's untested KD120
+    // and after those, a model Studio can't set up yet but can test
     addDevice(DEMO_UNKNOWN_MODEL, DEMO_UNKNOWN_NAME);
+    // and a KD120, added when Studio could set one up
+    addDevice("C4-KD120", `New ${MODEL_NAMES["C4-KD120"].replace("Control4 ", "")}`);
     for (const [e, name, state, attributes] of [
         [box, "Living room TV box", "playing", {app_name: "YouTube", supported_features: 1 | 4 | 8 | 16 | 32 | 256 | 4096 | 16384}],
         ["remote.living_room_tv_box", "Living room TV box", "on", {}],
@@ -526,7 +551,13 @@ export function demoSnapshot(fixtures: Inputs[], now = Date.now()): HaSnapshot {
             devices.map((d) => {
                 const ieee = d.identifiers[0][1].slice("zigbee2mqtt_".length);
                 const options =
-                    d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1 ? KEYPAD_1_KEYCAPS : d.model_id === DEMO_UNKNOWN_MODEL ? DEMO_UNKNOWN_OPTIONS : {};
+                    d.name === "Keypad 1" || (d.name ?? "") in LIKE_KEYPAD_1
+                        ? KEYPAD_1_KEYCAPS
+                        : d.model_id === DEMO_UNKNOWN_MODEL
+                          ? DEMO_UNKNOWN_OPTIONS
+                          : d.model_id === "C4-KD120"
+                            ? DEMO_KD120_OPTIONS
+                            : {};
                 return [ieee, {base: "zigbee2mqtt", options}];
             }),
         ),

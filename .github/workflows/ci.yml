@@ -21,7 +21,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  # contract-follow.yml starts it on the branches it pushes (a push made with GITHUB_TOKEN starts no workflow)
+  # tools/start-held-runs.mjs starts it on a branch a workflow pushed, when GitHub made no run for its pull request
   workflow_dispatch:
   workflow_call:
     inputs:

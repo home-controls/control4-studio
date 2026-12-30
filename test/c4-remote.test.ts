@@ -1,5 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {c4RemoteBlueprint} from "./c4-device/blueprint";
+import {haEnvironment, renderValue} from "./c4-device/engine";
 import {anyAction, type C4Remote, c4Remote, type Model} from "./c4-remote";
 import {actionsOf} from "./contract";
 
@@ -83,6 +84,17 @@ describe("c4_remote", () => {
             const r = c4Remote({model});
             for (const key of keysOf(model)) expect(r.press(named(model, key)), `${model} ${key}`).toEqual([]);
         }
+    });
+
+    it("reads no key, and leaves no warning in the log, from a change that has no button", () => {
+        const {key, renamed} = c4RemoteBlueprint().automation.variables as Record<string, unknown>;
+        // Home Assistant logs a warning when a template uses an attribute that isn't there; a strict engine refuses it.
+        const env = haEnvironment();
+        env.undefinedBehavior = "strict";
+        const keyOf = (attributes: Record<string, unknown>) =>
+            renderValue(env, key, {renamed, trigger: {to_state: {entity_id: PLAYER, state: "playing", attributes}}}, "variable", "key");
+        expect(keyOf({app_name: "YouTube"})).toBe("");
+        expect(keyOf({button: "reverse"})).toBe("rewind");
     });
 
     describe("presets", () => {

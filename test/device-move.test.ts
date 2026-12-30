@@ -355,7 +355,7 @@ describe("a written-out hold", () => {
     it("stays on while the paddle drives the device's own load: a hold does nothing else there", () => {
         const m = plan([hold("Hall hold", ["button_1"], [{action: "mqtt.publish", data: {payload: '{"brightness_move": 70}'}}])], {paddle: [true, false]});
         expect([m?.buttons, m?.replaces]).toEqual([[], []]);
-        expect(m?.left.map((l) => l.what)).toEqual(["holds Button 1, which the paddle drives its own load with: a hold does nothing else here"]);
+        expect(m?.left.map((l) => l.what)).toEqual(["holds Button 1, which drives its own load: a hold does nothing else here"]);
     });
 
     it("doesn't move into a turned-off automation, which would do none of it", () => {

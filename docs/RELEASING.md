@@ -37,15 +37,17 @@ In more detail, the agent:
   next candidate.
 - **Writes the release pull request** in plain steps, from `main`: the version in `control4_studio/config.yaml`,
   `package.json` and `package-lock.json`; the changelog entry, which Claude writes from the merged pull requests in the
-  changelog's own voice (with a read-only token, as text); `npm run build`. The commit may change only those files and
-  `control4_studio/app/`, and passes the privacy check. `node tools/guarded-paths.mjs` allows a release pull request's
-  version lines, so auto-merge goes on; anything else guarded labels it `needs-maintainer` and leaves auto-merge off.
-  The pull request is opened with the workflow's own token, so the agent starts CI on it itself. If `main` moves on
-  before it merges, the next run rebuilds it on the new `main`.
+  changelog's own voice (with a read-only token, as text); `npm run build`, in a job of its own that can write nothing,
+  as npm runs packages' code. The commit may change only those files and `control4_studio/app/`, and passes the privacy
+  check. `node tools/guarded-paths.mjs` allows a release pull request's version lines, so auto-merge goes on; anything
+  else guarded labels it `needs-maintainer` and leaves auto-merge off.
+  The pull request is opened with the workflow's own token, so GitHub holds its checks, and a pull request with held
+  checks can't merge; the agent starts them itself (`tools/start-held-runs.mjs`). If that fails, the agent's run is
+  red: open the pull request and press **Approve workflows to run**. If `main` moves on before it merges, the next
+  run rebuilds it on the new `main`.
 - **Tags** only what Release will take: the tag matches the version files and the changelog, the commit is on `main`,
   a release has its candidate on the same commit, the contract names a control4-z2m release, and the environment it
-  deploys to has a required reviewer. It creates the tag with the workflow's token and starts Release on it (Release,
-  run on a tag, publishes that tag; a tag made with the workflow's token starts no workflow by itself).
+  deploys to is set up. It pushes the tag with a deploy key (below), which starts Release as a tag pushed by hand does.
 - **Makes the next candidate** when a `bug` issue filed since the candidate's deployment, naming it, was closed as
   done and `main` has changed since: a new `Release x.y.z` pull request (the changelog entry rewritten with the fix),
   then `vx.y.z-rc(N+1)` on it. Anything else merged after a candidate waits for the next version: the release is the
@@ -176,11 +178,12 @@ git switch main && git pull
 git tag vx.y.z-rc1 && git push origin vx.y.z-rc1
 ```
 
-The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
+The push makes two runs of Release: a short one that starts the tag's release, and that release (Claude's review can't
+run in a run a push started). The Release workflow checks the tag against the files and that the commit is on `main`, runs CI on GitHub's hosted
 runners, builds and pushes the add-on's images (see [Images](#images)), and has Claude review the candidate before it
 makes the GitHub release (a pre-release): its verdict is in the run's summary. Run by hand on a branch (Actions,
 Release, Run workflow), it is a dry run that publishes nothing, and it asks for no release candidate. Run by hand on a
-tag, it is that tag's release, as the agent starts it.
+tag, it is that tag's release: also the way to try again on a tag whose release failed.
 
 It then moves the branches Home Assistant installs from, because its add-on store follows a branch, never a GitHub
 release: `prerelease` gets every RC and release (with the add-on's version set to the RC's own, `x.y.z-rcN`, by
