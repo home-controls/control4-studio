@@ -6,7 +6,7 @@
 // button's set-up copied onto another button and saved, a device's set-up copied onto another of its model, a
 // device drawn with the LED alert it shows, a receptacle's page with its one button, a remote's page, Studio's blueprint
 // installed and the earlier copy put back, what Studio keeps exported to a file and imported from it, Report a problem
-// from a device's page, Test this device on the KD120 Studio can't set up (its report and its download), and the
+// from a device's page, Test this device on a model Studio can't set up (its report and its download), and the
 // Zigbee2MQTT tab.
 //
 // It fails (exit 1, saying which step and why) when a step's part of the page isn't drawn, and on anything the browser
@@ -21,6 +21,7 @@ import {
     DEMO_ALERT,
     DEMO_KEYPAD,
     DEMO_KEYPAD_1,
+    DEMO_KEYPAD_DIMMER,
     DEMO_KEYPAD_LIKE_1,
     DEMO_LOW_REMOTE,
     DEMO_OFFLINE,
@@ -483,6 +484,20 @@ const steps = [
         },
     ],
     [
+        "the keypad dimmer: its keycaps, and which of its buttons switch its own load",
+        async () => {
+            const card = `a[href="#/device/${DEMO_KEYPAD_DIMMER}"]`;
+            await click("Devices (back to the list)", q("a.back"));
+            await see("the keypad dimmer's small drawing in the list", q(`${card} svg.drawing`));
+            await click("The keypad dimmer's card", q(card));
+            await see(
+                "its drawing, with its four keycaps",
+                `document.querySelectorAll(${JSON.stringify(`${EDITING} .drawing-card svg.drawing [data-button]`)}).length === 4`,
+            );
+            await see("what its buttons switch", withText(`${EDITING} .paddle-mode`, "Button 1 switches its own load; Button 2 works its Targets only"));
+        },
+    ],
+    [
         "a remote's page",
         async () => {
             const {remote} = await api(`remotes/${DEMO_REMOTE}`);
@@ -649,13 +664,13 @@ const steps = [
         },
     ],
     [
-        "Test this device: the KD120 answers, its button 1 is pressed and the rest skipped, and the report, its link and its download",
+        "Test this device: a model Studio can't set up answers, its button 1 is pressed and the rest skipped, and the report, its link and its download",
         async () => {
             const {devices, unsupported} = await api("devices");
             const names = [...new Set([...devices, ...unsupported].flatMap((d) => [d.name, d.area]).filter(Boolean))];
             await send("Page.navigate", {url: `${base}#/devices`});
             const card = `a.test-device[href="#/test/${DEMO_UNTESTED}"]`;
-            await see("Test this device on the KD120's card, under Can't be set up here yet", `${q(`.cant-set-up ${card}`)}`);
+            await see("Test this device on its card, under Can't be set up here yet", `${q(`.cant-set-up ${card}`)}`);
             await click("Test this device", q(card));
             // 1. who it is, with its firmware asked
             await see("who it is, with its firmware", `${withText(".test-who dd", "Keypad dimmer (untested)")} && ${withText(".test-who dd", "05 02 1c")}`);
@@ -693,7 +708,7 @@ const steps = [
             const said = (what, where) => {
                 if (!report[where].includes(what)) throw new Error(`The report's ${where} doesn't say "${what}":\n${report[where]}`);
             };
-            said("C4-KD120", "model");
+            said("C4-KX120", "model");
             said("05 02 1c", "firmware");
             said("Control4 Studio ", "versions");
             said("c4.dmx.led 05 01: status 000", "answers");
@@ -713,7 +728,7 @@ const steps = [
             await send("Browser.setDownloadBehavior", {behavior: "allow", downloadPath: downloads});
             await click("Download", q(".test-report a.test-download"));
             const saved = await until("the test to be saved as a file", () =>
-                fs.readdirSync(downloads).find((f) => /^control4-device-test-C4-KD120-.*\.json$/.test(f)),
+                fs.readdirSync(downloads).find((f) => /^control4-device-test-C4-KX120-.*\.json$/.test(f)),
             );
             const file = JSON.parse(fs.readFileSync(path.join(downloads, saved), "utf8"));
             if (file.format !== "control4-studio-device-test" || file.report?.presses !== report.presses || file.presses?.length !== 3)

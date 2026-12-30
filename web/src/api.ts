@@ -325,7 +325,7 @@ async function save(path: string, config: unknown, baseHash: string, turnOff?: s
     return r.ok ? {...r.body, ok: true} : r;
 }
 
-/** Sets a KC120277's keycaps in Zigbee2MQTT (its button_layout, numbered by keycap). */
+/** Sets a KC120277's or KD120's keycaps in Zigbee2MQTT (its button_layout, numbered by keycap). */
 export function setKeycaps(id: string, layout: string) {
     return post<{ok: true}>(`devices/${id}/keycaps`, {layout});
 }

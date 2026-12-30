@@ -7,6 +7,7 @@
 
 import type {Catalogue} from "./catalogue";
 import type {Inputs} from "./device-config";
+import {HAS_KEYCAPS} from "./profiles";
 
 /** The blueprint an LED alert is an automation of. */
 export const ALERT_BLUEPRINT = "c4_kp_led_notify";
@@ -159,8 +160,8 @@ export function alertProblems(alert: LedAlert): string[] {
 
 /**
  * The Buttons an alert's LEDs are, as a device's page shows them: "all", Button numbers, or null when the text says
- * something the page can't pick (a KC120277's LED slots, which aren't its Button numbers). A paddle's `top` and
- * `bottom` are Buttons 1 and 2; a bare number is an LED slot, which is the Button on every model but the KC120277.
+ * something the page can't pick (a KC120277's or KD120's LED slots, which aren't its Button numbers). A paddle's `top` and
+ * `bottom` are Buttons 1 and 2; a bare number is an LED slot, which is the Button on every model but those two.
  */
 export function alertButtons(text: string, model: string): "all" | number[] | null {
     const tokens = text
@@ -176,7 +177,7 @@ export function alertButtons(text: string, model: string): "all" | number[] | nu
         if (named) out.add(Number(named[1]));
         else if (t === "top") out.add(1);
         else if (t === "bottom") out.add(2);
-        else if (/^[1-9]\d*$/.test(t) && model !== "C4-KC120277") out.add(Number(t));
+        else if (/^[1-9]\d*$/.test(t) && !HAS_KEYCAPS.has(model)) out.add(Number(t));
         else return null;
     }
     return [...out].sort((a, b) => a - b);

@@ -1,4 +1,4 @@
-// A KC120277's keycaps: what Zigbee2MQTT says is fitted, a picker of the kit's 37 layouts drawn small, and a check
+// A KC120277's or KD120's keycaps: what Zigbee2MQTT says is fitted, a picker of the kit's 37 layouts drawn small, and a check
 // that asks for each button to be pressed. Setting a layout writes the keypad's button_layout (and numbers its buttons
 // by keycap) through Zigbee2MQTT, after a dialog that says the button numbers change.
 import {createPortal} from "preact/compat";

@@ -11,13 +11,13 @@ import {type DeviceConfig, type Inputs, readConfig, sceneProblems} from "../mode
 import {type DeviceHealth, healthProblems} from "../model/device-health";
 import {type DeviceMove, planDeviceMove} from "../model/device-move";
 import type {DeviceSetting} from "../model/device-settings";
-import {type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
+import {buttonAt, type Cap, capsOf, type Numbering, numberingOf, parsePositions, sharedNumbers} from "../model/keycaps";
 import {readAlert} from "../model/led-alert";
 import {type EntityState, nightFollows} from "../model/led-preview";
 import {deviceLoad, type LoadState, usesOwnLoad} from "../model/live-state";
 import {type DeviceRefs, hearsButtons, type OtherAutomation, type OtherUse, usesOf} from "../model/other-automations";
 import {backlightOf, type DrawnButton, drawnButtons} from "../model/preview";
-import {HALVES_HAVE_BEHAVIOUR, KEEPS_OWN_LOAD, keypadButtons, type Profile, profileOf} from "../model/profiles";
+import {HALVES_HAVE_BEHAVIOUR, HAS_KEYCAPS, KEEPS_OWN_LOAD, keypadButtons, POSITIONS_HAVE_BEHAVIOUR, type Profile, profileOf} from "../model/profiles";
 import {OLDER_REMOTE_BLUEPRINTS} from "../model/remote-migration";
 import {deviceSettings} from "./device-settings";
 import {healthOf} from "./health";
@@ -61,6 +61,9 @@ export interface EntityEntry {
 const LOCAL_CONTROL = /_(switch_)?paddle_local_control(_zigbee2mqtt)?$/;
 /** An APD120's, FPD120's or SW120277's per-half "button behaviour" select (event_only, load_on, load_off, toggle, momentary). */
 const behaviourOf = (half: "top" | "bottom") => new RegExp(`_${half}_button_behaviou?r(_zigbee2mqtt)?$`);
+/** A KD120's button behaviour select for the button at `position` from the top (any position, unless given). */
+const positionBehaviourOf = (position: number | "[1-7]" = "[1-7]") => new RegExp(`_button_position_${position}_behaviou?r(_zigbee2mqtt)?$`);
+const POSITIONS = [1, 2, 3, 4, 5, 6, 7];
 
 /** The domains a wall device's own load is in: a dimmer's light, a switch's or outlet's switch, a fan. */
 const OWN_LOAD = /^(light|switch|fan)\./;
@@ -86,17 +89,17 @@ export function control4OwnLoads(snap: HaSnapshot): Set<string> {
         (e) =>
             e.device_id &&
             c4.has(e.device_id) &&
-            (LOCAL_CONTROL.test(e.unique_id) || behaviourOf("top").test(e.unique_id) || behaviourOf("bottom").test(e.unique_id)),
+            [LOCAL_CONTROL, behaviourOf("top"), behaviourOf("bottom"), positionBehaviourOf()].some((re) => re.test(e.unique_id)),
     );
     return new Set([...[...c4].flatMap((id) => ownLoads(snap, id)), ...settings.map((e) => e.entity_id)]);
 }
 
 /**
  * Each button's own loads, before its setting is read: a paddle half or a fan key the device's own load, an outlet's
- * receptacle its own switch when there is one per receptacle (else both), a keypad's key none.
+ * receptacle its own switch when there is one per receptacle (else both), a keypad's key none (a KD120's its load).
  */
 function ownLoadsByButton(profile: Profile, labels: string[], own: string[]): string[][] {
-    if (profile.kind === "keypad" || own.length === 0) return labels.map(() => []);
+    if ((profile.kind === "keypad" && !POSITIONS_HAVE_BEHAVIOUR.has(profile.model)) || own.length === 0) return labels.map(() => []);
     if (profile.kind === "outlet" && own.length === labels.length) return own.map((e) => [e]);
     return labels.map(() => own);
 }
@@ -106,7 +109,8 @@ function ownLoadsByButton(profile: Profile, labels: string[], own: string[]): st
  * a DIM1-Z's halves follow its "Paddle controls local load" switch; an APD120's, FPD120's or SW120277's halves each
  * drive the load unless their button behaviour select reads event_only, and one the device doesn't have yet counts as
  * its factory load_on / load_off. Not driving it, the paddle only reports taps: the switch is a pseudo 3-way's far end or a keypad,
- * and its load (often smart bulbs kept powered, or nothing) isn't what it switches. Null where Home Assistant can't say
+ * and its load (often smart bulbs kept powered, or nothing) isn't what it switches. A KD120's buttons each follow the
+ * select of their position from the top (factory toggle), found from its keycaps; one that isn't fitted drives nothing. Null where Home Assistant can't say
  * (a DIM1-Z without the switch, or a setting unavailable) and for other models.
  */
 export function paddleDrives(snap: HaSnapshot, deviceId: string, model: string, buttons: number): (boolean | null)[] {
@@ -125,6 +129,22 @@ export function paddleDrives(snap: HaSnapshot, deviceId: string, model: string, 
             if (i > 1) return null;
             const s = halves[i];
             return s === undefined ? true : s === null ? null : s !== "event_only";
+        });
+    }
+    if (POSITIONS_HAVE_BEHAVIOUR.has(model)) {
+        const device = snap.devices.find((d) => d.id === deviceId);
+        const keycaps = keycapsOf(snap, device ? ieeeOf(device) : null);
+        const set = parsePositions(keycaps.layout);
+        // a layout still being learned numbers as slots (control4-z2m's KC layout())
+        const numbering = !set && keycaps.numbering === "fitted" ? "slots" : keycaps.numbering;
+        const behaviour = POSITIONS.map((p) => stateOf(positionBehaviourOf(p)));
+        const fitted = set ?? POSITIONS.filter((p) => behaviour[p - 1] !== undefined);
+        return per((i) => {
+            const at = fitted.filter((p) => buttonAt(p, fitted, numbering) === i + 1);
+            if (!at.length) return fitted.length ? false : null;
+            const all = at.map((p) => behaviour[p - 1]).map((s) => (s === undefined ? true : s === null ? null : s !== "event_only"));
+            // two positions with one number (pairs numbering) that differ: it can't be told
+            return all.every((x) => x === all[0]) ? all[0] : null;
         });
     }
     if (model === "C4-DIM1-Z") {
@@ -211,7 +231,7 @@ export interface HaSnapshot {
     z2m: Record<string, {base: string; options: Record<string, unknown>}>;
 }
 
-/** A KC120277's keycaps as Zigbee2MQTT's options give them. */
+/** A KC120277's or KD120's keycaps as Zigbee2MQTT's options give them. */
 export interface Keycaps {
     /** The Zigbee2MQTT instance's base topic. */
     base: string | null;
@@ -260,7 +280,7 @@ export interface DeviceDetail extends DeviceSummary {
     config: DeviceConfig;
     /** Every entity its automation names, with its friendly name and state. */
     entities: Record<string, {name: string; state: string; attributes: Record<string, unknown>}>;
-    /** A KC120277's keycaps; undefined for other models. */
+    /** A KC120277's or KD120's keycaps; undefined for other models. */
     keycaps?: Keycaps;
     /** Its finish and engravings as Studio keeps them; null when none are set. */
     appearance: Appearance | null;
@@ -355,7 +375,7 @@ function setupOf(snap: HaSnapshot, summary: DeviceSummary, catalogue: Catalogue)
         const m = /^b([1-6])_/.exec(k);
         return m ? [Number(m[1])] : [];
     });
-    const keycaps = summary.model === "C4-KC120277" ? keycapsOf(snap, summary.ieee) : undefined;
+    const keycaps = HAS_KEYCAPS.has(summary.model) ? keycapsOf(snap, summary.ieee) : undefined;
     // with the keycaps known, the buttons are the caps' numbers c4_device has inputs for
     const capped = keycaps?.caps ? [...new Set(keycaps.caps.map((c) => c.button))].filter((n) => n >= 1 && n <= 6).sort((a, b) => a - b) : undefined;
     const labels = capped
@@ -368,7 +388,7 @@ function setupOf(snap: HaSnapshot, summary: DeviceSummary, catalogue: Catalogue)
     return {profile, inputs, config, labels, keycaps, own, drives, ownByButton: resolvedOwn(ownLoadsByButton(profile, labels, own), drives, config)};
 }
 
-/** A KC120277's keycaps from its Zigbee2MQTT options. */
+/** A KC120277's or KD120's keycaps from its Zigbee2MQTT options. */
 export function keycapsOf(snap: HaSnapshot, ieee: string | null): Keycaps {
     const entry = ieee ? snap.z2m[ieee] : undefined;
     const raw = entry?.options.button_layout;
@@ -480,7 +500,8 @@ function houseOf(snap: HaSnapshot): House {
     const keeps = (d: DeviceSummary) =>
         KEEPS_OWN_LOAD.has(d.model) &&
         snap.automations.some((a) => a.enabled && a.inputs.c4_device === d.id && a.inputs.keep_load_on === true) &&
-        paddleDrives(snap, d.id, d.model, 2).every((x) => x === false);
+        // a KD120 has up to 7 positions, a paddle two halves
+        paddleDrives(snap, d.id, d.model, POSITIONS_HAVE_BEHAVIOUR.has(d.model) ? POSITIONS.length : 2).every((x) => x === false);
     const keptOn = new Set(devices.filter(keeps).flatMap((d) => ownLoads(snap, d.id)));
     const lights = new Map<string, string[]>();
     for (const e of snap.entities)
